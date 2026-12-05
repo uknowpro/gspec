@@ -130,6 +130,11 @@ kbd { color: #aaa4bd; font: 10px var(--mono); border: 1px solid #3a344a; border-
 #waveform { display: block; width: 100%; height: 100%; }
 .playhead, .impact-marker, .cue-markers { position: absolute; height: 100%; left: var(--label-width); width: calc(100% - var(--label-width)); pointer-events: none; }
 .cue-markers i { position: absolute; top: 3px; width: 2px; height: 18px; background: #d5c5ee80; }
+.cue-markers button { position: absolute; top: 3px; min-width: 10px; height: 18px; padding: 0; border: 0; border-left: 2px solid #d5c5ee80; background: transparent; pointer-events: auto; cursor: pointer; }
+.cue-markers button[aria-pressed="true"] { border-color: #fff0a0; background: #fff0a023; }
+.cue-properties { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 9px; margin-top: 10px; }
+.cue-properties label { display: grid; min-width: 0; gap: 4px; color: #d5cbe6; }
+.cue-properties input, .cue-properties select { width: 100%; min-width: 0; font: inherit; padding: 4px 6px; color: inherit; background: #141421; border: 1px solid var(--line); border-radius: 5px; }
 .impact-marker::after { content: ''; position: absolute; inset: 0 auto 0 var(--impact, 0%); border-left: 1px dashed #bd9bfc99; }
 .playhead::after { content: ''; position: absolute; height: 100%; width: 1px; left: min(var(--progress), calc(100% - 1px)); background: #e4d6ff; }
 #scrub { display: block; width: calc(100% - 76px); margin: 5px 0 0 76px; height: 17px; cursor: ew-resize; accent-color: var(--violet); }

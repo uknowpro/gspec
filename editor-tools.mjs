@@ -21,6 +21,28 @@ export function setFirstColor(text, color) {
   return text.replace(/(^[ \t]*[^/\n]*?\bcolor=)#[\da-f]{6}\b/im, `$1${color}`);
 }
 
+export function writeStatementSetting(source, line, key, value) {
+  const lines = source.split('\n');
+  const start = line - 1;
+  if (start < 0 || start >= lines.length || !/^\w+$/.test(key) || !/^[^\s=]+$/.test(value)) return source;
+  const pattern = new RegExp(`(^|\\s)${key}=[^\\s]+`);
+  for (let index = start; index < lines.length; index++) {
+    const raw = lines[index];
+    const comment = /(^|[ \t])\/\//.exec(raw);
+    const code = comment ? raw.slice(0, comment.index) : raw;
+    if (index > start && code.trim() && !/^\s*\w+=/.test(code)) break;
+    if (pattern.test(code)) {
+      lines[index] = code.replace(pattern, (_, prefix) => `${prefix}${key}=${value}`) + raw.slice(code.length);
+      return lines.join('\n');
+    }
+  }
+  const head = lines[start];
+  const comment = /[ \t]\/\//.exec(head);
+  const trimmed = (comment ? head.slice(0, comment.index) : head).trimEnd();
+  lines[start] = `${trimmed} ${key}=${value}${head.slice(trimmed.length)}`;
+  return lines.join('\n');
+}
+
 export function stepFrame(seconds, direction, duration, fps = 60) {
   const frame = Math.round(seconds * fps) + direction;
   return Math.min(duration, Math.max(0, frame / fps));

@@ -99,6 +99,14 @@
           </div>
           <div class="inspector-inputs" id="preview-inputs"></div>
         </details>
+        <details class="effect-inspector" id="layer-panel" hidden>
+          <summary>레이어 속성</summary>
+          <div class="inspector-settings">
+            <label>레이어 <select id="cue-picker"></select></label>
+            <label>속성 <select id="cue-group"><option value="">전체</option><option value="visual">시각</option><option value="audio">사운드</option></select></label>
+          </div>
+          <div id="cue-properties" class="cue-properties"></div>
+        </details>
         <div class="timeline">
           <div class="timeline-heading">
             <h3>타임라인</h3>
@@ -108,7 +116,7 @@
               <button class="button subtle compact" id="next-frame" type="button" aria-label="다음 프레임" disabled>→</button>
             </div>
           </div>
-          <div class="tracks" id="tracks" aria-hidden="true">
+          <div class="tracks" id="tracks">
             <span class="track-label"><i class="effect-dot"></i>시각 효과</span><div class="track"><span class="effect-bar"></span></div>
             <span class="track-label"><i class="sound-dot"></i>효과음</span><div class="track"><canvas id="waveform" width="640" height="36"></canvas></div>
             <div class="impact-marker" id="impact-marker" hidden></div>

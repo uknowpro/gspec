@@ -6,7 +6,8 @@ import { projectEditor } from './project-ui.mjs';
 import { planTimeline, playheadTime } from './timeline.mjs';
 import { drawCueEffects } from './visuals.mjs';
 import { decodePCM16Wav, mixTimelineAudio } from './audio.mjs';
-import { completionAt, offsetAt, setFirstColor, stepFrame } from './editor-tools.mjs';
+import { completionAt, offsetAt, setFirstColor, stepFrame, writeStatementSetting } from './editor-tools.mjs';
+import { cueFields } from './spec.mjs';
 import { exportEffect, layoutFrames } from './export-assets.mjs';
 import { drawSampleScene, examples, sampleScene } from './samples.mjs';
 
@@ -51,6 +52,7 @@ let startAtBeginning = false;
 let diagnostic;
 let inputValues = {};
 let exportJob;
+let selectedCue = 0;
 const projectFiles = projectEditor(source, (text) => {
   source.value = text;
   compile();
@@ -160,11 +162,19 @@ function updateTimeline() {
     tracks.style.setProperty('--impact', `${100 * cinematic.windup / 1000 / duration}%`);
     tracks.style.setProperty('--charge', `${100 * cinematic.windup / 1000 / visualDuration}%`);
   }
-  const times = timeline?.events.map(({ time }) => time / 1000) ?? storm?.strikes.map(({ time }) => time) ?? [];
-  const marks = [...new Set(times)].slice(0, 160).map((time) => {
-    const mark = document.createElement('i');
-    mark.style.left = `${100 * time / duration}%`;
-    return mark;
+  const marks = timeline ? effect.cues.map((cue, index) => {
+    const event = timeline.events.find(({ id }) => id.startsWith(`${index}:`));
+    const marker = document.createElement('button');
+    marker.type = 'button';
+    marker.style.left = `${100 * ((event?.time ?? 0) / 1000) / duration}%`;
+    marker.setAttribute('aria-label', cue.name || `레이어 ${index + 1}`);
+    marker.setAttribute('aria-pressed', String(index === selectedCue));
+    marker.addEventListener('click', () => selectCue(index, true));
+    return marker;
+  }) : [...new Set(storm?.strikes.map(({ time }) => time) ?? [])].slice(0, 160).map((time) => {
+    const marker = document.createElement('i');
+    marker.style.left = `${100 * time / duration}%`;
+    return marker;
   });
   get('cue-markers').replaceChildren(...marks);
   drawWaveform();
@@ -234,6 +244,61 @@ function explicitColor() {
   return /^[ \t]*[^/\n]*?\bcolor=(#[\da-f]{6})\b/im.exec(source.value)?.[1];
 }
 
+function showCueProperties() {
+  const panel = get('layer-panel');
+  const selector = get('cue-picker');
+  const container = get('cue-properties');
+  const cues = valid ? effect.cues ?? [] : [];
+  panel.hidden = !cues.length;
+  if (!cues.length) return;
+  selectedCue = Math.min(selectedCue, cues.length - 1);
+  selector.replaceChildren(...cues.map((cue, index) => new Option(cue.name || `레이어 ${index + 1}`, index)));
+  selector.value = String(selectedCue);
+  const cue = cues[selectedCue];
+  const fields = cueFields(get('cue-group').value).map((field) => {
+    const label = document.createElement('label');
+    const control = document.createElement(field.choices ? 'select' : 'input');
+    if (field.choices) {
+      control.replaceChildren(...field.choices.map((choice) => new Option(choice, choice)));
+    } else if (field.key === 'color') {
+      control.type = 'color';
+    } else if (field.min !== undefined && !String(cue[field.key]).startsWith('$')) {
+      control.type = 'number';
+      control.min = field.min;
+      control.max = field.max;
+      control.step = field.integer ? '1' : 'any';
+    }
+    control.value = cue[field.key] ?? '';
+    label.append(`${field.key}${field.unit ? ` (${field.unit})` : ''}`, control);
+    control.addEventListener('change', () => {
+      if (!control.value || !control.checkValidity()) return;
+      const suffix = control.type === 'number' ? field.unit ?? '' : '';
+      editCue(cue, field.key, control.value + suffix);
+    });
+    return label;
+  });
+  container.replaceChildren(...fields);
+}
+
+function editCue(cue, key, value) {
+  source.value = writeStatementSetting(source.value, cue.line, key, value);
+  source.dispatchEvent(new Event('input'));
+}
+
+function selectCue(index, seek) {
+  selectedCue = index;
+  get('layer-panel').open = true;
+  showCueProperties();
+  if (seek && timeline) {
+    stopPlayback();
+    const event = timeline.events.find(({ id }) => id.startsWith(`${index}:`));
+    if (event) position = Math.min(duration, (event.time + Math.min(32, event.lifetime / 2)) / 1000);
+    startAtBeginning = false;
+    updateControls();
+  }
+  updateTimeline();
+}
+
 function showInputs() {
   const fields = Object.entries(effect.inputs ?? {}).map(([name, input]) => {
     const label = document.createElement('label');
@@ -278,7 +343,10 @@ function compile() {
     const parsed = parseSpec(source.value);
     const changed = parsed.name !== effect?.name;
     const nextOrigin = changed ? (parsed.storm || parsed.timeline ? stormOrigin : defaultOrigin) : origin;
-    if (parsed.name !== effect?.name) inputValues = {};
+    if (changed) {
+      inputValues = {};
+      selectedCue = 0;
+    }
     prepareScene(parsed, nextOrigin);
     valid = true;
     diagnostic = undefined;
@@ -295,6 +363,7 @@ function compile() {
     setStatus('error', error instanceof SpecError ? `${error.line}:${error.column} · ${error.message}` : error.message);
   }
 
+  showCueProperties();
   updateControls();
 }
 
@@ -420,6 +489,8 @@ async function runExport(event) {
 }
 
 source.addEventListener('input', compile);
+get('cue-picker').addEventListener('change', (event) => selectCue(Number(event.target.value), true));
+get('cue-group').addEventListener('change', showCueProperties);
 source.addEventListener('scroll', syncScroll);
 source.addEventListener('keydown', (event) => {
   if (event.key !== 'Tab' || event.shiftKey || source.selectionStart !== source.selectionEnd) return;

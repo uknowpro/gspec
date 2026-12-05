@@ -15,3 +15,12 @@ test('keeps comments and unrelated colors when editing the first effect color', 
   assert.equal(stepFrame(0.2, 1, 1), 13 / 60);
   assert.equal(stepFrame(1, 1, 1), 1);
 });
+import { writeStatementSetting } from '../editor-tools.mjs';
+
+test('edits only the selected cue and keeps comments and line endings', () => {
+  const source = '  cue name=first at=10ms color=#000000\r\n  cue name=two at=15ms // keep\r\n    color=#FFFFFF\r\n}';
+  const changed = writeStatementSetting(source, 2, 'color', '#AABBCC');
+  assert.equal(changed, source.replace('#FFFFFF', '#AABBCC'));
+  assert.equal(writeStatementSetting(changed, 2, 'gain', '40%'), changed.replace('at=15ms //', 'at=15ms gain=40% //'));
+  assert.equal(writeStatementSetting(source, 2, 'gain', 'unexpected field'), source);
+});
