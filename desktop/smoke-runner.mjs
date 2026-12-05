@@ -89,6 +89,7 @@ try {
     assert.equal(response.status, 200);
     assert.equal(sprite.clip.frames[0].duration, 30);
     assert.equal(sprite.edit.frames[0].duration, 38);
+    assert.equal(sprite.edit.frames[0].layer, 2);
     const sourceURL = new URL('/api/project/file?path=effects%2Fdesktop-smoke.gspec', reopened.origin);
     assert.equal(await (await fetch(sourceURL, { signal: AbortSignal.timeout(5000) })).text(), code);
   } finally {
@@ -120,6 +121,7 @@ try {
   assert.ok(manifest.markers.some(({ name, timeMs }) => name === 'motion_peak' && timeMs === 228));
   assert.equal(files.get(payload.spriteFiles['sprite-samples/steel-burst.sprite.json'][0]).toString('ascii', 1, 4), 'PNG');
   assert.equal(payload.spriteClips['sprites/smoke-burst.sprite.json'].frames[0].duration, 38);
+  assert.equal(payload.spriteClips['sprites/smoke-burst.sprite.json'].frames[0].layer, 2);
   assert.equal(files.get('audio/stems/report.wav').toString('ascii', 0, 4), 'RIFF');
   assert.equal(wave.readUInt16LE(22), 2);
   assertWavMatches(wave, mixTimelineChannels(plan));

@@ -76,6 +76,8 @@ Moving `contact` changes the matching poses, the visual and audio cue, and the h
 
 Set sprite playback to `once`, `hold`, `loop`, or `pingpong`, or inherit it from the sprite package. Passing a frame on a pose holds that cel until the next pose. A joint follows the pose translation, rotation, scale, and flip. Toggle the zone overlay in the preview settings to inspect scheduled contact regions. Runtime hosts can call `motionZonesAt` from `runtime/motion.mjs` to read active regions in scene coordinates.
 
+Set a frame's layer offset in the sprite editor to move that frame in front of or behind nearby effects and foreground masks. The offset adds to the cue or motion layer. This edit is preserved when a source frame is matched during reimport.
+
 `motionContactsAt` reports overlap between `contact` or `sensor` regions and `receiver` regions. Results include the contact point, direction toward the receiver, and overlap depth. The overlay draws the point and normal. Hosts can translate these results into their own contact events.
 
 On a sprite motion, a joint can also use `anchor=<name>` from the active frame. Set these attachments in the sprite editor in source-frame pixels. Cropping preserves their position relative to the pivot. `visual=afterimage motion=<name>` samples earlier poses of a motion at `echoGap` intervals and fades up to `echoCount` copies.

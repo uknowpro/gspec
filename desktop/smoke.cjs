@@ -148,6 +148,9 @@ async function verifyEditor(window) {
       const durationField = edit.querySelector('[data-frame-duration]');
       durationField.value = '38';
       durationField.dispatchEvent(new Event('change'));
+      const layerField = edit.querySelector('[data-frame-layer]');
+      layerField.value = '2';
+      layerField.dispatchEvent(new Event('change'));
       edit.querySelector('[data-save-sprite]').click();
       await waitFor(() => editStatus.value.includes('저장됨'), 'saving the edited sprite');
       select('timeline-position', '198');
@@ -227,6 +230,22 @@ async function verifyMotion(window) {
       if (!alphaAt(4) || alphaAt(19) || !alphaAt(30)) throw new Error('Overlapping rectangles should mask the lower layer.');
       drawCueEffects(maskCanvas, maskPlan, 100, { transparent: true });
       if (!alphaAt(19)) throw new Error('The layer in front of the mask should stay visible.');
+      const { normalizeSprite } = await import('/runtime/sprites.mjs');
+      const page = new OffscreenCanvas(2, 1);
+      page.getContext('2d').fillRect(0, 0, 2, 1);
+      const spritePath = 'sprites/layer_check.sprite.json';
+      const clip = normalizeSprite({ version: 1, name: 'layer_check', pages: [{ width: 2, height: 1 }], frames: [-1, 2].map((layer, x) =>
+        ({ page: 0, x, y: 0, width: 1, height: 1, duration: 50, layer })) });
+      const sprites = new Map([[spritePath, { clip, images: [page], extent: 1 }]]);
+      for (const layerTrack of ['cue at=0ms visual=sprite size=10px sprite=' + spritePath,
+        'motion name=actor sprite=' + spritePath + ' size=10px\npose motion=actor at=0ms']) {
+        const effect = parseSpec('effect layers {\ntimeline length=200ms\n' + layerTrack + '\n}');
+        const layered = planTimeline(effect, { width: 40, height: 20, origin: { x: 19, y: 10 }, occluders: maskPlan.occluders });
+        drawCueEffects(maskCanvas, layered, 49, { transparent: true, sprites });
+        if (alphaAt(19)) throw new Error('The first sprite cel belongs behind the mask.');
+        drawCueEffects(maskCanvas, layered, 50, { transparent: true, sprites });
+        if (!alphaAt(19)) throw new Error('The next cel should move in front on its exact frame boundary.');
+      }
       select('example-picker', 'inspection_cycle');
       await waitFor(() => get('filename').textContent === 'inspection_cycle.gspec' && !get('export-assets').disabled, 'open the inspection motion graph');
       get('game-event-input').value = JSON.stringify({ motionSignals: [{ at: 300, event: 'approach', speed: 60 }] });

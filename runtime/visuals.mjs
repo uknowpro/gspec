@@ -180,10 +180,13 @@ function veil(context, { color, x, y }, _time, plan) {
 const painters = { ring, flash, glow, particles, trail, tracer, arc, bolt, rain, veil,
   light: (context, { size, color, bloom }) => light(context, color, size, Math.min(1, (bloom ?? 90) / 100)) };
 
-function drawSprite(context, asset, event, age, poseFrame) {
-  if (!asset) return;
+function visibleCel(asset, event, age, poseFrame) {
+  if (!asset) return undefined;
   const clip = event.playback && event.playback !== 'inherit' ? { ...asset.clip, playback: event.playback } : asset.clip;
-  const frame = poseFrame ? clip.frames[poseFrame - 1] : spriteFrameAt(clip, age, event.activeFor ?? event.lifetime);
+  return poseFrame ? clip.frames[poseFrame - 1] : spriteFrameAt(clip, age, event.activeFor ?? event.lifetime);
+}
+
+function drawSprite(context, asset, event, frame) {
   if (!frame) return;
   const { page, x, y, width, height, pivot } = frame;
   const scale = event.size / asset.extent;
@@ -193,17 +196,24 @@ function drawSprite(context, asset, event, age, poseFrame) {
   context.drawImage(asset.images[page], x, y, width, height, -pivot[0] * scale, -pivot[1] * scale, width * scale, height * scale);
 }
 
-function drawMotion(context, motion, time, anchors, sprites) {
+function motionDrawable(motion, time, sprites) {
   time = activeMotionTime(motion, time);
-  if (time === undefined) return;
+  if (time === undefined) return undefined;
   const pose = poseAt(motion, time);
+  const sprite = motion.sprite && sprites?.get(motion.sprite);
+  const age = sprite && Math.max(0, clockElapsed(motion.clock, motion.poses[0].time, time));
+  const frame = visibleCel(sprite, motion, age, pose.frame);
+  return { motion, pose, sprite, frame, layer: (motion.layer ?? 0) + (frame?.layer ?? 0) };
+}
+
+function drawMotion(context, { motion, pose, sprite, frame }, anchors) {
   const point = motion.target === 'attached' ? anchors?.[motion.anchor] ?? motion.origin : motion.origin;
   context.save();
   context.translate(point.x + pose.x, point.y + pose.y);
   context.rotate(pose.angle * radians);
   context.scale((motion.flip ? -1 : 1) * pose.scale / 100, pose.scale / 100);
   if (motion.sprite) {
-    drawSprite(context, sprites?.get(motion.sprite), motion, Math.max(0, clockElapsed(motion.clock, motion.poses[0].time, time)), pose.frame);
+    drawSprite(context, sprite, motion, frame);
   } else {
     const length = motion.size;
     context.strokeStyle = '#102326';
@@ -261,14 +271,20 @@ export function drawCueEffects(canvas, plan, milliseconds, {
   const impact = impactAt(plan, milliseconds);
   const stats = visibilityAt(plan, impact.time, camera, milliseconds, onlyVisual);
   if (shake && !transparent && (impact.offsetX || impact.offsetY)) context.translate(impact.offsetX * shake, impact.offsetY * shake);
-  const drawables = [...(plan.motions ?? []).map((motion) => ({ motion, layer: motion.layer ?? 0 })),
-    ...stats.visible.map((item) => ({ ...item, layer: item.event.layer ?? 0 }))];
+  const drawables = (plan.motions ?? []).map((motion) => motionDrawable(motion, impact.time, sprites)).filter(Boolean);
+  for (const item of stats.visible) {
+    const { event, age } = item;
+    const sprite = event.visual === 'sprite' ? sprites?.get(event.sprite) : undefined;
+    const frame = visibleCel(sprite, event, age);
+    drawables.push({ ...item, sprite, frame, layer: (event.layer ?? 0) + (frame?.layer ?? 0) });
+  }
   if (drawables.some(({ layer }) => layer !== 0)) drawables.sort((a, b) => a.layer - b.layer);
-  for (const { motion, event, age, layer, particlePoints } of drawables) {
+  for (const drawable of drawables) {
+    const { motion, event, age, layer, particlePoints, sprite, frame } = drawable;
     if (motion) {
       context.save();
       clipForeground(context, plan, layer, view);
-      drawMotion(context, motion, impact.time, anchors, sprites);
+      drawMotion(context, drawable, anchors);
       context.restore();
       continue;
     }
@@ -280,16 +296,16 @@ export function drawCueEffects(canvas, plan, milliseconds, {
       context.globalCompositeOperation = blendModes[event.blend] ?? 'source-over';
       for (let i = event.echoCount; i > 0; i--) {
         const time = impact.time - event.echoGap * i;
-        if (time < 0) continue;
+        const echo = time >= 0 && motionDrawable(motion, time, sprites);
+        if (!echo) continue;
         context.globalAlpha = opacity * (1 - age / event.lifetime) * (1 - i / (event.echoCount + 1));
-        drawMotion(context, motion, time, anchors, sprites);
+        drawMotion(context, echo, anchors);
       }
       context.restore();
       continue;
     }
     const paint = painters[event.visual];
-    const sprite = event.visual === 'sprite' ? sprites?.get(event.sprite) : undefined;
-    if (!paint && !sprite) continue;
+    if (!paint && !frame) continue;
     if (event.visual === 'flash' && !flashStrength) continue;
     const t = age / event.lifetime;
     context.save();
@@ -311,7 +327,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
       bloom: valueAt(event, 'bloom', age) } : event;
     context.globalAlpha = event.curves?.opacity ? valueAt(event, 'opacity', age) : sprite ? event.opacity : event.opacity * (1 - t) ** 0.8;
     if (event.visual === 'flash') context.globalAlpha *= flashStrength;
-    if (sprite) drawSprite(context, sprite, adjusted, age);
+    if (sprite) drawSprite(context, sprite, adjusted, frame);
     else paint(context, adjusted, t, plan, particlePoints);
     context.restore();
   }

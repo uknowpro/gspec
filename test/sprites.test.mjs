@@ -90,9 +90,12 @@ test('sprite markers schedule audio, visuals, and impact holds in exported runti
 
 test('reimport keeps valid edits and reports source frames it cannot match', () => {
   const clip = normalizeSprite(onePage);
-  const before = { clip, images: ['old'], edit: { frames: [{ source: 1, duration: 40, pivot: [3, 9] }] } };
+  const before = { clip, images: ['old'], edit: { frames: [{ source: 1, duration: 40, pivot: [3, 9], layer: -2 }] } };
   const same = replaceSpriteSource(before, { clip, images: ['fresh'] });
   assert.deepEqual(same.data.edit, before.edit);
+  const [frame] = resolveSpriteEdit(clip, same.data.edit).frames;
+  assert.equal(frame.layer, -2);
+  assert.throws(() => resolveSpriteEdit(clip, { frames: [{ source: 0, layer: 1.5 }] }), /layer offset/);
   const next = normalizeSprite({ ...onePage, markers: [], frames: [{ ...onePage.frames[0], x: 0 }] });
   const different = replaceSpriteSource(before, { clip: next, images: ['fresh'] });
   assert.equal(different.lost, 1);

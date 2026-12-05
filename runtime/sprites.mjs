@@ -38,7 +38,7 @@ export function normalizeSprite(value) {
   requireValue(Array.isArray(frames) && frames.length > 0 && frames.length <= spriteLimits.frames, 'frames');
   let total = 0;
   const normalizedFrames = frames.map((frame, i) => {
-    const { page, x, y, width, height, duration, pivot = [width / 2, height / 2], flipX = false, anchors } = frame ?? {};
+    const { page, x, y, width, height, duration, pivot = [width / 2, height / 2], flipX = false, anchors, layer } = frame ?? {};
     const sheet = Number.isInteger(page) && normalizedPages[page];
     const label = `frame ${i + 1}`;
     requireValue(sheet && dimension(width) && dimension(height) && Number.isInteger(x) && Number.isInteger(y)
@@ -47,8 +47,9 @@ export function normalizeSprite(value) {
     const start = total;
     total += duration;
     requireValue(typeof flipX === 'boolean', `${label} flip`);
+    requireValue(layer === undefined || Number.isInteger(layer) && Math.abs(layer) <= 100, `${label} layer offset`);
     return { page, x, y, width, height, pivot: point(pivot, `${label} pivot`), flipX, duration, start,
-      ...(anchors && { anchors: frameAnchors(anchors, label) }) };
+      ...(anchors && { anchors: frameAnchors(anchors, label) }), ...(layer !== undefined && { layer }) };
   });
   requireValue(total <= spriteLimits.duration, 'total duration');
   requireValue(Array.isArray(markers) && markers.length <= spriteLimits.frames, 'markers');
@@ -121,7 +122,7 @@ export function resolveSpriteEdit(clip, edit) {
       })) : undefined;
     return { ...original, x: x + left, y: y + top, width: cropWidth, height: cropHeight,
       pivot: [pivot[0] - left, pivot[1] - top], flipX: row.flipX ?? original.flipX, duration: row.duration ?? original.duration,
-      ...(anchors && { anchors }) };
+      ...(anchors && { anchors }), ...(row.layer !== undefined && { layer: row.layer }) };
   });
   const markers = edit.frames.flatMap(({ source, markers: authored = [], hiddenMarkers = [] }, frame) => [
     ...clip.markers.filter((marker) => marker.frame === source && !authored.some(({ name }) => name === marker.name) && !hiddenMarkers.includes(marker.name))

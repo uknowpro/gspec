@@ -75,6 +75,7 @@ export function spriteEditor({ element, store, onChange, onSave }) {
     list.replaceChildren(...clip.frames.map(({ duration }, i) => new Option(`${i + 1} · ${duration.toFixed(2)} ms`, i)));
     list.value = String(selected);
     find('[data-frame-duration]').value = clip.frames[selected].duration;
+    find('[data-frame-layer]').value = clip.frames[selected].layer ?? '';
     const row = edit.frames[selected];
     const original = record.data.clip.frames[row.source];
     const [x, y] = row.pivot ?? original.pivot;
@@ -186,6 +187,10 @@ export function spriteEditor({ element, store, onChange, onSave }) {
     change((next) => { const row = next.frames[selected]; row.anchors = { ...row.anchors, [name]: null }; });
   });
   find('[data-frame-duration]').addEventListener('change', (e) => change((next) => { next.frames[selected].duration = Number(e.target.value); }));
+  find('[data-frame-layer]').addEventListener('change', ({ target }) => change((next) => {
+    if (target.value === '') delete next.frames[selected].layer;
+    else next.frames[selected].layer = target.valueAsNumber;
+  }));
   for (const axis of ['x', 'y']) find(`[data-pivot-${axis}]`).addEventListener('change', () => change((next) => {
     next.frames[selected].pivot = [Number(find('[data-pivot-x]').value), Number(find('[data-pivot-y]').value)];
   }));
