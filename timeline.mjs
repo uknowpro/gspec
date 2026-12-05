@@ -73,6 +73,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const visibleToScene = (cue) => (!context.event || !cue.when || cue.when === 'any' || cue.when === context.event)
     && (!context.material || !cue.material || cue.material === 'any' || cue.material === context.material)
     && (!context.contact || !cue.contact || cue.contact === 'any' || cue.contact === context.contact)
+    && (!context.speaker || !cue.speaker || cue.speaker === 'any' || cue.speaker === context.speaker)
     && (!Number.isFinite(context.impactSpeed) || context.impactSpeed >= (cue.minImpact ?? 0))
     && (!Number.isFinite(context.stressRatio) || context.stressRatio * 100 >= (cue.minStress ?? 0));
   const definitions = variantCues(effect, variant).map((cue) => resolveCueValues(cue, inputs));
@@ -149,7 +150,8 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const impacts = (effect.impacts ?? []).map((impact) => ({ ...impact, at: cueStart(impact) }))
     .filter(({ at }) => at < length).sort((a, b) => a.at - b.at);
   return { duration: length, loop, width: context.width, height: context.height, events, impacts,
-    visualLimit, voiceLimit, visualEvents, visualWindow, particleLimit, lodNear, lodFar, camera: context.camera ?? context.origin };
+    visualLimit, voiceLimit, visualEvents, visualWindow, particleLimit, lodNear, lodFar, camera: context.camera ?? context.origin,
+    sceneId: context.sceneId };
 }
 
 const easings = {

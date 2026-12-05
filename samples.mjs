@@ -18,6 +18,7 @@ export const examples = {
   load_test: { title: '충돌과 구조물 하중', description: '튕김과 마찰, 하중 경고와 보강재의 파손을 비교합니다.', scene: 'bridge', poster: 1140, material: 'wood' },
   screen_alert: { title: '상태와 경보', description: '완료, 긴급 알림, 회의 전환을 화면 좌표에 배치합니다.', scene: 'puzzle', poster: 879 },
   board_feedback: { title: '보드게임 피드백', description: '착수, 금수, 승리선에 서로 다른 시각·사운드 신호를 보냅니다.', scene: 'board', poster: 1130 },
+  window_hours: { title: '창가의 대화와 시간대', description: '화자 강조와 화면 전환에 맞춰 빗소리와 실내 환경음을 넘깁니다.', scene: 'dialogue', poster: 1300 },
 };
 
 const mineTiles = Array.from({ length: 15 * 7 }, (_, index) => {
@@ -45,6 +46,7 @@ export function sampleScene(effect, origin) {
     ...(scene === 'mine' && { terrainGraph: mineTiles }),
     ...(scene === 'bridge' && { surfaceNormal: { x: 0, y: -1 }, impactSpeed: 240, stressRatio: 0.98, anchors: { joint: impact } }),
     ...(scene === 'board' && { boardLine, anchors: { cell: boardCell } }),
+    ...(scene === 'dialogue' && { sceneId: 'window_room', anchors: { left: { x: 87, y: 101 }, right: { x: 273, y: 101 } } }),
     origin: scene === 'range' ? { x: 60, y: 103 }
       : scene === 'crowd' ? { x: origin * tile + 6, y: 112 }
       : scene === 'puzzle' ? { x: 180 + (origin - 15) * tile, y: 102 }
@@ -186,7 +188,37 @@ function boardScene(canvas, preview) {
   }
 }
 
+function dialogueScene(canvas, preview, time) {
+  const context = canvas.getContext('2d');
+  context.setTransform(canvas.width / 360, 0, 0, canvas.height / 200, 0, 0);
+  rectangle(context, '#34364c', 0, 0, 360, 200);
+  const pane = context.createLinearGradient(0, 40, 0, 130);
+  pane.addColorStop(0, '#466b87');
+  pane.addColorStop(1, '#a1969e');
+  rectangle(context, '#24283c', 131, 32, 98, 97);
+  rectangle(context, pane, 136, 37, 88, 87);
+  rectangle(context, '#68717a', 178, 37, 3, 87);
+  for (let i = 0; i < 29; i++) rectangle(context, '#6c8ba0', 138 + i * 11 % 84, 40 + (i * 17 + time * 34) % 75, 1, 5);
+  for (const [name, color] of [['left', '#77778b'], ['right', '#658291']]) {
+    const anchor = preview.anchors?.[name];
+    if (!anchor) continue;
+    context.fillStyle = color;
+    context.beginPath();
+    context.ellipse(anchor.x, anchor.y - 11, 11, 14, 0, 0, Math.PI * 2);
+    context.fill();
+    rectangle(context, color, anchor.x - 15, anchor.y + 3, 30, 44);
+  }
+  rectangle(context, '#171b2b', 23, 150, 314, 35);
+  rectangle(context, '#545b72', 23, 150, 314, 1);
+  rectangle(context, '#818b9c', 38, 161, 68, 2);
+  rectangle(context, '#414858', 38, 170, 192, 2);
+}
+
 export function drawSampleScene(canvas, preview, origin, time) {
+  if (preview.scene === 'dialogue') {
+    dialogueScene(canvas, preview, time);
+    return;
+  }
   if (preview.scene === 'board') {
     boardScene(canvas, preview);
     return;

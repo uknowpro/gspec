@@ -1,6 +1,6 @@
 const id = /^[a-zA-Z0-9][\w.-]{0,63}$/;
 export const contactKinds = ['impact', 'bounce', 'slide', 'break'];
-export const gameParameters = ['strength', 'impactSpeed', 'stressRatio', 'friction', 'comboIndex', 'urgency', 'progress'];
+export const gameParameters = ['strength', 'impactSpeed', 'stressRatio', 'friction', 'comboIndex', 'urgency', 'progress', 'timeOfDay'];
 
 export function boardPositions(board) {
   const origin = eventPoint(board.origin, 'board origin');
@@ -26,7 +26,7 @@ export function sceneFromGameEvent(event, scene = {}) {
   if (event == null) return scene;
   if (typeof event !== 'object' || Array.isArray(event)) throw new TypeError('Expected a game event object.');
   const result = { ...scene };
-  for (const name of ['event', 'material', 'sourceId']) {
+  for (const name of ['event', 'material', 'sourceId', 'speaker', 'sceneId']) {
     if (event[name] == null) continue;
     if (typeof event[name] !== 'string' || !id.test(event[name])) throw new TypeError(`Invalid game event ${name}.`);
     result[name] = event[name];

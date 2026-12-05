@@ -67,7 +67,7 @@ const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness'
   'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape', 'sprite'];
 const audioFields = ['audio', 'audioGroup', 'gain', 'gainJitter', 'pitch', 'pitchJitter', 'sample', 'sampleSet', 'delay', 'attack', 'release', 'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'mute', 'duck', 'cooldown'];
 const sharedFields = ['at', 'every', 'count', 'target', 'anchor', 'spread', 'lifetime', 'when', 'material', 'contact', 'minImpact', 'minStress',
-  'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority', 'throughWalls', 'tileMaterial'];
+  'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority', 'throughWalls', 'tileMaterial', 'speaker'];
 const cueSettings = [...sharedFields, ...visualFields, ...audioFields];
 export const materials = ['stone', 'metal', 'wood', 'dirt', 'water', 'glass'];
 
@@ -98,7 +98,7 @@ const enumValues = {
   facing: ['absolute', 'relative', 'surface'],
   contact: ['any', ...contactKinds],
   overlap: ['stack', 'restart', 'ignore'],
-  visual: ['none', 'ring', 'flash', 'glow', 'particles', 'trail', 'tracer', 'arc', 'bolt', 'rain', 'sprite'],
+  visual: ['none', 'ring', 'flash', 'glow', 'particles', 'trail', 'tracer', 'arc', 'bolt', 'rain', 'sprite', 'veil'],
   audio: ['none', 'impact', 'thunder', 'bell', 'rain', 'whoosh', 'sample'],
   audioGroup: ['fx', 'ambience', 'voice', 'ui'],
   blend: ['auto', 'normal', 'add', 'screen', 'multiply'],
@@ -116,7 +116,7 @@ const optional = {
     delay: 0, attack: 1.67, release: 7.14, filter: 'none', cutoff: 1800, pan: 0, tune: 0, sampleLoop: false, mute: false,
     audioGroup: 'fx', pitchJitter: 0, gainJitter: 0, sampleSet: null, duck: 0, cooldown: 0, priority: 0,
     when: 'any', material: 'any', facing: 'absolute', offsetX: 0, offsetY: 0, overlap: 'stack', sprite: null, sync: null, anchor: null,
-    contact: 'any', minImpact: 0, minStress: 0, throughWalls: false, tileMaterial: 'any' },
+    contact: 'any', minImpact: 0, minStress: 0, throughWalls: false, tileMaterial: 'any', speaker: 'any' },
 };
 
 export class SpecError extends Error {
@@ -176,7 +176,7 @@ function parseValue(key, value, line, column, allowReference = false) {
     throw invalid('sample에는 프로젝트 기준 WAV 경로를 입력하세요.');
   }
   if (key === 'value') return value;
-  if (key === 'name' || key === 'cue' || key === 'when' || key === 'anchor') {
+  if (key === 'name' || key === 'cue' || key === 'when' || key === 'anchor' || key === 'speaker') {
     if (/^[a-z][\w-]*$/i.test(value)) return value;
     throw invalid('name에는 영문으로 시작하는 식별자를 입력하세요.');
   }

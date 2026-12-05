@@ -178,7 +178,12 @@ function rain(context, { color, size, seed }, t, plan) {
   }
 }
 
-const painters = { ring, flash, glow, particles, trail, tracer, arc, bolt, rain };
+function veil(context, { color, x, y }, _time, plan) {
+  context.fillStyle = color;
+  context.fillRect(-x, -y, plan.width, plan.height);
+}
+
+const painters = { ring, flash, glow, particles, trail, tracer, arc, bolt, rain, veil };
 
 function drawSprite(context, asset, event, age) {
   if (!asset) return;
