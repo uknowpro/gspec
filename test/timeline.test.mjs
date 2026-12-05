@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { examples, sampleScene } from '../samples.mjs';
 import { parseSpec } from '../spec.mjs';
 import { planTimeline, playheadTime, visibleEvents } from '../timeline.mjs';
 
@@ -112,4 +114,26 @@ test('dense plans bound visible layers and apply per-point retrigger policies', 
   assert.deepEqual(plan.events.filter(({ name }) => name === 'replace').map(({ activeFor }) => activeFor), [20, 20, 90]);
   assert.equal(plan.events.filter(({ name }) => name === 'hold').length, 1);
   assert.deepEqual(visibleEvents(plan, 550), visibleEvents(planTimeline(effect), 550));
+});
+
+test('all bundled examples parse and the projectile and material previews select the intended layers', () => {
+  for (const [name, example] of Object.entries(examples)) {
+    const effect = parseSpec(readFileSync(new URL(`../${name}.gspec`, import.meta.url), 'utf8'));
+    if (!effect.timeline) continue;
+    const scene = { ...sampleScene(effect, 15), material: example.material };
+    const plan = planTimeline(effect, scene);
+    assert.ok(plan.events.length, name);
+    if (name === 'projectile_lab') {
+      const flight = plan.events.find(({ name }) => name === 'flight');
+      assert.deepEqual([flight.fromX, flight.x, flight.visual], [scene.origin.x, scene.impact.x, 'tracer']);
+      assert.ok(plan.events.some(({ name }) => name === 'stone_crack'));
+      const metal = planTimeline(effect, { ...scene, material: 'metal', event: 'hit' }, {}, { variant: 'steel' });
+      assert.ok(metal.events.some(({ name, pitch }) => name === 'metal_chime' && pitch === 1250));
+      assert.ok(!metal.events.some(({ name }) => name === 'muzzle' || name === 'stone_crack'));
+    }
+    if (name === 'material_lab') {
+      assert.ok(plan.events.some(({ name }) => name === 'shards'));
+      assert.ok(!plan.events.some(({ name }) => name === 'splash'));
+    }
+  }
 });

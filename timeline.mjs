@@ -87,14 +87,16 @@ export function planTimeline(effect, scene = {}, values = {}, { variant } = {}) 
       if (previous && time < previous.time + previous.lifetime && cue.overlap === 'restart') {
         previous.activeFor = time - previous.time;
       }
+      const from = cue.target === 'nearest' ? targets[index - 1] ?? context.origin
+        : cue.visual === 'tracer' ? context.origin : point;
       const event = {
         ...cue,
         curves: curvesByCue.get(cue.name),
         id: `${cueIndex}:${index}`, name: cue.name || null, time,
         x: point.x + offsetX, y: point.y + offsetY, entity: point.id ?? null,
         anchorX: point.x, anchorY: point.y, follows: cue.target === 'attached', facingOffset: facing,
-        fromX: (cue.target === 'nearest' ? targets[index - 1] ?? context.origin : point).x + offsetX,
-        fromY: (cue.target === 'nearest' ? targets[index - 1] ?? context.origin : point).y + offsetY,
+        fromX: from.x + offsetX,
+        fromY: from.y + offsetY,
         visual: cue.visual, audio: cue.audio, size: cue.size, color: cue.color,
         gain: cue.gain / 100, pitch: cue.pitch, sample: cue.sample,
         opacity: cue.opacity / 100, lifetime, activeFor: lifetime, seed,

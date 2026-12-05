@@ -109,6 +109,21 @@ function trail(context, { size, color, seed, trailLength, thickness, direction }
   }
 }
 
+function tracer(context, { color, size, thickness, trailLength, bloom, fromX, fromY, x, y }, t) {
+  const dx = fromX - x;
+  const dy = fromY - y;
+  const distance = Math.hypot(dx, dy);
+  if (!distance) return;
+  const tail = Math.min(1, 1 - t + (trailLength ?? size) / distance);
+  const head = 1 - t;
+  context.shadowBlur = bloom ?? 9;
+  context.shadowColor = color;
+  context.lineCap = 'round';
+  stroke(context, color, thickness ?? 3, [[dx * tail, dy * tail], [dx * head, dy * head]]);
+  context.shadowBlur = 0;
+  stroke(context, white, 0.75, [[dx * (tail + head) / 2, dy * (tail + head) / 2], [dx * head, dy * head]]);
+}
+
 function arc(context, { size, color, direction, trailLength, thickness, bloom }, t) {
   const spread = (trailLength ?? size) * (0.65 + t * 0.65);
   context.rotate(-0.42 + t * 0.7 + (direction ?? 0) * radians);
@@ -162,7 +177,7 @@ function rain(context, { color, size, seed }, t, plan) {
   }
 }
 
-const painters = { ring, flash, glow, particles, trail, arc, bolt, rain };
+const painters = { ring, flash, glow, particles, trail, tracer, arc, bolt, rain };
 
 export function drawCueEffects(canvas, plan, milliseconds, { transparent = false, anchors } = {}) {
   const context = canvas.getContext('2d');

@@ -432,7 +432,7 @@ function compile() {
       soloCue = undefined;
       activeVariant = 'base';
       alternateVariant = undefined;
-      previewMaterial = '';
+      previewMaterial = examples[parsed.name]?.material ?? '';
       previewEvent = '';
     }
     if (!parsed.variants?.some(({ name }) => name === activeVariant)) activeVariant = 'base';

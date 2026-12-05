@@ -8,16 +8,25 @@ export const examples = {
   arc_circuit: { title: '연쇄 전격', description: '범위 안의 대상을 순서대로 잇는 전격과 파편을 연출합니다.', scene: 'targets', poster: 727 },
   puzzle_chain: { title: '연쇄 점등', description: '퍼즐 조각이 차례로 점등되고 성공음이 같은 박자로 이어집니다.', scene: 'puzzle', poster: 775 },
   after_the_rain: { title: '비가 그친 뒤', description: '빗소리와 물결이 잦아들고 따뜻한 빛이 장면에 번집니다.', scene: 'weather', poster: 940 },
+  projectile_lab: { title: '탄도 실험실', description: '총구에서 충돌과 장전까지. 재질과 변형을 바꿔 빛과 소리를 비교합니다.', scene: 'range', poster: 276, material: 'stone' },
+  crowd_pulse: { title: '포위망 파동', description: '밀집한 대상에게 전격과 광역 파편이 겹칩니다.', scene: 'crowd', poster: 960 },
+  material_lab: { title: '충돌 재질 실험실', description: '나무, 유리, 물, 돌에서 같은 충돌이 어떻게 달라지는지 확인합니다.', scene: 'surface', poster: 322, material: 'glass' },
 };
 
 export function sampleScene(effect, origin) {
   const scene = examples[effect.name]?.scene ?? 'terrain';
-  const entities = [4, 9, 17, 23, 27].map((index) => ({
+  const entities = scene === 'crowd' ? Array.from({ length: 34 }, (_, index) => ({
+    id: `drone-${index}`, x: 25 + index * 73 % 308, y: 67 + index * 31 % 99,
+  })) : [4, 9, 17, 23, 27].map((index) => ({
     id: `target-${index}`, x: index * tile + 6, y: ground[index] - 12,
   }));
+  const impact = scene === 'range' ? { x: 155 + origin * 6, y: 98 } : { x: origin * tile + 6, y: 115 };
   return {
     scene, width: 360, height: 200, entities,
-    origin: scene === 'puzzle' ? { x: 180 + (origin - 15) * tile, y: 102 }
+    impact,
+    origin: scene === 'range' ? { x: 60, y: 103 }
+      : scene === 'crowd' ? { x: origin * tile + 6, y: 112 }
+      : scene === 'puzzle' ? { x: 180 + (origin - 15) * tile, y: 102 }
       : { x: origin * tile + 6, y: ground[origin] - 2 },
     terrain: ground.map((y, index) => ({ x: index * tile + 6, y })),
   };
@@ -63,7 +72,45 @@ function puzzleBoard(canvas, preview) {
 
 let weatherBackdrop;
 
+function testChamber(canvas, preview) {
+  const context = canvas.getContext('2d');
+  context.setTransform(canvas.width / 360, 0, 0, canvas.height / 200, 0, 0);
+  const background = context.createLinearGradient(0, 0, 360, 200);
+  background.addColorStop(0, '#0d1421');
+  background.addColorStop(1, '#242b37');
+  rectangle(context, background, 0, 0, 360, 200);
+  for (let x = 0; x < 360; x += 24) rectangle(context, '#252d3b', x, 34, 1, 119);
+  for (let y = 34; y < 144; y += 24) rectangle(context, '#252d3b', 0, y, 360, 1);
+  rectangle(context, '#2a3443', 0, 142, 360, 2);
+  rectangle(context, '#151c28', 0, 144, 360, 56);
+  rectangle(context, '#30394a', 0, 165, 360, 1);
+  for (let x = 9; x < 360; x += 12) rectangle(context, '#394355', x, 164, 1, x % 5 ? 4 : 10);
+  const { x, y } = preview.impact;
+  const chips = { metal: '#587485', stone: '#7b655d', glass: '#5392a9', wood: '#866033', water: '#3f679b' };
+  const surface = chips[preview.material] ?? '#626875';
+  if (preview.scene === 'range') {
+    rectangle(context, '#596479', 23, 100, 35, 9);
+    rectangle(context, '#384356', 18, 107, 28, 20);
+    rectangle(context, '#9ba8bd', 40, 101, 19, 4);
+    rectangle(context, '#2e394a', 29, 126, 6, 17);
+    rectangle(context, '#343e4d', x + 2, y - 34, 25, 72);
+    rectangle(context, surface, x, y - 29, 15, 60);
+    rectangle(context, '#abb1bb', x, y - 27, 2, 55);
+    for (let i = 0; i < 6; i++) rectangle(context, '#252d38', x + 7, y - 22 + 9 * i, 8, 1);
+    rectangle(context, '#525c6b', x + 8, y + 38, 9, 7);
+  } else {
+    rectangle(context, '#2e3746', x - 43, y + 9, 86, 18);
+    rectangle(context, surface, x - 36, y, 72, 12);
+    rectangle(context, '#8398a8', x - 35, y, 70, 1);
+    for (let i = 0; i < 12; i++) rectangle(context, '#222d3e', x - 31 + 5 * i, y + 4 + i * 7 % 6, 2, 1);
+  }
+}
+
 export function drawSampleScene(canvas, preview, origin, time) {
+  if (preview.scene === 'range' || preview.scene === 'surface') {
+    testChamber(canvas, preview);
+    return;
+  }
   if (preview.scene === 'puzzle') {
     puzzleBoard(canvas, preview);
     return;
@@ -91,7 +138,7 @@ export function drawSampleScene(canvas, preview, origin, time) {
     return;
   }
   drawTerrain(canvas, undefined, 0, origin);
-  if (preview.scene !== 'targets') return;
+  if (preview.scene !== 'targets' && preview.scene !== 'crowd') return;
   for (const entity of preview.entities) {
     rectangle(context, '#1b2241', entity.x - 5, entity.y - 6, 11, 18);
     rectangle(context, '#9987cc', entity.x - 4, entity.y - 5, 9, 9);
