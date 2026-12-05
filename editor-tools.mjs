@@ -1,4 +1,4 @@
-export const statementNames = ['gspec', 'effect', 'pulse', 'sound', 'cinematic', 'storm', 'timeline', 'input', 'cue', 'key', 'impact'];
+export const statementNames = ['gspec', 'effect', 'pulse', 'sound', 'cinematic', 'storm', 'timeline', 'input', 'cue', 'variant', 'key', 'impact'];
 
 export function offsetAt(text, line, column) {
   const lines = text.split('\n');

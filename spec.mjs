@@ -50,6 +50,7 @@ export const keyProperties = ['size', 'opacity', 'bloom', 'direction', 'gain', '
 const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness', 'trailLength', 'bloom',
   'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape'];
 const audioFields = ['audio', 'gain', 'pitch', 'sample', 'delay', 'attack', 'release', 'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'mute'];
+const cueSettings = ['at', 'every', 'count', 'target', 'lifetime', 'spread', ...visualFields, ...audioFields];
 
 const parameters = {
   pulse: ['color', 'speed', 'duration', 'width'],
@@ -58,13 +59,14 @@ const parameters = {
   storm: ['bolts', 'reach', 'stagger', 'forks'],
   input: ['name', 'default', 'min', 'max'],
   timeline: ['length', 'loop', 'seed'],
-  cue: ['name', 'at', 'every', 'count', 'target', 'lifetime', 'spread', ...visualFields, ...audioFields],
+  cue: ['name', ...cueSettings],
+  variant: ['name', 'cue', ...cueSettings],
   key: ['cue', 'property', 'at', 'value', 'ease'],
   impact: ['at', 'hold', 'shake'],
 };
 
 const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount']);
-const repeatable = new Set(['input', 'cue', 'key', 'impact']);
+const repeatable = new Set(['input', 'cue', 'variant', 'key', 'impact']);
 const enumValues = {
   loop: ['true', 'false'],
   sampleLoop: ['true', 'false'],
@@ -117,6 +119,13 @@ export function resolveCueValues(cue, inputs) {
     result[key] = integerSettings.has(key) ? Math.floor(bounded) : bounded;
   }
   return result;
+}
+
+export function variantCues(effect, name) {
+  const variants = (effect.variants ?? []).filter((variant) => variant.name === name);
+  if (!variants.length) return effect.cues;
+  const byCue = new Map(variants.map(({ cue, overrides }) => [cue, overrides]));
+  return effect.cues.map((cue) => ({ ...cue, ...byCue.get(cue.name) }));
 }
 
 function parseValue(key, value, line, column, allowReference = false) {
@@ -199,6 +208,7 @@ export function parseSpec(source) {
 
   const inputs = {};
   const cues = [];
+  const variants = [];
   const keys = [];
   const impacts = [];
   for (const { name: command, line, assignments } of commands) {
@@ -215,11 +225,12 @@ export function parseSpec(source) {
       const [, key, value] = pair;
       if (!expected.includes(key)) throw new SpecError(number, `${command}에 ${key} 설정은 없습니다.`, column);
       if (Object.hasOwn(values, key)) throw new SpecError(number, `${key}는 한 번만 설정하세요.`, column);
-      values[key] = parseValue(key, value, number, column + key.length + 1, command === 'cue');
+      values[key] = parseValue(key, value, number, column + key.length + 1, command === 'cue' || command === 'variant');
     }
 
     const resolved = { ...optional[command], ...values };
-    const missing = expected.filter((key) => !Object.hasOwn(resolved, key));
+    const required = command === 'variant' ? ['name', 'cue'] : expected;
+    const missing = required.filter((key) => !Object.hasOwn(resolved, key));
     if (missing.length) throw new SpecError(line, `${missing.join(', ')} 값을 입력하세요.`);
 
     if (command === 'input') {
@@ -231,6 +242,10 @@ export function parseSpec(source) {
       if (resolved.visual === 'none' && resolved.audio === 'none') throw new SpecError(line, 'cue에는 시각 효과 또는 소리가 필요합니다.');
       if (resolved.audio === 'sample' && !resolved.sample) throw new SpecError(line, 'audio=sample에는 sample 경로가 필요합니다.');
       cues.push({ ...resolved, line });
+    } else if (command === 'variant') {
+      const { name, cue, ...overrides } = resolved;
+      if (name === 'base') throw new SpecError(line, 'base는 기본 레이어에 예약된 이름입니다.');
+      variants.push({ name, cue, overrides, line });
     } else if (command === 'key') {
       keys.push({ ...resolved, value: parseValue(resolved.property, resolved.value, line, 1), line });
     } else if (command === 'impact') {
@@ -240,28 +255,42 @@ export function parseSpec(source) {
     }
   }
 
-  if (cues.length || effect.timeline || keys.length || impacts.length) {
+  if (cues.length || effect.timeline || keys.length || impacts.length || variants.length) {
     if (!effect.timeline || !cues.length) throw new SpecError(footer.number, 'timeline과 하나 이상의 cue가 필요합니다.');
     if (effect.pulse || effect.sound || effect.cinematic || effect.storm) {
       throw new SpecError(footer.number, 'timeline에는 cue로 효과를 정의하세요.');
     }
-    const names = new Set();
+    const namedCues = new Map();
     const defaults = Object.fromEntries(Object.entries(inputs).map(([key, input]) => [key, input.default]));
-    for (const cue of cues) {
+    function validateCue(cue) {
       for (const value of Object.values(cue)) {
         if (typeof value === 'string' && reference.test(value) && !Object.hasOwn(inputs, value.slice(1))) {
           throw new SpecError(cue.line, `정의되지 않은 입력입니다: ${value}`);
         }
       }
       if (resolveCueValues(cue, defaults).at >= effect.timeline.length) throw new SpecError(cue.line, 'cue의 시작은 타임라인 종료보다 앞서야 합니다.');
-      if (cue.name && names.has(cue.name)) throw new SpecError(cue.line, `이미 정의된 cue입니다: ${cue.name}`);
-      if (cue.name) names.add(cue.name);
+      if (cue.audio === 'sample' && !cue.sample) throw new SpecError(cue.line, 'audio=sample에는 sample 경로가 필요합니다.');
     }
+    for (const cue of cues) {
+      validateCue(cue);
+      if (namedCues.has(cue.name)) throw new SpecError(cue.line, `이미 정의된 cue입니다: ${cue.name}`);
+      if (cue.name) namedCues.set(cue.name, cue);
+    }
+    const variantTargets = new Set();
+    for (const variant of variants) {
+      const id = `${variant.name}:${variant.cue}`;
+      const cue = namedCues.get(variant.cue);
+      if (!cue) throw new SpecError(variant.line, `변형 레이어를 찾을 수 없습니다: ${variant.cue}`);
+      if (variantTargets.has(id)) throw new SpecError(variant.line, `같은 변형 레이어가 이미 있습니다: ${id}`);
+      validateCue({ ...cue, ...variant.overrides, line: variant.line });
+      variantTargets.add(id);
+    }
+    if (variants.length) effect.variants = variants;
     effect.inputs = inputs;
     effect.cues = cues;
     const keyTimes = new Set();
     for (const key of keys) {
-      if (!names.has(key.cue)) throw new SpecError(key.line, `키프레임 레이어를 찾을 수 없습니다: ${key.cue}`);
+      if (!namedCues.has(key.cue)) throw new SpecError(key.line, `키프레임 레이어를 찾을 수 없습니다: ${key.cue}`);
       const id = `${key.cue}:${key.property}:${key.at}`;
       if (keyTimes.has(id)) throw new SpecError(key.line, '같은 위치에 키프레임이 이미 있습니다.');
       keyTimes.add(id);

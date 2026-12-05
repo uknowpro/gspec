@@ -7,7 +7,7 @@ import { planTimeline, playheadTime } from './timeline.mjs';
 import { drawCueEffects } from './visuals.mjs';
 import { decodePCM16Wav, mixTimelineChannels } from './audio.mjs';
 import { completionAt, insertStatement, offsetAt, setFirstColor, statementNames, stepFrame, writeStatementSetting } from './editor-tools.mjs';
-import { cueFields, keyProperties } from './spec.mjs';
+import { cueFields, keyProperties, variantCues } from './spec.mjs';
 import { exportEffect, layoutFrames } from './export-assets.mjs';
 import { drawSampleScene, examples, sampleScene } from './samples.mjs';
 
@@ -55,6 +55,8 @@ let diagnostic;
 let inputValues = {};
 let exportJob;
 let selectedCue = 0;
+let activeVariant = 'base';
+let alternateVariant;
 const projectFiles = projectEditor(source, (text) => {
   source.value = text;
   compile();
@@ -192,7 +194,7 @@ function updateTimeline() {
 function prepareScene(draft = effect, nextOrigin = origin) {
   const nextStorm = draft.storm ? planStorm(draft, nextOrigin) : undefined;
   const nextPreview = sampleScene(draft, nextOrigin);
-  const nextTimeline = draft.timeline ? planTimeline(draft, nextPreview, inputValues) : undefined;
+  const nextTimeline = draft.timeline ? planTimeline(draft, nextPreview, inputValues, { variant: activeVariant }) : undefined;
   const mix = nextTimeline ? mixTimelineChannels(nextTimeline, sampleRate, audioAssets) : {
     left: nextStorm ? synthesizeStorm(draft, nextStorm.strikes, sampleRate) : synthesizeEffect(draft, sampleRate),
   };
@@ -243,7 +245,7 @@ function updateControls() {
   scrub.disabled = !valid;
   get('previous-frame').disabled = !valid;
   get('next-frame').disabled = !valid;
-  get('effect-color').disabled = !valid || !explicitColor();
+  get('effect-color').disabled = !valid || activeVariant !== 'base' || !explicitColor();
   get('export-assets').disabled = !valid || preparingAudio;
   play.classList.toggle('playing', playing);
   get('play-label').textContent = playing ? '일시정지' : startAtBeginning ? '처음부터 재생' : '재생';
@@ -257,13 +259,20 @@ function showCueProperties() {
   const panel = get('layer-panel');
   const selector = get('cue-picker');
   const container = get('cue-properties');
-  const cues = valid ? effect.cues ?? [] : [];
+  const cues = valid ? variantCues(effect, activeVariant) ?? [] : [];
   panel.hidden = !cues.length;
   if (!cues.length) return;
   selectedCue = Math.min(selectedCue, cues.length - 1);
   selector.replaceChildren(...cues.map((cue, index) => new Option(cue.name || `레이어 ${index + 1}`, index)));
   selector.value = String(selectedCue);
   const cue = cues[selectedCue];
+  const variants = [...new Set((effect.variants ?? []).map(({ name }) => name))];
+  const picker = get('variant-picker');
+  picker.replaceChildren(new Option('기본', 'base'), ...variants.map((name) => new Option(name)));
+  picker.value = activeVariant;
+  get('compare-variant').disabled = !variants.length;
+  get('compare-variant').setAttribute('aria-pressed', String(activeVariant !== 'base'));
+  get('create-variant').hidden = !cue.name;
   const solo = get('solo-layer');
   solo.disabled = cue.audio === 'none';
   solo.setAttribute('aria-pressed', String(soloCue === selectedCue));
@@ -281,16 +290,39 @@ function showCueProperties() {
       control.step = field.integer ? '1' : 'any';
     }
     control.value = cue[field.key] ?? '';
+    control.disabled = activeVariant !== 'base' && !cue.name;
     label.append(`${field.key}${field.unit ? ` (${field.unit})` : ''}`, control);
     control.addEventListener('change', () => {
       if (!control.value || !control.checkValidity()) return;
       const suffix = control.type === 'number' ? field.unit ?? '' : '';
-      editCue(cue, field.key, control.value + suffix);
+      editVariantCue(cue, field.key, control.value + suffix);
     });
     return label;
   });
   container.replaceChildren(...fields);
   showKeyframes(cue);
+}
+
+function editVariantCue(cue, key, value) {
+  if (activeVariant === 'base') {
+    editCue(cue, key, value);
+    return;
+  }
+  const row = effect.variants.find(({ name, cue: target }) => name === activeVariant && target === cue.name);
+  if (row) editCue(row, key, value);
+  else {
+    source.value = insertStatement(source.value, `variant name=${activeVariant} cue=${cue.name} ${key}=${value}`);
+    source.dispatchEvent(new Event('input'));
+  }
+}
+
+function selectVariant(name) {
+  activeVariant = name;
+  if (name !== 'base') alternateVariant = name;
+  stopPlayback();
+  prepareScene();
+  showPreviewFrame();
+  showCueProperties();
 }
 
 function showKeyframes(cue) {
@@ -380,7 +412,10 @@ function compile() {
       inputValues = {};
       selectedCue = 0;
       soloCue = undefined;
+      activeVariant = 'base';
+      alternateVariant = undefined;
     }
+    if (!parsed.variants?.some(({ name }) => name === activeVariant)) activeVariant = 'base';
     prepareScene(parsed, nextOrigin);
     valid = true;
     diagnostic = undefined;
@@ -528,6 +563,24 @@ async function runExport(event) {
 source.addEventListener('input', compile);
 get('cue-picker').addEventListener('change', (event) => selectCue(Number(event.target.value), true));
 get('cue-group').addEventListener('change', showCueProperties);
+get('variant-picker').addEventListener('change', (event) => selectVariant(event.target.value));
+get('compare-variant').addEventListener('click', () => {
+  const fallback = effect.variants.find(({ name }) => name === alternateVariant) ?? effect.variants[0];
+  selectVariant(activeVariant === 'base' ? fallback.name : 'base');
+});
+get('create-variant').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const name = new FormData(event.target).get('name');
+  const cue = effect?.cues?.[selectedCue];
+  if (!valid || !cue?.name || name === 'base') return;
+  if (effect.variants?.some((row) => row.name === name)) selectVariant(name);
+  else {
+    activeVariant = alternateVariant = name;
+    source.value = insertStatement(source.value, `variant name=${name} cue=${cue.name}`);
+    source.dispatchEvent(new Event('input'));
+  }
+  event.target.reset();
+});
 get('solo-layer').addEventListener('click', () => {
   stopPlayback();
   soloCue = soloCue === selectedCue ? undefined : selectedCue;

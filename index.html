@@ -105,7 +105,13 @@
             <label>레이어 <select id="cue-picker"></select></label>
             <label>속성 <select id="cue-group"><option value="">전체</option><option value="visual">시각</option><option value="audio">사운드</option></select></label>
             <button class="button subtle compact" id="solo-layer" type="button" aria-pressed="false">사운드 솔로</button>
+            <label>변형 <select id="variant-picker"></select></label>
+            <button class="button subtle compact" id="compare-variant" type="button" aria-pressed="false">기본 / 변형 비교</button>
           </div>
+          <form class="inspector-settings" id="create-variant" hidden>
+            <label>변형 이름 <input name="name" pattern="[A-Za-z][A-Za-z0-9_\-]*" required></label>
+            <button class="button outline compact" type="submit">변형 만들기</button>
+          </form>
           <div id="cue-properties" class="cue-properties"></div>
           <div id="keyframes" class="cue-properties"></div>
           <form id="add-keyframe" class="inspector-settings" hidden>

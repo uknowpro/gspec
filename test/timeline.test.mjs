@@ -57,3 +57,21 @@ test('cue-relative keyframes and impact holds use independent clocks', () => {
   assert.equal(impactAt(plan, 176).time, 176);
   assert.equal(plan.events[0].time, 100);
 });
+
+test('named variants replace authored properties while keeping base layers independently editable', () => {
+  const source = `effect layered {
+    timeline length=1000ms
+    cue name=burst at=20ms visual=ring color=#656565
+    cue name=tone at=20ms audio=bell pitch=300Hz
+    variant name=metal cue=burst color=#5AE4FF
+    variant name=metal cue=tone pitch=1080Hz
+  }`;
+  const effect = parseSpec(source);
+  const base = planTimeline(effect);
+  const replay = planTimeline(parseSpec(source), {}, {}, { variant: 'metal' });
+  assert.equal(base.events[0].color, '#656565');
+  assert.equal(base.events[1].pitch, 300);
+  assert.equal(replay.events[0].color, '#5AE4FF');
+  assert.equal(replay.events[1].pitch, 1080);
+  assert.throws(() => parseSpec(source.replace('cue=tone pitch=1080Hz', 'cue=missing pitch=1080Hz')), /missing/);
+});

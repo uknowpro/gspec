@@ -1,4 +1,4 @@
-import { resolveCueValues } from './spec.mjs';
+import { resolveCueValues, variantCues } from './spec.mjs';
 
 const maxEvents = 10000;
 
@@ -43,7 +43,7 @@ function pointsFor(cue, count, scene, random) {
   }
 }
 
-export function planTimeline(effect, scene = {}, values = {}) {
+export function planTimeline(effect, scene = {}, values = {}, { variant } = {}) {
   const context = { width: 360, height: 200, origin: { x: 180, y: 122 }, terrain: [], entities: [], ...scene };
   const random = seededRandom(effect.timeline.seed);
   const inputs = Object.fromEntries(Object.entries(effect.inputs).map(([name, input]) => {
@@ -59,8 +59,9 @@ export function planTimeline(effect, scene = {}, values = {}) {
     (curves[key.property] ??= []).push(key);
   }
 
-  for (const [cueIndex, definition] of effect.cues.entries()) {
+  for (const [cueIndex, definition] of variantCues(effect, variant).entries()) {
     const cue = resolveCueValues(definition, inputs);
+    if (cue.visual === 'none' && cue.audio === 'none') continue;
     const count = cue.count;
     const targets = pointsFor(cue, count, context, random);
     for (const [index, point] of targets.entries()) {
