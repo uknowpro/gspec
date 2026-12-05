@@ -43,10 +43,17 @@ test('exported stems use the same attenuation and timing as the full stereo mix'
     cue name=alert at=90ms audio=bell gain=80% pan=40% duck=65%
     cue name=strike at=175ms audio=impact gain=100%
   }`));
-  const { left, right, stems } = mixTimelineChannels(plan, 8000, new Map(), { includeStems: true });
+  const { left, right, stems, groupStems } = mixTimelineChannels(plan, 8000, new Map(), { includeStems: true, includeGroupStems: true });
   assert.deepEqual([...stems.keys()], ['bed', 'alert', 'strike']);
+  assert.deepEqual([...groupStems.keys()], ['ambience', 'fx']);
+  const listed = mixTimelineChannels(plan, 8000, new Map(), { listGroupStems: true });
+  assert.deepEqual(listed.groupStemNames, ['ambience', 'fx']);
   for (const [channel, output] of [['left', left], ['right', right]]) {
-    assert.ok(output.every((sample, i) => Math.abs(sample - [...stems.values()].reduce((sum, stem) => sum + stem[channel][i], 0)) < 1e-6));
+    for (const tracks of [stems, groupStems]) {
+      const layers = [...tracks.values()];
+      assert.ok(output.every((sample, i) => Math.abs(sample - layers.reduce((sum, stem) => sum + stem[channel][i], 0)) < 1e-6));
+    }
+    assert.deepEqual(groupStems.get('ambience')[channel], stems.get('bed')[channel]);
   }
 });
 

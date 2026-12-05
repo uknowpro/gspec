@@ -216,8 +216,10 @@ async function verifyMotion(window) {
       form.elements.height.value = '70';
       form.elements.fps.value = '10';
       form.elements.stems.checked = true;
+      form.elements.groupStems.checked = true;
       form.dispatchEvent(new Event('input'));
-      await waitFor(() => !get('export-run').disabled && get('export-list').textContent.includes('audio/stems/contact_tone.wav'), 'inspect the contact stem');
+      await waitFor(() => !get('export-run').disabled && get('export-list').textContent.includes('audio/stems/contact_tone.wav')
+        && get('export-list').textContent.includes('audio/groups/fx.wav'), 'inspect the contact and group stems');
       form.requestSubmit();
       await waitFor(() => get('export-status').value.includes('완료'), 'export motion');
       return { motion: get('export-status').value };

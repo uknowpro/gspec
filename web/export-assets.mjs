@@ -1,3 +1,7 @@
+import { motionPoint } from '../runtime/motion.mjs';
+import { activeMotionTime } from '../runtime/motion-state.mjs';
+import { impactAt } from '../runtime/timeline.mjs';
+
 const textureLimit = 4096;
 const maxFrames = 5000;
 const maxPixels = 128_000_000;
@@ -106,8 +110,24 @@ function asPNG(canvas) {
   }, 'image/png'));
 }
 
+function recordMotionPoints(frame, plan) {
+  const { time } = impactAt(plan, frame.timeMs);
+  const active = plan.motions.filter((motion) => activeMotionTime(motion, time) !== undefined);
+  if (!active.length) return;
+  const names = new Set(active.map(({ name }) => name));
+  const position = (motion, local) => {
+    const { x, y } = motionPoint(motion, time, local);
+    return { x: Number((x * frame.width / plan.width).toFixed(4)), y: Number((y * frame.height / plan.height).toFixed(4)) };
+  };
+  frame.motionPivots = Object.fromEntries(active.map((motion) => [motion.name, position(motion, { x: 0, y: 0 })]));
+  const attachments = [...plan.joints.values()].filter(({ motion }) => names.has(motion));
+  if (attachments.length) frame.attachments = Object.fromEntries(
+    attachments.map((joint) => [joint.name, position(plan.motionByName.get(joint.motion), joint)]),
+  );
+}
+
 export async function exportEffect(layout, draw, options = {}) {
-  const { audio, runtime, files: extraFiles = [], signal, progress = () => {} } = options;
+  const { audio, runtime, timeline, files: extraFiles = [], signal, progress = () => {} } = options;
   const frameCanvas = document.createElement('canvas');
   frameCanvas.width = layout.width;
   frameCanvas.height = layout.height;
@@ -123,6 +143,7 @@ export async function exportEffect(layout, draw, options = {}) {
     for (const frame of layout.frames.slice(completed, completed + page.frameCount)) {
       signal?.throwIfAborted();
       draw(frameCanvas, frame.timeMs / 1000);
+      if (timeline?.motions?.length) recordMotionPoints(frame, timeline);
       context.drawImage(frameCanvas, frame.x, frame.y);
       progress(++completed, layout.frames.length);
       if (completed % 8 === 0) await new Promise((resolve) => setTimeout(resolve, 0));

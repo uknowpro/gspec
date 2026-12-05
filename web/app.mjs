@@ -1118,8 +1118,11 @@ async function describeExport() {
   summary.value = '';
   try {
     const layout = exportLayout();
-    const stems = get('export-form').elements.stems.checked && timeline
-      ? mixTimelineChannels(timeline, sampleRate, audioAssets, { listStems: true }).stemNames : [];
+    const controls = get('export-form').elements;
+    const listStems = controls.stems.checked;
+    const listGroupStems = controls.groupStems.checked;
+    const { stemNames = [], groupStemNames = [] } = timeline && (listStems || listGroupStems)
+      ? mixTimelineChannels(timeline, sampleRate, audioAssets, { listStems, listGroupStems }) : {};
     const files = layout.pages.map(({ file }) => file);
     files.push(`${layout.name}.frames.json`);
     if (samples?.length) files.push(`${layout.name}.wav`);
@@ -1128,7 +1131,7 @@ async function describeExport() {
     const destination = projectFiles.outputPath(archive) ?? `브라우저 다운로드 · ${archive}`;
     summary.value = [`${layout.frames.length}프레임 · PNG ${layout.pages.length}개 · 투명 배경`,
       ...(selection ? [`변형 ${selection.variant === 'base' ? '기본' : selection.variant} · 재질 ${selection.material ?? '전체'} · 이벤트 ${selection.event ?? '전체'}`] : []),
-      `피벗 ${layout.pivot.x}, ${layout.pivot.y}px · 전체 WAV ${samples?.length ? '포함' : '없음'} · 레이어 WAV ${stems.length}개`, destination].join('\n');
+      `피벗 ${layout.pivot.x}, ${layout.pivot.y}px · 전체 WAV ${samples?.length ? '포함' : '없음'} · 레이어 WAV ${stemNames.length}개 · 그룹 WAV ${groupStemNames.length}개`, destination].join('\n');
     if (timeline) {
       const media = mediaReferences(effect);
       if (media.spritePaths.size) {
@@ -1137,7 +1140,8 @@ async function describeExport() {
       }
       const paths = await runtimeMediaPaths(media, spriteAssets);
       if (version !== exportPreviewVersion || exportJob) return;
-      files.push(`${layout.name}.vfx.json`, ...paths, ...stems.map((name) => `audio/stems/${name}.wav`));
+      files.push(`${layout.name}.vfx.json`, ...paths, ...stemNames.map((name) => `audio/stems/${name}.wav`),
+        ...groupStemNames.map((name) => `audio/groups/${name}.wav`));
     }
     list.append(...files.map((name) => { const item = document.createElement('li'); item.textContent = name; return item; }));
     output.value = '';
@@ -1195,7 +1199,7 @@ async function runtimeMedia(effect, assets, signal) {
   return { spriteClips: Object.fromEntries([...spritePaths].map((path) => [path, clips[path]])), spriteFiles, audioFiles, files };
 }
 
-async function exportCurrent(includeStems, keepExisting = false) {
+async function exportCurrent({ includeStems, includeGroupStems, keepExisting = false }) {
   if (!valid || preparingAudio || preparingSprites || exportJob) throw new Error('이펙트 준비가 끝나지 않았습니다.');
   const output = get('export-status');
   const button = get('export-run');
@@ -1216,13 +1220,18 @@ async function exportCurrent(includeStems, keepExisting = false) {
     const media = current.timeline ? await runtimeMedia(current.effect, current.sprites, controller.signal) : { files: [] };
     const runtime = current.timeline ? serializeRuntime(current.effect, { ...current, ...media }) : undefined;
     if (runtime && (runtime.spriteClips || current.timeline.markers?.length)) layout.markers = runtimeMarkers(current.timeline, runtime.spriteClips);
-    if (current.timeline && includeStems) {
-      const { stems } = mixTimelineChannels(current.timeline, sampleRate, current.audioAssets, { includeStems: true });
-      for (const [name, { left, right }] of stems) media.files.push({ name: `audio/stems/${name}.wav`, bytes: new Uint8Array(encodeWav(left, sampleRate, right)) });
+    if (current.timeline && (includeStems || includeGroupStems)) {
+      const { stems, groupStems } = mixTimelineChannels(current.timeline, sampleRate, current.audioAssets, { includeStems, includeGroupStems });
+      for (const [directory, tracks] of [['stems', stems], ['groups', groupStems]]) {
+        for (const [name, { left, right }] of tracks ?? []) media.files.push({
+          name: `audio/${directory}/${name}.wav`, bytes: new Uint8Array(encodeWav(left, sampleRate, right)),
+        });
+      }
     }
     const archive = await exportEffect(layout, draw, {
       audio: current.samples?.length ? encodeWav(current.samples, sampleRate, current.rightSamples) : undefined,
       runtime,
+      timeline: current.timeline,
       files: media.files,
       signal: controller.signal,
       progress: (completed, total) => { output.value = `렌더링 ${completed} / ${total}`; },
@@ -1242,7 +1251,8 @@ async function runExport(event) {
   if (get('export-run').disabled) return;
   const status = get('export-status');
   try {
-    const path = await exportCurrent(event.currentTarget.elements.stems.checked);
+    const controls = event.currentTarget.elements;
+    const path = await exportCurrent({ includeStems: controls.stems.checked, includeGroupStems: controls.groupStems.checked });
     status.value = `내보내기 완료 · ${path}`;
   } catch (error) {
     status.value = error.name === 'AbortError' ? '내보내기가 취소되었습니다.' : error.message;
@@ -1270,7 +1280,7 @@ if (batchMode) window.gspecExportJob = async (job) => {
     controls.height.value = job.height ?? 200;
     controls.fps.value = job.fps ?? 30;
     controls.mode.value = job.mode ?? 'sheet';
-    return { output: await exportCurrent(job.stems === true, true) };
+    return { output: await exportCurrent({ includeStems: job.stems === true, includeGroupStems: job.groupStems === true, keepExisting: true }) };
   } catch (error) {
     return { error: error.message };
   }

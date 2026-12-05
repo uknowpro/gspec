@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { startBackend } from './backend.cjs';
 import { planRuntime } from '../runtime/runtime.mjs';
 import { mixTimelineChannels } from '../runtime/audio.mjs';
+import { motionPoint } from '../runtime/motion.mjs';
 import { encodeWav } from '../runtime/effect.mjs';
 
 const desktop = dirname(fileURLToPath(import.meta.url));
@@ -32,6 +33,15 @@ function storedFiles(archive) {
   }
   assert.equal(archive.readUInt32LE(offset), 0x02014b50);
   return files;
+}
+
+function assertWavMatches(wave, { left, right }) {
+  const expected = Buffer.from(encodeWav(left, 44100, right));
+  assert.equal(wave.length, expected.length);
+  assert.deepEqual(wave.subarray(0, 44), expected.subarray(0, 44));
+  for (let byte = 44; byte < wave.length; byte += 2) {
+    assert.ok(Math.abs(wave.readInt16LE(byte) - expected.readInt16LE(byte)) <= 1, 'Runtime mix differs from the exported WAV');
+  }
 }
 
 try {
@@ -112,12 +122,7 @@ try {
   assert.equal(payload.spriteClips['sprites/smoke-burst.sprite.json'].frames[0].duration, 38);
   assert.equal(files.get('audio/stems/report.wav').toString('ascii', 0, 4), 'RIFF');
   assert.equal(wave.readUInt16LE(22), 2);
-  const mix = mixTimelineChannels(plan);
-  const expected = Buffer.from(encodeWav(mix.left, 44100, mix.right));
-  assert.equal(wave.length, expected.length);
-  for (let byte = 44; byte < wave.length; byte += 2) {
-    assert.ok(Math.abs(wave.readInt16LE(byte) - expected.readInt16LE(byte)) <= 1, 'Runtime mix differs from the exported WAV');
-  }
+  assertWavMatches(wave, mixTimelineChannels(plan));
   console.log('Desktop visual and audio edits, variant reopen, PNG frames, stereo WAV, and runtime replay passed.');
   const motionZip = await readFile(join(project, 'gspec-output', 'signal_relay.zip'));
   const motionFiles = storedFiles(motionZip);
@@ -127,9 +132,20 @@ try {
   assert.equal(motionPlan.motionByName.get('probe').poses.find(({ x }) => x === 0).time, 1000);
   assert.equal(motionPlan.events.find(({ name }) => name === 'contact_tone').time, 1000);
   assert.equal(motionPlan.impacts[0].at, 1000);
+  const contactFrame = motionFrames.frames.find(({ timeMs }) => timeMs === 1000);
+  const probe = motionPlan.motionByName.get('probe');
+  const toCell = ({ x, y }) => ({
+    x: Number((x * contactFrame.width / motionPlan.width).toFixed(4)),
+    y: Number((y * contactFrame.height / motionPlan.height).toFixed(4)),
+  });
+  assert.deepEqual(contactFrame.motionPivots.probe, toCell(motionPoint(probe, 1000, { x: 0, y: 0 })));
+  assert.deepEqual(contactFrame.attachments.probe_tip, toCell(motionPoint(probe, 1000, motionPlan.joints.get('probe_tip'))));
+  assert.notDeepEqual(contactFrame.attachments, motionFrames.frames.find(({ timeMs }) => timeMs === 900).attachments);
   const motionStem = motionFiles.get('audio/stems/contact_tone.wav');
   assert.ok(motionStem.subarray(44, 44 + 44100 * 4).every((sampleByte) => sampleByte === 0));
   assert.ok(motionStem.subarray(44 + 44100 * 4, 44 + 44125 * 4).some((sampleByte) => sampleByte !== 0));
+  const { groupStems } = mixTimelineChannels(motionPlan, 44100, new Map(), { includeGroupStems: true });
+  assertWavMatches(motionFiles.get('audio/groups/fx.wav'), groupStems.get('fx'));
   if (process.env.GSPEC_SMOKE_MOTION_ZIP) await writeFile(process.env.GSPEC_SMOKE_MOTION_ZIP, motionZip, { flag: 'wx' });
   console.log('Editing a shared contact marker moved the pose, impact and WAV onset in the exported archive.');
 
@@ -137,7 +153,7 @@ try {
   await writeFile(join(project, 'signal_relay.gspec'), motionSource);
   const jobFile = join(project, 'gspec-jobs.json');
   const exportJob = { file: 'signal_relay.gspec', width: 120, height: 70, fps: 10 };
-  await writeFile(jobFile, JSON.stringify({ project: '.', jobs: [exportJob, { ...exportJob, variant: 'backup', stems: true }] }));
+  await writeFile(jobFile, JSON.stringify({ project: '.', jobs: [exportJob, { ...exportJob, variant: 'backup', stems: true, groupStems: true }] }));
   const batchExit = await new Promise((resolve, reject) => {
     const child = spawn(executable, ['--batch-export', jobFile], { windowsHide: true, stdio: 'inherit' });
     const timeout = setTimeout(() => child.kill(), 40000);
@@ -149,6 +165,7 @@ try {
   const backup = storedFiles(await readFile(join(project, 'gspec-output', 'signal_relay--backup.zip')));
   assert.equal(JSON.parse(backup.get('signal_relay--backup.frames.json')).selection.variant, 'backup');
   assert.equal(backup.get('audio/stems/contact_tone.wav').toString('ascii', 0, 4), 'RIFF');
+  assert.equal(backup.get('audio/groups/fx.wav').toString('ascii', 0, 4), 'RIFF');
   console.log('Batch export protected the existing ZIP and rendered the next variant.');
 } finally {
   if (dirname(project) !== cache || !basename(project).startsWith('desktop-smoke-')) throw new Error('Unexpected smoke project path.');
