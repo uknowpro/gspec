@@ -27,16 +27,20 @@ The read-only call analysis mapped PE32 virtual addresses to disk offsets, match
 
 The confirmed calls to screen freeze carry one numeric argument each. The electromagnet call supplies 10, the secondary ability supplies 22, and the three animation calls supply 18, 8, and 10. These are stored call arguments. Their units, activation frequency, and wall-clock duration remain unverified.
 
-The `SCPT` directory has 587 script names with distinct code IDs, including `player_attack`, `player_rolling`, `player_airdodge`, `player_animation`, `screen_shake`, `screen_freeze`, and `play_sound_materialbounce`. The `SPRT` table stores separate unarmed running clips. Its frame-count and playback-rate fields report the following values. The time values use only the stored frame count divided by nominal asset FPS. Actual gameplay can override playback or leave a clip before it finishes. [Reference parser](https://github.com/UnderminersTeam/UndertaleModTool/blob/master/UndertaleModLib/Models/UndertaleSprite.cs#L551)
+The `SCPT` directory has 587 script names with distinct code IDs, including `player_attack`, `player_rolling`, `player_airdodge`, `player_animation`, `screen_shake`, `screen_freeze`, and `play_sound_materialbounce`. The `SPRT` table stores separate unarmed running clips. The following values use the stored playback rate and frame count. `GEN8` declares 60 FPS and all 193 room speed fields read zero. The nominal lengths for the two game-step clips use that 60 FPS setting. Gameplay can override playback or leave a clip before it finishes. [Sprite fields](https://github.com/UnderminersTeam/UndertaleModTool/blob/master/UndertaleModLib/Models/UndertaleSprite.cs#L551) · [General settings](https://github.com/UnderminersTeam/UndertaleModTool/blob/master/UndertaleModLib/Models/UndertaleGeneralInfo.cs#L596)
 
-| Unarmed clip | Frames | Stored rate | Nominal asset length |
-| --- | --- | --- | --- |
-| Idle | 11 | 15 FPS | 733 ms |
-| Run entry | 4 | 15 FPS | 267 ms |
-| Run loop | 10 | 15 FPS | 667 ms |
-| Run exit | 5 | 15 FPS | 333 ms |
-| Roll | 7 | 1 frame per game step | Depends on game-step timing |
-| Jump | 4 | 1 frame per game step | Depends on game-step timing |
+| Unarmed clip | Frames | Stored rate | Nominal asset length | Canvas and origin, in pixels |
+| --- | --- | --- | --- | --- |
+| Idle | 11 | 15 FPS | 733 ms | 36 × 35 at (18, 35) |
+| Run entry | 4 | 15 FPS | 267 ms | 44 × 32 at (22, 32) |
+| Run loop | 10 | 15 FPS | 667 ms | 44 × 32 at (22, 32) |
+| Run exit | 5 | 15 FPS | 333 ms | 52 × 36 at (26, 36) |
+| Roll | 7 | 1 frame per game step | 117 ms at 60 steps/s | 48 × 33 at (24, 33) |
+| Jump | 4 | 1 frame per game step | 67 ms at 60 steps/s | 32 × 42 at (16, 42) |
+
+The six origins sit at the center of the bottom edge. Their frame texture rectangles preserve that bottom edge across all 41 cels. This records asset alignment. Foot placement and world-space jitter still require evidence about poses and runtime transforms. [Texture page fields](https://github.com/UnderminersTeam/UndertaleModTool/blob/master/UndertaleModLib/Models/UndertaleTexturePageItem.cs#L97)
+
+The 883 sound records use five groups. The default group has 510 entries, Ambience 44, Bosses 144, NPC 165, and Bikes 20. The two player-roll assets are 1,108 ms and 550 ms long at 44.1 kHz stereo. The rubble and glass bounce entries resolve to byte-identical 191 ms mono WAVs at 44.1 kHz. Their measured power-weighted spectral centroid is 3,380 Hz, using 1,024-sample Hann windows with 50% overlap. These figures describe embedded files. Event onset, runtime pitch, and mixing remain unmeasured. [Sound fields](https://github.com/UnderminersTeam/UndertaleModTool/blob/master/UndertaleModLib/Models/UndertaleSound.cs#L174)
 
 | Static lead | GSpec implementation | Evidence gap |
 | --- | --- | --- |
@@ -64,7 +68,7 @@ Askiisoft describes close, fast action and acrobatic combat. Devolver identifies
 | 23–25 | Timeline, reference analysis, and comparison | Pose rows, tracks per state visit, multi-cue edits, clip splitting, undo and redo, timing CSV, marker-aligned A/B, and annotated local video sync are implemented. |
 | 26–27 | Demo and genre validation | Signal Relay, Inspection Cycle, Recovery Drill, Pressure Front, and Landing Profile cover synchronized contact, conditional states, branch-specific audio and visuals, wide areas, and material-dependent landings. The genre regression also exercises projectiles, board feedback, environmental transitions, and physical contact. |
 | 28 | Engine exports | The archive includes motion and timing JSON, baked per-frame pivots and joints, and optional group and cue WAVs. One 23-frame ZIP passed Godot 4.7.2 and Unity 6000.6.8f1 import, including a group WAV in Unity. Desktop batch export verified variant generation and existing-file protection. |
-| 29–30 | Regression, cross-platform checks, and release | Go, 65 Node tests, Windows Electron, and the Edge checks passed locally. The state and export builds passed packaged smoke checks on Windows, macOS, and Linux. Final release checks pending. [State CI](https://github.com/uknowpro/gspec/actions/runs/47539488014) · [Export CI](https://github.com/uknowpro/gspec/actions/runs/47539977383) |
+| 29–30 | Regression, cross-platform checks, and release | Go, 65 Node tests, Windows Electron, and the Edge checks passed locally. The application builds passed packaged smoke checks on Windows, macOS, and Linux. Final release checks pending. [State CI](https://github.com/uknowpro/gspec/actions/runs/47539488014) · [Export CI](https://github.com/uknowpro/gspec/actions/runs/47539977383) · [Preview CI](https://github.com/uknowpro/gspec/actions/runs/47540524300) |
 
 In the default Recovery Drill scene, Edge displayed the two shield visits at 390–650 ms and 2180–2400 ms. Selecting the second visit moved the playhead to 2180 ms. Replacing the signals changed the shield track to one visit at 520–800 ms.
 
@@ -91,10 +95,10 @@ The five columns follow each stage's original item order. **Verified** means the
 | 04 Attack and chaining | Open · Windup, contact, and recovery frames | Partial · Momentum call | Open · Effect angle and coverage | Partial · Attack and contact routines mapped | Partial · Queued attack cue in the executable |
 | 05 Evasion and projectiles | Partial · Separate roll and dodge routines | Open · Threat warning onset | Open · Visible projectile length | Partial · Public deflection description | Open · Near/far warning readability |
 | 06 Recoil and failure | Open · Contact-to-reaction delay | Partial · Hurt and ragdoll routines | Partial · Collision checks in player ragdoll | Partial · Death handler and its visual/audio calls | Open · Restart and control-return timing |
-| 07 Pixel motion | Open · Pose silhouettes | Partial · Frame counts and stored rates | Partial · Trail calls identified | Open · Pivot jitter | Open · Character, effect, and background contrast |
+| 07 Pixel motion | Open · Pose silhouettes | Partial · Frame counts and stored rates | Partial · Trail calls identified | Partial · Bottom-center origins and texture alignment, runtime jitter open | Open · Character, effect, and background contrast |
 | 08 Time effects | Partial · Time-manipulation routine | Partial · Screen-freeze call arguments | Open · Relative rates by layer | Partial · Separate freeze and camera routines | Open · Hit stop overlapping slowdown |
 | 09 Camera | Open · Follow threshold | Open · Look-ahead | Partial · Directional shake call | Open · Parallax and foreground occlusion | Open · Transition framing |
-| 10 Sound | Partial · Animation and sound call relationships | Partial · Material sound dispatch | Partial · Distinct sound calls in evasion and failure code | Open · Pitch and filtering during time manipulation | Open · Overlap with music |
+| 10 Sound | Partial · Animation and sound call relationships | Partial · Material dispatch and measured embedded bounce WAVs | Partial · Distinct sound calls and roll asset lengths | Open · Pitch and filtering during time manipulation | Open · Overlap with music |
 | 11 Motion language | Verified · Named motion and sprite | Verified · Per-cel duration | Verified · Named timeline and sprite markers | Verified · Once, loop, hold, ping-pong | Verified · Every bundled spec parses |
 | 12 State conditions | Verified · States and transitions | Verified · Event and speed thresholds | Partial · Minimum lock before interruption | Verified · Buffered signals in Inspection Cycle | Partial · Scene anchors can rebind motion, multi-character fixture open |
 | 13 Motion coordinates | Verified · Moving joints | Partial · Stationary and moving poses, direct comparison open | Verified · Position, rotation, and scale | Verified · Joint-following effects | Partial · Flip and offset tests, combined direction fixture open |
