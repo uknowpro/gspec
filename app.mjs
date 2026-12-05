@@ -32,6 +32,7 @@ let timeline;
 let previewScene;
 let samples;
 let rightSamples;
+let mixStats;
 let soloCue;
 let valid = false;
 let origin = defaultOrigin;
@@ -128,9 +129,13 @@ function drawWaveform() {
 
 function render() {
   let phase = '지형 미리보기';
+  const metrics = get('effect-metrics');
+  metrics.hidden = !timeline;
   if (timeline) {
     if (!transparent) drawSampleScene(terrain, previewScene, origin, position);
-    drawCueEffects(terrain, timeline, position * 1000, { transparent });
+    const { active, total } = drawCueEffects(terrain, timeline, position * 1000, { transparent });
+    const stats = `시각 ${active}/${total} · 최대 동시 발음 ${mixStats.voices}/${timeline.voiceLimit} · 생략 ${mixStats.dropped} · 보정 전 피크 ${Math.round(mixStats.peak * 100)}%`;
+    if (metrics.value !== stats) metrics.value = stats;
     phase = timeline.loop ? '반복 타임라인' : '이펙트 타임라인';
   } else if (storm) {
     drawStorm(terrain, effect, storm, position, { transparent });
@@ -215,6 +220,7 @@ function prepareScene(draft = effect, nextOrigin = origin) {
   timeline = nextTimeline;
   previewScene = nextPreview;
   ({ left: samples, right: rightSamples } = mix);
+  mixStats = mix;
   loadAudioAssets(++audioLoad);
 }
 
@@ -236,7 +242,8 @@ async function loadAudioAssets(generation) {
   audioStatus.textContent = sampleNotice;
   audioStatus.hidden = !sampleNotice;
   preparingAudio = false;
-  ({ left: samples, right: rightSamples } = mixTimelineChannels(timeline, sampleRate, audioAssets));
+  mixStats = mixTimelineChannels(timeline, sampleRate, audioAssets);
+  ({ left: samples, right: rightSamples } = mixStats);
   updateTimeline();
   updateControls();
 }

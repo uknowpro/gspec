@@ -114,6 +114,8 @@ kbd { color: #aaa4bd; font: 10px var(--mono); border: 1px solid #3a344a; border-
 .inspector-inputs:not(:empty) { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 8px; }
 .inspector-inputs output { color: var(--violet); font-family: var(--mono); }
 .timeline-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 9px; }
+.effect-metrics { color: var(--muted); font-size: 0.72rem; margin-block-end: 8px; }
+.effect-metrics:not([hidden]) { display: block; }
 .timeline-tools { display: flex; align-items: center; gap: 5px; }
 .timeline-tools .compact { min-height: 23px; padding-inline: 5px; }
 .timeline h3 { font-size: 12px; }

@@ -49,3 +49,15 @@ test('delays and pans a filtered layer, with a preview-only solo and interleaved
   assert.equal(wav.getInt16(44 + 300 * 4, true), 0);
   assert.notEqual(wav.getInt16(46 + 300 * 4, true), 0);
 });
+
+test('voice budget caps the mix across a looping timeline seam', () => {
+  const effect = parseSpec(`effect budget {
+    timeline length=200ms loop=true voiceLimit=2
+    cue at=15ms count=3 lifetime=40ms audio=bell
+    cue at=180ms lifetime=80ms audio=bell
+  }`);
+  const mixed = mixTimelineChannels(planTimeline(effect), 8000);
+  assert.equal(mixed.voices, 2);
+  assert.equal(mixed.dropped, 2);
+  assert.ok(mixed.left.slice(0, 120).every((sample) => sample === 0));
+});

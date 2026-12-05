@@ -7,11 +7,15 @@ function oscillator(frequency, time) {
   return Math.sin(frequency * tau * time);
 }
 
-function makeVoice(event, rate, source) {
+function voiceSeconds(event, source) {
   const speed = 2 ** ((event.tune ?? 0) / 12);
   const sourceDuration = source ? source.samples.length / source.rate / speed : voiceLength[event.audio] ?? 0;
-  const maximum = Math.max(0, (event.lifetime - (event.delay ?? 0)) / 1000);
-  const seconds = source && event.sampleLoop && source.samples.length ? maximum : Math.min(maximum, sourceDuration);
+  const maximum = Math.max(0, ((event.activeFor ?? event.lifetime) - (event.delay ?? 0)) / 1000);
+  return source && event.sampleLoop && source.samples.length ? maximum : Math.min(maximum, sourceDuration);
+}
+
+function makeVoice(event, rate, source, seconds) {
+  const speed = 2 ** ((event.tune ?? 0) / 12);
   const voice = new Float32Array(Math.round(seconds * rate));
   const random = seededRandom(event.seed);
   const basePitch = event.pitch ?? 370 + event.seed % 250;
@@ -72,16 +76,38 @@ export function mixTimelineAudio(plan, rate = 44100, assets = new Map()) {
 
 export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), { solo } = {}) {
   const audible = plan.events.filter((event) => event.audio !== 'none' && !event.mute && (solo === undefined || event.id.split(':')[0] === String(solo)));
-  if (!audible.length) return { left: new Float32Array(0), right: null, peak: 0 };
+  if (!audible.length) return { left: new Float32Array(0), right: null, peak: 0, voices: 0, dropped: 0 };
   const output = new Float32Array(Math.round(plan.duration * rate / 1000));
   const right = audible.some((event) => event.pan) ? new Float32Array(output.length) : null;
+  const width = Math.max(1, Math.round(rate * 0.005));
+  const occupancy = new Uint8Array(Math.ceil(output.length / width));
+  const limit = plan.voiceLimit ?? 48;
+  let voices = 0;
+  let dropped = 0;
 
-  for (const event of audible) {
-    const source = assets.get(event.sample);
-    if (event.audio === 'sample' && !source) continue;
-    const voice = makeVoice(event, rate, source);
-    const start = Math.round((event.time + (event.delay ?? 0)) * rate / 1000);
-    const count = plan.loop ? voice.length : Math.min(voice.length, output.length - start);
+  const scheduled = audible.map((event) => ({ event, start: Math.round((event.time + (event.delay ?? 0)) * rate / 1000) }))
+    .sort((a, b) => a.start - b.start);
+  for (const { event, start } of scheduled) {
+    const source = event.audio === 'sample' ? assets.get(event.sample) : undefined;
+    if (event.audio === 'sample' && !source?.samples.length) continue;
+    const seconds = voiceSeconds(event, source);
+    const length = Math.round(seconds * rate);
+    const count = plan.loop ? length : Math.min(length, output.length - start);
+    if (count <= 0 || !output.length) continue;
+    const offset = start % output.length;
+    const end = Math.min(output.length, offset + count);
+    const first = Math.floor(offset / width);
+    const last = Math.ceil(end / width);
+    const wrap = Math.min(first, Math.ceil((offset + count - end) / width));
+    const ranges = [[first, last], [0, wrap]];
+    if (ranges.some(([from, to]) => occupancy.subarray(from, to).some((count) => count >= limit))) {
+      dropped++;
+      continue;
+    }
+    for (const [from, to] of ranges) {
+      for (let block = from; block < to; block++) voices = Math.max(voices, ++occupancy[block]);
+    }
+    const voice = makeVoice(event, rate, source, seconds);
     const pan = (event.pan ?? 0) / 100;
     const leftGain = 1 - Math.max(0, pan);
     const rightGain = 1 + Math.min(0, pan);
@@ -102,7 +128,7 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), { so
     output[index] *= endFade * normalization;
     if (right) right[index] *= endFade * normalization;
   }
-  return { left: output, right, peak };
+  return { left: output, right, peak, voices, dropped };
 }
 
 export function decodePCM16Wav(bytes) {

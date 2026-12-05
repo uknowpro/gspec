@@ -45,6 +45,8 @@ const ranges = {
   tune: [-24, 24, 'st'],
   offsetX: [-2048, 2048, 'px'],
   offsetY: [-2048, 2048, 'px'],
+  visualLimit: [1, 2000, ''],
+  voiceLimit: [1, 128, ''],
 };
 
 export const keyProperties = ['size', 'opacity', 'bloom', 'direction', 'gain', 'pitch'];
@@ -52,7 +54,7 @@ export const keyProperties = ['size', 'opacity', 'bloom', 'direction', 'gain', '
 const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness', 'trailLength', 'bloom',
   'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape'];
 const audioFields = ['audio', 'gain', 'pitch', 'sample', 'delay', 'attack', 'release', 'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'mute'];
-const sharedFields = ['at', 'every', 'count', 'target', 'spread', 'lifetime', 'when', 'material', 'facing', 'offsetX', 'offsetY'];
+const sharedFields = ['at', 'every', 'count', 'target', 'spread', 'lifetime', 'when', 'material', 'facing', 'offsetX', 'offsetY', 'overlap'];
 const cueSettings = [...sharedFields, ...visualFields, ...audioFields];
 export const materials = ['stone', 'metal', 'wood', 'dirt', 'water', 'glass'];
 
@@ -62,14 +64,14 @@ const parameters = {
   cinematic: ['windup', 'hitstop', 'shake', 'sparks', 'afterglow'],
   storm: ['bolts', 'reach', 'stagger', 'forks'],
   input: ['name', 'default', 'min', 'max'],
-  timeline: ['length', 'loop', 'seed'],
+  timeline: ['length', 'loop', 'seed', 'visualLimit', 'voiceLimit'],
   cue: ['name', ...cueSettings],
   variant: ['name', 'cue', ...cueSettings],
   key: ['cue', 'property', 'at', 'value', 'ease'],
   impact: ['at', 'hold', 'shake'],
 };
 
-const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount']);
+const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit']);
 const repeatable = new Set(['input', 'cue', 'variant', 'key', 'impact']);
 const enumValues = {
   loop: ['true', 'false'],
@@ -79,6 +81,7 @@ const enumValues = {
   target: ['origin', 'line', 'area', 'nearest', 'attached', 'screen', 'terrain', 'impact'],
   material: ['any', ...materials],
   facing: ['absolute', 'relative'],
+  overlap: ['stack', 'restart', 'ignore'],
   visual: ['none', 'ring', 'flash', 'glow', 'particles', 'trail', 'arc', 'bolt', 'rain'],
   audio: ['none', 'impact', 'thunder', 'bell', 'rain', 'whoosh', 'sample'],
   blend: ['auto', 'normal', 'add', 'screen', 'multiply'],
@@ -94,7 +97,7 @@ const optional = {
     size: 16, opacity: 100, spread: 40, gain: 80, pitch: null, sample: null, blend: 'auto', thickness: null, trailLength: null,
     bloom: null, amount: 17, direction: 0, cone: 360, speedMin: null, speedMax: null, gravity: null, spin: 0, lifeSpread: 0, shape: 'streak',
     delay: 0, attack: 1.67, release: 7.14, filter: 'none', cutoff: 1800, pan: 0, tune: 0, sampleLoop: false, mute: false,
-    when: 'any', material: 'any', facing: 'absolute', offsetX: 0, offsetY: 0 },
+    when: 'any', material: 'any', facing: 'absolute', offsetX: 0, offsetY: 0, overlap: 'stack' },
 };
 
 export class SpecError extends Error {
@@ -235,7 +238,7 @@ export function parseSpec(source) {
     }
 
     const resolved = { ...optional[command], ...values };
-    const required = command === 'variant' ? ['name', 'cue'] : expected;
+    const required = { variant: ['name', 'cue'], timeline: ['length'] }[command] ?? expected;
     const missing = required.filter((key) => !Object.hasOwn(resolved, key));
     if (missing.length) throw new SpecError(line, `${missing.join(', ')} 값을 입력하세요.`);
 

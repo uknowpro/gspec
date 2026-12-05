@@ -38,7 +38,7 @@ test('nearest selects unique reachable targets in increasing distance order', ()
   });
   assert.deepEqual(plan.events.map(({ entity, time }) => [entity, time]), [['a', 10], ['b', 40]]);
 });
-import { impactAt, valueAt } from '../timeline.mjs';
+import { impactAt, valueAt, visibilityAt } from '../timeline.mjs';
 
 test('cue-relative keyframes and impact holds use independent clocks', () => {
   const spec = parseSpec(`effect hit {
@@ -97,4 +97,19 @@ test('runtime scene bindings use event, material, direction, target state and no
   assert.equal(arc.entity, 'live');
   assert.deepEqual([follow.entity, follow.follows], ['player', true]);
   assert.deepEqual(planTimeline(effect, { ...scene, event: 'reload' }).events.map(({ name }) => name), ['prepare']);
+});
+
+test('dense plans bound visible layers and apply per-point retrigger policies', () => {
+  const effect = parseSpec(`effect crowd {
+    timeline length=3000ms visualLimit=3
+    cue name=spawn at=10ms every=1ms count=500 lifetime=1000ms target=area visual=particles
+    cue name=replace at=600ms every=20ms count=3 lifetime=90ms overlap=restart visual=ring
+    cue name=hold at=600ms every=20ms count=3 lifetime=90ms overlap=ignore visual=flash
+  }`);
+  const plan = planTimeline(effect);
+  assert.equal(visibilityAt(plan, 550).total, 500);
+  assert.equal(visibleEvents(plan, 550).length, 3);
+  assert.deepEqual(plan.events.filter(({ name }) => name === 'replace').map(({ activeFor }) => activeFor), [20, 20, 90]);
+  assert.equal(plan.events.filter(({ name }) => name === 'hold').length, 1);
+  assert.deepEqual(visibleEvents(plan, 550), visibleEvents(planTimeline(effect), 550));
 });

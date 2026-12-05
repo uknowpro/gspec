@@ -54,7 +54,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant } = {}) 
     return [name, Math.max(input.min, Math.min(value, input.max))];
   }));
   const events = [];
-  const { length, loop } = effect.timeline;
+  const { length, loop, visualLimit = 500, voiceLimit = 48 } = effect.timeline;
   const curvesByCue = new Map();
   for (const key of effect.keyframes ?? []) {
     if (!curvesByCue.has(key.cue)) curvesByCue.set(key.cue, {});
@@ -73,11 +73,21 @@ export function planTimeline(effect, scene = {}, values = {}, { variant } = {}) 
     const offsetY = (cue.offsetX ?? 0) * Math.sin(radians) + (cue.offsetY ?? 0) * Math.cos(radians);
     const count = cue.count;
     const targets = pointsFor(cue, count, context, random);
+    const lastByPoint = new Map();
+    const firstByPoint = new Map();
+    const lifetime = loop ? Math.min(length, cue.lifetime) : cue.lifetime;
     for (const [index, point] of targets.entries()) {
       const time = cue.at + index * cue.every;
       if (time >= length) break;
       if (events.length >= maxEvents) throw new RangeError('타임라인에 예약된 이벤트가 너무 많습니다.');
-      events.push({
+      const seed = Math.floor(random() * 4294967296);
+      const pointKey = point.id ?? `${point.x}:${point.y}`;
+      const previous = lastByPoint.get(pointKey);
+      if (previous && time < previous.time + previous.lifetime && cue.overlap === 'ignore') continue;
+      if (previous && time < previous.time + previous.lifetime && cue.overlap === 'restart') {
+        previous.activeFor = time - previous.time;
+      }
+      const event = {
         ...cue,
         curves: curvesByCue.get(cue.name),
         id: `${cueIndex}:${index}`, name: cue.name || null, time,
@@ -87,14 +97,25 @@ export function planTimeline(effect, scene = {}, values = {}, { variant } = {}) 
         fromY: (cue.target === 'nearest' ? targets[index - 1] ?? context.origin : point).y + offsetY,
         visual: cue.visual, audio: cue.audio, size: cue.size, color: cue.color,
         gain: cue.gain / 100, pitch: cue.pitch, sample: cue.sample,
-        opacity: cue.opacity / 100, lifetime: loop ? Math.min(length, cue.lifetime) : cue.lifetime,
-        seed: Math.floor(random() * 4294967296),
-      });
+        opacity: cue.opacity / 100, lifetime, activeFor: lifetime, seed,
+      };
+      events.push(event);
+      if (cue.overlap === 'restart' || cue.overlap === 'ignore') {
+        lastByPoint.set(pointKey, event);
+        if (!firstByPoint.has(pointKey)) firstByPoint.set(pointKey, event);
+      }
+    }
+    if (loop) for (const [point, last] of lastByPoint) {
+      const recurringStart = firstByPoint.get(point).time + length;
+      last.activeFor = Math.min(last.activeFor, recurringStart - last.time);
     }
   }
 
   events.sort((left, right) => left.time - right.time);
-  return { duration: length, loop, width: context.width, height: context.height, events, impacts: effect.impacts ?? [] };
+  const visualEvents = events.filter((event) => event.visual !== 'none' && event.activeFor > 0);
+  const visualWindow = visualEvents.reduce((maximum, event) => Math.max(maximum, event.activeFor), 0);
+  return { duration: length, loop, width: context.width, height: context.height, events, impacts: effect.impacts ?? [],
+    visualLimit, voiceLimit, visualEvents, visualWindow };
 }
 
 const easings = {
@@ -139,16 +160,35 @@ export function playheadTime(plan, milliseconds) {
 }
 
 export function visibleEvents(plan, milliseconds) {
+  return visibilityAt(plan, milliseconds).visible;
+}
+
+function firstAtOrAfter(events, time) {
+  let left = 0;
+  let right = events.length;
+  while (left < right) {
+    const middle = (left + right) >>> 1;
+    if (events[middle].time < time) left = middle + 1;
+    else right = middle;
+  }
+  return left;
+}
+
+export function visibilityAt(plan, milliseconds) {
   const time = playheadTime(plan, milliseconds);
+  const events = plan.visualEvents ?? plan.events;
+  const window = plan.visualWindow ?? plan.duration;
   const result = [];
-  const previousCycle = plan.loop;
-  for (const event of plan.events) {
-    if (event.visual === 'none') continue;
-    const age = time - event.time;
-    if (age >= 0 && age < event.lifetime) result.push({ event, age });
-    if (previousCycle && age + plan.duration >= 0 && age + plan.duration < event.lifetime) {
-      result.push({ event, age: age + plan.duration });
+  function collect(at) {
+    for (let index = firstAtOrAfter(events, at - window); index < events.length; index++) {
+      const event = events[index];
+      const age = at - event.time;
+      if (age < 0) break;
+      if (event.visual !== 'none' && age < (event.activeFor ?? event.lifetime)) result.push({ event, age });
     }
   }
-  return result;
+  if (plan.loop && time < window) collect(time + plan.duration);
+  collect(time);
+  const total = result.length;
+  return { total, visible: total > plan.visualLimit ? result.slice(-plan.visualLimit) : result };
 }

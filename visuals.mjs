@@ -1,4 +1,4 @@
-import { impactAt, seededRandom, valueAt, visibleEvents } from './timeline.mjs';
+import { impactAt, seededRandom, valueAt, visibilityAt } from './timeline.mjs';
 
 const fullCircle = Math.PI * 2;
 const white = '#f7f4ff';
@@ -170,8 +170,9 @@ export function drawCueEffects(canvas, plan, milliseconds, { transparent = false
   context.setTransform(canvas.width / plan.width, 0, 0, canvas.height / plan.height, 0, 0);
   if (transparent) context.clearRect(0, 0, plan.width, plan.height);
   const impact = impactAt(plan, milliseconds);
+  const stats = visibilityAt(plan, impact.time);
   if (!transparent && (impact.offsetX || impact.offsetY)) context.translate(impact.offsetX, impact.offsetY);
-  for (const { event, age } of visibleEvents(plan, impact.time)) {
+  for (const { event, age } of stats.visible) {
     const paint = painters[event.visual];
     if (!paint) continue;
     const t = age / event.lifetime;
@@ -189,4 +190,5 @@ export function drawCueEffects(canvas, plan, milliseconds, { transparent = false
     context.restore();
   }
   context.restore();
+  return { active: stats.visible.length, total: stats.total };
 }
