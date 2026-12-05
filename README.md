@@ -10,7 +10,7 @@ GSpec is an offline authoring tool for 2D game effects. A `.gspec` file describe
 go run . serve
 ```
 
-The editor opens at `http://127.0.0.1:4173`. Run `go build -o dist/gspec .` for a standalone binary (use `-o dist/gspec.exe` on Windows). Edit the sample, press play or `Ctrl+Enter`, and scrub to inspect a frame. Click the terrain to move the impact origin. The editor exports source and 44.1 kHz mono PCM WAV audio.
+The editor opens at `http://127.0.0.1:4173`. Run `go build -o dist/gspec .` for a standalone binary (use `-o dist/gspec.exe` on Windows). Edit a sample, press play or `Ctrl+Enter`, and scrub to inspect a frame. Export transparent PNG sheets, strips, or frames with WAV audio and runtime JSON.
 
 Use `go test ./...` and `node --test` to run the server and effect tests.
 
@@ -32,17 +32,17 @@ Packages appear under `desktop/out/`. The app bundles the local host and the sha
 
 | Command | Purpose |
 | --- | --- |
-| `pulse` | Color, speed, duration, and width of a terrain pulse |
-| `sound` | Waveform, pitch sweep, duration, and noise mix |
-| `cinematic` | Optional windup, hit stop, shake, sparks, and afterglow |
-| `storm` | Optional strike count, reach, interval, and branch count |
+| `timeline`, `input`, `cue` | Schedule reusable visual and audio layers with typed controls. |
+| `key`, `impact`, `variant` | Animate layer properties, time impacts, and save named overrides. |
+| `pulse`, `sound`, `cinematic`, `storm` | Author terrain pulses and cinematic area effects. |
 
 ## Cue-based examples
 
+- [Projectile lab](projectile_lab.gspec) layers muzzle flash, flight, impact, and reload.
+- [Crowd pulse](crowd_pulse.gspec) budgets overlapping area effects and sound.
+- [Material lab](material_lab.gspec) compares stone, wood, glass, and water.
 - [Chain circuit](arc_circuit.gspec) selects and connects nearby targets.
 - [Puzzle chain](puzzle_chain.gspec) sequences feedback from a combo count.
 - [After the rain](after_the_rain.gspec) layers rain, puddles, and changing light.
 
-See the [language reference](docs/language.md), [engine export instructions](docs/export.md), [delivery plan](docs/roadmap.md), and [contribution guide](CONTRIBUTING.md).
-
-See the [customization roadmap](docs/customization-roadmap.md) for the next release.
+See the [language reference](docs/language.md), [engine export instructions](docs/export.md), [customization roadmap](docs/customization-roadmap.md), and [contribution guide](CONTRIBUTING.md).

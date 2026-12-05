@@ -8,10 +8,33 @@
 | Strip | Horizontal PNG strips named `effect_stripN.png`, where `N` is the number of frames. |
 | Frames | One transparent PNG per sampled frame. |
 | `*.frames.json` | Frame page, rectangle, timestamp, display duration, and shared pixel pivot. |
-| `*.wav` | Mono 16-bit PCM at 44.1 kHz. |
-| `*.vfx.json` | Shared cue definitions and timeline metadata for cue-based effects. Game code supplies world inputs and playback. |
+| `*.wav` | 16-bit PCM at 44.1 kHz. The mix is stereo when an audible layer has nonzero pan. |
+| `*.vfx.json` | Version 2 cue definitions, keys, impacts, variants, and the preview selection used for the baked assets. |
 
 Each sheet is limited to 4096 pixels per side. For a single-sheet import, choose a smaller cell or lower FPS when multiple pages are generated. Camera shake and preview scenery stay out of the materialized images.
+
+The file stem includes any selected variant, material, and event. The manifest records that selection and a pixel pivot at the preview origin. Cue audio solo affects preview playback. WAV exports contain the full mix for the selected variant.
+
+## Runtime events
+
+Use [runtime.mjs](../runtime.mjs), [timeline.mjs](../timeline.mjs), and [spec.mjs](../spec.mjs) together in a JavaScript game. The planner also reads version 1 runtime files. It returns scheduled events in milliseconds and logical scene pixels. The default call reproduces the selection baked into the archive. A game can provide a fresh scene and choose a different variant.
+
+```js
+import { planRuntime } from './runtime.mjs';
+
+const plan = planRuntime(payload, {
+  variant: 'steel',
+  scene: {
+    width: 640, height: 360,
+    event: 'hit', material: 'metal', direction: 15, strength: 42,
+    origin: { x: 60, y: 105 }, impact: { x: 250, y: 150 },
+    target: { id: 'actor-1', x: 250, y: 150 },
+    entities: [{ id: 'actor-1', x: 250, y: 150, active: true }],
+  },
+});
+```
+
+Scene angles are clockwise in screen coordinates. Pass optional `terrain` points for terrain cues. A cue with `target=attached` exposes its target ID and initial anchor. The Canvas renderer accepts updated positions in its `anchors` option. For other engines, use PNG and WAV directly or map the scheduled events to the engine's own effects and audio APIs.
 
 ## Engine import
 

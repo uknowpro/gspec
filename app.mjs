@@ -9,6 +9,7 @@ import { decodePCM16Wav, mixTimelineChannels } from './audio.mjs';
 import { completionAt, insertStatement, offsetAt, setFirstColor, statementNames, stepFrame, writeStatementSetting } from './editor-tools.mjs';
 import { cueFields, keyProperties, materials, variantCues } from './spec.mjs';
 import { exportEffect, layoutFrames } from './export-assets.mjs';
+import { serializeRuntime } from './runtime.mjs';
 import { drawSampleScene, examples, sampleScene } from './samples.mjs';
 
 const get = (id) => document.getElementById(id);
@@ -520,14 +521,21 @@ function download(data, type, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function outputName() {
+  return [effect.name, activeVariant === 'base' ? '' : activeVariant, previewMaterial, previewEvent].filter(Boolean).join('--');
+}
+
 function exportLayout() {
   const values = new FormData(get('export-form'));
   const width = Number(values.get('width'));
   const height = Number(values.get('height'));
-  return layoutFrames({
-    name: effect.name, width, height, duration, fps: Number(values.get('fps')), mode: values.get('mode'),
-    pivot: { x: Math.round((origin * tile + 6) / 360 * width), y: Math.round(ground[origin] / 200 * height) },
+  const pivot = timeline ? previewScene.origin : { x: origin * tile + 6, y: ground[origin] };
+  const layout = layoutFrames({
+    name: outputName(), width, height, duration, fps: Number(values.get('fps')), mode: values.get('mode'),
+    pivot: { x: Math.round(pivot.x / 360 * width), y: Math.round(pivot.y / 200 * height) },
   });
+  if (timeline) layout.selection = { variant: activeVariant, material: previewMaterial || null, event: previewEvent || null };
+  return layout;
 }
 
 function describeExport() {
@@ -559,10 +567,9 @@ async function runExport(event) {
     const layout = exportLayout();
     exportJob = controller;
     button.disabled = true;
-    const runtime = current.timeline ? {
-      version: 1, name: current.effect.name, timeline: current.effect.timeline, inputs: current.effect.inputs,
-      cues: current.effect.cues.map(({ line, ...cue }) => cue),
-    } : undefined;
+    const runtime = current.timeline ? serializeRuntime(current.effect, {
+      variant: activeVariant, inputs: inputValues, scene: previewScene,
+    }) : undefined;
     const archive = await exportEffect(layout, draw, {
       audio: current.samples?.length ? encodeWav(current.samples, sampleRate, current.rightSamples) : undefined,
       runtime,
@@ -732,7 +739,7 @@ saveSpec.addEventListener('click', () => {
 });
 saveAudio.addEventListener('click', () => {
   const data = encodeWav(samples, sampleRate, rightSamples);
-  const filename = `${effect.name}.wav`;
+  const filename = `${outputName()}.wav`;
   if (!projectFiles.saveOutput(filename, data, 'audio/wav')) download(data, 'audio/wav', filename);
 });
 window.addEventListener('keydown', (event) => {

@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { mixTimelineChannels } from '../audio.mjs';
+import { planRuntime, serializeRuntime } from '../runtime.mjs';
+import { sampleScene } from '../samples.mjs';
+import { parseSpec } from '../spec.mjs';
+import { planTimeline } from '../timeline.mjs';
+
+test('runtime JSON replays the baked selection and accepts fresh scene bindings', () => {
+  const effect = parseSpec(readFileSync(new URL('../projectile_lab.gspec', import.meta.url), 'utf8'));
+  const scene = { ...sampleScene(effect, 15), material: 'metal' };
+  const inputs = { strength: 20 };
+  const payload = JSON.parse(JSON.stringify(serializeRuntime(effect, { variant: 'steel', scene, inputs })));
+  const replay = planRuntime(payload);
+  const original = planTimeline(effect, scene, inputs, { variant: 'steel' });
+  assert.deepEqual(replay.events, original.events.map(({ line, ...event }) => ({
+    ...event,
+    curves: event.curves && Object.fromEntries(Object.entries(event.curves).map(([name, keys]) => [
+      name, keys.map(({ line, ...key }) => key),
+    ])),
+  })));
+  assert.deepEqual(mixTimelineChannels(replay, 8000), mixTimelineChannels(original, 8000));
+  const override = planRuntime(payload, {
+    variant: 'base', scene: { event: 'hit', material: 'metal', strength: 51, impact: { x: 24, y: 60 } },
+  });
+  const fragments = override.events.find(({ name }) => name === 'fragments');
+  assert.deepEqual([fragments.x, fragments.y, fragments.amount, fragments.color], [24, 60, 51, '#F5AF69']);
+  assert.ok(override.events.every(({ when }) => when === 'hit'));
+  assert.throws(() => planRuntime(payload, { variant: 'missing' }), /Unknown GSpec variant/);
+});
+
+test('version 1 runtime payloads still compile', () => {
+  const payload = {
+    version: 1, name: 'old', timeline: { length: 500, seed: 1, loop: false }, inputs: {},
+    cues: [{ name: 'wave', at: 10, every: 0, count: 1, lifetime: 150, visual: 'ring',
+      audio: 'none', size: 12, opacity: 100, color: '#ABCDEF', gain: 80 }],
+  };
+  const [event] = planRuntime(payload).events;
+  assert.deepEqual([event.time, event.x, event.y, event.visual], [10, 180, 122, 'ring']);
+});
