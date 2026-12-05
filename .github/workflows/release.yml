@@ -2,7 +2,10 @@ name: Release
 
 on:
   push:
+    branches: [main]
     tags: ['v*']
+    paths: ['.github/workflows/release.yml']
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -30,14 +33,21 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: desktop/package-lock.json
-      - name: Verify release reference
+      - name: Verify build version and label the packages
         shell: bash
         run: |
           set -euo pipefail
           expected="v$(tr -d '\r\n' < VERSION)"
-          test "$GITHUB_REF_NAME" = "$expected"
-          test "v$(node -p "require('./desktop/package.json').version")" = "$expected"
-          git merge-base --is-ancestor HEAD origin/main
+          test "v$(node -p "require('./desktop/package.json').version" | tr -d '\r\n')" = "$expected"
+          test "v$(node -p "require('./desktop/package-lock.json').version" | tr -d '\r\n')" = "$expected"
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$GITHUB_REF_NAME" = "$expected"
+            git merge-base --is-ancestor HEAD origin/main
+            label="$expected"
+          else
+            label="$expected-check-$GITHUB_RUN_ID"
+          fi
+          printf 'PACKAGE_LABEL=%s\n' "$label" >> "$GITHUB_ENV"
       - run: go test ./...
       - run: node --test
       - run: npm --prefix desktop ci
@@ -58,8 +68,8 @@ jobs:
           $arch = node -p process.arch
           New-Item -ItemType Directory -Force -Path release,dist/portable | Out-Null
           Copy-Item -LiteralPath dist/desktop-host/gspec.exe,README.md,LICENSE -Destination dist/portable
-          Compress-Archive -Path 'dist/portable/*' -DestinationPath "release/gspec-$env:GITHUB_REF_NAME-windows-$arch.zip"
-          Compress-Archive -LiteralPath "desktop/out/GSpec-win32-$arch" -DestinationPath "release/gspec-desktop-$env:GITHUB_REF_NAME-windows-$arch.zip"
+          Compress-Archive -Path 'dist/portable/*' -DestinationPath "release/gspec-$env:PACKAGE_LABEL-windows-$arch.zip"
+          Compress-Archive -LiteralPath "desktop/out/GSpec-win32-$arch" -DestinationPath "release/gspec-desktop-$env:PACKAGE_LABEL-windows-$arch.zip"
       - name: Archive macOS and Linux portable builds
         if: runner.os != 'Windows'
         shell: bash
@@ -69,9 +79,9 @@ jobs:
           arch=$(node -p process.arch)
           mkdir -p release dist/portable
           cp dist/desktop-host/gspec README.md LICENSE dist/portable/
-          tar -czf "release/gspec-$GITHUB_REF_NAME-$os-$arch.tar.gz" -C dist/portable .
+          tar -czf "release/gspec-$PACKAGE_LABEL-$os-$arch.tar.gz" -C dist/portable .
           if [[ "$os" == darwin ]]; then
-            tar -czf "release/gspec-desktop-$GITHUB_REF_NAME-$os-$arch.tar.gz" -C desktop/out "GSpec-$os-$arch"
+            tar -czf "release/gspec-desktop-$PACKAGE_LABEL-$os-$arch.tar.gz" -C desktop/out "GSpec-$os-$arch"
           fi
       - name: Package and verify the Ubuntu desktop installer
         if: runner.os == 'Linux'
@@ -80,7 +90,7 @@ jobs:
           set -euo pipefail
           stage=dist/deb
           arch=$(node -p process.arch)
-          package="release/gspec-desktop-$GITHUB_REF_NAME-linux-$arch.deb"
+          package="release/gspec-desktop-$PACKAGE_LABEL-linux-$arch.deb"
           mkdir -p "$stage/DEBIAN" "$stage/usr/bin" "$stage/usr/share/applications" "$stage/opt/gspec"
           cp -r "desktop/out/GSpec-linux-$arch/." "$stage/opt/gspec"
           chmod 4755 "$stage/opt/gspec/chrome-sandbox"
@@ -100,6 +110,14 @@ jobs:
           dpkg-deb --root-owner-group --build "$stage" "$package"
           sudo apt-get install -y "./$package"
           GSPEC_DESKTOP_EXECUTABLE=/usr/bin/gspec-desktop xvfb-run --auto-servernum npm --prefix desktop run smoke
+      - name: Verify the platform package pair
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(release/gspec-"$PACKAGE_LABEL"-* release/gspec-desktop-"$PACKAGE_LABEL"-*)
+          test "${#files[@]}" -eq 2
+          for file in "${files[@]}"; do test -s "$file"; done
       - uses: actions/upload-artifact@v7
         with:
           name: release-${{ runner.os }}
@@ -109,6 +127,7 @@ jobs:
 
   publish:
     needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
