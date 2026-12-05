@@ -1,0 +1,21 @@
+gspec 1
+effect mine_resonance {
+  input name=strength default=24 min=5 max=70
+  timeline length=2250ms seed=432 visualLimit=66 voiceLimit=12 particleLimit=165 lodNear=55px lodFar=180px
+  cue name=cave_air at=0ms audio=rain audioGroup=ambience lifetime=1900ms gain=17% filter=lowpass cutoff=590Hz
+  cue name=tool at=270ms when=mine target=impact visual=arc audio=whoosh color=#DEE5C6 size=30px lifetime=180ms gain=35%
+  cue name=contact at=367ms when=mine target=impact visual=flash audio=impact color=#FFCF87 size=20px lifetime=270ms gain=56%
+  cue name=soil at=370ms when=mine target=impact material=dirt visual=particles color=#C1816B amount=$strength
+    shape=dot size=26px gravity=190px/s2 lifeSpread=50% lifetime=520ms
+  cue name=crystal at=370ms when=mine target=impact material=glass visual=particles audio=bell color=#AA9CF4
+    amount=$strength shape=square size=28px pitch=1170Hz gain=41% lifetime=480ms
+  cue name=stone at=370ms when=mine target=impact material=stone visual=sprite sprite=sprite-samples/dust-plume.sprite.json
+    size=60px lifetime=590ms
+  cue name=water at=373ms when=mine target=impact material=water visual=ring audio=rain color=#62CBE5 size=29px gain=43% lifetime=580ms
+  cue name=shock_route at=432ms when=resonate target=propagate visual=bolt count=63 every=26ms spread=150px
+    size=9px color=#8ABFFB opacity=79% lifetime=230ms priority=14
+  cue name=wet_tiles at=454ms when=resonate target=propagate tileMaterial=water count=15 every=26ms spread=150px
+    visual=ring audio=bell color=#71D9C7 pitch=460Hz gain=24% cooldown=80ms size=20px lifetime=520ms
+  variant name=deep cue=shock_route color=#CF90FC size=13px
+  variant name=deep cue=cave_air cutoff=360Hz gain=30%
+}

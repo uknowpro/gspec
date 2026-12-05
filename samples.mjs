@@ -13,7 +13,15 @@ export const examples = {
   material_lab: { title: '충돌 재질 실험실', description: '나무, 유리, 물, 돌에서 같은 충돌이 어떻게 달라지는지 확인합니다.', scene: 'surface', poster: 322, material: 'glass' },
   counter_step: { title: '반격과 연속 타격', description: '대시, 연속 타격, 반사, 마무리 타격의 박자와 정점을 비교합니다.', scene: 'targets', poster: 793 },
   range_patterns: { title: '투사체 패턴', description: '단발, 연사, 관통, 범위 충돌을 변형으로 비교합니다.', scene: 'range', poster: 245 },
+  mine_resonance: { title: '동굴 채굴과 공명', description: '재질별 채굴 효과와 벽을 돌아가는 타일 파동을 비교합니다.', scene: 'mine', poster: 585, material: 'glass' },
 };
+
+const mineTiles = Array.from({ length: 15 * 7 }, (_, index) => {
+  const col = index % 15;
+  const row = Math.floor(index / 15);
+  const material = col > 10 && row > 3 ? 'water' : col < 5 ? 'dirt' : (col + row * 3) % 7 < 2 ? 'glass' : 'stone';
+  return { id: `tile-${index}`, col, row, x: 26 + col * 22, y: 31 + row * 22, material, blocked: col === 7 && row !== 4 };
+});
 
 export function sampleScene(effect, origin) {
   const scene = examples[effect.name]?.scene ?? 'terrain';
@@ -23,10 +31,12 @@ export function sampleScene(effect, origin) {
   })) : [4, 9, 17, 23, 27].map((index) => ({
     id: `target-${index}`, x: index * tile + 6, y: ground[index] - 12,
   }));
-  const impact = scene === 'range' ? { x: 155 + origin * 6, y: 98 } : { x: origin * tile + 6, y: 115 };
+  const impact = scene === 'range' ? { x: 155 + origin * 6, y: 98 }
+    : scene === 'mine' ? { x: origin * tile + 6, y: 119 } : { x: origin * tile + 6, y: 115 };
   return {
     scene, width: 360, height: 200, entities,
     impact,
+    ...(scene === 'mine' && { terrainGraph: mineTiles }),
     origin: scene === 'range' ? { x: 60, y: 103 }
       : scene === 'crowd' ? { x: origin * tile + 6, y: 112 }
       : scene === 'puzzle' ? { x: 180 + (origin - 15) * tile, y: 102 }
@@ -114,7 +124,25 @@ function testChamber(canvas, preview) {
   }
 }
 
+function mineScene(canvas, preview) {
+  const context = canvas.getContext('2d');
+  context.setTransform(canvas.width / 360, 0, 0, canvas.height / 200, 0, 0);
+  rectangle(context, '#0d1222', 0, 0, 360, 200);
+  const palette = { stone: '#293140', dirt: '#3b2c39', glass: '#3d3965', water: '#1d495b' };
+  for (const { x, y, material, blocked, row } of preview.terrainGraph) {
+    rectangle(context, blocked ? '#51525a' : palette[material], x - 10, y - 10, 21, 21);
+    rectangle(context, '#687185', x - 10, y - 10, blocked ? 20 : 3 + (row * 3) % 12, 1);
+    if (material === 'water') rectangle(context, '#517784', x - 6, y + 3, 10, 1);
+    if (material === 'glass') rectangle(context, '#9879BD', x, y - 5, 2, 10);
+  }
+  rectangle(context, '#aab0c2', preview.impact.x - 3, preview.impact.y - 1, 7, 2);
+}
+
 export function drawSampleScene(canvas, preview, origin, time) {
+  if (preview.scene === 'mine') {
+    mineScene(canvas, preview);
+    return;
+  }
   if (preview.scene === 'range' || preview.scene === 'surface') {
     testChamber(canvas, preview);
     return;
