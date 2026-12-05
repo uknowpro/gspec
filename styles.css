@@ -86,6 +86,7 @@ h1 { font-size: clamp(28px, 3vw, 40px); line-height: 1.21; font-weight: 750; let
 kbd { color: #aaa4bd; font: 10px var(--mono); border: 1px solid #3a344a; border-radius: 4px; padding: 2px 4px; }
 
 .stage-frame { position: relative; margin: 13px; border: 1px solid #33304a; border-radius: 8px; overflow: hidden; background: #131427; }
+.stage-frame[data-transparent] { background: conic-gradient(#282838 25%, #191927 0 50%, #282838 0 75%, #191927 0) 0 0 / 16px 16px; }
 .stage { display: block; width: 100%; padding: 0; border: 0; background: transparent; cursor: crosshair; }
 .stage:focus-visible { outline-offset: -3px; }
 #terrain { display: block; width: 100%; height: auto; }

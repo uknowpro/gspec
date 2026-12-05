@@ -302,8 +302,8 @@ export function cinematicDuration(effect, origin) {
   return (windup + hitstop) / 1000 + Math.max(travel + tail, 0.4);
 }
 
-export function drawCinematic(canvas, effect, time, origin) {
-  if (!backdrop || backdrop.width !== canvas.width || backdrop.height !== canvas.height) {
+export function drawCinematic(canvas, effect, time, origin, { transparent = false } = {}) {
+  if (!transparent && (!backdrop || backdrop.width !== canvas.width || backdrop.height !== canvas.height)) {
     backdrop = buildBackdrop(canvas.width, canvas.height);
   }
 
@@ -315,19 +315,20 @@ export function drawCinematic(canvas, effect, time, origin) {
   const context = canvas.getContext('2d');
   const x = origin * tile + 7;
   const y = ground[origin];
-  const kick = strike ? Math.exp(-strikeTime * 15) * shake : 0;
+  const kick = strike && !transparent ? Math.exp(-strikeTime * 15) * shake : 0;
   const dx = Math.sin(strikeTime * 84) * kick;
   const dy = Math.cos(strikeTime * 108) * kick * 0.35;
   context.setTransform(canvas.width / sceneWidth, 0, 0, canvas.height / sceneHeight, 0, 0);
-  fill(context, '#101222', 0, 0, sceneWidth, sceneHeight);
+  if (transparent) context.clearRect(0, 0, sceneWidth, sceneHeight);
+  else fill(context, '#101222', 0, 0, sceneWidth, sceneHeight);
   context.save();
   context.translate(dx, dy);
-  context.drawImage(backdrop, 0, 0, sceneWidth, sceneHeight);
+  if (!transparent) context.drawImage(backdrop, 0, 0, sceneWidth, sceneHeight);
 
   if (strike) paintPulse(context, effect.pulse, age, origin, afterglow / 1000);
   else paintCharge(context, x, y, clamp(time / (windup / 1000)), color);
 
-  actor(context, x, y, strike ? clamp(1 - age) : clamp(time * 2), strike && age < 0.34, color);
+  if (!transparent) actor(context, x, y, strike ? clamp(1 - age) : clamp(time * 2), strike && age < 0.34, color);
 
   if (strike) {
     paintSlash(context, x, y, age, color);
@@ -336,7 +337,7 @@ export function drawCinematic(canvas, effect, time, origin) {
   }
 
   context.restore();
-  if (strike && strikeTime < 0.048) {
+  if (!transparent && strike && strikeTime < 0.048) {
     context.globalAlpha = (1 - strikeTime / 0.048) * 0.34;
     fill(context, '#e5caff', 0, 0, sceneWidth, sceneHeight);
     context.globalAlpha = 1;

@@ -284,30 +284,33 @@ function paintImpact(context, strike, age, sparks, color) {
   }
 }
 
-export function drawStorm(canvas, effect, layout, time) {
-  if (!backdrop || backdrop.width !== canvas.width || backdrop.height !== canvas.height) backdrop = makeSky(canvas);
+export function drawStorm(canvas, effect, layout, time, { transparent = false } = {}) {
+  if (!transparent && (!backdrop || backdrop.width !== canvas.width || backdrop.height !== canvas.height)) backdrop = makeSky(canvas);
   const context = canvas.getContext('2d');
   const color = effect.pulse.color;
   const active = time >= layout.first;
   const recent = layout.strikes.filter((strike) => time >= strike.time && time - strike.time < 0.52);
   const { shake, sparks } = effect.cinematic;
   const charge = clamp(time / layout.first);
-  const kick = recent.reduce((sum, strike) => sum + (strike.primary ? 1 : 0.13) * Math.exp(-(time - strike.time) * 18), 0) * shake;
+  const kick = transparent ? 0 : recent.reduce((sum, strike) => sum + (strike.primary ? 1 : 0.13) * Math.exp(-(time - strike.time) * 18), 0) * shake;
   const dx = Math.sin(time * 91) * kick;
   const dy = Math.cos(time * 137) * kick * 0.36;
 
   context.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
   // Extend the background at the edges before applying the camera shake.
-  context.drawImage(backdrop, -10, -6, width + 20, height + 12);
+  if (transparent) context.clearRect(0, 0, width, height);
+  else context.drawImage(backdrop, -10, -6, width + 20, height + 12);
   context.save();
   context.translate(dx, dy);
-  context.drawImage(backdrop, 0, 0, width, height);
-  paintRain(context, time, recent.length > 0);
+  if (!transparent) {
+    context.drawImage(backdrop, 0, 0, width, height);
+    paintRain(context, time, recent.length > 0);
+  }
 
   const x = layout.origin * tile + 6;
   const y = ground[layout.origin];
-  paintSummoner(context, x, y, charge * (active ? Math.exp(-(time - layout.first) * 3) : 1), recent.length > 0, color);
-  context.globalCompositeOperation = 'screen';
+  if (!transparent) paintSummoner(context, x, y, charge * (active ? Math.exp(-(time - layout.first) * 3) : 1), recent.length > 0, color);
+  context.globalCompositeOperation = transparent ? 'source-over' : 'screen';
   if (!active) paintCharge(context, layout, charge, time, color);
   else {
     paintGroundCurrent(context, effect, layout, time);

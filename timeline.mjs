@@ -62,6 +62,8 @@ export function planTimeline(effect, scene = {}, values = {}) {
       events.push({
         id: `${cueIndex}:${index}`, name: cue.name || null, time,
         x: point.x, y: point.y, entity: point.id ?? null,
+        fromX: cue.target === 'nearest' ? (targets[index - 1] ?? context.origin).x : point.x,
+        fromY: cue.target === 'nearest' ? (targets[index - 1] ?? context.origin).y : point.y,
         visual: cue.visual, audio: cue.audio, size: cue.size, color: cue.color,
         opacity: cue.opacity / 100, lifetime: loop ? Math.min(length, cue.lifetime) : cue.lifetime,
         seed: Math.floor(random() * 4294967296),
@@ -91,19 +93,4 @@ export function visibleEvents(plan, milliseconds) {
     }
   }
   return result;
-}
-
-export function drawTimelineTargets(canvas, plan, milliseconds) {
-  const context = canvas.getContext('2d');
-  context.setTransform(canvas.width / plan.width, 0, 0, canvas.height / plan.height, 0, 0);
-  for (const { event, age } of visibleEvents(plan, milliseconds)) {
-    const progress = age / event.lifetime;
-    context.globalAlpha = (1 - progress) * event.opacity;
-    context.strokeStyle = event.color;
-    context.lineWidth = 1.25;
-    context.beginPath();
-    context.ellipse(event.x, event.y, event.size * (0.4 + progress), event.size * (0.2 + progress * 0.4), 0, 0, Math.PI * 2);
-    context.stroke();
-  }
-  context.globalAlpha = 1;
 }

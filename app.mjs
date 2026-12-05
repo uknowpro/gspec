@@ -3,7 +3,8 @@ import { defaultOrigin, drawTerrain, ground, pulseDuration, tile, tileAt } from 
 import { cinematicDuration, drawCinematic } from './cinematic.mjs';
 import { drawStorm, planStorm, stormOrigin } from './storm.mjs';
 import { projectEditor } from './project-ui.mjs';
-import { drawTimelineTargets, planTimeline, playheadTime } from './timeline.mjs';
+import { planTimeline, playheadTime } from './timeline.mjs';
+import { drawCueEffects } from './visuals.mjs';
 
 const get = (id) => document.getElementById(id);
 const source = get('source');
@@ -35,6 +36,7 @@ let audioContext;
 let volume;
 let player;
 let muted = false;
+let transparent = false;
 let startAtBeginning = false;
 const projectFiles = projectEditor(source, (text) => {
   source.value = text;
@@ -105,22 +107,22 @@ function drawWaveform() {
 function render() {
   let phase = '지형 미리보기';
   if (timeline) {
-    drawTerrain(terrain, undefined, 0, origin);
-    drawTimelineTargets(terrain, timeline, position * 1000);
+    if (!transparent) drawTerrain(terrain, undefined, 0, origin);
+    drawCueEffects(terrain, timeline, position * 1000, { transparent });
     phase = timeline.loop ? '반복 타임라인' : '이펙트 타임라인';
   } else if (storm) {
-    drawStorm(terrain, effect, storm, position);
+    drawStorm(terrain, effect, storm, position, { transparent });
     if (position < storm.first) phase = '전하 축적';
     else if (position < storm.last + 0.16) phase = '광역 낙뢰';
     else phase = position < storm.lastArrival + effect.pulse.duration / 1000 ? '지면 전류' : '잔광';
   } else if (effect?.cinematic) {
-    drawCinematic(terrain, effect, position, origin);
+    drawCinematic(terrain, effect, position, origin, { transparent });
     const { windup, hitstop } = effect.cinematic;
     const elapsed = position * 1000 - windup;
     const travel = pulseDuration(effect.pulse, origin) * 1000 - effect.pulse.duration;
     phase = elapsed < 0 ? '충전' : elapsed <= hitstop ? '타격' : elapsed < hitstop + travel ? '지형 전파' : '잔향';
   } else {
-    drawTerrain(terrain, effect?.pulse, position, origin);
+    drawTerrain(terrain, effect?.pulse, position, origin, { transparent });
   }
   const badge = get('stage-phase');
   if (badge.textContent !== phase) badge.textContent = phase;
@@ -290,6 +292,12 @@ mute.addEventListener('click', () => {
   if (volume) volume.gain.value = muted ? 0 : 0.75;
   mute.textContent = muted ? '소리 켜기' : '음소거';
   mute.setAttribute('aria-pressed', String(muted));
+});
+get('transparent-preview').addEventListener('click', (event) => {
+  transparent = !transparent;
+  event.currentTarget.setAttribute('aria-pressed', String(transparent));
+  get('stage-frame').toggleAttribute('data-transparent', transparent);
+  render();
 });
 saveSpec.addEventListener('click', () => {
   const filename = get('filename').textContent;
