@@ -2,13 +2,15 @@
 
 GSpec is an offline authoring tool for 2D game effects. A `.gspec` file describes visuals, sound, and timing together. The prototype includes terrain impacts, a cinematic slash, and a multi-strike lightning storm.
 
-## Run the prototype
+## Run locally
 
 ```sh
-node server.mjs
+go run . serve
 ```
 
-Open `http://127.0.0.1:4173`. Edit the sample, press play or `Ctrl+Enter`, and scrub to inspect a frame. Click the terrain to move the impact origin. The editor exports source and 44.1 kHz mono PCM WAV audio.
+The editor opens at `http://127.0.0.1:4173`. Run `go build -o dist/gspec .` for a standalone binary (use `-o dist/gspec.exe` on Windows). Edit the sample, press play or `Ctrl+Enter`, and scrub to inspect a frame. Click the terrain to move the impact origin. The editor exports source and 44.1 kHz mono PCM WAV audio.
+
+Use `go test ./...` and `node --test` to run the server and effect tests.
 
 ## Format
 
