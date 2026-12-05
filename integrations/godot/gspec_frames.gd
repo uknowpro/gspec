@@ -31,11 +31,19 @@ static func load_frames(manifest_path: String, sprite: AnimatedSprite2D) -> Erro
 			return ERR_INVALID_DATA
 		if not pages.has(name):
 			var png := manifest_path.get_base_dir().path_join(name)
-			var image := Image.new()
-			var status := image.load(png)
-			if status != OK:
-				return status
-			pages[name] = ImageTexture.create_from_image(image)
+			var texture: Texture2D
+			if png.begins_with("res://") and ResourceLoader.exists(png, "Texture2D"):
+				texture = ResourceLoader.load(png, "Texture2D", ResourceLoader.CACHE_MODE_IGNORE) as Texture2D
+			if texture == null:
+				var source := FileAccess.open(png, FileAccess.READ)
+				if source == null:
+					return FileAccess.get_open_error()
+				var image := Image.new()
+				var status := image.load_png_from_buffer(source.get_buffer(source.get_length()))
+				if status != OK:
+					return status
+				texture = ImageTexture.create_from_image(image)
+			pages[name] = texture
 		var atlas: Texture2D = pages[name]
 		var region := Rect2(float(row.get("x", -1)), float(row.get("y", -1)),
 			float(row.get("width", 0)), float(row.get("height", 0)))

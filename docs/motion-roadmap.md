@@ -78,7 +78,7 @@ In the default Recovery Drill scene, Edge displayed the two shield visits at 390
 
 Relay Intercept uses 535 ms for braking, 800 ms for the three surface responses, and 1710 ms for pulse deflection. The cascade reaches the four nodes at 2380, 2522, 2664, and 2806 ms. The slowed variant changes interpolation and cue duration while preserving those authored marker times. The packaged editor smoke test checks three different landing renders and a marker-aligned comparison between the normal and slowed renders.
 
-The slowed metal Relay Intercept export produced 66 frames at 15 FPS with 180 × 100 cells. Godot loaded the shared pivot, 1710 ms redirect marker, and baked pulse-core attachment. Unity loaded the 4.4-second clip with the correct atlas pivot and its stereo 44.1 kHz FX bus WAV.
+The slowed metal Relay Intercept export produced 66 frames at 15 FPS with 180 × 100 cells. Godot loaded the shared pivot, 1710 ms redirect marker, and baked pulse-core attachment. It also loaded the same animation from an exported project pack containing the imported texture and frame manifest. Unity loaded the 4.4-second clip with the correct atlas pivot and its stereo 44.1 kHz FX bus WAV. The shared source ZIP has SHA-256 `8a9d2ce5853370e8c47708e8ab0e6768fb047d94ba95640187d0b089ab2bbeeb2`.
 
 Landing Profile plants footsteps at 130 ms and 1260 ms, with separate dirt and water visuals and sound. The repeated-step test confirms that each emission samples its own joint position while the actor continues moving. Dirt marks remain for 340 ms. The stop wave uses the final pose at 1490 ms.
 
