@@ -1,0 +1,197 @@
+const ranges = {
+  speed: [1, 120, 'tiles/s'],
+  duration: [10, 3000, 'ms'],
+  width: [0.25, 8, 'tiles'],
+  from: [20, 4000, 'Hz'],
+  to: [20, 4000, 'Hz'],
+  noise: [0, 100, '%'],
+  windup: [100, 2000, 'ms'],
+  hitstop: [0, 200, 'ms'],
+  shake: [0, 12, 'px'],
+  sparks: [0, 160, ''],
+  afterglow: [0, 2500, 'ms'],
+  bolts: [1, 18, ''],
+  reach: [1, 29, 'tiles'],
+  stagger: [0, 240, 'ms'],
+  forks: [0, 9, ''],
+  at: [0, 120000, 'ms'],
+  every: [0, 120000, 'ms'],
+  length: [1, 120000, 'ms'],
+  lifetime: [1, 120000, 'ms'],
+  size: [1, 2048, 'px'],
+  count: [1, 500, ''],
+  seed: [0, 4294967295, ''],
+  opacity: [0, 100, '%'],
+  spread: [0, 2048, 'px'],
+};
+
+const parameters = {
+  pulse: ['color', 'speed', 'duration', 'width'],
+  sound: ['wave', 'from', 'to', 'duration', 'noise'],
+  cinematic: ['windup', 'hitstop', 'shake', 'sparks', 'afterglow'],
+  storm: ['bolts', 'reach', 'stagger', 'forks'],
+  input: ['name', 'default', 'min', 'max'],
+  timeline: ['length', 'loop', 'seed'],
+  cue: ['name', 'at', 'every', 'count', 'target', 'visual', 'audio', 'color', 'lifetime', 'size', 'opacity', 'spread'],
+};
+
+const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed']);
+const repeatable = new Set(['input', 'cue']);
+const enumValues = {
+  loop: ['true', 'false'],
+  target: ['origin', 'line', 'area', 'nearest', 'attached', 'screen', 'terrain'],
+  visual: ['none', 'ring', 'flash', 'glow', 'particles', 'trail', 'arc', 'bolt'],
+  audio: ['none', 'impact', 'thunder', 'bell', 'rain', 'whoosh'],
+};
+const optional = {
+  timeline: { loop: false, seed: 1 },
+  cue: { name: '', every: 0, count: 1, target: 'origin', visual: 'none', audio: 'none', color: '#C4ABFF', lifetime: 280, size: 16, opacity: 100, spread: 40 },
+};
+
+export class SpecError extends Error {
+  constructor(line, message, column = 1) {
+    super(message);
+    this.name = 'SpecError';
+    this.line = line;
+    this.column = column;
+  }
+}
+
+function parseValue(key, value, line, column) {
+  const invalid = (message) => new SpecError(line, message, column);
+  if (key === 'name') {
+    if (/^[a-z][\w-]*$/i.test(value)) return value;
+    throw invalid('name에는 영문으로 시작하는 식별자를 입력하세요.');
+  }
+
+  if (enumValues[key]) {
+    if (!enumValues[key].includes(value)) throw invalid(`${key}: ${enumValues[key].join(', ')}`);
+    return key === 'loop' ? value === 'true' : value;
+  }
+
+  if (key === 'count' && /^\$[a-z][\w-]*$/i.test(value)) return value;
+  if (key === 'default' || key === 'min' || key === 'max') {
+    const number = Number(value);
+    if (/^-?\d+(\.\d+)?$/.test(value) && Number.isFinite(number)) return number;
+    throw invalid(`${key}에는 숫자를 입력하세요.`);
+  }
+
+  if (key === 'color') {
+    if (/^#[\da-f]{6}$/i.test(value)) return value;
+    throw invalid('color는 #RRGGBB 형식이어야 합니다.');
+  }
+
+  if (key === 'wave') {
+    if (value === 'sine' || value === 'triangle') return value;
+    throw invalid('wave는 sine 또는 triangle이어야 합니다.');
+  }
+
+  const [min, max, unit] = ranges[key];
+  const numericPart = unit ? value.slice(0, -unit.length) : value;
+  const number = Number(numericPart);
+
+  if (!value.endsWith(unit) || !/^\d+(\.\d+)?$/.test(numericPart) || number < min || number > max ||
+      (integerSettings.has(key) && !Number.isInteger(number))) {
+    throw invalid(`${key}에는 ${min}–${max}${unit} 범위의 값을 입력하세요.`);
+  }
+
+  return number;
+}
+
+export function parseSpec(source) {
+  const lines = source.split(/\r?\n/)
+    .map((text, index) => ({ text: text.replace(/(^|\s)\/\/.*$/, '').trimEnd(), number: index + 1 }))
+    .filter((line) => line.text);
+  const versionLine = lines[0];
+  if (/^\s*gspec\b/i.test(versionLine?.text ?? '')) {
+    if (versionLine.text.trim() !== 'gspec 1') throw new SpecError(versionLine.number, '지원하는 문법 버전은 gspec 1입니다.');
+    lines.shift();
+  }
+  const header = lines.shift();
+  const match = header?.text.trim().match(/^effect\s+([a-z][\w-]*)\s*\{$/i);
+
+  if (!match) throw new SpecError(header?.number ?? 1, '첫 줄에 effect 이름 { 을 입력하세요.');
+
+  const effect = { name: match[1], version: 1 };
+  const footer = lines.pop();
+
+  if (footer?.text.trim() !== '}') {
+    throw new SpecError(footer?.number ?? header.number, '끝에 닫는 중괄호 } 가 필요합니다.');
+  }
+
+  const commands = [];
+  for (const { text, number } of lines) {
+    const words = [...text.matchAll(/\S+/g)].map(({ 0: word, index }) => ({ word, line: number, column: index + 1 }));
+    if (/^\w+=/.test(words[0].word) && commands.length) {
+      commands.at(-1).assignments.push(...words);
+    } else {
+      const [{ word: name }, ...assignments] = words;
+      commands.push({ name, line: number, assignments });
+    }
+  }
+
+  const inputs = {};
+  const cues = [];
+  for (const { name: command, line, assignments } of commands) {
+    const keys = Object.hasOwn(parameters, command) ? parameters[command] : undefined;
+    if (!keys) throw new SpecError(line, `지원하는 명령은 ${Object.keys(parameters).join(', ')}입니다. 입력값: ${command}`);
+    if (!repeatable.has(command) && effect[command]) throw new SpecError(line, `${command} 명령은 한 번만 사용할 수 있습니다.`);
+
+    const values = {};
+
+    for (const { word, line: number, column } of assignments) {
+      const pair = word.match(/^(\w+)=([^=]+)$/);
+      if (!pair) throw new SpecError(number, '설정은 이름=값 형식으로 입력하세요.', column);
+
+      const [, key, value] = pair;
+      if (!keys.includes(key)) throw new SpecError(number, `${command}에 ${key} 설정은 없습니다.`, column);
+      if (Object.hasOwn(values, key)) throw new SpecError(number, `${key}는 한 번만 설정하세요.`, column);
+      values[key] = parseValue(key, value, number, column + key.length + 1);
+    }
+
+    const resolved = { ...optional[command], ...values };
+    const missing = keys.filter((key) => !Object.hasOwn(resolved, key));
+    if (missing.length) throw new SpecError(line, `${missing.join(', ')} 값을 입력하세요.`);
+
+    if (command === 'input') {
+      const { name, min, max, default: fallback } = resolved;
+      if (Object.hasOwn(inputs, name)) throw new SpecError(line, `이미 정의된 입력입니다: ${name}`);
+      if (min > max || fallback < min || fallback > max) throw new SpecError(line, '기본값은 min과 max 사이여야 합니다.');
+      inputs[name] = { min, max, default: fallback };
+    } else if (command === 'cue') {
+      if (resolved.visual === 'none' && resolved.audio === 'none') throw new SpecError(line, 'cue에는 시각 효과 또는 소리가 필요합니다.');
+      cues.push({ ...resolved, line });
+    } else {
+      effect[command] = resolved;
+    }
+  }
+
+  if (cues.length || effect.timeline) {
+    if (!effect.timeline || !cues.length) throw new SpecError(footer.number, 'timeline과 하나 이상의 cue가 필요합니다.');
+    if (effect.pulse || effect.sound || effect.cinematic || effect.storm) {
+      throw new SpecError(footer.number, 'timeline에는 cue로 효과를 정의하세요.');
+    }
+    const names = new Set();
+    for (const cue of cues) {
+      if (typeof cue.count === 'string' && !Object.hasOwn(inputs, cue.count.slice(1))) {
+        throw new SpecError(cue.line, `정의되지 않은 입력입니다: ${cue.count}`);
+      }
+      if (cue.at >= effect.timeline.length) throw new SpecError(cue.line, 'cue의 시작은 타임라인 종료보다 앞서야 합니다.');
+      if (cue.name && names.has(cue.name)) throw new SpecError(cue.line, `이미 정의된 cue입니다: ${cue.name}`);
+      if (cue.name) names.add(cue.name);
+    }
+    effect.inputs = inputs;
+    effect.cues = cues;
+    return effect;
+  }
+
+  for (const command of ['pulse', 'sound']) {
+    if (!effect[command]) throw new SpecError(footer.number, `${command} 명령을 추가하세요.`);
+  }
+
+  if (effect.storm && !effect.cinematic) {
+    throw new SpecError(commands.find(({ name }) => name === 'storm').line, 'storm에는 cinematic 명령이 필요합니다.');
+  }
+
+  return effect;
+}

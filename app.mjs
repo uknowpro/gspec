@@ -51,7 +51,7 @@ function syncScroll() {
 }
 
 function highlightSource() {
-  const tokenPattern = /\/\/[^\n]*|\b(?:effect|pulse|sound|cinematic|storm)\b|\b\w+(?==)|#[\da-f]{6}\b|\b\d+(?:\.\d+)?(?:tiles\/s|tiles|ms|Hz|px|%)?|\b(?:sine|triangle)\b/gi;
+  const tokenPattern = /\/\/[^\n]*|\b(?:gspec|effect|pulse|sound|cinematic|storm|timeline|input|cue)\b|\b\w+(?==)|#[\da-f]{6}\b|\$[\w-]+|\b\d+(?:\.\d+)?(?:tiles\/s|tiles|ms|Hz|px|%)?|\b(?:sine|triangle)\b/gi;
   const fragment = document.createDocumentFragment();
   let previous = 0;
 
@@ -59,7 +59,7 @@ function highlightSource() {
     const value = token[0];
     const span = document.createElement('span');
     if (value.startsWith('//')) span.className = 'syntax-comment';
-    else if (/^(effect|pulse|sound|cinematic|storm)$/.test(value)) span.className = 'syntax-keyword';
+    else if (/^(gspec|effect|pulse|sound|cinematic|storm|timeline|input|cue)$/.test(value)) span.className = 'syntax-keyword';
     else if (source.value[token.index + value.length] === '=') span.className = 'syntax-config';
     else span.className = 'syntax-value';
 
@@ -178,6 +178,7 @@ function compile() {
 
   try {
     const parsed = parseSpec(source.value);
+    if (parsed.timeline) throw new Error('타임라인 문법이 유효합니다. 이 빌드는 아직 cue 미리보기를 실행할 수 없습니다.');
     if (Boolean(parsed.storm) !== Boolean(effect?.storm)) origin = parsed.storm ? stormOrigin : defaultOrigin;
     effect = parsed;
     prepareScene();
@@ -187,7 +188,7 @@ function compile() {
     showPreviewFrame();
   } catch (error) {
     valid = false;
-    setStatus('error', error instanceof SpecError ? `${error.line}번째 줄 · ${error.message}` : error.message);
+    setStatus('error', error instanceof SpecError ? `${error.line}:${error.column} · ${error.message}` : error.message);
   }
 
   updateControls();
