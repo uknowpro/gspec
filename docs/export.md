@@ -63,6 +63,8 @@ For a motion graph, pass `event.motionSignals` as a list of `{ at, event, speed?
 
 Pass `event.rootMotion` as `inPlace` when the host supplies movement separately. Poses then use zero translation relative to their motion origin. Rotation, scale, cel selection, joint transforms, and timing still apply. Exports made with this event option include `in-place` in their filename and replay the same mode from the saved scene.
 
+Pass `event.listener: { x, y }` to set the listening position for cues with `audioDistance`. The scene camera supplies the fallback position, followed by the scene origin. Runtime planning uses the distance from each cue's emission point. The export WAV uses the saved listener, and the runtime ZIP includes any referenced near and distant takes for replanning.
+
 ## Engine import
 
 - **Unity** — Copy [GSpecFramesImporter.cs](../integrations/unity/GSpecFramesImporter.cs) into `Assets/Editor` and the unpacked export into `Assets`. Select the `.frames.json` file and choose **Assets → GSpec → Import Frame Manifest**. The generated animation uses the imported atlas sprites and pivot on a `SpriteRenderer`. The clip uses Unity's export-FPS grid, so read `durationMs` from the manifest when a shortened final frame needs subframe precision. Import the WAV as a separate audio clip. [Unity Sprite API](https://docs.unity3d.com/ScriptReference/Sprite.Create.html)

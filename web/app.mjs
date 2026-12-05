@@ -1268,7 +1268,7 @@ function mediaReferences(effect) {
   const definitions = [...effect.cues, ...(effect.motions ?? []), ...(effect.variants ?? []).map(({ overrides }) => overrides)];
   return {
     spritePaths: new Set(definitions.map(({ sprite }) => sprite).filter(Boolean)),
-    soundPaths: new Set(definitions.flatMap(({ sample, sampleSet }) => [sample, ...(sampleSet ?? [])]).filter(Boolean)),
+    soundPaths: new Set(definitions.flatMap(({ sample, sampleSet, farSample }) => [sample, ...(sampleSet ?? []), farSample]).filter(Boolean)),
   };
 }
 

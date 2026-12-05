@@ -43,7 +43,7 @@ export function sceneFromGameEvent(event, scene = {}) {
     if (typeof event[name] !== 'string' || !id.test(event[name])) throw new TypeError(`Invalid game event ${name}.`);
     result[name] = event[name];
   }
-  for (const name of ['origin', 'impact', 'target', 'camera']) if (event[name] != null) result[name] = eventPoint(event[name], name);
+  for (const name of ['origin', 'impact', 'target', 'camera', 'listener']) if (event[name] != null) result[name] = eventPoint(event[name], name);
   for (const name of ['direction', ...gameParameters]) {
     if (event[name] == null) continue;
     if (!Number.isFinite(event[name])) throw new TypeError(`Invalid game event ${name}.`);

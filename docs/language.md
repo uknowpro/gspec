@@ -121,6 +121,7 @@ Set `layer` to order foreground and background effects. `parallax=0%` keeps a cu
 | Sprite layer | `visual=sprite sprite=sprites/blast.sprite.json size=80px`. Use `blend=auto` to inherit the clip blend. |
 | Marker binding | `sync=explosion.motion_peak` schedules a cue or impact from the first matching marker on the named sprite cue. The authored `at` is the fallback. |
 | Audio takes | `sampleSet=audio/one.wav,audio/two.wav`, `gainJitter=15%`, `pitchJitter=2st`. Use `audioGroup=fx\|ambience\|voice\|ui`, `priority=40`, and `cooldown=80ms`. |
+| Listening distance | `audioDistance=20px:120px farGain=20% filter=lowpass cutoff=1800Hz farCutoff=300Hz`. Gain and cutoff blend across the range. An optional `farSample=audio/distant.wav` replaces the near take from the halfway point. |
 | Group ducking | `duck=50%` lowers ambience while the cue plays. Set `duckGroups=fx,ambience` to choose multiple groups. The cue's own group keeps its level. |
 | Contact | `contact=impact\|bounce\|slide\|break`, `minImpact=80px/s`, `minStress=90%`, `facing=surface`. |
 | World placement | `target=attached anchor=tip`, `target=propagate tileMaterial=water throughWalls=false`, `target=board-line`. Propagation uses `every` as its delay per hop. |

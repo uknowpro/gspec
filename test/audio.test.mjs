@@ -116,6 +116,37 @@ test('round trips PCM and mixes project assets at the requested rate', () => {
   assert.ok(mixed.slice(160, 170).some((value) => value < 0));
 });
 
+test('listener distance blends gain and cutoff and selects the distant material take', () => {
+  const source = `effect room {
+    timeline length=400ms
+    cue name=step at=10ms target=impact material=metal audio=sample sample=audio/close.wav
+      audioDistance=20px:120px farSample=audio/distant.wav farGain=20% filter=lowpass cutoff=1800Hz farCutoff=300Hz pan=25%
+  }`;
+  const rate = 8000;
+  const assets = new Map(['close', 'distant'].map((name) => [`audio/${name}.wav`, {
+    rate, samples: Float32Array.from({ length: rate }, (_, i) => Math.sin(i * (name === 'close' ? .5 : 1)) * .25),
+  }]));
+  const payload = JSON.parse(JSON.stringify(serializeRuntime(parseSpec(source), { scene: {
+    material: 'metal', impact: { x: 0, y: 0 }, camera: { x: 0, y: 20 },
+  } })));
+  const mixes = [];
+  for (const [distance, take, cutoff, gain] of [[20, 'close', 1800, 1], [69, 'close', 1065, .608], [70, 'distant', 1050, .6], [120, 'distant', 300, .2]]) {
+    const plan = planRuntime(payload, { event: { listener: { x: 0, y: distance } } });
+    const [step] = plan.events;
+    assert.deepEqual([step.sample, step.cutoff, step.pan, step.time], [`audio/${take}.wav`, cutoff, 25, 10]);
+    assert.ok(Math.abs(step.gainScale - gain) < 1e-10);
+    const { left, right } = mixTimelineChannels(plan, rate, assets);
+    assert.ok(right.slice(80, 300).some(Boolean));
+    mixes.push(Math.max(...left.slice(100, 300).map(Math.abs)));
+  }
+  assert.ok(mixes.at(-1) < mixes[0] / 4);
+  assert.equal(planRuntime(payload).events[0].sample, 'audio/close.wav');
+  assert.equal(planRuntime(payload, { event: { material: 'wood' } }).events.length, 0);
+  assert.throws(() => parseSpec(source.replace('20px:120px', '120px:120px')), /audioDistance/);
+  assert.throws(() => parseSpec(source.replace('filter=lowpass', 'filter=none')), /farCutoff/);
+  assert.throws(() => planRuntime(payload, { event: { listener: { x: 1 } } }), /Invalid game event listener/);
+});
+
 test('delays and pans a filtered layer, with a preview-only solo and interleaved WAV output', () => {
   const plan = planTimeline(parseSpec(`effect stereo {
     timeline length=400ms

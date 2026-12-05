@@ -44,6 +44,8 @@ const ranges = {
   attack: [0, 10000, 'ms'],
   release: [0, 10000, 'ms'],
   cutoff: [20, 20000, 'Hz'],
+  farCutoff: [20, 20000, 'Hz'],
+  farGain: [0, 100, '%'],
   pan: [-100, 100, '%'],
   tune: [-24, 24, 'st'],
   pitchJitter: [0, 12, 'st'],
@@ -89,7 +91,8 @@ export const keyProperties = ['size', 'opacity', 'bloom', 'direction', 'gain', '
 
 const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness', 'trailLength', 'bloom',
   'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape', 'flashShape', 'sprite', 'motion', 'echoCount', 'echoGap', 'floor', 'bounce', 'friction', 'layer', 'parallax'];
-const audioFields = ['audio', 'audioGroup', 'gain', 'gainJitter', 'pitch', 'pitchJitter', 'sample', 'sampleSet', 'sampleStart', 'sampleEnd', 'delay', 'attack', 'release', 'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'mute', 'duck', 'duckGroups', 'cooldown'];
+const audioFields = ['audio', 'audioGroup', 'gain', 'gainJitter', 'pitch', 'pitchJitter', 'sample', 'sampleSet', 'sampleStart', 'sampleEnd', 'delay', 'attack', 'release',
+  'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'mute', 'duck', 'duckGroups', 'cooldown', 'audioDistance', 'farGain', 'farCutoff', 'farSample'];
 const sharedFields = ['at', 'every', 'count', 'target', 'anchor', 'spread', 'areaWidth', 'areaHeight', 'outline', 'lifetime', 'when', 'material', 'contact', 'minImpact', 'minStress',
   'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority', 'throughWalls', 'tileMaterial', 'speaker', 'onState', 'stopWithState', 'follow'];
 const cueSettings = [...sharedFields, ...visualFields, ...audioFields];
@@ -217,6 +220,13 @@ export function variantCues(effect, name) {
 
 function parseValue(key, value, line, column, allowReference = false) {
   const invalid = (message) => new SpecError(line, message, column);
+  if (key === 'audioDistance') {
+    const pair = value.split(':');
+    if (pair.length !== 2) throw invalid('audioDistance에는 30px:300px 형식으로 입력하세요.');
+    const [near, far] = pair.map((part) => parseValue('lodFar', part, line, column));
+    if (near >= far) throw invalid('audioDistance의 가까운 거리는 먼 거리보다 작아야 합니다.');
+    return [near, far];
+  }
   if (key === 'windows') {
     const list = value.split(',');
     if (list.length > 16) throw invalid('windows에는 최대 16개의 구간을 입력하세요.');
@@ -259,9 +269,9 @@ function parseValue(key, value, line, column, allowReference = false) {
     if (new Set(groups).size !== groups.length) throw invalid('duckGroups의 그룹은 한 번만 입력하세요.');
     return groups.map((group) => parseValue('audioGroup', group, line, column));
   }
-  if (key === 'sample') {
+  if (key === 'sample' || key === 'farSample') {
     if (/^[\w./-]+\.wav$/i.test(value) && !value.startsWith('/') && !value.split('/').some((part) => !part || part === '..')) return value;
-    throw invalid('sample에는 프로젝트 기준 WAV 경로를 입력하세요.');
+    throw invalid(`${key}에는 프로젝트 기준 WAV 경로를 입력하세요.`);
   }
   if (key === 'value') return value;
   if (key === 'outline') {
@@ -449,6 +459,11 @@ export function parseSpec(source) {
       const resolved = resolveCueValues(cue, defaults);
       if (resolved.at >= effect.timeline.length) throw new SpecError(cue.line, 'cue의 시작은 타임라인 종료보다 앞서야 합니다.');
       if (cue.audio === 'sample' && !cue.sample && !cue.sampleSet) throw new SpecError(cue.line, 'audio=sample에는 sample 경로가 필요합니다.');
+      if ((cue.farGain != null || cue.farCutoff != null || cue.farSample) && !cue.audioDistance) {
+        throw new SpecError(cue.line, '거리별 오디오 설정에는 audioDistance가 필요합니다.');
+      }
+      if (cue.farSample && cue.audio !== 'sample') throw new SpecError(cue.line, 'farSample에는 audio=sample이 필요합니다.');
+      if (cue.farCutoff != null && cue.filter === 'none') throw new SpecError(cue.line, 'farCutoff에는 lowpass 또는 highpass 필터가 필요합니다.');
       if (cue.visual === 'sprite' && !cue.sprite) throw new SpecError(cue.line, 'visual=sprite에는 sprite 경로가 필요합니다.');
       if (cue.visual === 'afterimage' && !motions.has(cue.motion)) throw new SpecError(cue.line, 'visual=afterimage에는 등록된 motion이 필요합니다.');
       if (cue.visual === 'particles' && resolved.floor != null && !(resolved.gravity > 0)) throw new SpecError(cue.line, '입자 바닥에는 양수인 gravity가 필요합니다.');

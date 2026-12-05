@@ -85,6 +85,7 @@ function pointsFor(cue, count, scene, random, facing) {
 export function planTimeline(effect, scene = {}, values = {}, { variant, spriteClips } = {}) {
   const context = { width: 360, height: 200, origin: { x: 180, y: 122 }, terrain: [], entities: [], ...scene };
   const random = seededRandom(eventSeed(effect.timeline.seed, context.sourceId));
+  const listener = context.listener ?? context.camera ?? context.origin;
   const inputs = Object.fromEntries(Object.entries(effect.inputs).map(([name, input]) => {
     const liveValue = gameParameters.includes(name) && Number.isFinite(context[name]) ? context[name] : input.default;
     const value = Number.isFinite(values[name]) ? values[name] : liveValue;
@@ -189,9 +190,19 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
         if (events.length >= maxEvents) throw new RangeError('타임라인에 예약된 이벤트가 너무 많습니다.');
         const seed = Math.floor(random() * 4294967296);
         const audioRandom = seededRandom(seed ^ 0x6a09e667);
-        const sample = cue.sampleSet?.[Math.floor(audioRandom() * cue.sampleSet.length)] ?? cue.sample;
+        const nearSample = cue.sampleSet?.[Math.floor(audioRandom() * cue.sampleSet.length)] ?? cue.sample;
         const gainScale = 1 + (audioRandom() * 2 - 1) * (cue.gainJitter ?? 0) / 100;
         const pitchOffset = (audioRandom() * 2 - 1) * (cue.pitchJitter ?? 0);
+        let distanceMix = 0;
+        if (cue.audioDistance) {
+          const [near, far] = cue.audioDistance;
+          const source = joint && time !== at && cue.follow !== false ? motionPoint(motionByName.get(joint.motion), time, joint) : point;
+          const distance = Math.hypot(source.x + offsetX - listener.x, source.y + offsetY - listener.y);
+          distanceMix = Math.max(0, Math.min(1, (distance - near) / (far - near)));
+        }
+        const sample = distanceMix >= 0.5 ? cue.farSample ?? nearSample : nearSample;
+        const distanceGain = 1 - distanceMix * (1 - (cue.farGain ?? 100) / 100);
+        const cutoff = cue.cutoff ?? 1800;
         const pointKey = point.id ?? `${point.x}:${point.y}`;
         const previous = lastByPoint.get(pointKey);
         if (previous && time < Math.min(previous.time + previous.lifetime, previous.stateEnd ?? Infinity)) {
@@ -209,7 +220,8 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
           fromX: from.x + offsetX,
           fromY: from.y + offsetY,
           visual: cue.visual, audio: cue.audio, size: cue.size, color: cue.color,
-          gain: cue.gain / 100, pitch: cue.pitch, sample, gainScale, pitchOffset,
+          gain: cue.gain / 100, pitch: cue.pitch, sample, gainScale: gainScale * distanceGain, pitchOffset,
+          ...(cue.farCutoff != null && { cutoff: cutoff + distanceMix * (cue.farCutoff - cutoff) }),
           opacity: cue.opacity / 100, lifetime, activeFor: lifetime, seed,
           ...(cue.onState && { stateStart: span.start }),
           ...(cue.stopWithState && { stateEnd: span.end }),

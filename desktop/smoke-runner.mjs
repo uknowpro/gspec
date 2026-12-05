@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { startBackend } from './backend.cjs';
 import { planRuntime } from '../runtime/runtime.mjs';
-import { mixTimelineChannels } from '../runtime/audio.mjs';
+import { decodePCM16Wav, mixTimelineChannels } from '../runtime/audio.mjs';
 import { motionPoint } from '../runtime/motion.mjs';
 import { encodeWav } from '../runtime/effect.mjs';
 
@@ -151,10 +151,23 @@ try {
 
   const motionSource = await readFile(resolve(desktop, '..', 'examples', 'signal_relay.gspec'), 'utf8');
   await writeFile(join(project, 'signal_relay.gspec'), motionSource.replace(/^}/m, '  preset name=field_kit variant=backup\n}'));
+  await mkdir(join(project, 'audio'), { recursive: true });
+  await Promise.all([['close', 320], ['distant', 140]].map(([name, frequency]) => {
+    const signal = Float32Array.from({ length: 1600 }, (_, i) => Math.sin(i * 2 * Math.PI * frequency / 8000) * .25);
+    return writeFile(join(project, 'audio', `${name}.wav`), Buffer.from(encodeWav(signal, 8000)));
+  }));
+  await writeFile(join(project, 'distance_check.gspec'), `gspec 1
+effect distance_check {
+  timeline length=400ms
+  cue at=15ms visual=ring audio=sample sample=audio/close.wav audioDistance=20px:120px farSample=audio/distant.wav
+    farGain=35% filter=lowpass cutoff=1800Hz farCutoff=350Hz
+}
+`);
   const jobFile = join(project, 'gspec-jobs.json');
   const exportJob = { file: 'signal_relay.gspec', width: 120, height: 70, fps: 10 };
   await writeFile(jobFile, JSON.stringify({ project: '.', jobs: [exportJob,
-    { ...exportJob, variant: 'backup', stems: true, groupStems: true }, { ...exportJob, preset: 'field_kit' }] }));
+    { ...exportJob, variant: 'backup', stems: true, groupStems: true }, { ...exportJob, preset: 'field_kit' },
+    { ...exportJob, file: 'distance_check.gspec' }] }));
   const batchExit = await new Promise((resolve, reject) => {
     const child = spawn(executable, ['--batch-export', jobFile], { windowsHide: true, stdio: 'inherit' });
     const timeout = setTimeout(() => child.kill(), 40000);
@@ -172,6 +185,20 @@ try {
   assert.equal(fieldKitPayload.selection.preset, 'field_kit');
   assert.equal(planRuntime(fieldKitPayload).events.find(({ name }) => name === 'contact_tone').pitch, 860);
   console.log('Batch export protected the existing ZIP and rendered the next variant and named preset.');
+  const distanceFiles = storedFiles(await readFile(join(project, 'gspec-output', 'distance_check.zip')));
+  const distancePayload = JSON.parse(distanceFiles.get('distance_check.vfx.json'));
+  const takes = new Map(Object.entries(distancePayload.audioFiles).map(([name, path]) => {
+    const bytes = distanceFiles.get(path);
+    return [name, decodePCM16Wav(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength))];
+  }));
+  assert.deepEqual([...takes.keys()], ['audio/close.wav', 'audio/distant.wav']);
+  const nearPlan = planRuntime(distancePayload);
+  const farPlan = planRuntime(distancePayload, { event: { listener: { x: -1000, y: -1000 } } });
+  assert.equal(nearPlan.events[0].sample, 'audio/close.wav');
+  assert.equal(farPlan.events[0].sample, 'audio/distant.wav');
+  assertWavMatches(distanceFiles.get('distance_check.wav'), mixTimelineChannels(nearPlan, 44100, takes));
+  assert.notDeepEqual(mixTimelineChannels(nearPlan, 44100, takes).left, mixTimelineChannels(farPlan, 44100, takes).left);
+  console.log('The runtime ZIP keeps both distance takes and reproduces the baked WAV.');
 } finally {
   if (dirname(project) !== cache || !basename(project).startsWith('desktop-smoke-')) throw new Error('Unexpected smoke project path.');
   await rm(project, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
