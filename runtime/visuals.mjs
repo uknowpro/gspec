@@ -2,6 +2,7 @@ import { impactAt, seededRandom, valueAt, visibilityAt } from './timeline.mjs';
 import { spriteFrameAt } from './sprites.mjs';
 import { motionPoint, motionZonesAt, poseAt } from './motion.mjs';
 import { clockElapsed } from './clocks.mjs';
+import { activeMotionTime } from './motion-state.mjs';
 
 const fullCircle = Math.PI * 2;
 const white = '#f7f4ff';
@@ -201,6 +202,8 @@ function drawSprite(context, asset, event, age, poseFrame) {
 }
 
 function drawMotion(context, motion, time, anchors, sprites) {
+  time = activeMotionTime(motion, time);
+  if (time === undefined) return;
   const pose = poseAt(motion, time);
   const point = motion.target === 'attached' ? anchors?.[motion.anchor] ?? motion.origin : motion.origin;
   context.save();

@@ -15,6 +15,8 @@ export function serializeRuntime(effect, { variant = 'base', inputs = {}, scene 
     ...(effect.joints?.length && { joints: effect.joints.map(withoutSourceLine) }),
     ...(effect.zones?.length && { zones: effect.zones.map(withoutSourceLine) }),
     ...(effect.clocks?.length && { clocks: effect.clocks.map(withoutSourceLine) }),
+    ...(effect.buses?.length && { buses: effect.buses.map(withoutSourceLine) }),
+    ...(effect.machine && { machine: effect.machine, states: effect.states.map(withoutSourceLine), transitions: effect.transitions.map(withoutSourceLine) }),
     ...(spriteClips && Object.keys(spriteClips).length > 0 && { spriteClips }),
     ...(spriteFiles && Object.keys(spriteFiles).length > 0 && { spriteFiles }),
     ...(audioFiles && Object.keys(audioFiles).length > 0 && { audioFiles }),

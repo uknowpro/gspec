@@ -26,6 +26,14 @@ export function sceneFromGameEvent(event, scene = {}) {
   if (event == null) return scene;
   if (typeof event !== 'object' || Array.isArray(event)) throw new TypeError('Expected a game event object.');
   const result = { ...scene };
+  if (event.motionSignals != null) {
+    if (!Array.isArray(event.motionSignals) || event.motionSignals.length > 256) throw new TypeError('Invalid motion signal list.');
+    result.motionSignals = event.motionSignals.map((signal) => {
+      if (!signal || typeof signal.event !== 'string' || !id.test(signal.event) || !Number.isFinite(signal.at) || signal.at < 0
+        || (signal.speed != null && (!Number.isFinite(signal.speed) || signal.speed < 0))) throw new TypeError('Invalid motion signal.');
+      return { event: signal.event, at: signal.at, ...(signal.speed != null && { speed: signal.speed }) };
+    });
+  }
   for (const name of ['event', 'material', 'sourceId', 'speaker', 'sceneId']) {
     if (event[name] == null) continue;
     if (typeof event[name] !== 'string' || !id.test(event[name])) throw new TypeError(`Invalid game event ${name}.`);

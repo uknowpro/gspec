@@ -243,7 +243,17 @@ func (p *project) writeOutput(w http.ResponseWriter, r *http.Request) {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if err := p.replace(filepath.Join(output, local), data); err != nil {
+	name := filepath.Join(output, local)
+	if r.Header.Get("If-None-Match") == "*" {
+		err = p.writeAtomically(name, data, p.root.Link)
+	} else {
+		err = p.replace(name, data)
+	}
+	if errors.Is(err, fs.ErrExist) {
+		http.Error(w, "The output file already exists", http.StatusPreconditionFailed)
+		return
+	}
+	if err != nil {
 		http.Error(w, "Could not write the output file", http.StatusInternalServerError)
 		return
 	}
@@ -251,6 +261,10 @@ func (p *project) writeOutput(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *project) replace(name string, data []byte) error {
+	return p.writeAtomically(name, data, p.root.Rename)
+}
+
+func (p *project) writeAtomically(name string, data []byte, publish func(string, string) error) error {
 	parent := filepath.Dir(name)
 	if err := p.root.MkdirAll(parent, 0o755); err != nil {
 		return err
@@ -270,5 +284,5 @@ func (p *project) replace(name string, data []byte) error {
 	if err := errors.Join(writeError, closeError); err != nil {
 		return err
 	}
-	return p.root.Rename(temporary, name)
+	return publish(temporary, name)
 }

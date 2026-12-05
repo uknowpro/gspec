@@ -184,6 +184,9 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
     openExample(path) {
       return load('', path);
     },
+    openProjectFile(path) {
+      return project?.files.includes(path) ? load(path) : false;
+    },
     resetText() {
       return savedSource;
     },
@@ -200,10 +203,10 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
         .catch((error) => announce(error.message, true));
       return true;
     },
-    async saveBundle(filename, data, signal) {
+    async saveBundle(filename, data, signal, keepExisting) {
       if (!project) return false;
       await request(endpoint('output', filename), { method: 'PUT', body: data, signal,
-        headers: { 'Content-Type': 'application/zip' } });
+        headers: { 'Content-Type': 'application/zip', ...(keepExisting && { 'If-None-Match': '*' }) } });
       announce(`저장됨 · ${project.output}/${filename}`);
       return true;
     },

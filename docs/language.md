@@ -29,6 +29,10 @@ effect puzzle_chain {
 | `joint` | A named attachment at local `x` and `y` on a `motion`. Use `target=attached anchor=<joint name>` on a cue. |
 | `zone` | A debug region with a name, `motion`, local position, `radius`, and `role=contact`, `receiver`, or `sensor`. Schedule it with `at` or `sync=@marker` and set its `lifetime`. |
 | `clock` | Apply `rate` to `channel=motion`, `visual`, `camera`, or `audio` during `at` and `length`. `ramp` blends the rate on entry and exit. |
+| `bus` | Set `gain` and `mute` for one `audioGroup`. The editor can also solo a group for preview. |
+| `machine` | Set the `initial` motion state. |
+| `state` | Associate a `name` with a `motion` and a minimum `lock` before the next transition. |
+| `transition` | A `fromState` to `toState` transition triggered by `when`, with optional `minSpeed` and `buffer`. |
 
 Numeric cue fields accept a literal with its unit or `$inputName`. Input values are clamped to the declared input range and the setting's range. For a count binding, zero suppresses the cue.
 
@@ -39,7 +43,7 @@ Numeric cue fields accept a literal with its unit or `$inputName`. Input values 
 | Visual | `visual=ring\|flash\|glow\|particles\|trail\|tracer\|arc\|bolt\|rain`, `color=#83F6D2`, `size=22px`, `opacity=85%`, `blend=add`, `thickness=2px`, `trailLength=48px`, `bloom=8px`. |
 | Emitter | `amount=28`, `direction=-90deg`, `cone=65deg`, `speedMin=50px/s`, `speedMax=210px/s`, `gravity=300px/s2`, `spin=360deg/s`, `lifeSpread=45%`, `shape=streak\|dot\|square`. |
 | Audio | `audio=impact\|thunder\|bell\|rain\|whoosh\|sample`, `gain=70%`, `pitch=440Hz` for a bell, `delay=15ms`, `attack=4ms`, `release=65ms`, `pan=-40%`, `filter=lowpass\|highpass\|none`, `cutoff=1800Hz`, `mute=true`. |
-| Samples | Use a project-relative mono or stereo 16-bit PCM WAV with `audio=sample sample=audio/hit.wav`. Imported channels are mixed to a mono voice before panning. Use `tune=-3st` and `sampleLoop=true` for playback adjustments. |
+| Samples | Use a project-relative mono or stereo 16-bit PCM WAV with `audio=sample sample=audio/hit.wav`. Imported channels are mixed to a mono voice before panning. Use `sampleStart` and `sampleEnd` to trim in source milliseconds, `tune=-3st` to adjust pitch, and `sampleLoop=true` to loop the trimmed region. |
 
 Cue keyframes animate `size`, `opacity`, `bloom`, `direction`, `gain`, and `pitch`. Curves are `linear`, `in`, `out`, `smooth`, or `step`. Properties interpolate from the cue's initial value to the first key. Impact holds affect the visual clock. The audio clock continues through them.
 
@@ -70,6 +74,8 @@ Set sprite playback to `once`, `hold`, `loop`, or `pingpong`, or inherit it from
 Clock regions use the main timeline in milliseconds. Regions on the same channel cannot overlap. The rate changes the progression of poses between their fixed times, the lifetime of visible cues, camera shake decay, or audio playback and pitch. Cue starts and authored timeline markers keep their original times. Sprite-frame markers use the visual clock. For example, `clock channel=visual at=420ms length=360ms rate=45% ramp=70ms` slows visuals while the audio clock continues at its native rate.
 
 Hold `Shift` while selecting cues to edit their start or duration together. Change linked start times through their marker. Use the timeline's CSV action to inspect planned pose positions, cue times, and hold intervals. The audio rows describe scheduled voice spans before voice-budget admission.
+
+To preview a motion state graph, pass `{"motionSignals":[{"at":300,"event":"approach","speed":75},{"at":570,"event":"scan"}]}` through Game Event JSON. Time uses milliseconds and speed uses logical pixels per second. A signal that matches a transition can wait for the current state's lock to expire when it lies inside the transition's buffer. Each entry to a state starts its motion from its local time zero. The host can pass the same signals to `planRuntime` and read the resulting state intervals. [Inspection Cycle](../examples/inspection_cycle.gspec)
 
 ## Sprite, audio, and game bindings
 

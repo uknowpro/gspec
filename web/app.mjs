@@ -23,6 +23,9 @@ import { sourceHistory } from './source-history.mjs';
 import { timingCSV, timingReport } from '../runtime/timing-report.mjs';
 
 const get = (id) => document.getElementById(id);
+const batchMode = new URLSearchParams(window.location.search).get('batch') === '1';
+let finishBatchStartup;
+const batchStartup = batchMode ? new Promise((resolve) => { finishBatchStartup = resolve; }) : undefined;
 const source = get('source');
 const editHistory = sourceHistory();
 const terrain = get('terrain');
@@ -45,7 +48,7 @@ const sampleGroups = {
   environment: ['환경', ['after_the_rain', 'load_test', 'window_hours']],
   interface: ['UI 피드백', ['puzzle_chain', 'screen_alert', 'board_feedback', 'window_hours']],
   audio: ['효과음', ['projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
-  motion: ['모션', ['signal_relay', 'counter_step', 'range_patterns']],
+  motion: ['모션', ['signal_relay', 'inspection_cycle', 'counter_step', 'range_patterns']],
 };
 get('example-category').replaceChildren(new Option('전체', ''), ...Object.entries(sampleGroups).map(([key, [label]]) => new Option(label, key)));
 
@@ -70,6 +73,7 @@ let samples;
 let rightSamples;
 let mixStats;
 let soloCue;
+let soloGroup;
 let audition;
 let previewLoop;
 let valid = false;
@@ -449,7 +453,8 @@ function updateComparison() {
 }
 
 function updateAudition() {
-  audition = timeline && soloCue !== undefined ? mixTimelineChannels(timeline, sampleRate, audioAssets, { solo: soloCue }) : mixStats;
+  audition = timeline && (soloCue !== undefined || soloGroup !== undefined)
+    ? mixTimelineChannels(timeline, sampleRate, audioAssets, { solo: soloCue, group: soloGroup }) : mixStats;
 }
 
 function prepareScene(draft = effect, nextOrigin = origin, fetchSprites = true) {
@@ -824,6 +829,7 @@ function compile(newDocument = false) {
       cueSelection.clear();
       cueSelection.add(0);
       soloCue = undefined;
+      soloGroup = undefined;
       previewLoop = undefined;
       comparing = false;
       previewPlacement = undefined;
@@ -858,6 +864,7 @@ function compile(newDocument = false) {
   showCueProperties();
   setCueSelection(get('layer-tracks'), cueSelection);
   showMotionMarkers();
+  showMixer();
   updateControls();
 }
 
@@ -876,6 +883,17 @@ function showMarkerTime() {
   const field = get('motion-marker-time');
   field.value = selected?.at ?? '';
   get('motion-marker-status').value = '';
+}
+
+function showMixer() {
+  const buses = get('audio-buses');
+  const form = get('edit-bus');
+  buses.hidden = !valid || !timeline?.events.some(({ audio }) => audio !== 'none');
+  const group = form.elements.group.value;
+  const current = effect?.buses?.find(({ audioGroup }) => group === audioGroup);
+  form.elements.gain.value = current?.gain ?? 100;
+  form.elements.mute.checked = current?.mute ?? false;
+  get('solo-group').setAttribute('aria-pressed', String(soloGroup === group));
 }
 
 function loopEnabled() {
@@ -1061,12 +1079,10 @@ async function runtimeMedia(effect, assets, signal) {
   return { spriteClips: Object.fromEntries([...spritePaths].map((path) => [path, clips[path]])), spriteFiles, audioFiles, files };
 }
 
-async function runExport(event) {
-  event.preventDefault();
-  if (!valid || preparingAudio || preparingSprites || exportJob || get('export-run').disabled) return;
+async function exportCurrent(includeStems, keepExisting = false) {
+  if (!valid || preparingAudio || preparingSprites || exportJob) throw new Error('이펙트 준비가 끝나지 않았습니다.');
   const output = get('export-status');
   const button = get('export-run');
-  const includeStems = new FormData(event.currentTarget).has('stems');
   const current = { effect, origin, samples, rightSamples, storm, timeline, sprites: new Map(spriteAssets),
     variant: activeVariant, inputs: { ...inputValues }, scene: previewScene, audioAssets: new Map(audioAssets) };
   const options = { transparent: true };
@@ -1096,16 +1112,53 @@ async function runExport(event) {
       progress: (completed, total) => { output.value = `렌더링 ${completed} / ${total}`; },
     });
     const name = `${layout.name}.zip`;
-    if (!await projectFiles.saveBundle(name, archive, controller.signal)) download(archive, 'application/zip', name);
-    output.value = `내보내기 완료 · ${projectFiles.outputPath(name) ?? name}`;
-  } catch (error) {
-    output.value = controller.signal.aborted ? '내보내기가 취소되었습니다.' : error.message;
+    if (!await projectFiles.saveBundle(name, archive, controller.signal, keepExisting)) download(archive, 'application/zip', name);
+    return projectFiles.outputPath(name) ?? name;
   } finally {
     exportJob = undefined;
     for (const image of retiredSprites.splice(0)) image.close();
     button.disabled = false;
   }
 }
+
+async function runExport(event) {
+  event.preventDefault();
+  if (get('export-run').disabled) return;
+  const status = get('export-status');
+  try {
+    const path = await exportCurrent(event.currentTarget.elements.stems.checked);
+    status.value = `내보내기 완료 · ${path}`;
+  } catch (error) {
+    status.value = error.name === 'AbortError' ? '내보내기가 취소되었습니다.' : error.message;
+  }
+}
+
+if (batchMode) window.gspecExportJob = async (job) => {
+  await batchStartup;
+  try {
+    if (!job?.file || !await projectFiles.openProjectFile(job.file)) throw new Error('Project file not found.');
+    if (!valid) throw new Error(get('status-text').textContent);
+    const variant = job.variant ?? 'base';
+    if (variant !== 'base' && !effect.variants?.some(({ name }) => name === variant)) throw new Error(`Unknown variant: ${variant}`);
+    const material = job.material ?? '';
+    if (material && !materials.includes(material)) throw new Error(`Unknown material: ${material}`);
+    previewMaterial = material;
+    previewEvent = job.trigger ?? '';
+    selectVariant(variant);
+    if (job.trigger && previewEvent !== job.trigger) throw new Error(`Unknown trigger: ${job.trigger}`);
+    const deadline = performance.now() + 20000;
+    while ((preparingSprites || preparingAudio) && performance.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
+    if (get('export-assets').disabled || sampleNotice) throw new Error(sampleNotice || get('sprite-errors').value || 'Effect media is unavailable.');
+    const controls = get('export-form').elements;
+    controls.width.value = job.width ?? 360;
+    controls.height.value = job.height ?? 200;
+    controls.fps.value = job.fps ?? 30;
+    controls.mode.value = job.mode ?? 'sheet';
+    return { output: await exportCurrent(job.stems === true, true) };
+  } catch (error) {
+    return { error: error.message };
+  }
+};
 
 source.addEventListener('input', () => {
   editHistory.record(source.value);
@@ -1161,6 +1214,32 @@ get('edit-cue-time').addEventListener('submit', (event) => {
     result.value = error.message;
   }
 });
+get('edit-bus').elements.group.addEventListener('change', showMixer);
+get('edit-bus').addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (!valid || !timeline) return;
+  const { group, gain, mute } = event.currentTarget.elements;
+  const current = effect.buses?.find(({ audioGroup }) => group.value === audioGroup);
+  if (current) {
+    const adjusted = writeStatementSetting(source.value, current.line, 'gain', `${gain.value}%`);
+    source.value = writeStatementSetting(adjusted, current.line, 'mute', String(mute.checked));
+  } else {
+    source.value = insertStatement(source.value, `bus audioGroup=${group.value} gain=${gain.value}% mute=${mute.checked}`);
+  }
+  source.dispatchEvent(new Event('input'));
+  get('bus-status').value = '그룹 믹스 적용';
+});
+get('solo-group').addEventListener('click', () => {
+  const group = get('edit-bus').elements.group.value;
+  stopPlayback();
+  soloCue = undefined;
+  soloGroup = soloGroup === group ? undefined : group;
+  updateAudition();
+  showMixer();
+  showCueProperties();
+  drawWaveform();
+  render();
+});
 get('game-event-form').addEventListener('submit', (event) => {
   event.preventDefault();
   if (!timeline || !valid) return;
@@ -1213,9 +1292,11 @@ get('create-variant').addEventListener('submit', (event) => {
 get('solo-layer').addEventListener('click', () => {
   stopPlayback();
   soloCue = soloCue === selectedCue ? undefined : selectedCue;
+  soloGroup = undefined;
   updateAudition();
   drawWaveform();
   showCueProperties();
+  showMixer();
   updateControls();
   render();
 });
@@ -1538,19 +1619,22 @@ try {
   reset.disabled = false;
   compile(true);
   await projectFiles.connect();
-  preferences = editorPreferences(await readPreference());
-  preferenceKey = projectFiles.workspaceKey();
-  for (const id of ['library-width', 'inspector-width']) setPanelWidth(id, preferences.panels[id]);
-  const last = workspacePreferences().last;
-  await projectFiles.restoreDocument(last, (path) => Object.keys(examples).some((name) => examplePath(name) === path));
-  restoreDocumentPreferences();
-  if (projectFiles.hasProject()) {
-    const tool = await fetch('/api/project/tools/sprite-gen').catch(() => null);
-    get('sprite-tool-form').hidden = !tool?.ok;
+  if (!batchMode) {
+    preferences = editorPreferences(await readPreference());
+    preferenceKey = projectFiles.workspaceKey();
+    for (const id of ['library-width', 'inspector-width']) setPanelWidth(id, preferences.panels[id]);
+    const last = workspacePreferences().last;
+    await projectFiles.restoreDocument(last, (path) => Object.keys(examples).some((name) => examplePath(name) === path));
+    restoreDocumentPreferences();
+    if (projectFiles.hasProject()) {
+      const tool = await fetch('/api/project/tools/sprite-gen').catch(() => null);
+      get('sprite-tool-form').hidden = !tool?.ok;
+    }
   }
 } catch (error) {
   setStatus('error', error.message);
 } finally {
   source.disabled = false;
   saveSpec.disabled = false;
+  finishBatchStartup?.();
 }

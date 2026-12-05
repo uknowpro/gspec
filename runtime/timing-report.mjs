@@ -1,6 +1,7 @@
 import { eventAudioDuration } from './audio.mjs';
 import { motionPoint } from './motion.mjs';
 import { runtimeMarkers } from './runtime.mjs';
+import { scheduledPoses } from './motion-state.mjs';
 
 export function timingReport(plan, { spriteClips = {}, audioAssets = new Map() } = {}) {
   const rows = [];
@@ -11,11 +12,12 @@ export function timingReport(plan, { spriteClips = {}, audioAssets = new Map() }
     rows.push({ type: 'hold', name: '', start: at, end: Math.min(plan.duration, at + hold), x: '', y: '' });
   }
   for (const motion of plan.motions ?? []) {
-    for (const { time } of motion.poses) {
+    for (const time of scheduledPoses(motion)) {
       const { x, y } = motionPoint(motion, time, { x: 0, y: 0 });
       rows.push({ type: 'pose', name: motion.name, start: time, end: time, x, y });
     }
   }
+  for (const { state, start, end } of plan.states ?? []) rows.push({ type: 'state', name: state, start, end, x: '', y: '' });
   for (const event of plan.events) {
     const { name, id, time, x, y } = event;
     if (event.visual !== 'none') rows.push({ type: 'visual', name: name ?? id, start: time,

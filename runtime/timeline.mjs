@@ -3,6 +3,7 @@ import { eventSeed, gameParameters } from './game-event.mjs';
 import { propagationPoints } from './terrain-wave.mjs';
 import { easings, motionPoint, planMotions } from './motion.mjs';
 import { clockElapsed, planClocks, wallDuration } from './clocks.mjs';
+import { planMotionStates } from './motion-state.mjs';
 
 const maxEvents = 10000;
 
@@ -82,6 +83,13 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const markerTimes = new Map((effect.markers ?? []).map(({ name, at }) => [name, at]));
   const clocks = planClocks(effect.clocks);
   const motions = planMotions(effect, context, markerTimes, clocks.motion);
+  const states = planMotionStates(effect.machine, effect.states, effect.transitions, context.motionSignals, length);
+  if (states.length) {
+    const usedInMachine = new Set(effect.states.map(({ motion }) => motion));
+    for (const motion of motions) if (usedInMachine.has(motion.name)) {
+      motion.intervals = states.filter((span) => span.motion === motion.name);
+    }
+  }
   const motionByName = new Map(motions.map((motion) => [motion.name, motion]));
   const joints = new Map((effect.joints ?? []).map((joint) => [joint.name, joint]));
   const markerSources = new Map(definitions.filter((cue) => cue.visual === 'sprite' && visibleToScene(cue) && cue.count > 0)
@@ -172,8 +180,9 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   return { duration: length, loop, width: context.width, height: context.height, events, impacts,
     visualLimit, voiceLimit, visualEvents, visualWindow, particleLimit, lodNear, lodFar, camera: context.camera ?? context.origin,
     sceneId: context.sceneId, ...(effect.clocks?.length && { clocks }),
+    ...(effect.buses?.length && { buses: Object.fromEntries(effect.buses.map((bus) => [bus.audioGroup, bus])) }),
     ...(markerTimes.size && { markers: [...markerTimes].map(([name, timeMs]) => ({ name, timeMs })) }),
-    ...(motions.length && { motions, motionByName, joints,
+    ...(states.length && { states }), ...(motions.length && { motions, motionByName, joints,
       zones: (effect.zones ?? []).map((zone) => ({ ...zone, at: cueStart(zone) })) }) };
 }
 

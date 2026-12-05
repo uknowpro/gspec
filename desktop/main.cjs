@@ -3,8 +3,11 @@ const { resolve, join } = require('node:path');
 const { readFileSync, writeFileSync, renameSync } = require('node:fs');
 const { startBackend } = require('./backend.cjs');
 const { verifyEditor } = require('./smoke.cjs');
+const { readBatch, exportBatch } = require('./batch.cjs');
 
 const smoke = process.env.GSPEC_DESKTOP_SMOKE === '1';
+const batchArgument = process.argv.indexOf('--batch-export');
+const batch = batchArgument >= 0;
 let backend;
 let editor;
 let switching = false;
@@ -72,7 +75,7 @@ async function showEditor(directory) {
     pendingOrigin = replacement.origin;
     if (!editor) {
       editor = new BrowserWindow({
-        title: 'GSpec', width: 1330, height: 880, minWidth: 430, minHeight: 480, show: !smoke,
+        title: 'GSpec', width: 1330, height: 880, minWidth: 430, minHeight: 480, show: !smoke && !batch,
         backgroundColor: '#101018',
         webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, preload: join(__dirname, 'preload.cjs') },
       });
@@ -93,7 +96,7 @@ async function showEditor(directory) {
         backend = undefined;
       });
     }
-    await editor.loadURL(replacement.origin);
+    await editor.loadURL(batch ? `${replacement.origin}/?batch=1` : replacement.origin);
     if (new URL(editor.webContents.getURL()).origin !== replacement.origin) return;
     backend?.stop();
     backend = replacement;
@@ -107,7 +110,7 @@ async function showEditor(directory) {
 }
 
 function reportError(error) {
-  if (smoke) {
+  if (smoke || batch) {
     console.error(error);
     app.exit(1);
   } else {
@@ -117,6 +120,14 @@ function reportError(error) {
 }
 
 app.whenReady().then(async () => {
+  if (batch) {
+    const plan = await readBatch(process.argv[batchArgument + 1]);
+    await showEditor(plan.project);
+    const exitCode = await exportBatch(editor, plan.jobs);
+    backend?.stop();
+    app.exit(exitCode);
+    return;
+  }
   Menu.setApplicationMenu(applicationMenu());
   setupPreferences();
   await showEditor(process.env.GSPEC_PROJECT);

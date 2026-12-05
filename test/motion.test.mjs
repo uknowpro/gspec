@@ -3,7 +3,9 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { mixTimelineChannels } from '../runtime/audio.mjs';
 import { clockElapsed, planClocks, wallDuration } from '../runtime/clocks.mjs';
+import { sceneFromGameEvent } from '../runtime/game-event.mjs';
 import { motionPoint, motionZonesAt, poseAt } from '../runtime/motion.mjs';
+import { activeMotionTime, scheduledPoses } from '../runtime/motion-state.mjs';
 import { planRuntime, runtimeMarkers, serializeRuntime } from '../runtime/runtime.mjs';
 import { parseSpec } from '../runtime/spec.mjs';
 import { normalizeSprite, spriteFrameAt } from '../runtime/sprites.mjs';
@@ -113,4 +115,45 @@ test('clock ramps integrate across neutral intervals and repeat with a loop', ()
   assert.equal(clockElapsed(audio, 500, 700), 200);
   assert.equal(clockElapsed(audio, 700, 1020, 800), 285);
   assert.ok(Math.abs(wallDuration(audio, 100, 250, 600) - 400) < .00001);
+});
+
+test('trimmed samples and authored group levels survive export while group solo only auditions that mix', () => {
+  const effect = parseSpec(`gspec 1
+effect trim_mix {
+  timeline length=100ms
+  bus audioGroup=fx gain=50%
+  bus audioGroup=ambience mute=true
+  cue name=trim at=10ms audio=sample sample=chirp.wav sampleStart=2ms sampleEnd=5ms gain=100% attack=0ms release=0ms
+  cue name=bed at=0ms audio=bell audioGroup=ambience
+  cue name=hint at=20ms audio=bell audioGroup=ui
+}`);
+  const assets = new Map([['chirp.wav', { rate: 1000, samples: Float32Array.of(0.1, 0.1, 0.4, 0.6, 0.8, 0.1) }]]);
+  const payload = JSON.parse(JSON.stringify(serializeRuntime(effect)));
+  const plan = planRuntime(payload);
+  const audition = mixTimelineChannels(plan, 1000, assets, { group: 'fx', includeStems: true });
+  const full = mixTimelineChannels(plan, 1000, assets, { includeStems: true });
+  assert.equal(full.stems.has('bed'), false);
+  assert.equal(full.stems.has('hint'), true);
+  assert.equal(audition.stems.has('hint'), false);
+  assert.deepEqual([...audition.left.subarray(9, 15)].map((value) => Math.round(value * 100)), [0, 20, 30, 40, 0, 0]);
+  assert.deepEqual(full.stems.get('trim').left, audition.stems.get('trim').left);
+});
+
+test('motion transitions respect signal speed, state locks, and buffered windows in exported plans', async () => {
+  const file = new URL('../examples/inspection_cycle.gspec', import.meta.url);
+  const source = parseSpec(await readFile(file, 'utf8'));
+  const event = { motionSignals: [
+    { at: 0, event: 'approach', speed: 29 }, { at: 300, event: 'approach', speed: 60 },
+    { at: 320, event: 'scan' }, { at: 570, event: 'scan' }, { at: 1530, event: 'reset' },
+  ] };
+  const plan = planRuntime(serializeRuntime(source), { event });
+  assert.deepEqual(plan.states.map(({ state, start }) => [state, start]), [['idle', 0], ['approach', 300], ['scan', 740], ['idle', 1530]]);
+  const scan = plan.motions.find(({ name }) => name === 'scan_probe');
+  assert.equal(activeMotionTime(scan, 739), undefined);
+  assert.equal(activeMotionTime(scan, 740), 0);
+  assert.deepEqual(scheduledPoses(scan), [740, 890, 1260]);
+  assert.equal(motionZonesAt(plan, 739).length, 0);
+  assert.equal(motionZonesAt(plan, 740)[0].role, 'sensor');
+  assert.throws(() => sceneFromGameEvent({ motionSignals: [{ at: -1, event: 'scan' }] }), /Invalid motion signal/);
+  assert.equal(planRuntime(serializeRuntime(source), { event: { motionSignals: event.motionSignals.slice(0, 3) } }).states.at(-1).state, 'approach');
 });

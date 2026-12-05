@@ -17,6 +17,22 @@ Each sheet is limited to 4096 pixels per side. For a single-sheet import, choose
 
 The file stem includes any selected variant, material, and event. The manifest records that selection and a pixel pivot at the preview origin. Cue audio solo affects preview playback. WAV exports contain the full mix for the selected variant.
 
+## Batch export
+
+Run `GSpec --batch-export jobs.json` with the desktop executable. On macOS, use the executable inside `GSpec.app/Contents/MacOS`. The project path is relative to the jobs file. Each entry uses the same renderer as the editor and writes a ZIP to the project output folder.
+
+```json
+{
+  "project": "./my-game",
+  "jobs": [
+    {"file": "effects/signal_relay.gspec", "width": 360, "height": 200, "fps": 30},
+    {"file": "effects/signal_relay.gspec", "variant": "backup", "mode": "sheet", "stems": true}
+  ]
+}
+```
+
+Jobs can also specify `material` and `trigger`. Existing ZIPs are preserved. The command reports each output or error as JSON and exits with status 1 if any job failed.
+
 ## Runtime events
 
 Use [runtime.mjs](../runtime/runtime.mjs) with the other modules in [runtime/](../runtime/) in a JavaScript game. The Go host serves the module at `/runtime/runtime.mjs` and preserves the original `/runtime.mjs` URL. The planner also reads version 1 runtime files. It returns scheduled events in milliseconds and logical scene pixels. The default call reproduces the selection baked into the archive. A game can provide a fresh scene and choose a different variant. Read `spriteClips` for frame data and `spriteFiles` and `audioFiles` for bundled media paths.
@@ -40,6 +56,6 @@ Scene angles are clockwise in screen coordinates. Pass optional `terrain` points
 
 ## Engine import
 
-- **Unity** — Import a sheet as a multiple sprite texture at its original pixel dimensions. Disable non-power-of-two resizing, slice it with the selected cell width and height, and build a sprite animation at the exported FPS. Import WAV as an audio clip.
-- **Godot** — Add frames from the sheet to a SpriteFrames resource. Use the manifest for the grid and timing, and play the WAV with an audio player.
+- **Unity** — Copy [GSpecFramesImporter.cs](../integrations/unity/GSpecFramesImporter.cs) into `Assets/Editor` and the unpacked export into `Assets`. Select the `.frames.json` file and choose **Assets → GSpec → Import Frame Manifest**. The generated animation uses the imported atlas sprites and pivot on a `SpriteRenderer`. The clip uses Unity's export-FPS grid, so read `durationMs` from the manifest when a shortened final frame needs subframe precision. Import the WAV as a separate audio clip. [Unity Sprite API](https://docs.unity3d.com/ScriptReference/Sprite.Create.html)
+- **Godot** — Copy [gspec_frames.gd](../integrations/godot/gspec_frames.gd) into the project and call `GSpecFrames.load_frames("res://effects/effect.frames.json", animated_sprite)`. It loads atlas regions with their individual durations and sets the sprite offset from the pivot. Read `animated_sprite.get_meta("gspec_markers")` for the scheduled markers. Play the WAV with a separate audio player. [Godot SpriteFrames](https://docs.godotengine.org/en/stable/classes/class_spriteframes.html)
 - **GameMaker** — Use the horizontal strip output, import the `_stripN.png` file as a sprite, and set its playback speed. Import WAV as a sound resource.

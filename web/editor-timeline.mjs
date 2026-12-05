@@ -1,5 +1,6 @@
 import { eventAudioDuration } from '../runtime/audio.mjs';
 import { runtimeMarkers } from '../runtime/runtime.mjs';
+import { scheduledPoses } from '../runtime/motion-state.mjs';
 
 export function cueName(cue, index) {
   return cue.name || `레이어 ${index + 1}`;
@@ -44,7 +45,7 @@ export function drawLayerTracks({ tracks, markers, cues, timeline, duration, sel
     label.textContent = motion.name;
     const track = document.createElement('div');
     track.className = 'track lane-track';
-    for (const { time } of motion.poses) {
+    for (const time of scheduledPoses(motion).slice(0, 240)) {
       const key = document.createElement('button');
       key.className = 'lane-marker pose-marker';
       key.type = 'button';

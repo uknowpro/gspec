@@ -230,6 +230,17 @@
             <output id="motion-marker-status" role="status"></output>
           </form>
         </details>
+        <details class="effect-inspector" id="audio-buses" hidden>
+          <summary>오디오 그룹 믹스</summary>
+          <form id="edit-bus" class="inspector-settings">
+            <label>그룹 <select name="group"><option value="fx">효과음</option><option value="ambience">환경음</option><option value="voice">음성</option><option value="ui">UI</option></select></label>
+            <label>볼륨 (%) <input type="number" name="gain" min="0" max="100" value="100" step="any" required></label>
+            <label><input type="checkbox" name="mute"> 그룹 음소거</label>
+            <button class="button subtle compact" id="solo-group" type="button" aria-pressed="false">그룹 솔로</button>
+            <button class="button outline compact" type="submit">믹스 적용</button>
+            <output id="bus-status" role="status"></output>
+          </form>
+        </details>
         <details class="effect-inspector" id="layer-panel" open hidden>
           <summary>레이어 속성</summary>
           <div class="inspector-settings">

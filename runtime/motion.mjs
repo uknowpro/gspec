@@ -1,4 +1,5 @@
 import { clockElapsed } from './clocks.mjs';
+import { activeMotionTime } from './motion-state.mjs';
 
 export const easings = {
   linear: (t) => t,
@@ -48,7 +49,7 @@ export function poseAt({ poses, clock }, time) {
 }
 
 export function motionPoint(motion, time, offset, anchors) {
-  const pose = poseAt(motion, time);
+  const pose = poseAt(motion, activeMotionTime(motion, time) ?? 0);
   const origin = motion.target === 'attached' ? anchors?.[motion.anchor] ?? motion.origin : motion.origin;
   const angle = pose.angle * Math.PI / 180;
   const scale = pose.scale / 100;
@@ -59,7 +60,8 @@ export function motionPoint(motion, time, offset, anchors) {
 }
 
 export function motionZonesAt(plan, time, anchors) {
-  return (plan.zones ?? []).filter(({ at, lifetime }) => time >= at && time < at + lifetime).map((zone) => {
+  return (plan.zones ?? []).filter(({ at, lifetime, motion }) => time >= at && time < at + lifetime
+    && activeMotionTime(plan.motionByName.get(motion), time) !== undefined).map((zone) => {
     const { x, y, scale } = motionPoint(plan.motionByName.get(zone.motion), time, zone, anchors);
     return { name: zone.name, role: zone.role, x, y, radius: zone.radius * scale };
   });

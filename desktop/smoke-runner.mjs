@@ -130,7 +130,26 @@ try {
   const motionStem = motionFiles.get('audio/stems/contact_tone.wav');
   assert.ok(motionStem.subarray(44, 44 + 44100 * 4).every((sampleByte) => sampleByte === 0));
   assert.ok(motionStem.subarray(44 + 44100 * 4, 44 + 44125 * 4).some((sampleByte) => sampleByte !== 0));
+  if (process.env.GSPEC_SMOKE_MOTION_ZIP) await writeFile(process.env.GSPEC_SMOKE_MOTION_ZIP, motionZip, { flag: 'wx' });
   console.log('Editing a shared contact marker moved the pose, impact and WAV onset in the exported archive.');
+
+  const motionSource = await readFile(resolve(desktop, '..', 'examples', 'signal_relay.gspec'), 'utf8');
+  await writeFile(join(project, 'signal_relay.gspec'), motionSource);
+  const jobFile = join(project, 'gspec-jobs.json');
+  const exportJob = { file: 'signal_relay.gspec', width: 120, height: 70, fps: 10 };
+  await writeFile(jobFile, JSON.stringify({ project: '.', jobs: [exportJob, { ...exportJob, variant: 'backup', stems: true }] }));
+  const batchExit = await new Promise((resolve, reject) => {
+    const child = spawn(executable, ['--batch-export', jobFile], { windowsHide: true, stdio: 'inherit' });
+    const timeout = setTimeout(() => child.kill(), 40000);
+    child.once('error', (error) => { clearTimeout(timeout); reject(error); });
+    child.once('exit', (code) => { clearTimeout(timeout); resolve(code); });
+  });
+  assert.equal(batchExit, 1, 'Existing batch output should fail without interrupting the next variant');
+  assert.deepEqual(await readFile(join(project, 'gspec-output', 'signal_relay.zip')), motionZip);
+  const backup = storedFiles(await readFile(join(project, 'gspec-output', 'signal_relay--backup.zip')));
+  assert.equal(JSON.parse(backup.get('signal_relay--backup.frames.json')).selection.variant, 'backup');
+  assert.equal(backup.get('audio/stems/contact_tone.wav').toString('ascii', 0, 4), 'RIFF');
+  console.log('Batch export protected the existing ZIP and rendered the next variant.');
 } finally {
   if (dirname(project) !== cache || !basename(project).startsWith('desktop-smoke-')) throw new Error('Unexpected smoke project path.');
   await rm(project, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
