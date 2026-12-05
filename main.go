@@ -24,6 +24,9 @@ import (
 //go:embed index.html styles.css app.mjs project-ui.mjs editor-tools.mjs effect.mjs spec.mjs timeline.mjs visuals.mjs audio.mjs export-assets.mjs samples.mjs terrain.mjs cinematic.mjs storm.mjs *.gspec
 var frontend embed.FS
 
+//go:embed VERSION
+var releaseVersion string
+
 func main() {
 	if err := run(os.Args[1:], os.Stdout, os.Stderr); err != nil {
 		fmt.Fprintln(os.Stderr, "gspec:", err)
@@ -34,6 +37,10 @@ func main() {
 func run(args []string, output, diagnostics io.Writer) error {
 	if len(args) == 0 {
 		args = []string{"serve"}
+	}
+	if len(args) == 1 && (args[0] == "--version" || args[0] == "version") {
+		fmt.Fprintln(output, "GSpec "+strings.TrimSpace(releaseVersion))
+		return nil
 	}
 	if args[0] != "serve" {
 		return fmt.Errorf("unknown command %q; use gspec serve --help", args[0])

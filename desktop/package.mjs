@@ -17,7 +17,7 @@ if (go.status !== 0) process.exit(go.status ?? 1);
 const apps = await packager({
   dir: desktop, name: 'GSpec', executableName: 'GSpec',
   out: resolve(desktop, 'out'), overwrite: true, asar: true,
-  extraResource: [host],
+  extraResource: [host, resolve(root, 'LICENSE')],
   ignore: [/^\/out(?:\/|$)/, /^\/package\.mjs$/, /^\/smoke-runner\.mjs$/],
 });
 for (const app of apps) console.log(app);

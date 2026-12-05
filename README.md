@@ -1,6 +1,8 @@
 # GSpec
 
-GSpec is an offline authoring tool for 2D game effects. A `.gspec` file describes visuals, sound, and timing together. The prototype includes terrain impacts, a cinematic slash, and a multi-strike lightning storm.
+GSpec is an offline authoring tool for 2D game effects. A `.gspec` file describes visuals, sound, and timing together. Both editions share the same editor and project format.
+
+**[Download GSpec](https://github.com/uknowpro/gspec/releases)**. Choose a portable archive for the local browser editor, or the desktop package for an Electron window. Extract ZIP and tar archives before running them. On Ubuntu 24.04, install the desktop `.deb` with `sudo apt install ./<package>.deb`.
 
 ## Run locally
 
@@ -41,4 +43,4 @@ Packages appear under `desktop/out/`. The app bundles the local host and the sha
 - [Puzzle chain](puzzle_chain.gspec) sequences feedback from a combo count.
 - [After the rain](after_the_rain.gspec) layers rain, puddles, and changing light.
 
-See the [language reference](docs/language.md), [engine export instructions](docs/export.md), and [delivery plan](docs/roadmap.md).
+See the [language reference](docs/language.md), [engine export instructions](docs/export.md), [delivery plan](docs/roadmap.md), and [contribution guide](CONTRIBUTING.md).

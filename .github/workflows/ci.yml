@@ -37,4 +37,8 @@ jobs:
       - if: runner.os != 'Linux'
         run: npm --prefix desktop run smoke
       - if: runner.os == 'Linux'
-        run: xvfb-run --auto-servernum npm --prefix desktop run smoke
+        run: |
+          helper="desktop/out/GSpec-linux-$(node -p process.arch)/chrome-sandbox"
+          sudo chown root:root "$helper"
+          sudo chmod 4755 "$helper"
+          xvfb-run --auto-servernum npm --prefix desktop run smoke

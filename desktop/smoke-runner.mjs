@@ -9,8 +9,9 @@ const cache = resolve(desktop, '..', '.cache');
 await mkdir(cache, { recursive: true });
 const project = await mkdtemp(join(cache, 'desktop-smoke-'));
 const bundle = join(desktop, 'out', `GSpec-${process.platform}-${process.arch}`);
-const executable = process.platform === 'darwin' ? join(bundle, 'GSpec.app', 'Contents', 'MacOS', 'GSpec')
-  : join(bundle, process.platform === 'win32' ? 'GSpec.exe' : 'GSpec');
+const executable = process.env.GSPEC_DESKTOP_EXECUTABLE ?? (process.platform === 'darwin'
+  ? join(bundle, 'GSpec.app', 'Contents', 'MacOS', 'GSpec')
+  : join(bundle, process.platform === 'win32' ? 'GSpec.exe' : 'GSpec'));
 
 try {
   await new Promise((resolve, reject) => {

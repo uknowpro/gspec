@@ -1,11 +1,23 @@
 package main
 
 import (
+	"bytes"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 )
+
+func TestReleaseVersion(t *testing.T) {
+	var output bytes.Buffer
+	if err := run([]string{"--version"}, &output, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if output.String() != "GSpec "+strings.TrimSpace(releaseVersion)+"\n" {
+		t.Fatalf("unexpected version output: %q", output.String())
+	}
+}
 
 func TestEditorAssets(t *testing.T) {
 	files := map[string]string{

@@ -3,6 +3,7 @@
 /out/
 /coverage/
 /desktop/out/
+/release/
 *.exe
 *.test
 *.log
