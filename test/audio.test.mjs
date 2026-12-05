@@ -36,6 +36,20 @@ test('priority keeps urgent audio, cooldown merges repeats, and ducking lowers o
   assert.ok(oneVoice.left.every((sample) => sample === 0));
 });
 
+test('exported stems use the same attenuation and timing as the full stereo mix', () => {
+  const plan = planTimeline(parseSpec(`effect stems {
+    timeline length=500ms
+    cue name=bed at=0ms audio=rain audioGroup=ambience gain=75% pan=-30%
+    cue name=alert at=90ms audio=bell gain=80% pan=40% duck=65%
+    cue name=strike at=175ms audio=impact gain=100%
+  }`));
+  const { left, right, stems } = mixTimelineChannels(plan, 8000, new Map(), { includeStems: true });
+  assert.deepEqual([...stems.keys()], ['bed', 'alert', 'strike']);
+  for (const [channel, output] of [['left', left], ['right', right]]) {
+    assert.ok(output.every((sample, i) => Math.abs(sample - [...stems.values()].reduce((sum, stem) => sum + stem[channel][i], 0)) < 1e-6));
+  }
+});
+
 test('cue audio starts at its timeline offset and uses a bounded mix', () => {
   const spec = parseSpec(`effect mix {
     timeline length=1000ms seed=12

@@ -9,7 +9,7 @@ import { decodePCM16Wav, mixTimelineChannels } from './audio.mjs';
 import { completionAt, insertStatement, offsetAt, setFirstColor, statementNames, stepFrame, writeStatementSetting } from './editor-tools.mjs';
 import { cueFields, keyProperties, materials, variantCues } from './spec.mjs';
 import { exportEffect, layoutFrames } from './export-assets.mjs';
-import { serializeRuntime } from './runtime.mjs';
+import { runtimeMarkers, serializeRuntime } from './runtime.mjs';
 import { drawSampleScene, examples, sampleScene } from './samples.mjs';
 import { decodeSpritePages, importSpriteFiles, replaceSpriteSource, spritePath, spriteStore } from './sprite-project.mjs';
 import { spriteGenStates } from './sprite-gen.mjs';
@@ -670,12 +670,42 @@ function describeExport() {
   }
 }
 
+async function runtimeMedia(effect, assets, signal) {
+  const definitions = [...effect.cues, ...(effect.variants ?? []).map(({ overrides }) => overrides)];
+  const clips = spriteClipMap(assets);
+  const spriteFiles = {};
+  const audioFiles = {};
+  const files = [];
+  const spritePaths = new Set(definitions.map(({ sprite }) => sprite).filter(Boolean));
+  const soundPaths = new Set(definitions.flatMap(({ sample, sampleSet }) => [sample, ...(sampleSet ?? [])]).filter(Boolean));
+  for (const path of spritePaths) {
+    signal.throwIfAborted();
+    const { data } = await sprites.load(path);
+    clips[path] ??= resolveSpriteEdit(data.clip, data.edit);
+    spriteFiles[path] = data.images.map((value, i) => {
+      const name = `media/${path.slice(0, -'.sprite.json'.length)}-${i + 1}.png`;
+      files.push({ name, bytes: Uint8Array.from(atob(value), (byte) => byte.charCodeAt(0)) });
+      return name;
+    });
+  }
+  for (const path of soundPaths) {
+    const response = await fetch(`/api/project/audio?path=${encodeURIComponent(path)}`, { signal });
+    if (!response.ok) throw new Error(`WAV 파일을 열 수 없습니다 · ${path}`);
+    const name = `media/wav/${path}`;
+    audioFiles[path] = name;
+    files.push({ name, bytes: new Uint8Array(await response.arrayBuffer()) });
+  }
+  return { spriteClips: Object.fromEntries([...spritePaths].map((path) => [path, clips[path]])), spriteFiles, audioFiles, files };
+}
+
 async function runExport(event) {
   event.preventDefault();
   if (!valid || preparingAudio || preparingSprites || exportJob) return;
   const output = get('export-status');
   const button = get('export-run');
-  const current = { effect, origin, samples, rightSamples, storm, timeline, sprites: new Map(spriteAssets) };
+  const includeStems = new FormData(event.currentTarget).has('stems');
+  const current = { effect, origin, samples, rightSamples, storm, timeline, sprites: new Map(spriteAssets),
+    variant: activeVariant, inputs: { ...inputValues }, scene: previewScene, audioAssets: new Map(audioAssets) };
   const options = { transparent: true };
   const draw = (canvas, time) => {
     if (current.timeline) drawCueEffects(canvas, current.timeline, time * 1000, { ...options, sprites: current.sprites });
@@ -688,12 +718,17 @@ async function runExport(event) {
     const layout = exportLayout();
     exportJob = controller;
     button.disabled = true;
-    const runtime = current.timeline ? serializeRuntime(current.effect, {
-      variant: activeVariant, inputs: inputValues, scene: previewScene, spriteClips: spriteClipMap(current.sprites),
-    }) : undefined;
+    const media = current.timeline ? await runtimeMedia(current.effect, current.sprites, controller.signal) : { files: [] };
+    const runtime = current.timeline ? serializeRuntime(current.effect, { ...current, ...media }) : undefined;
+    if (runtime?.spriteClips) layout.markers = runtimeMarkers(current.timeline, runtime.spriteClips);
+    if (current.timeline && includeStems) {
+      const { stems } = mixTimelineChannels(current.timeline, sampleRate, current.audioAssets, { includeStems: true });
+      for (const [name, { left, right }] of stems) media.files.push({ name: `audio/stems/${name}.wav`, bytes: new Uint8Array(encodeWav(left, sampleRate, right)) });
+    }
     const archive = await exportEffect(layout, draw, {
       audio: current.samples?.length ? encodeWav(current.samples, sampleRate, current.rightSamples) : undefined,
       runtime,
+      files: media.files,
       signal: controller.signal,
       progress: (completed, total) => { output.value = `렌더링 ${completed} / ${total}`; },
     });

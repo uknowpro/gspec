@@ -91,6 +91,9 @@ try {
   assert.ok(plan.events.some((event) => event.name === 'metal_chime'));
   assert.ok(plan.events.some((event) => event.sprite === 'sprite-samples/ember-burst.sprite.json'));
   assert.ok(!plan.events.some((event) => event.name === 'stone_crack'));
+  assert.ok(manifest.markers.some(({ name, timeMs }) => name === 'motion_peak' && timeMs === 228));
+  assert.equal(files.get(payload.spriteFiles['sprite-samples/steel-burst.sprite.json'][0]).toString('ascii', 1, 4), 'PNG');
+  assert.equal(files.get('audio/stems/report.wav').toString('ascii', 0, 4), 'RIFF');
   assert.equal(wave.readUInt16LE(22), 2);
   const mix = mixTimelineChannels(plan);
   const expected = Buffer.from(encodeWav(mix.left, 44100, mix.right));

@@ -3,14 +3,23 @@ import { gameParameters, sceneFromGameEvent } from './game-event.mjs';
 
 const withoutSourceLine = ({ line, ...item }) => item;
 
-export function serializeRuntime(effect, { variant = 'base', inputs = {}, scene = {}, spriteClips } = {}) {
+export function serializeRuntime(effect, { variant = 'base', inputs = {}, scene = {}, spriteClips, spriteFiles, audioFiles } = {}) {
   return {
     version: 2, name: effect.name, timeline: effect.timeline, inputs: effect.inputs,
     cues: effect.cues.map(withoutSourceLine), keyframes: (effect.keyframes ?? []).map(withoutSourceLine),
     impacts: (effect.impacts ?? []).map(withoutSourceLine), variants: (effect.variants ?? []).map(withoutSourceLine),
     selection: { variant, inputs, scene },
     ...(spriteClips && Object.keys(spriteClips).length > 0 && { spriteClips }),
+    ...(spriteFiles && Object.keys(spriteFiles).length > 0 && { spriteFiles }),
+    ...(audioFiles && Object.keys(audioFiles).length > 0 && { audioFiles }),
   };
+}
+
+export function runtimeMarkers(plan, clips) {
+  return plan.events.flatMap((event) => (clips[event.sprite]?.markers ?? [])
+    .filter(({ time }) => time < event.activeFor && event.time + time < plan.duration)
+    .map(({ name, time }) => ({ name, cue: event.name, event: event.id, timeMs: event.time + time })))
+    .sort((a, b) => a.timeMs - b.timeMs);
 }
 
 export function planRuntime(payload, { scene, event, inputs = {}, variant = payload.selection?.variant ?? 'base' } = {}) {

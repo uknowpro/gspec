@@ -107,7 +107,7 @@ function asPNG(canvas) {
 }
 
 export async function exportEffect(layout, draw, options = {}) {
-  const { audio, runtime, signal, progress = () => {} } = options;
+  const { audio, runtime, files: extraFiles = [], signal, progress = () => {} } = options;
   const frameCanvas = document.createElement('canvas');
   frameCanvas.width = layout.width;
   frameCanvas.height = layout.height;
@@ -133,6 +133,7 @@ export async function exportEffect(layout, draw, options = {}) {
   files.push({ name: `${layout.name}.frames.json`, bytes: encoder.encode(JSON.stringify(layout, null, 2)) });
   if (audio) files.push({ name: `${layout.name}.wav`, bytes: new Uint8Array(audio) });
   if (runtime) files.push({ name: `${layout.name}.vfx.json`, bytes: encoder.encode(JSON.stringify(runtime, null, 2)) });
+  for (const file of extraFiles) files.push(file);
   const size = files.reduce((sum, file) => sum + file.bytes.length + file.name.length * 2 + 76, 22);
   if (size > 128 * 1024 * 1024) throw new RangeError('출력 ZIP이 너무 큽니다. 해상도나 FPS를 줄여 주세요.');
   return zipFiles(files);

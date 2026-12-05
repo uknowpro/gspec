@@ -7,9 +7,11 @@
 | Sheet | Equal-size frames packed left to right, row by row into one or more PNG pages. |
 | Strip | Horizontal PNG strips named `effect_stripN.png`, where `N` is the number of frames. |
 | Frames | One transparent PNG per sampled frame. |
-| `*.frames.json` | Frame page, rectangle, timestamp, display duration, and shared pixel pivot. |
+| `*.frames.json` | Frame page, rectangle, timestamp, display duration, shared pixel pivot, and scheduled sprite markers. |
 | `*.wav` | 16-bit PCM at 44.1 kHz. The mix is stereo when an audible layer has nonzero pan. |
 | `*.vfx.json` | Version 2 cue definitions, keys, impacts, variants, and the preview selection used for the baked assets. |
+| `audio/stems/*.wav` | Optional per-layer contributions at the same offset, pan, and output scale as the main mix. |
+| `media/` | Sprite PNG pages and source WAV files. Runtime maps resolve project references to ZIP paths. |
 
 Each sheet is limited to 4096 pixels per side. For a single-sheet import, choose a smaller cell or lower FPS when multiple pages are generated. Camera shake and preview scenery stay out of the materialized images.
 
@@ -17,7 +19,7 @@ The file stem includes any selected variant, material, and event. The manifest r
 
 ## Runtime events
 
-Use [runtime.mjs](../runtime.mjs), [timeline.mjs](../timeline.mjs), and [spec.mjs](../spec.mjs) together in a JavaScript game. The planner also reads version 1 runtime files. It returns scheduled events in milliseconds and logical scene pixels. The default call reproduces the selection baked into the archive. A game can provide a fresh scene and choose a different variant.
+Use [runtime.mjs](../runtime.mjs) with its adjacent modules in a JavaScript game. The planner also reads version 1 runtime files. It returns scheduled events in milliseconds and logical scene pixels. The default call reproduces the selection baked into the archive. A game can provide a fresh scene and choose a different variant. Read `spriteClips` for frame data and `spriteFiles` and `audioFiles` for bundled media paths.
 
 ```js
 import { planRuntime } from './runtime.mjs';
@@ -38,6 +40,6 @@ Scene angles are clockwise in screen coordinates. Pass optional `terrain` points
 
 ## Engine import
 
-- **Unity** — Import a sheet as a multiple sprite texture, slice it with the selected cell width and height, and build a sprite animation at the exported FPS. Import WAV as an audio clip.
+- **Unity** — Import a sheet as a multiple sprite texture at its original pixel dimensions. Disable non-power-of-two resizing, slice it with the selected cell width and height, and build a sprite animation at the exported FPS. Import WAV as an audio clip.
 - **Godot** — Add frames from the sheet to a SpriteFrames resource. Use the manifest for the grid and timing, and play the WAV with an audio player.
 - **GameMaker** — Use the horizontal strip output, import the `_stripN.png` file as a sprite, and set its playback speed. Import WAV as a sound resource.

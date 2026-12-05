@@ -64,6 +64,7 @@ async function verifyEditor(window) {
       form.elements.width.value = '180';
       form.elements.height.value = '100';
       form.elements.fps.value = '20';
+      form.elements.stems.checked = true;
       form.requestSubmit();
       await waitFor(() => get('export-status').value.includes('projectile_lab--review--metal.zip'), 'exporting the selected variant');
       return { saved: get('project-status').value, exported: get('export-status').value };

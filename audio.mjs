@@ -75,9 +75,9 @@ export function mixTimelineAudio(plan, rate = 44100, assets = new Map()) {
   return right ? left.map((value, index) => (value + right[index]) / 2) : left;
 }
 
-export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), { solo } = {}) {
+export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), { solo, includeStems = false } = {}) {
   const audible = plan.events.filter((event) => event.audio !== 'none' && !event.mute && (solo === undefined || event.id.split(':')[0] === String(solo)));
-  if (!audible.length) return { left: new Float32Array(0), right: null, peak: 0, voices: 0, dropped: 0 };
+  if (!audible.length) return { left: new Float32Array(0), right: null, peak: 0, voices: 0, dropped: 0, ...(includeStems && { stems: new Map() }) };
   const output = new Float32Array(Math.round(plan.duration * rate / 1000));
   const right = audible.some((event) => event.pan) ? new Float32Array(output.length) : null;
   const width = Math.max(1, Math.round(rate * 0.005));
@@ -130,8 +130,15 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), { so
       }
     }
   }
+  const stems = includeStems ? new Map() : null;
+  if (stems) {
+    const names = new Set(accepted.map(({ event }) => event.name ?? `layer-${Number(event.id.split(':')[0]) + 1}`));
+    if (output.length * names.size * (right ? 2 : 1) > 24_000_000) throw new RangeError('The audio stems are too large. Export a shorter effect or disable stems.');
+    for (const name of names) stems.set(name, { left: new Float32Array(output.length), right: right && new Float32Array(output.length) });
+  }
   for (const { event, count, start, source, seconds } of accepted) {
     const voice = makeVoice(event, rate, source, seconds);
+    const stem = stems?.get(event.name ?? `layer-${Number(event.id.split(':')[0]) + 1}`);
     const pan = (event.pan ?? 0) / 100;
     const leftGain = 1 - Math.max(0, pan);
     const rightGain = 1 + Math.min(0, pan);
@@ -146,6 +153,10 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), { so
       }
       output[frame] += sample * leftGain;
       if (right) right[frame] += sample * rightGain;
+      if (stem) {
+        stem.left[frame] += sample * leftGain;
+        if (stem.right) stem.right[frame] += sample * rightGain;
+      }
     }
   }
 
@@ -156,10 +167,15 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), { so
   const cutoff = plan.loop ? 0 : Math.min(output.length, Math.round(rate * 0.008));
   for (let index = 0; index < output.length; index++) {
     const endFade = cutoff ? Math.min(1, (output.length - 1 - index) / cutoff) : 1;
-    output[index] *= endFade * normalization;
-    if (right) right[index] *= endFade * normalization;
+    const scale = endFade * normalization;
+    output[index] *= scale;
+    if (right) right[index] *= scale;
+    if (stems) for (const stem of stems.values()) {
+      stem.left[index] *= scale;
+      if (stem.right) stem.right[index] *= scale;
+    }
   }
-  return { left: output, right, peak, voices, dropped, merged };
+  return { left: output, right, peak, voices, dropped, merged, ...(stems && { stems }) };
 }
 
 export function decodePCM16Wav(bytes) {
