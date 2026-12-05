@@ -1,8 +1,9 @@
 import { encodeWav, parseSpec, SpecError, synthesizeEffect, synthesizeStorm } from './effect.mjs';
-import { defaultOrigin, drawTerrain, pulseDuration, tileAt } from './terrain.mjs';
+import { defaultOrigin, drawTerrain, ground, pulseDuration, tile, tileAt } from './terrain.mjs';
 import { cinematicDuration, drawCinematic } from './cinematic.mjs';
 import { drawStorm, planStorm, stormOrigin } from './storm.mjs';
 import { projectEditor } from './project-ui.mjs';
+import { drawTimelineTargets, planTimeline, playheadTime } from './timeline.mjs';
 
 const get = (id) => document.getElementById(id);
 const source = get('source');
@@ -21,6 +22,7 @@ const sampleRate = 44100;
 let example = '';
 let effect;
 let storm;
+let timeline;
 let samples;
 let valid = false;
 let origin = defaultOrigin;
@@ -102,7 +104,11 @@ function drawWaveform() {
 
 function render() {
   let phase = '지형 미리보기';
-  if (storm) {
+  if (timeline) {
+    drawTerrain(terrain, undefined, 0, origin);
+    drawTimelineTargets(terrain, timeline, position * 1000);
+    phase = timeline.loop ? '반복 타임라인' : '이펙트 타임라인';
+  } else if (storm) {
     drawStorm(terrain, effect, storm, position);
     if (position < storm.first) phase = '전하 축적';
     else if (position < storm.last + 0.16) phase = '광역 낙뢰';
@@ -125,7 +131,7 @@ function render() {
 
 function updateTimeline() {
   const cinematic = effect?.cinematic;
-  const visualDuration = storm?.duration ?? (cinematic ? cinematicDuration(effect, origin) : effect ? pulseDuration(effect.pulse, origin) : 0);
+  const visualDuration = timeline ? timeline.duration / 1000 : storm?.duration ?? (cinematic ? cinematicDuration(effect, origin) : effect ? pulseDuration(effect.pulse, origin) : 0);
   duration = Math.max(visualDuration, (samples?.length ?? 0) / sampleRate);
   scrub.max = String(duration);
   const tracks = get('tracks');
@@ -144,20 +150,26 @@ function updateTimeline() {
 
 function prepareScene() {
   storm = effect.storm ? planStorm(effect, origin) : undefined;
-  samples = storm ? synthesizeStorm(effect, storm.strikes, sampleRate) : synthesizeEffect(effect, sampleRate);
+  timeline = effect.timeline ? planTimeline(effect, {
+    origin: { x: origin * tile + 6, y: ground[origin] - 2 },
+    terrain: ground.map((y, index) => ({ x: index * tile + 6, y })),
+    entities: [4, 9, 17, 23, 27].map((index) => ({ id: `target-${index}`, x: index * tile + 6, y: ground[index] - 12 })),
+  }) : undefined;
+  samples = timeline ? new Float32Array(0) : storm ? synthesizeStorm(effect, storm.strikes, sampleRate) : synthesizeEffect(effect, sampleRate);
 }
 
 function showPreviewFrame() {
   const cinematic = effect?.cinematic;
-  startAtBeginning = Boolean(cinematic);
-  position = storm?.poster ?? (cinematic ? (cinematic.windup + cinematic.hitstop) / 1000 + 0.115 : 0);
+  startAtBeginning = Boolean(cinematic || timeline);
+  position = timeline ? Math.min(timeline.duration - 1, (timeline.events[0]?.time ?? 0) + 75) / 1000
+    : storm?.poster ?? (cinematic ? (cinematic.windup + cinematic.hitstop) / 1000 + 0.115 : 0);
   updateTimeline();
   updateControls();
 }
 
 function updateControls() {
   play.disabled = !valid;
-  saveAudio.disabled = !valid;
+  saveAudio.disabled = !valid || !samples?.length;
   scrub.disabled = !valid;
   play.classList.toggle('playing', playing);
   get('play-label').textContent = playing ? '일시정지' : startAtBeginning ? '처음부터 재생' : '재생';
@@ -178,7 +190,6 @@ function compile() {
 
   try {
     const parsed = parseSpec(source.value);
-    if (parsed.timeline) throw new Error('타임라인 문법이 유효합니다. 이 빌드는 아직 cue 미리보기를 실행할 수 없습니다.');
     if (Boolean(parsed.storm) !== Boolean(effect?.storm)) origin = parsed.storm ? stormOrigin : defaultOrigin;
     effect = parsed;
     prepareScene();
@@ -235,7 +246,7 @@ async function togglePlayback() {
 
   const start = performance.now() - position * 1000;
   const frame = (now) => {
-    position = Math.min(duration, (now - start) / 1000);
+    position = timeline ? playheadTime(timeline, now - start) / 1000 : Math.min(duration, (now - start) / 1000);
     render();
     if (position >= duration) stopPlayback();
     else animation = requestAnimationFrame(frame);
@@ -271,7 +282,7 @@ get('stage').addEventListener('click', (event) => {
   const bounds = terrain.getBoundingClientRect();
   origin = event.detail === 0 ? (storm ? stormOrigin : defaultOrigin) : tileAt((event.clientX - bounds.left) / bounds.width);
   stopPlayback();
-  if (effect?.storm) prepareScene();
+  if (effect?.storm || effect?.timeline) prepareScene();
   showPreviewFrame();
 });
 mute.addEventListener('click', () => {
