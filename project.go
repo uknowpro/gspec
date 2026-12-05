@@ -24,6 +24,7 @@ const maxOutputSize = 128 << 20
 type project struct {
 	root      *os.Root
 	name      string
+	workspace string
 	output    string
 	mu        sync.Mutex
 	spriteGen string
@@ -39,7 +40,8 @@ func openProject(directory string) (*project, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &project{root: root, name: filepath.Base(absolute), output: "gspec-output"}
+	id := sha256.Sum256([]byte(absolute))
+	p := &project{root: root, name: filepath.Base(absolute), workspace: hex.EncodeToString(id[:]), output: "gspec-output"}
 
 	data, err := root.ReadFile("gspec.json")
 	if errors.Is(err, fs.ErrNotExist) {
@@ -127,10 +129,11 @@ func (p *project) list(w http.ResponseWriter, _ *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(struct {
-		Name   string   `json:"name"`
-		Output string   `json:"output"`
-		Files  []string `json:"files"`
-	}{p.name, p.output, files})
+		Name      string   `json:"name"`
+		Workspace string   `json:"workspace"`
+		Output    string   `json:"output"`
+		Files     []string `json:"files"`
+	}{p.name, p.workspace, p.output, files})
 }
 
 func sourcePath(w http.ResponseWriter, r *http.Request) (string, bool) {

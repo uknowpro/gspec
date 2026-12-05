@@ -1,0 +1,86 @@
+import { eventAudioDuration } from '../runtime/audio.mjs';
+import { runtimeMarkers } from '../runtime/runtime.mjs';
+
+export function cueName(cue, index) {
+  return cue.name || `레이어 ${index + 1}`;
+}
+
+export function cueKind(cue) {
+  if (cue.visual !== 'none') return cue.audio === 'none' ? 'visual' : 'mixed';
+  return cue.audio === 'none' ? 'inactive' : 'audio';
+}
+
+export function setCueSelection(container, index) {
+  for (const control of container.querySelectorAll('[data-cue]')) {
+    control.setAttribute('aria-pressed', String(Number(control.dataset.cue) === index));
+  }
+}
+
+export function drawLayerTracks({ tracks, markers, cues, timeline, duration, selection, sprites, audioAssets, onCue, seek }) {
+  tracks.replaceChildren();
+  markers.replaceChildren();
+  if (!timeline || !duration) return;
+  const percent = (milliseconds) => Math.min(100, Math.max(0, milliseconds / 10 / duration));
+  const layers = new Map();
+  for (const event of timeline.events) {
+    const index = Number(event.id.split(':', 1)[0]);
+    const sound = eventAudioDuration(event, audioAssets);
+    const visual = event.visual === 'none' ? 0 : event.activeFor;
+    if (!sound && !visual) continue;
+    const delay = sound ? event.delay ?? 0 : 0;
+    const start = event.time + (visual ? 0 : delay);
+    const end = event.time + Math.max(visual, sound + delay);
+    const lane = layers.get(index);
+    if (lane) {
+      lane.start = Math.min(start, lane.start);
+      lane.end = Math.max(end, lane.end);
+    } else layers.set(index, { start, end });
+  }
+  const rows = document.createDocumentFragment();
+  for (const [index, cue] of cues.entries()) {
+    const name = cueName(cue, index);
+    const lane = layers.get(index);
+    const label = document.createElement('span');
+    label.className = 'track-label';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'button subtle compact';
+    button.dataset.cue = index;
+    button.textContent = name;
+    button.title = lane ? name : `${name} · 현재 입력에서 실행되지 않음`;
+    button.addEventListener('click', () => onCue(index, true));
+    label.append(button);
+    const track = document.createElement('div');
+    track.className = 'track lane-track';
+    track.toggleAttribute('data-inactive', !lane);
+    if (lane && lane.start < duration * 1000) {
+      const region = document.createElement('button');
+      region.type = 'button';
+      region.className = 'lane-region';
+      region.dataset.cue = index;
+      region.dataset.kind = cueKind(cue);
+      region.style.left = `min(${percent(lane.start)}%, calc(100% - 28px))`;
+      region.style.width = `${percent(lane.end) - percent(lane.start)}%`;
+      const end = Math.min(duration * 1000, lane.end);
+      const range = `${Math.round(lane.start)}–${Math.round(end)} ms`;
+      region.title = `${name} · ${range}`;
+      region.setAttribute('aria-label', region.title);
+      region.addEventListener('click', () => onCue(index, true));
+      track.append(region);
+    }
+    rows.append(label, track);
+  }
+  tracks.append(rows);
+  setCueSelection(tracks, selection);
+  const events = [...timeline.impacts.map(({ at }) => ({ name: '타격', timeMs: at })), ...runtimeMarkers(timeline, sprites)];
+  for (const { name, timeMs } of events) {
+    const marker = document.createElement('button');
+    marker.type = 'button';
+    marker.className = 'lane-marker';
+    marker.style.left = `clamp(0px, calc(${percent(timeMs)}% - 14px), calc(100% - 28px))`;
+    marker.title = `${name} · ${Math.round(timeMs)} ms`;
+    marker.setAttribute('aria-label', marker.title);
+    marker.addEventListener('click', () => seek(timeMs / 1000));
+    markers.append(marker);
+  }
+}

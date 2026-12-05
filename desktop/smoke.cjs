@@ -1,4 +1,5 @@
 async function verifyEditor(window) {
+  window.setContentSize(1280, 800);
   const result = await window.webContents.executeJavaScript(String.raw`
     (async () => {
       const get = (id) => document.getElementById(id);
@@ -20,16 +21,28 @@ async function verifyEditor(window) {
         input.dispatchEvent(new Event('change'));
       };
       await waitFor(() => !get('play').disabled && !get('project-controls').hidden, 'opening the editor');
+      if (get('go-to-error').getClientRects().length) throw new Error('Successful compile exposes the error shortcut.');
       if (get('project-files').querySelector('option[value="crlf.gspec"]')) {
         select('project-files', 'crlf.gspec');
-        await waitFor(() => get('filename').textContent === 'puzzle_chain.gspec', 'opening a CRLF project file');
+        await waitFor(() => get('filename').textContent === 'crlf.gspec', 'opening a CRLF project file');
         if (document.body.dataset.unsaved !== 'false') throw new Error('Opening CRLF source marked it unsaved.');
       }
       select('example-picker', 'projectile_lab');
       await waitFor(() => get('filename').textContent === 'projectile_lab.gspec' && !get('play').disabled, 'loading the projectile sample');
+      if (get('timeline-panel').getBoundingClientRect().bottom > innerHeight || !get('layer-panel').open) {
+        throw new Error('Timeline should remain reachable with the inspector open.');
+      }
+      const collision = [...get('layer-list').querySelectorAll('button')].find((button) => button.textContent === 'stone_crack');
+      collision.click();
+      if (get('layer-tracks').querySelector('[aria-pressed="true"]').dataset.cue !== collision.dataset.cue) throw new Error('Layer selection did not reach the timeline.');
+      get('cue-to-code').click();
+      const source = get('source');
+      if (!source.value.slice(source.selectionStart, source.selectionEnd).includes('cue name=stone_crack')) throw new Error('Layer did not open its source line.');
+      get('toggle-code').click();
       select('cue-picker', '0');
       const baseline = get('source').value;
       const variantForm = get('create-variant');
+      get('variant-create-panel').open = true;
       variantForm.elements.name.value = 'review';
       variantForm.requestSubmit();
       if (get('variant-picker').value !== 'review') throw new Error('Could not create a named variant.');
@@ -38,13 +51,26 @@ async function verifyEditor(window) {
       select('cue-picker', '2');
       select('cue-group', 'audio');
       changeField('gain', '57');
+      get('solo-layer').click();
+      if (get('solo-layer').getAttribute('aria-pressed') !== 'true') throw new Error('Could not solo the audio layer.');
+      get('solo-layer').click();
+      get('mute-layer').click();
+      if (get('mute-layer').getAttribute('aria-pressed') !== 'true') throw new Error('Could not mute the audio layer.');
+      get('mute-layer').click();
+      get('loop-preview').click();
+      if (get('loop-preview').getAttribute('aria-pressed') !== 'true') throw new Error('Could not loop the preview.');
+      get('loop-preview').click();
       for (const line of baseline.split('\n').filter((line) => /cue name=(muzzle|report) /.test(line))) {
         if (!get('source').value.includes(line)) throw new Error('Variant altered a base cue.');
       }
+      const playhead = get('scrub').value;
       get('compare-variant').click();
-      if (get('variant-picker').value !== 'base') throw new Error('Base comparison failed.');
+      if (get('comparison-stage').hidden || get('scrub').value !== playhead || get('variant-picker').value !== 'review') {
+        throw new Error('Base comparison lost the selected time or variant.');
+      }
+      if (!get('variant-diff').textContent.includes('57')) throw new Error('Variant comparison did not list the changed value.');
       get('compare-variant').click();
-      if (get('variant-picker').value !== 'review') throw new Error('Variant comparison failed.');
+      if (!get('comparison-stage').hidden) throw new Error('Base comparison stayed open.');
       get('save-spec').click();
       await waitFor(() => get('project-dialog').open, 'opening Save As');
       get('project-path').value = 'effects/desktop-smoke.gspec';
@@ -53,7 +79,7 @@ async function verifyEditor(window) {
       select('example-picker', 'puzzle_chain');
       await waitFor(() => get('filename').textContent === 'puzzle_chain.gspec', 'switching to a different example');
       select('project-files', 'effects/desktop-smoke.gspec');
-      await waitFor(() => get('filename').textContent === 'projectile_lab.gspec' && !get('project-files').disabled, 'reopening the saved variant');
+      await waitFor(() => get('filename').textContent === 'effects/desktop-smoke.gspec' && !get('project-files').disabled, 'reopening the saved variant');
       select('variant-picker', 'review');
       select('preview-material', 'metal');
       await waitFor(() => !get('export-assets').disabled, 'loading the bundled sprite pages');
@@ -68,6 +94,8 @@ async function verifyEditor(window) {
       const spriteForm = get('sprite-import');
       spriteForm.elements.name.value = 'smoke-burst';
       spriteForm.elements.files.files = transfer.files;
+      spriteForm.elements.files.dispatchEvent(new Event('change'));
+      await waitFor(() => !get('import-frames').hidden && get('sprite-import-info').value.includes('8프레임'), 'previewing the first and last imported frames');
       spriteForm.requestSubmit();
       const edit = get('sprite-editor');
       const editStatus = edit.querySelector('[data-edit-status]');
@@ -77,13 +105,14 @@ async function verifyEditor(window) {
       durationField.dispatchEvent(new Event('change'));
       edit.querySelector('[data-save-sprite]').click();
       await waitFor(() => editStatus.value.includes('저장됨'), 'saving the edited sprite');
+      select('timeline-position', '198');
       get('sprite-use').click();
       get('save-spec').click();
       await waitFor(() => get('project-status').value.includes('저장됨'), 'saving the imported cue');
       select('example-picker', 'puzzle_chain');
       await waitFor(() => get('filename').textContent === 'puzzle_chain.gspec', 'leaving the imported cue');
       select('project-files', 'effects/desktop-smoke.gspec');
-      await waitFor(() => get('filename').textContent === 'projectile_lab.gspec' && !get('project-files').disabled, 'reopening the imported cue');
+      await waitFor(() => get('filename').textContent === 'effects/desktop-smoke.gspec' && !get('project-files').disabled, 'reopening the imported cue');
       select('variant-picker', 'review');
       select('preview-material', 'metal');
       await waitFor(() => !get('export-assets').disabled, 'loading the restored sprite cues');
@@ -94,12 +123,32 @@ async function verifyEditor(window) {
       form.elements.height.value = '100';
       form.elements.fps.value = '20';
       form.elements.stems.checked = true;
+      form.dispatchEvent(new Event('input'));
+      await waitFor(() => !get('export-run').disabled && get('export-list').textContent.includes('audio/stems/report.wav'), 'preflighting files in the ZIP');
       form.requestSubmit();
       await waitFor(() => get('export-status').value.includes('projectile_lab--review--metal.zip'), 'exporting the selected variant');
+      get('export-dialog').close();
+      select('cue-picker', '2');
+      select('timeline-zoom', '2');
+      get('inspector-width').value = '330';
+      get('inspector-width').dispatchEvent(new Event('input'));
+      await new Promise((resolve) => setTimeout(resolve, 240));
       return { saved: get('project-status').value, exported: get('export-status').value };
     })().catch((error) => ({ error: error.stack || error.message }))
   `);
   if (result.error) throw new Error(result.error);
+  await new Promise((resolve) => {
+    window.webContents.once('did-finish-load', resolve);
+    window.webContents.reload();
+  });
+  const restored = await window.webContents.executeJavaScript(`(async () => {
+    const get = (id) => document.getElementById(id);
+    const deadline = performance.now() + 7000;
+    while (get('source').disabled && performance.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 35));
+    return get('filename').textContent === 'effects/desktop-smoke.gspec' && get('cue-picker').value === '2'
+      && get('timeline-zoom').value === '2' && get('inspector-width').value === '330';
+  })()`);
+  if (!restored) throw new Error('The desktop workspace did not restore its file, layer, zoom, and panel width.');
   console.log(JSON.stringify(result));
 }
 

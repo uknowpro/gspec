@@ -75,8 +75,19 @@ export function mixTimelineAudio(plan, rate = 44100, assets = new Map()) {
   return right ? left.map((value, index) => (value + right[index]) / 2) : left;
 }
 
-export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), { solo, includeStems = false } = {}) {
+export function eventAudioDuration(event, assets) {
+  if (event.audio === 'none' || event.mute) return 0;
+  const source = event.audio === 'sample' ? assets.get(event.sample) : undefined;
+  return event.audio === 'sample' && !source?.samples.length ? 0 : voiceSeconds(event, source) * 1000;
+}
+
+function stemName(event) {
+  return event.name ?? `layer-${Number(event.id.split(':')[0]) + 1}`;
+}
+
+export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), { solo, includeStems = false, listStems = false } = {}) {
   const audible = plan.events.filter((event) => event.audio !== 'none' && !event.mute && (solo === undefined || event.id.split(':')[0] === String(solo)));
+  if (listStems && !audible.length) return { stemNames: [] };
   if (!audible.length) return { left: new Float32Array(0), right: null, peak: 0, voices: 0, dropped: 0, ...(includeStems && { stems: new Map() }) };
   const output = new Float32Array(Math.round(plan.duration * rate / 1000));
   const right = audible.some((event) => event.pan) ? new Float32Array(output.length) : null;
@@ -131,14 +142,15 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), { so
     }
   }
   const stems = includeStems ? new Map() : null;
-  if (stems) {
-    const names = new Set(accepted.map(({ event }) => event.name ?? `layer-${Number(event.id.split(':')[0]) + 1}`));
+  if (stems || listStems) {
+    const names = new Set(accepted.map(({ event }) => stemName(event)));
     if (output.length * names.size * (right ? 2 : 1) > 24_000_000) throw new RangeError('The audio stems are too large. Export a shorter effect or disable stems.');
+    if (listStems) return { stemNames: [...names] };
     for (const name of names) stems.set(name, { left: new Float32Array(output.length), right: right && new Float32Array(output.length) });
   }
   for (const { event, count, start, source, seconds } of accepted) {
     const voice = makeVoice(event, rate, source, seconds);
-    const stem = stems?.get(event.name ?? `layer-${Number(event.id.split(':')[0]) + 1}`);
+    const stem = stems?.get(stemName(event));
     const pan = (event.pan ?? 0) / 100;
     const leftGain = 1 - Math.max(0, pan);
     const rightGain = 1 + Math.min(0, pan);

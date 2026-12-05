@@ -1,5 +1,6 @@
-const { app, BrowserWindow, Menu, dialog } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain } = require('electron');
 const { resolve, join } = require('node:path');
+const { readFileSync, writeFileSync, renameSync } = require('node:fs');
 const { startBackend } = require('./backend.cjs');
 const { verifyEditor } = require('./smoke.cjs');
 
@@ -8,6 +9,35 @@ let backend;
 let editor;
 let switching = false;
 let project;
+let pendingOrigin;
+let savedPreferences;
+
+function editorSender(event) {
+  const frame = event.senderFrame;
+  if (!editor || event.sender !== editor.webContents || !frame || frame !== editor.webContents.mainFrame || !URL.canParse(frame.url)) return false;
+  const url = new URL(frame.url);
+  return url.pathname === '/' && (url.origin === pendingOrigin || url.origin === backend?.origin);
+}
+
+function setupPreferences() {
+  const path = join(app.getPath('userData'), 'editor-preferences.json');
+  if (!smoke) {
+    try { savedPreferences = readFileSync(path, 'utf8'); }
+    catch (error) { if (error.code !== 'ENOENT') console.warn(error.message); }
+  }
+  ipcMain.handle('editor-preferences:read', (event) => editorSender(event) ? savedPreferences : undefined);
+  ipcMain.on('editor-preferences:write', (event, data) => {
+    if (!editorSender(event) || typeof data !== 'string' || Buffer.byteLength(data) > 64 * 1024) return;
+    savedPreferences = data;
+    if (smoke) return;
+    try {
+      writeFileSync(`${path}.tmp`, data, 'utf8');
+      renameSync(`${path}.tmp`, path);
+    } catch (error) {
+      console.warn(error.message);
+    }
+  });
+}
 
 function backendPath() {
   const executable = process.platform === 'win32' ? 'gspec.exe' : 'gspec';
@@ -39,15 +69,16 @@ async function showEditor(directory) {
   let replacement;
   try {
     replacement = await startBackend(backendPath(), directory);
+    pendingOrigin = replacement.origin;
     if (!editor) {
       editor = new BrowserWindow({
         title: 'GSpec', width: 1330, height: 880, minWidth: 430, minHeight: 480, show: !smoke,
         backgroundColor: '#101018',
-        webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true },
+        webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, preload: join(__dirname, 'preload.cjs') },
       });
       editor.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
       editor.webContents.on('will-navigate', (event, destination) => {
-        if (new URL(destination).origin !== backend?.origin) event.preventDefault();
+        if (![backend?.origin, pendingOrigin].includes(new URL(destination).origin)) event.preventDefault();
       });
       editor.webContents.on('will-prevent-unload', (event) => {
         const choice = dialog.showMessageBoxSync(editor, {
@@ -69,6 +100,7 @@ async function showEditor(directory) {
     replacement = undefined;
     project = directory;
   } finally {
+    pendingOrigin = undefined;
     replacement?.stop();
     switching = false;
   }
@@ -86,6 +118,7 @@ function reportError(error) {
 
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(applicationMenu());
+  setupPreferences();
   await showEditor(process.env.GSPEC_PROJECT);
   if (smoke) {
     await verifyEditor(editor);

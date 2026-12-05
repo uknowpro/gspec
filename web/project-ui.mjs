@@ -20,6 +20,7 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
   let samplePath = defaultSamplePath;
   let activePath = '';
   let savedSource = '';
+  let codeName = '';
   let revision = '';
   let busy = false;
 
@@ -39,7 +40,14 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
   }
 
   function markDirty() {
-    document.body.dataset.unsaved = String(dirty());
+    const unsaved = dirty();
+    document.body.dataset.unsaved = String(unsaved);
+    const state = document.getElementById('save-state');
+    const text = unsaved ? '저장하지 않은 변경' : activePath ? '저장됨' : project ? '내장 예제' : '변경 없음';
+    if (state.value !== text) state.value = text;
+    const filename = document.getElementById('filename');
+    filename.textContent = activePath || codeName || 'effect.gspec';
+    filename.title = filename.textContent;
   }
 
   async function load(path, sample = samplePath) {
@@ -91,6 +99,7 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
         project.files.sort();
       }
       updateList();
+      window.dispatchEvent(new Event('gspec:document-saved'));
       if (dialog.open) dialog.close();
       announce(`저장됨 · ${path}`);
     } catch (error) {
@@ -103,6 +112,7 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
 
   function openSaveAs(filename) {
     field.value = filename;
+    if (dialog.open) return;
     dialog.showModal();
     field.select();
   }
@@ -120,7 +130,7 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
     if (path) save(path);
   });
   window.addEventListener('beforeunload', (event) => {
-    if (!project || !dirty()) return;
+    if (!dirty()) return;
     event.preventDefault();
     event.returnValue = '';
   });
@@ -139,6 +149,37 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
       controls.hidden = false;
       updateList();
       announce(project.name);
+      markDirty();
+    },
+    updateFilename(value) {
+      codeName = value;
+      markDirty();
+    },
+    workspaceKey() {
+      return project?.workspace ?? 'portable';
+    },
+    documentKey() {
+      return activePath ? `file:${activePath}` : `sample:${samplePath}`;
+    },
+    exampleName() {
+      return activePath ? '' : samplePath.split('/').at(-1).replace(/\.gspec$/, '');
+    },
+    async restoreDocument(key, fallback) {
+      if (typeof key !== 'string') return;
+      if (key.startsWith('file:') && project?.files.includes(key.slice(5))) await load(key.slice(5));
+      else if (key.startsWith('sample:') && key.slice(7) !== samplePath && fallback(key.slice(7))) await load('', key.slice(7));
+    },
+    saveCopy(filename) {
+      if (!project) return false;
+      openSaveAs(filename);
+      return true;
+    },
+    markDownloaded(text) {
+      savedSource = text;
+      markDirty();
+    },
+    outputPath(filename) {
+      return project ? `${project.output}/${filename}` : undefined;
     },
     openExample(path) {
       return load('', path);

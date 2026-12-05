@@ -13,7 +13,11 @@
     <div class="topbar-inner">
       <a class="brand" href="/" aria-label="GSpec 홈"><span class="brand-mark" aria-hidden="true"></span>GSpec</a>
       <span class="topbar-divider" aria-hidden="true"></span>
-      <span class="product">에셋 스튜디오</span>
+      <div class="file-state">
+        <span id="filename">thunder_domain.gspec</span>
+        <output id="save-state" aria-live="polite"></output>
+      </div>
+      <button class="button subtle" id="toggle-code" type="button" aria-expanded="false" aria-controls="source-panel">코드</button>
       <button class="button subtle top-action" id="save-spec" type="button">코드 저장 <span aria-hidden="true">↓</span></button>
       <button class="button outline" id="export-assets" type="button" disabled>에셋 내보내기</button>
     </div>
@@ -25,25 +29,31 @@
         <h1 id="effect-title">천뢰 폭풍</h1>
         <p id="effect-description">먹구름에 전하가 모이면 번개가 지형을 연달아 강타하고, 전류가 바닥을 타고 번집니다.</p>
       </div>
-      <button class="button primary" id="play" type="button" disabled><span class="play-icon" aria-hidden="true"></span><span id="play-label">재생</span></button>
     </div>
 
     <div class="layout">
-      <section class="panel source-panel" aria-labelledby="source-title">
+      <aside class="panel library-panel" aria-labelledby="library-title">
         <header class="panel-header">
-          <h2 id="source-title"><span class="code-icon" aria-hidden="true">&lt;/&gt;</span> 코드</h2>
-          <div class="header-actions">
-            <select class="sample-picker" id="example-picker" aria-label="샘플">
-              <option value="" hidden>샘플 선택</option>
-            </select>
-            <button class="button subtle compact" id="reset" type="button">원본 복원</button>
-          </div>
+          <h2 id="library-title">프로젝트</h2>
         </header>
+        <div class="library-content">
         <div id="project-controls" class="project-controls" hidden>
           <label for="project-files">프로젝트</label>
           <select id="project-files"></select>
           <button id="project-save-as" class="button subtle compact" type="button">복사본 저장</button>
           <output id="project-status" role="status"></output>
+        </div>
+        <details class="effect-inspector" id="sample-panel" open>
+          <summary>예제</summary>
+          <div class="library-section sample-controls">
+            <label>용도 <select id="example-category"></select></label>
+            <label>예제 <select class="sample-picker" id="example-picker"><option value="" hidden>예제 선택</option></select></label>
+            <button class="button subtle compact" id="example-copy" type="button" disabled>예제 복제</button>
+          </div>
+        </details>
+        <div class="library-section" id="layer-list-panel" hidden>
+          <h3>레이어</h3>
+          <ul id="layer-list"></ul>
         </div>
         <details class="effect-inspector" id="sprite-panel">
           <summary>스프라이트 가져오기</summary>
@@ -55,6 +65,10 @@
             <label><input name="replace" type="checkbox"> 같은 이름의 원본 교체</label>
             <button class="button outline compact" type="submit">가져오기</button>
           </form>
+          <div id="sprite-import-preview" hidden>
+            <canvas class="sprite-preview" id="import-frames" width="480" height="170" aria-label="첫 프레임과 마지막 프레임의 기준점 미리보기"></canvas>
+            <output id="sprite-import-info" role="status"></output>
+          </div>
           <button id="sprite-use" class="button outline compact" type="button" disabled>현재 위치에 스프라이트 레이어 추가</button>
           <output id="sprite-status" role="status"></output>
           <output id="sprite-errors" role="status"></output>
@@ -115,21 +129,8 @@
             <output data-edit-status role="status"></output>
           </div>
         </details>
-        <div class="file-tab"><span class="file-icon" aria-hidden="true"></span><span id="filename">thunder_domain.gspec</span></div>
-        <div class="editor">
-          <pre class="gutter" id="gutter" aria-hidden="true"></pre>
-          <div class="editor-content">
-            <pre class="highlight" id="highlight" aria-hidden="true"></pre>
-            <textarea id="source" aria-label="GSpec 소스 코드" aria-describedby="compile-status" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" disabled></textarea>
-          </div>
         </div>
-        <div class="editor-footer">
-          <p id="compile-status" class="status" role="status"><span class="status-dot"></span><span id="status-text">예제 불러오는 중</span></p>
-          <button class="button subtle compact" id="go-to-error" type="button" hidden>오류 위치</button>
-          <span class="shortcut"><kbd>Ctrl</kbd> <kbd>↵</kbd></span>
-        </div>
-      </section>
-
+      </aside>
       <section class="panel preview-panel" aria-labelledby="preview-title">
         <header class="panel-header">
           <h2 id="preview-title"><span class="preview-icon" aria-hidden="true"></span> 미리보기</h2>
@@ -139,14 +140,56 @@
             <button class="button outline compact" id="save-audio" type="button" disabled>WAV 저장 <span aria-hidden="true">↓</span></button>
           </div>
         </header>
+      <section class="source-panel" id="source-panel" aria-labelledby="source-title" hidden>
+        <header class="panel-header">
+          <h2 id="source-title"><span class="code-icon" aria-hidden="true">&lt;/&gt;</span> 코드</h2>
+          <button class="button subtle compact" id="reset" type="button">원본 복원</button>
+        </header>
+        <div class="editor">
+          <pre class="gutter" id="gutter" aria-hidden="true"></pre>
+          <div class="editor-content">
+            <pre class="highlight" id="highlight" aria-hidden="true"></pre>
+            <textarea id="source" aria-label="GSpec 소스 코드" aria-describedby="compile-status" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" disabled></textarea>
+          </div>
+        </div>
+      </section>
+
+        <div class="preview-scroll" id="preview-scroll">
         <div class="stage-frame" id="stage-frame">
           <div class="stage-label"><span></span><strong id="stage-phase">지형 미리보기</strong></div>
           <button class="stage" id="stage" type="button" aria-label="지형 미리보기. 클릭하여 충돌 위치 이동">
             <canvas id="terrain" width="720" height="400" aria-hidden="true"></canvas>
           </button>
+          <figure id="comparison-stage" hidden>
+            <canvas id="comparison-canvas" width="720" height="400" aria-hidden="true"></canvas>
+            <figcaption id="comparison-label"></figcaption>
+          </figure>
+          <span class="stage-label variant-label" id="primary-variant-label" hidden></span>
           <span class="stage-hint" aria-hidden="true">클릭해 효과 위치 이동</span>
         </div>
+        </div>
+        <div class="preview-controls">
+          <button class="button primary" id="play" type="button" disabled><span class="play-icon" aria-hidden="true"></span><span id="play-label">재생</span></button>
+          <button class="button subtle compact" id="loop-preview" type="button" aria-label="반복 재생" aria-pressed="false" disabled>반복</button>
+          <label>배율 <select id="preview-zoom"><option value="fit">맞춤</option><option value="1">100%</option><option value="2">200%</option></select></label>
+          <label class="audio-meter" title="현재 재생 위치의 피크 레벨">피크 <meter id="peak-meter" min="0" max="1" low="0.5" high="0.9" optimum="0" value="0"></meter><span id="peak-value">−∞ dBFS</span></label>
+        </div>
+        <div class="editor-footer">
+          <p id="compile-status" class="status" role="status"><span class="status-dot"></span><span id="status-text">예제 불러오는 중</span></p>
+          <button class="button subtle compact" id="go-to-error" type="button" hidden>오류 위치</button>
+        </div>
         <p class="audio-status" id="audio-status" role="status" hidden></p>
+      </section>
+      <aside class="panel inspector-panel" aria-labelledby="inspector-title">
+        <header class="panel-header"><h2 id="inspector-title">속성</h2></header>
+        <div class="inspector-content">
+        <details id="panel-settings" class="effect-inspector">
+          <summary>패널 너비</summary>
+          <div class="inspector-settings variable-settings">
+            <label>레이어 <input id="library-width" type="range" min="170" max="300" value="210"></label>
+            <label>속성 <input id="inspector-width" type="range" min="240" max="400" value="300"></label>
+          </div>
+        </details>
         <details class="effect-inspector">
           <summary>미리보기 조절</summary>
           <div class="inspector-settings">
@@ -162,6 +205,9 @@
             <label>재생 음량 <input type="range" id="effect-volume" min="0" max="100" value="75"></label>
             <label>충돌 재질 <select id="preview-material" disabled></select></label>
             <label>게임 이벤트 <select id="preview-event" disabled></select></label>
+            <label><input type="checkbox" id="show-origin"> 기준점 표시</label>
+            <label>위치 X <input id="position-x" type="number" min="0" max="360" step="any"></label>
+            <label>위치 Y <input id="position-y" type="number" min="0" max="200" step="any"></label>
           </div>
           <div class="inspector-inputs" id="preview-inputs"></div>
           <form id="game-event-form" class="inspector-settings">
@@ -170,20 +216,28 @@
             <output id="game-event-status" role="status"></output>
           </form>
         </details>
-        <details class="effect-inspector" id="layer-panel" hidden>
+        <details class="effect-inspector" id="layer-panel" open hidden>
           <summary>레이어 속성</summary>
           <div class="inspector-settings">
             <label>레이어 <select id="cue-picker"></select></label>
-            <label>속성 <select id="cue-group"><option value="">전체</option><option value="visual">시각</option><option value="audio">사운드</option></select></label>
+            <label>분류 <select id="cue-group"><option value="">기본</option><option value="visual">시각</option><option value="audio">사운드</option><option value="timing">타이밍</option></select></label>
+            <button class="button subtle compact" id="cue-to-code" type="button">코드에서 열기</button>
             <button class="button subtle compact" id="solo-layer" type="button" aria-pressed="false">사운드 솔로</button>
+            <button class="button subtle compact" id="mute-layer" type="button" aria-pressed="false">레이어 음소거</button>
             <label>변형 <select id="variant-picker"></select></label>
-            <button class="button subtle compact" id="compare-variant" type="button" aria-pressed="false">기본 / 변형 비교</button>
+            <button class="button subtle compact" id="compare-variant" type="button" aria-pressed="false">기본과 나란히 비교</button>
           </div>
-          <form class="inspector-settings" id="create-variant" hidden>
-            <label>변형 이름 <input name="name" pattern="[A-Za-z][A-Za-z0-9_\-]*" required></label>
-            <button class="button outline compact" type="submit">변형 만들기</button>
-          </form>
           <div id="cue-properties" class="cue-properties"></div>
+          <details id="advanced-fields" class="advanced-fields"><summary>고급 속성</summary><div id="cue-advanced" class="cue-properties"></div></details>
+          <details id="variant-create-panel" class="advanced-fields" hidden>
+            <summary>변형 만들기</summary>
+            <form class="inspector-settings" id="create-variant">
+              <label>변형 이름 <input name="name" pattern="[A-Za-z][A-Za-z0-9_\-]*" required></label>
+              <button class="button outline compact" type="submit">만들기</button>
+            </form>
+          </details>
+          <details id="variant-differences" class="advanced-fields" open hidden><summary>변형에서 달라진 값</summary><ul id="variant-diff"></ul></details>
+          <details id="keyframe-fields" class="advanced-fields"><summary>키프레임</summary>
           <div id="keyframes" class="cue-properties"></div>
           <form id="add-keyframe" class="inspector-settings" hidden>
             <label>키프레임 <select id="key-property" name="property"></select></label>
@@ -192,29 +246,38 @@
             <label>곡선 <select name="ease"><option>linear</option><option>in</option><option>out</option><option>smooth</option><option>step</option></select></label>
             <button class="button outline compact" type="submit">키 추가</button>
           </form>
+          </details>
           <button class="button outline compact" id="add-impact" type="button">현재 위치에 타격 추가</button>
         </details>
-        <div class="timeline">
+        </div>
+      </aside>
+        <section class="panel timeline" aria-labelledby="timeline-title" id="timeline-panel">
           <div class="timeline-heading">
-            <h3>타임라인</h3>
+            <h2 id="timeline-title">타임라인</h2>
             <div class="timeline-tools">
               <button class="button subtle compact" id="previous-frame" type="button" aria-label="이전 프레임" disabled>←</button>
               <output id="time" for="scrub">0.00 / 0.00초</output>
               <button class="button subtle compact" id="next-frame" type="button" aria-label="다음 프레임" disabled>→</button>
+              <label>시간 (ms) <input id="timeline-position" type="number" min="0" value="0" disabled></label>
+              <label>확대 <select id="timeline-zoom"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+              <label><input id="timeline-snap" type="checkbox"> 프레임 스냅</label>
             </div>
           </div>
-          <output id="effect-metrics" class="effect-metrics" aria-live="off" hidden></output>
+          <div class="timeline-scroll" id="timeline-scroll" tabindex="0" aria-label="타임라인 트랙">
           <div class="tracks" id="tracks">
+            <span class="track-label" aria-hidden="true">ms</span><div class="time-ruler" id="time-ruler" aria-hidden="true"></div>
             <span class="track-label"><i class="effect-dot"></i>시각 효과</span><div class="track"><span class="effect-bar"></span></div>
             <span class="track-label"><i class="sound-dot"></i>효과음</span><div class="track"><canvas id="waveform" width="640" height="36"></canvas></div>
+            <span class="track-label"><i class="marker-dot"></i>마커</span><div class="track" id="marker-track"></div>
+            <div id="layer-tracks"></div>
             <div class="impact-marker" id="impact-marker" hidden></div>
             <div class="cue-markers" id="cue-markers"></div>
-            <div class="impact-markers" id="impact-markers" aria-hidden="true"></div>
             <div class="playhead" id="playhead"></div>
           </div>
+          </div>
           <input id="scrub" type="range" min="0" max="0" step="0.001" value="0" aria-label="미리보기 재생 위치" disabled>
-        </div>
-      </section>
+          <details id="audio-diagnostics" class="audio-diagnostics" hidden><summary>렌더링 및 오디오 진단</summary><output id="effect-metrics" class="effect-metrics" aria-live="off"></output></details>
+        </section>
     </div>
   </main>
   <dialog id="project-dialog" class="project-dialog">
@@ -243,6 +306,8 @@
         </label>
       </div>
       <label><input type="checkbox" name="stems"> 레이어별 WAV 포함</label>
+      <output id="export-summary"></output>
+      <details id="export-files"><summary>ZIP 파일 목록</summary><ul id="export-list"></ul></details>
       <output id="export-status" role="status"></output>
       <div>
         <button class="button subtle" id="export-cancel" type="button">취소</button>
