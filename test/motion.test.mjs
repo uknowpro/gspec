@@ -175,6 +175,17 @@ test('motion transitions respect signal speed, state locks, and buffered windows
   assert.deepEqual(shifted.events.map(({ time }) => time), [840, 870]);
   assert.equal(motionZonesAt(shifted, 839).length, 0);
   assert.equal(motionZonesAt(shifted, 840)[0].role, 'sensor');
+  const payload = serializeRuntime(source);
+  const left = planRuntime(payload, { event: { ...event, sourceId: 'courier-a', anchors: { actor: { x: 20, y: 32 } } } });
+  const right = planRuntime(payload, { event: { ...event, sourceId: 'courier-b', anchors: { actor: { x: 115, y: 55 } } } });
+  assert.deepEqual(left.states, right.states);
+  for (const [index, original] of left.events.entries()) {
+    const other = right.events[index];
+    assert.equal(other.time, original.time);
+    assert.ok(Math.abs(other.x - original.x - 95) < 1e-9);
+    assert.ok(Math.abs(other.y - original.y - 23) < 1e-9);
+    assert.notEqual(original.seed, other.seed);
+  }
 });
 
 test('state entries reschedule audiovisual cues, cap their tails, and replay defense, failure, and success', async () => {
@@ -345,6 +356,12 @@ test('platformer footsteps emit at the moving joints and leave their effect at t
       assert.notEqual(motionPoint(runner, time + 40, joint).x, event.x);
       assert.ok(stems.get(name).left.slice(time * 8, time * 8 + 100).some(Boolean));
     }
+    if (material === 'dirt') {
+      const planted = plan.events.find(({ name }) => name === 'dirt_approach_mark');
+      assert.equal(planted.follows, false);
+      assert.ok(visibleEvents(plan, 469).some(({ event }) => event === planted));
+      assert.ok(!visibleEvents(plan, 470).some(({ event }) => event === planted));
+    }
   }
   const repeated = parseSpec(source.replace('anchor=rear_skid follow=false', 'anchor=rear_skid follow=false count=2 every=55ms'));
   const plan = planRuntime(serializeRuntime(repeated, { scene: sampleScene(effect, 15) }), { event: { material: 'dirt' } });
@@ -376,14 +393,20 @@ effect sprite_joint {
   pose motion=drone at=100ms frame=2
   joint name=tip_peer motion=drone anchor=tip x=1px
   cue name=echo at=100ms visual=afterimage motion=drone lifetime=100ms
-  cue name=spark at=100ms visual=flash target=attached anchor=tip_peer
+  cue name=spark at=100ms visual=flash flashShape=directional target=attached anchor=tip_peer facing=relative offsetX=5px
 }`);
-  const plan = planTimeline(effect, { origin: { x: 20, y: 20 } }, {}, { spriteClips: { 'sprites/probe.sprite.json': clip } });
+  const spriteClips = { 'sprites/probe.sprite.json': clip };
+  const plan = planTimeline(effect, { origin: { x: 20, y: 20 }, direction: 0 }, {}, { spriteClips });
   const joint = plan.joints.get('tip_peer');
   const motion = plan.motionByName.get('drone');
   assert.deepEqual(motionPoint(motion, 0, joint), { x: 24, y: 18, scale: 1 });
   assert.deepEqual(motionPoint(motion, 100, joint), { x: 18, y: 17, scale: 1 });
-  assert.equal(plan.events.find(({ name }) => name === 'spark').x, 18);
+  const spark = plan.events.find(({ name }) => name === 'spark');
+  assert.deepEqual([spark.x, spark.y, spark.anchorX, spark.facingOffset], [23, 17, 18, 0]);
+  const mirrored = { ...effect, motions: effect.motions.map((track) => ({ ...track, flip: true })) };
+  const reverse = planTimeline(mirrored, { origin: { x: 20, y: 20 }, direction: 180 }, {}, { spriteClips });
+  const left = reverse.events.find(({ name }) => name === 'spark');
+  assert.deepEqual([left.x, left.y, left.anchorX, left.facingOffset], [17, 17, 22, 180]);
   assert.equal(plan.events.find(({ name }) => name === 'echo').motion, 'drone');
 });
 

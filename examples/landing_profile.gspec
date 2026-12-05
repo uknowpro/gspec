@@ -20,6 +20,8 @@ effect landing_profile {
   cue name=dirt_approach at=130ms sync=@approach_step material=dirt target=attached anchor=rear_skid follow=false
     visual=particles audio=impact color=#B89575 size=5px amount=9 pitchJitter=1.2st gain=24% cutoff=990Hz filter=lowpass lifetime=146ms
     speedMin=12px/s speedMax=46px/s direction=-86deg cone=138deg gravity=160px/s2
+  cue name=dirt_approach_mark at=130ms sync=@approach_step material=dirt target=attached anchor=rear_skid follow=false
+    visual=ring color=#766657 size=8px opacity=43% thickness=1.15px lifetime=340ms layer=-1
   cue name=water_approach at=130ms sync=@approach_step material=water target=attached anchor=rear_skid follow=false
     visual=ring audio=bell color=#80D1F4 size=13px opacity=70% thickness=1px pitch=590Hz gain=22% lifetime=198ms
   cue name=lift at=270ms sync=@takeoff visual=afterimage motion=runner echoCount=4 echoGap=28ms lifetime=475ms opacity=49%
@@ -32,6 +34,8 @@ effect landing_profile {
   cue name=dirt_recovery at=1260ms sync=@recovery_step material=dirt target=attached anchor=front_skid follow=false
     visual=particles audio=impact color=#D4AB83 size=5px amount=11 pitchJitter=1.2st gain=27% cutoff=1150Hz filter=lowpass lifetime=158ms
     speedMin=14px/s speedMax=54px/s direction=-88deg cone=150deg gravity=166px/s2
+  cue name=dirt_recovery_mark at=1260ms sync=@recovery_step material=dirt target=attached anchor=front_skid follow=false
+    visual=ring color=#766657 size=8px opacity=43% thickness=1.15px lifetime=340ms layer=-1
   cue name=water_recovery at=1260ms sync=@recovery_step material=water target=attached anchor=front_skid follow=false
     visual=ring audio=bell color=#9CE9FD size=16px opacity=74% thickness=1.2px pitch=640Hz gain=25% lifetime=215ms
   cue name=stop_wave at=1490ms sync=@stop target=attached anchor=front_skid follow=false
