@@ -9,6 +9,40 @@ export function spritePath(name) {
   return `sprites/${name}.sprite.json`;
 }
 
+export function replaceSpriteSource(previous, incoming) {
+  if (!previous.edit) return { data: incoming, lost: 0, added: 0 };
+  const before = previous.clip.frames;
+  const after = incoming.clip.frames;
+  const matching = new Map();
+  const used = new Set();
+  const rectKey = ({ x, y, width, height }) => `${x}:${y}:${width}:${height}`;
+  before.forEach((frame, i) => {
+    const match = before.length === after.length ? i : after.findIndex((candidate, j) => !used.has(j)
+      && incoming.images[candidate.page] === previous.images[frame.page] && rectKey(candidate) === rectKey(frame));
+    if (match < 0) return;
+    matching.set(i, match);
+    used.add(match);
+  });
+  let lost = 0;
+  const frames = previous.edit.frames.flatMap((row) => {
+    const source = matching.get(row.source);
+    if (source === undefined) { lost++; return []; }
+    const moved = { ...row, source };
+    try { resolveSpriteEdit(incoming.clip, { frames: [moved], playback: 'once' }); }
+    catch { lost++; return [{ source }]; }
+    return [moved];
+  });
+  after.forEach((_, source) => { if (!used.has(source)) frames.push({ source }); });
+  if (!frames.length) return { data: incoming, lost, added: after.length - used.size };
+  let edit = { ...previous.edit, frames };
+  try { resolveSpriteEdit(incoming.clip, edit); }
+  catch {
+    edit = { ...edit, playback: 'once' };
+    delete edit.loopRange;
+  }
+  return { data: { ...incoming, edit }, lost, added: after.length - used.size };
+}
+
 export function validateSpritePackage(data) {
   if (data?.version !== 1 || !Array.isArray(data.images)) throw new Error('Invalid sprite package version.');
   const clip = normalizeSprite(data.clip);
@@ -74,6 +108,7 @@ export function spriteStore(hasProject) {
       return cache.get(path);
     },
     async load(path, { refresh = false } = {}) {
+      if (!/^(sprites|sprite-samples)\/[a-z][\w-]{0,63}\.sprite\.json$/.test(path) && !/^(sprites|sprite-samples)\/[a-z][\w-]{0,63}\.sprite\.json$/i.test(path)) throw new Error('Invalid sprite package path.');
       if (!refresh && cache.has(path)) return cache.get(path);
       const response = await fetch(path.startsWith('sprite-samples/') ? `/${path}` : endpoint(path));
       if (!response.ok) throw new Error(`Could not open ${path}.`);

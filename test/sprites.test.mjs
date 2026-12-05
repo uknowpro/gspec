@@ -4,6 +4,7 @@ import { normalizeSprite, resolveSpriteEdit, spriteFrameAt } from '../sprites.mj
 import { readSpriteGenAtlas, readSpriteGenStrip, spriteGenStates } from '../sprite-gen.mjs';
 import { parseSpec } from '../spec.mjs';
 import { planRuntime, serializeRuntime } from '../runtime.mjs';
+import { replaceSpriteSource } from '../sprite-project.mjs';
 
 const onePage = { version: 1, name: 'burst', pages: [{ width: 64, height: 16 }], frames: [
   { page: 0, x: 16, y: 0, width: 16, height: 16, duration: 33 },
@@ -85,4 +86,15 @@ test('sprite markers schedule audio, visuals, and impact holds in exported runti
   assert.equal(plan.events[1].time, 28);
   assert.equal(plan.impacts[0].at, 28);
   assert.equal(planRuntime(serializeRuntime(effect)).events[1].time, 80);
+});
+
+test('reimport keeps valid edits and reports source frames it cannot match', () => {
+  const clip = normalizeSprite(onePage);
+  const before = { clip, images: ['old'], edit: { frames: [{ source: 1, duration: 40, pivot: [3, 9] }] } };
+  const same = replaceSpriteSource(before, { clip, images: ['fresh'] });
+  assert.deepEqual(same.data.edit, before.edit);
+  const next = normalizeSprite({ ...onePage, markers: [], frames: [{ ...onePage.frames[0], x: 0 }] });
+  const different = replaceSpriteSource(before, { clip: next, images: ['fresh'] });
+  assert.equal(different.lost, 1);
+  assert.deepEqual(different.data.edit.frames, [{ source: 0 }]);
 });

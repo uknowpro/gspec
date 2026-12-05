@@ -11,7 +11,7 @@ import { cueFields, keyProperties, materials, variantCues } from './spec.mjs';
 import { exportEffect, layoutFrames } from './export-assets.mjs';
 import { serializeRuntime } from './runtime.mjs';
 import { drawSampleScene, examples, sampleScene } from './samples.mjs';
-import { decodeSpritePages, importSpriteFiles, spritePath, spriteStore } from './sprite-project.mjs';
+import { decodeSpritePages, importSpriteFiles, replaceSpriteSource, spritePath, spriteStore } from './sprite-project.mjs';
 import { spriteGenStates } from './sprite-gen.mjs';
 import { resolveSpriteEdit } from './sprites.mjs';
 import { spriteEditor } from './sprite-editor.mjs';
@@ -58,6 +58,7 @@ let preparingSprites = false;
 let spriteLoad = 0;
 let loadedSprite;
 const spriteAssets = new Map();
+const retiredSprites = [];
 let sampleNotice = '';
 let transparent = false;
 let startAtBeginning = false;
@@ -117,13 +118,26 @@ get('sprite-import').addEventListener('submit', async (event) => {
   try {
     const name = form.elements.name.value.trim();
     const path = spritePath(name);
-    const data = await importSpriteFiles([...form.elements.files.files], { name, fps: Number(form.elements.fps.value), state: form.elements.state.value });
-    await sprites.save(path, data);
-    loadedSprite = { path, clip: data.clip };
+    const incoming = await importSpriteFiles([...form.elements.files.files], { name, fps: Number(form.elements.fps.value), state: form.elements.state.value });
+    const before = form.elements.replace.checked ? await sprites.load(path, { refresh: projectFiles.hasProject() }) : undefined;
+    const { data, lost, added } = before ? replaceSpriteSource(before.data, incoming) : { data: incoming, lost: 0, added: 0 };
+    const asset = await decodeSpritePages(data);
+    try { await sprites.save(path, data, before?.revision); }
+    catch (error) { asset.images.forEach((image) => image.close()); throw error; }
+    const old = spriteAssets.get(path);
+    if (old && exportJob) retiredSprites.push(...old.images);
+    else old?.images.forEach((image) => image.close());
+    spriteAssets.set(path, asset);
+    loadedSprite = { path, clip: asset.clip };
+    if (valid && timeline) {
+      stopPlayback();
+      prepareScene();
+      updateTimeline();
+    }
     await sequenceEditor.open(path);
     get('sprite-use').disabled = !valid || !timeline;
     if (!projectFiles.hasProject()) download(JSON.stringify(data), 'application/json', path.split('/').at(-1));
-    output.value = `${path} · ${data.clip.frames.length}프레임`;
+    output.value = `${path} · ${asset.clip.frames.length}프레임${lost || added ? ` · 편집 조정 ${lost} · 새 원본 ${added}` : ''}`;
   } catch (error) {
     output.value = error.message;
   } finally {
@@ -684,6 +698,7 @@ async function runExport(event) {
     output.value = controller.signal.aborted ? '내보내기가 취소되었습니다.' : error.message;
   } finally {
     exportJob = undefined;
+    for (const image of retiredSprites.splice(0)) image.close();
     button.disabled = false;
   }
 }

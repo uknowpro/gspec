@@ -61,6 +61,7 @@
             <label>PNG·JSON 파일 <input name="files" type="file" accept=".png,.json" multiple required></label>
             <label>FPS <input name="fps" type="number" min="1" max="120" value="24" required></label>
             <label hidden>아틀라스 상태 <select name="state"></select></label>
+            <label><input name="replace" type="checkbox"> 같은 이름의 원본 교체</label>
             <button class="button outline compact" type="submit">가져오기</button>
           </form>
           <button id="sprite-use" class="button outline compact" type="button" disabled>현재 위치에 스프라이트 레이어 추가</button>
@@ -80,6 +81,7 @@
                 <label>합성 <select data-sprite-blend><option>normal</option><option>add</option><option>screen</option><option>multiply</option></select></label>
                 <label>재생 <select data-sprite-playback><option>once</option><option>hold</option><option>loop</option><option>staged</option></select></label>
                 <button data-play-sprite class="button subtle compact" type="button">클립 재생</button>
+                <button data-compare-sprite class="button subtle compact" type="button" aria-pressed="false">원본 비교</button>
                 <button data-move-up class="button subtle compact" type="button">앞으로</button>
                 <button data-move-down class="button subtle compact" type="button">뒤로</button>
                 <button data-duplicate class="button subtle compact" type="button">복제</button>

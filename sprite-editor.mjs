@@ -15,6 +15,7 @@ export function spriteEditor({ element, store, onChange, onSave }) {
   let saving = false;
   let preview;
   let previewAnimation;
+  let comparison = false;
   const cropControls = [...panel.querySelectorAll('[data-crop]')];
   const surface = find('[data-sprite-preview]');
   const scratch = document.createElement('canvas');
@@ -76,7 +77,8 @@ export function spriteEditor({ element, store, onChange, onSave }) {
     find('[data-loop-end]').value = (clip.loopRange?.to ?? Math.max(1, clip.frames.length - 2)) + 1;
     find('[data-marker-list]').replaceChildren(...clip.markers.filter(({ frame }) => frame === selected)
       .map(({ name, offset }) => new Option(`${name} · ${offset}ms`, name)));
-    drawPreview(clip.frames[selected], clip.blend);
+    find('[data-compare-sprite]').setAttribute('aria-pressed', String(comparison));
+    drawPreview(comparison ? original : clip.frames[selected], comparison ? record.data.clip.blend : clip.blend);
     find('[data-move-up]').disabled = selected === 0;
     find('[data-move-down]').disabled = selected + 1 === clip.frames.length;
     find('[data-duplicate]').disabled = clip.frames.length === spriteLimits.frames;
@@ -121,6 +123,7 @@ export function spriteEditor({ element, store, onChange, onSave }) {
       record = next;
       edit = next.data.edit ?? spriteEditFor(next.data.clip);
       selected = 0;
+      comparison = false;
       history.length = 0;
       find('[data-open-sprite]').elements.path.value = nextPath;
       message.value = nextPath;
@@ -186,6 +189,11 @@ export function spriteEditor({ element, store, onChange, onSave }) {
       previewAnimation = requestAnimationFrame(play);
     }
     previewAnimation = requestAnimationFrame(play);
+  });
+  find('[data-compare-sprite]').addEventListener('click', () => {
+    cancelAnimationFrame(previewAnimation);
+    comparison = !comparison;
+    refresh();
   });
   for (const [selector, offset] of [['[data-move-up]', -1], ['[data-move-down]', 1]]) {
     find(selector).addEventListener('click', () => change((next) => {
