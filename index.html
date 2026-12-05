@@ -33,6 +33,12 @@
           <h2 id="source-title"><span class="code-icon" aria-hidden="true">&lt;/&gt;</span> 코드</h2>
           <button class="button subtle compact" id="reset" type="button">예제 복원</button>
         </header>
+        <div id="project-controls" class="project-controls" hidden>
+          <label for="project-files">프로젝트</label>
+          <select id="project-files"></select>
+          <button id="project-save-as" class="button subtle compact" type="button">복사본 저장</button>
+          <output id="project-status" role="status"></output>
+        </div>
         <div class="file-tab"><span class="file-icon" aria-hidden="true"></span><span id="filename">thunder_domain.gspec</span></div>
         <div class="editor">
           <pre class="gutter" id="gutter" aria-hidden="true"></pre>
@@ -76,5 +82,15 @@
       </section>
     </div>
   </main>
+  <dialog id="project-dialog" class="project-dialog">
+    <form>
+      <label for="project-path">프로젝트 안에 저장</label>
+      <input id="project-path" type="text" required placeholder="effects/impact.gspec">
+      <div>
+        <button id="project-cancel" class="button subtle" type="button">취소</button>
+        <button class="button primary" type="submit">저장</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

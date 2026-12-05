@@ -5,6 +5,7 @@ const files = new Map([
   ['/', ['index.html', 'text/html']],
   ['/styles.css', ['styles.css', 'text/css']],
   ['/app.mjs', ['app.mjs', 'text/javascript']],
+  ['/project-ui.mjs', ['project-ui.mjs', 'text/javascript']],
   ['/effect.mjs', ['effect.mjs', 'text/javascript']],
   ['/terrain.mjs', ['terrain.mjs', 'text/javascript']],
   ['/cinematic.mjs', ['cinematic.mjs', 'text/javascript']],

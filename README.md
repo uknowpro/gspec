@@ -12,6 +12,8 @@ The editor opens at `http://127.0.0.1:4173`. Run `go build -o dist/gspec .` for 
 
 Use `go test ./...` and `node --test` to run the server and effect tests.
 
+Run `gspec serve --project /path/to/game` to open and save project-relative `.gspec` files directly. The project output folder defaults to `gspec-output/`; set `{"output":"assets/generated"}` in the project root's `gspec.json` to change it.
+
 ## Format
 
 | Command | Purpose |

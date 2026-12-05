@@ -1,0 +1,90 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func projectFixture(t *testing.T) (string, http.Handler) {
+	t.Helper()
+	dir := t.TempDir()
+	p, err := openProject(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { p.root.Close() })
+	return dir, p.handler(editorHandler())
+}
+
+func projectRequest(handler http.Handler, method, route string, data []byte, headers map[string]string) *httptest.ResponseRecorder {
+	request := httptest.NewRequest(method, "http://127.0.0.1:4173"+route, bytes.NewReader(data))
+	for key, value := range headers {
+		request.Header.Set(key, value)
+	}
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	return response
+}
+
+func TestProjectRevisionAndListing(t *testing.T) {
+	dir, handler := projectFixture(t)
+	filename := "effects/번개 test.gspec"
+	fileRoute := "/api/project/file?path=" + url.QueryEscape(filename)
+	created := projectRequest(handler, "PUT", fileRoute, []byte("initial"), map[string]string{"If-None-Match": "*"})
+	if created.Code != http.StatusNoContent {
+		t.Fatalf("create returned %d: %s", created.Code, created.Body)
+	}
+	loaded := projectRequest(handler, "GET", fileRoute, nil, nil)
+	if loaded.Code != http.StatusOK || loaded.Body.String() != "initial" || loaded.Header().Get("ETag") != created.Header().Get("ETag") {
+		t.Fatalf("read returned %d: %s", loaded.Code, loaded.Body)
+	}
+	saved := projectRequest(handler, "PUT", fileRoute, []byte("updated"), map[string]string{"If-Match": loaded.Header().Get("ETag")})
+	if saved.Code != http.StatusNoContent {
+		t.Fatalf("update returned %d: %s", saved.Code, saved.Body)
+	}
+	fullPath := filepath.Join(dir, filepath.FromSlash(filename))
+	if err := os.WriteFile(fullPath, []byte("external"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	conflict := projectRequest(handler, "PUT", fileRoute, []byte("stale"), map[string]string{"If-Match": saved.Header().Get("ETag")})
+	if conflict.Code != http.StatusPreconditionFailed {
+		t.Fatalf("conflict returned %d", conflict.Code)
+	}
+	content, err := os.ReadFile(fullPath)
+	if err != nil || string(content) != "external" {
+		t.Fatalf("external version lost: %q, %v", content, err)
+	}
+	list := projectRequest(handler, "GET", "/api/project", nil, nil)
+	var listing struct{ Files []string }
+	if err := json.Unmarshal(list.Body.Bytes(), &listing); err != nil || len(listing.Files) != 1 || listing.Files[0] != filename {
+		t.Fatalf("project listing returned %s: %v", list.Body, err)
+	}
+}
+
+func TestProjectOutputAndPathBoundaries(t *testing.T) {
+	dir, handler := projectFixture(t)
+	for _, filename := range []string{"../outside.gspec", "/root.gspec", "C:\\outside.gspec", ".git/config"} {
+		response := projectRequest(handler, "PUT", "/api/project/file?path="+url.QueryEscape(filename), []byte("test"), map[string]string{"If-None-Match": "*"})
+		if response.Code != http.StatusBadRequest {
+			t.Fatalf("%q returned %d", filename, response.Code)
+		}
+	}
+	crossOrigin := projectRequest(handler, "GET", "/api/project", nil, map[string]string{"Origin": "https://example.org"})
+	if crossOrigin.Code != http.StatusForbidden {
+		t.Fatalf("foreign origin returned %d", crossOrigin.Code)
+	}
+	output := projectRequest(handler, "PUT", "/api/project/output?path=impact.wav", []byte("wave sample"), nil)
+	if output.Code != http.StatusNoContent {
+		t.Fatalf("output returned %d: %s", output.Code, output.Body)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "gspec-output", "impact.wav"))
+	if err != nil || string(data) != "wave sample" {
+		t.Fatalf("unexpected output: %q, %v", data, err)
+	}
+}

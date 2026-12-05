@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-//go:embed index.html styles.css app.mjs effect.mjs terrain.mjs cinematic.mjs storm.mjs *.gspec
+//go:embed index.html styles.css app.mjs project-ui.mjs effect.mjs terrain.mjs cinematic.mjs storm.mjs *.gspec
 var frontend embed.FS
 
 func main() {
@@ -43,6 +43,7 @@ func run(args []string, output, diagnostics io.Writer) error {
 	flags.SetOutput(diagnostics)
 	port := flags.Int("port", 4173, "local port, or 0 for an available port")
 	noOpen := flags.Bool("no-open", false, "leave opening the editor to the caller")
+	projectPath := flags.String("project", "", "game project folder")
 	if err := flags.Parse(args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -53,6 +54,16 @@ func run(args []string, output, diagnostics io.Writer) error {
 		return errors.New("expected a port from 0 to 65535 and no positional arguments")
 	}
 
+	handler := editorHandler()
+	if *projectPath != "" {
+		project, err := openProject(*projectPath)
+		if err != nil {
+			return fmt.Errorf("open project: %w", err)
+		}
+		defer project.root.Close()
+		handler = project.handler(handler)
+	}
+
 	listener, err := net.Listen("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(*port)))
 	if err != nil {
 		return fmt.Errorf("start the local server: %w", err)
@@ -60,7 +71,7 @@ func run(args []string, output, diagnostics io.Writer) error {
 	defer listener.Close()
 
 	server := &http.Server{
-		Handler:           editorHandler(),
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       30 * time.Second,
 	}

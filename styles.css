@@ -54,6 +54,14 @@ h1 { font-size: clamp(28px, 3vw, 40px); line-height: 1.21; font-weight: 750; let
 .header-actions { display: flex; gap: 5px; }
 
 .source-panel { display: flex; flex-direction: column; }
+.project-controls:not([hidden]) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 11px; }
+.project-controls select, .project-dialog input { min-width: 0; border: 1px solid var(--line); border-radius: 5px; padding: 5px 8px; background: #141420; color: inherit; font: inherit; }
+#project-status { grid-column: 1 / -1; color: var(--muted); overflow-wrap: anywhere; }
+#project-status.project-error { color: var(--pink); }
+.project-dialog { width: min(380px, calc(100% - 32px)); border: 1px solid var(--line); border-radius: 12px; padding: 20px; color: inherit; background: #1c1b2a; }
+.project-dialog::backdrop { background: #0c0b16aa; }
+.project-dialog form { display: grid; gap: 12px; }
+.project-dialog form div { display: flex; justify-content: end; gap: 6px; }
 .file-tab { min-height: 39px; display: flex; align-items: center; gap: 8px; padding-inline: 16px; background: #1c1b2a; color: #cec2e8; border-bottom: 1px solid #29273a; font: 12px var(--mono); overflow-wrap: anywhere; }
 .file-icon { width: 9px; height: 11px; border: 1px solid #9d7eda; border-radius: 2px; }
 .editor { display: flex; position: relative; flex: 1; min-height: 300px; background: #141420; }

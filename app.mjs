@@ -2,6 +2,7 @@ import { encodeWav, parseSpec, SpecError, synthesizeEffect, synthesizeStorm } fr
 import { defaultOrigin, drawTerrain, pulseDuration, tileAt } from './terrain.mjs';
 import { cinematicDuration, drawCinematic } from './cinematic.mjs';
 import { drawStorm, planStorm, stormOrigin } from './storm.mjs';
+import { projectEditor } from './project-ui.mjs';
 
 const get = (id) => document.getElementById(id);
 const source = get('source');
@@ -33,6 +34,10 @@ let volume;
 let player;
 let muted = false;
 let startAtBeginning = false;
+const projectFiles = projectEditor(source, (text) => {
+  source.value = text;
+  compile();
+});
 
 function setStatus(state, message) {
   status.dataset.state = state;
@@ -274,9 +279,21 @@ mute.addEventListener('click', () => {
   mute.textContent = muted ? '소리 켜기' : '음소거';
   mute.setAttribute('aria-pressed', String(muted));
 });
-saveSpec.addEventListener('click', () => download(source.value, 'text/plain', get('filename').textContent));
-saveAudio.addEventListener('click', () => download(encodeWav(samples, sampleRate), 'audio/wav', `${effect.name}.wav`));
+saveSpec.addEventListener('click', () => {
+  const filename = get('filename').textContent;
+  if (!projectFiles.saveCode(filename)) download(source.value, 'text/plain', filename);
+});
+saveAudio.addEventListener('click', () => {
+  const data = encodeWav(samples, sampleRate);
+  const filename = `${effect.name}.wav`;
+  if (!projectFiles.saveOutput(filename, data, 'audio/wav')) download(data, 'audio/wav', filename);
+});
 window.addEventListener('keydown', (event) => {
+  if (event.key.toLowerCase() === 's' && (event.ctrlKey || event.metaKey)) {
+    event.preventDefault();
+    if (!saveSpec.disabled) saveSpec.click();
+    return;
+  }
   if (event.key !== 'Enter' || (!event.ctrlKey && !event.metaKey) || event.repeat) return;
   event.preventDefault();
   togglePlayback();
@@ -293,6 +310,7 @@ try {
   source.value = example;
   reset.disabled = false;
   compile();
+  await projectFiles.connect();
 } catch (error) {
   setStatus('error', error.message);
 } finally {

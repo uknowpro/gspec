@@ -1,0 +1,242 @@
+package main
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net"
+	"net/http"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+	"sync"
+)
+
+const maxSourceSize = 1 << 20
+const maxOutputSize = 128 << 20
+
+type project struct {
+	root   *os.Root
+	name   string
+	output string
+	mu     sync.Mutex
+}
+
+func openProject(directory string) (*project, error) {
+	absolute, err := filepath.Abs(directory)
+	if err != nil {
+		return nil, err
+	}
+	root, err := os.OpenRoot(absolute)
+	if err != nil {
+		return nil, err
+	}
+	p := &project{root: root, name: filepath.Base(absolute), output: "gspec-output"}
+
+	data, err := root.ReadFile("gspec.json")
+	if errors.Is(err, fs.ErrNotExist) {
+		return p, nil
+	}
+	var config struct {
+		Output string `json:"output"`
+	}
+	if err == nil {
+		err = json.Unmarshal(data, &config)
+	}
+	if err == nil && config.Output != "" {
+		if _, err = projectPath(config.Output); err == nil {
+			p.output = config.Output
+		}
+	}
+	if err != nil {
+		root.Close()
+		return nil, fmt.Errorf("gspec.json: %w", err)
+	}
+	return p, nil
+}
+
+func projectPath(name string) (string, error) {
+	if name == "." || !fs.ValidPath(name) || strings.ContainsAny(name, "\\:") {
+		return "", errors.New("a project-relative path is required")
+	}
+	return filepath.Localize(name)
+}
+
+func revision(data []byte) string {
+	hash := sha256.Sum256(data)
+	return `"` + hex.EncodeToString(hash[:]) + `"`
+}
+
+func (p *project) handler(fallback http.Handler) http.Handler {
+	router := http.NewServeMux()
+	router.Handle("/", fallback)
+	router.HandleFunc("GET /api/project", p.list)
+	router.HandleFunc("GET /api/project/file", p.read)
+	router.HandleFunc("PUT /api/project/file", p.save)
+	router.HandleFunc("PUT /api/project/output", p.writeOutput)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			host, _, err := net.SplitHostPort(r.Host)
+			if err != nil || host != "127.0.0.1" {
+				http.Error(w, "Expected the local editor address", http.StatusForbidden)
+				return
+			}
+			if origin := r.Header.Get("Origin"); origin != "" && origin != "http://"+r.Host {
+				http.Error(w, "Expected a request from the local editor", http.StatusForbidden)
+				return
+			}
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+		}
+		router.ServeHTTP(w, r)
+	})
+}
+
+func (p *project) list(w http.ResponseWriter, _ *http.Request) {
+	files := []string{}
+	err := fs.WalkDir(p.root.FS(), ".", func(name string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			lower := path.Base(name)
+			if name != "." && (strings.HasPrefix(lower, ".") || name == p.output || lower == "node_modules") {
+				return fs.SkipDir
+			}
+		} else if entry.Type().IsRegular() && strings.EqualFold(path.Ext(name), ".gspec") {
+			files = append(files, name)
+		}
+		return nil
+	})
+	if err != nil {
+		http.Error(w, "Could not list project files", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(struct {
+		Name   string   `json:"name"`
+		Output string   `json:"output"`
+		Files  []string `json:"files"`
+	}{p.name, p.output, files})
+}
+
+func sourcePath(w http.ResponseWriter, r *http.Request) (string, bool) {
+	name, err := projectPath(r.URL.Query().Get("path"))
+	if err != nil || !strings.EqualFold(filepath.Ext(name), ".gspec") {
+		http.Error(w, "Expected a project-relative .gspec path", http.StatusBadRequest)
+		return "", false
+	}
+	return name, true
+}
+
+func (p *project) read(w http.ResponseWriter, r *http.Request) {
+	name, ok := sourcePath(w, r)
+	if !ok {
+		return
+	}
+	data, err := p.root.ReadFile(name)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			http.NotFound(w, r)
+		} else {
+			http.Error(w, "Could not read the project file", http.StatusForbidden)
+		}
+		return
+	}
+	w.Header().Set("ETag", revision(data))
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Write(data)
+}
+
+func (p *project) save(w http.ResponseWriter, r *http.Request) {
+	name, ok := sourcePath(w, r)
+	if !ok {
+		return
+	}
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxSourceSize))
+	if err != nil {
+		http.Error(w, "The source file exceeds the supported size", http.StatusRequestEntityTooLarge)
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	current, err := p.root.ReadFile(name)
+	switch {
+	case err == nil:
+		if r.Header.Get("If-Match") != revision(current) {
+			http.Error(w, "The file changed on disk. Reopen it or save a copy.", http.StatusPreconditionFailed)
+			return
+		}
+	case errors.Is(err, fs.ErrNotExist):
+		if r.Header.Get("If-None-Match") != "*" {
+			http.Error(w, "The file was removed from disk. Save it as a new file.", http.StatusPreconditionFailed)
+			return
+		}
+	default:
+		http.Error(w, "Could not access the project file", http.StatusForbidden)
+		return
+	}
+
+	if err := p.replace(name, data); err != nil {
+		http.Error(w, "Could not save the project file", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("ETag", revision(data))
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (p *project) writeOutput(w http.ResponseWriter, r *http.Request) {
+	filename := r.URL.Query().Get("path")
+	local, err := projectPath(filename)
+	if err != nil || path.Base(filename) != filename || !strings.EqualFold(path.Ext(filename), ".wav") {
+		http.Error(w, "Expected a .wav output filename", http.StatusBadRequest)
+		return
+	}
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxOutputSize))
+	if err != nil {
+		http.Error(w, "The output exceeds the supported size", http.StatusRequestEntityTooLarge)
+		return
+	}
+	output, err := projectPath(p.output)
+	if err != nil {
+		http.Error(w, "Invalid output folder", http.StatusInternalServerError)
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if err := p.replace(filepath.Join(output, local), data); err != nil {
+		http.Error(w, "Could not write the output file", http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (p *project) replace(name string, data []byte) error {
+	parent := filepath.Dir(name)
+	if err := p.root.MkdirAll(parent, 0o755); err != nil {
+		return err
+	}
+	var entropy [12]byte
+	if _, err := rand.Read(entropy[:]); err != nil {
+		return err
+	}
+	temporary := filepath.Join(parent, ".gspec-save-"+hex.EncodeToString(entropy[:]))
+	file, err := p.root.OpenFile(temporary, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return err
+	}
+	defer p.root.Remove(temporary)
+	_, writeError := file.Write(data)
+	closeError := file.Close()
+	if err := errors.Join(writeError, closeError); err != nil {
+		return err
+	}
+	return p.root.Rename(temporary, name)
+}
