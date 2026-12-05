@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { examples, sampleScene } from '../web/samples.mjs';
 import { propagationPoints } from '../runtime/terrain-wave.mjs';
+import { planRuntime, serializeRuntime } from '../runtime/runtime.mjs';
 import { parseSpec } from '../runtime/spec.mjs';
 import { planTimeline, playheadTime, visibleEvents } from '../runtime/timeline.mjs';
 
@@ -52,6 +53,35 @@ test('terrain waves traverse adjacent cells in hop order, stopping at walls', ()
   }`);
   const [event] = planTimeline(spec, { impact: { x: 0, y: 0 }, terrainGraph: terrain }).events;
   assert.deepEqual([event.time, event.x, event.fromX], [115, 80, 60]);
+});
+
+test('terrain waves distinguish stacked cells and cross levels through authored links', () => {
+  const upper = [
+    { id: 'roof', level: 1, col: 0, row: 0, x: 0, y: 0 },
+    { id: 'stairs', level: 1, col: 1, row: 0, x: 20, y: 0, links: ['landing'] },
+  ];
+  const lower = [
+    { id: 'entrance', col: 0, row: 0, x: 0, y: 0 },
+    { id: 'landing', col: 1, row: 0, x: 20, y: 0, material: 'water' },
+    { id: 'blocked', col: 2, row: 0, x: 40, y: 0, material: 'water', blocked: true },
+  ];
+  const source = `effect stairs {
+    timeline length=400ms
+    cue name=wave at=20ms every=25ms count=8 target=propagate visual=bolt spread=120px tileMaterial=water
+    variant name=linked cue=wave throughLevels=true
+    variant name=walls cue=wave throughWalls=true
+  }`;
+  const payload = JSON.parse(JSON.stringify(serializeRuntime(parseSpec(source))));
+  const event = { terrainGraph: [...upper, ...lower], terrainLevel: 1, impact: { x: 0, y: 0 } };
+  const schedule = (variant, overrides = {}) => planRuntime(payload, { variant, event: { ...event, ...overrides } }).events
+    .map(({ entity, time }) => [entity, time]);
+  assert.deepEqual(schedule('base'), []);
+  assert.deepEqual(schedule('walls'), []);
+  assert.deepEqual(schedule('linked'), [['landing', 70]]);
+  assert.deepEqual(schedule('base', { terrainLevel: 0 }), [['landing', 45]]);
+  assert.deepEqual(schedule('walls', { terrainLevel: 0 }), [['landing', 45], ['blocked', 70]]);
+  assert.deepEqual(schedule('linked', { terrainGraph: [upper[0], { ...upper[1], links: [] }, ...lower] }), []);
+  assert.throws(() => schedule('base', { terrainLevel: .5 }), /Invalid game event terrain level/);
 });
 
 test('dense frames preserve priority, then allocate nearby particles within budget', () => {

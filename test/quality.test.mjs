@@ -102,6 +102,12 @@ test('every genre fixture produces the expected cue and stays inside declared bu
     assert.ok(matching.length, name);
     if (name === 'counter_step') assert.equal(matching[0].time, 689);
     if (name === 'range_patterns') assert.equal(matching.length, 3);
+    if (name === 'mine_resonance') {
+      assert.ok(matching.every(({ entity }) => scene.terrainGraph.find(({ id }) => id === entity).level === -1));
+      const sameLevel = planTimeline(spec, scene, {}, { variant: 'same_level', spriteClips });
+      assert.ok(sameLevel.events.some(({ name }) => name === 'shock_route'));
+      assert.ok(!sameLevel.events.some(({ name }) => name === 'wet_tiles'));
+    }
     if (name === 'board_feedback') assert.deepEqual(matching.map(({ x, y }) => [x, y]), [[77, 137], [89, 137]]);
     if (name === 'window_hours') assert.equal(plan.sceneId, 'later');
     if (name === 'pressure_front') assert.equal(matching[0].time, 990);

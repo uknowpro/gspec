@@ -27,7 +27,7 @@ function pointsFor(cue, count, scene, random, facing) {
     case 'board-line':
       return (scene.boardLine ?? []).slice(0, count);
     case 'propagate':
-      return propagationPoints(scene.terrainGraph, impact ?? origin, { ...cue, count });
+      return propagationPoints(scene.terrainGraph, impact ?? origin, { ...cue, count, terrainLevel: scene.terrainLevel });
     case 'nearest':
       return entities.filter((entity) => entity.active !== false && distance(origin, entity) <= cue.spread)
         .sort((left, right) => distance(origin, left) - distance(origin, right) || (left.id < right.id ? -1 : Number(left.id > right.id)))

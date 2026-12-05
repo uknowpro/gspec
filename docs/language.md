@@ -124,7 +124,7 @@ Set `layer` to order foreground and background effects. `parallax=0%` keeps a cu
 | Listening distance | `audioDistance=20px:120px farGain=20% filter=lowpass cutoff=1800Hz farCutoff=300Hz`. Gain and cutoff blend across the range. An optional `farSample=audio/distant.wav` replaces the near take from the halfway point. |
 | Group ducking | `duck=50%` lowers ambience while the cue plays. Set `duckGroups=fx,ambience` to choose multiple groups. The cue's own group keeps its level. |
 | Contact | `contact=impact\|bounce\|slide\|break`, `minImpact=80px/s`, `minStress=90%`, `facing=surface`. |
-| World placement | `target=attached anchor=tip`, `target=propagate tileMaterial=water throughWalls=false`, `target=board-line`. Propagation uses `every` as its delay per hop. |
+| World placement | `target=attached anchor=tip`, `target=propagate tileMaterial=water throughWalls=false`, `target=board-line`. Propagation uses `every` as its delay per hop. Use `throughLevels=true` to let a wave follow links between levels. [Mine Resonance](../examples/mine_resonance.gspec) |
 | Rendering budget | `particleLimit=200 lodNear=50px lodFar=150px` combines a frame-wide particle budget with distance falloff. Higher `priority` preserves cues in the draw and voice budgets. |
 
 Use the same event JSON in the preview and [runtime planner](export.md). The scene host supplies live attachment positions and stops playback when it replaces a scene.

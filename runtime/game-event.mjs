@@ -68,6 +68,10 @@ export function sceneFromGameEvent(event, scene = {}) {
     if (!Array.isArray(event.terrainGraph) || event.terrainGraph.length > 16384) throw new TypeError('Invalid game event terrain tiles.');
     result.terrainGraph = event.terrainGraph;
   }
+  if (event.terrainLevel != null) {
+    if (!Number.isSafeInteger(event.terrainLevel)) throw new TypeError('Invalid game event terrain level.');
+    result.terrainLevel = event.terrainLevel;
+  }
   if (event.board != null) {
     const { boardCell, boardLine } = boardPositions(event.board);
     result.boardLine = boardLine;

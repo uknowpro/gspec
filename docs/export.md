@@ -65,6 +65,8 @@ Pass `event.rootMotion` as `inPlace` when the host supplies movement separately.
 
 Pass `event.listener: { x, y }` to set the listening position for cues with `audioDistance`. The scene camera supplies the fallback position, followed by the scene origin. Runtime planning uses the distance from each cue's emission point. The export WAV uses the saved listener, and the runtime ZIP includes any referenced near and distant takes for replanning.
 
+For terrain propagation, pass `terrainGraph` with tile IDs, positions, and optional `col`, `row`, `level`, `material`, and `blocked` values. `terrainLevel` selects the starting level and defaults to zero. Grid neighbors share a level. Use `links` on a tile to add directed neighbors, such as a stairway. A link that crosses levels requires `throughLevels=true` on the cue. A tile can still override its grid neighbors with `neighbors`. `throughWalls` controls blocked tiles, and `tileMaterial` selects where the wave emits.
+
 ## Engine import
 
 - **Unity** — Copy [GSpecFramesImporter.cs](../integrations/unity/GSpecFramesImporter.cs) into `Assets/Editor` and the unpacked export into `Assets`. Select the `.frames.json` file and choose **Assets → GSpec → Import Frame Manifest**. The generated animation uses the imported atlas sprites and pivot on a `SpriteRenderer`. The clip uses Unity's export-FPS grid, so read `durationMs` from the manifest when a shortened final frame needs subframe precision. Import the WAV as a separate audio clip. [Unity Sprite API](https://docs.unity3d.com/ScriptReference/Sprite.Create.html)

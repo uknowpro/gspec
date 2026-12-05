@@ -13,9 +13,11 @@ effect mine_resonance {
     size=60px lifetime=590ms
   cue name=water at=373ms when=mine target=impact material=water visual=ring audio=rain color=#62CBE5 size=29px gain=43% lifetime=580ms
   cue name=shock_route at=432ms when=resonate target=propagate visual=bolt count=63 every=26ms spread=150px
-    size=9px color=#8ABFFB opacity=79% lifetime=230ms priority=14
+    size=9px color=#8ABFFB opacity=79% lifetime=230ms priority=14 throughLevels=true
   cue name=wet_tiles at=454ms when=resonate target=propagate tileMaterial=water count=15 every=26ms spread=150px
-    visual=ring audio=bell color=#71D9C7 pitch=460Hz gain=24% cooldown=80ms size=20px lifetime=520ms
+    visual=ring audio=bell color=#71D9C7 pitch=460Hz gain=24% cooldown=80ms size=20px lifetime=520ms throughLevels=true
   variant name=deep cue=shock_route color=#CF90FC size=13px
   variant name=deep cue=cave_air cutoff=360Hz gain=30%
+  variant name=same_level cue=shock_route throughLevels=false
+  variant name=same_level cue=wet_tiles throughLevels=false
 }

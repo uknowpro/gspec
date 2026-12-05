@@ -14,7 +14,7 @@ export const examples = {
   material_lab: { title: '충돌 재질 실험실', description: '나무, 유리, 물, 돌에서 같은 충돌이 어떻게 달라지는지 확인합니다.', scene: 'surface', poster: 322, material: 'glass' },
   counter_step: { title: '반격과 연속 타격', description: '대시, 연속 타격, 반사, 마무리 타격의 박자와 정점을 비교합니다.', scene: 'targets', poster: 793 },
   range_patterns: { title: '투사체 패턴', description: '단발, 연사, 관통, 범위 충돌을 변형으로 비교합니다.', scene: 'range', poster: 245 },
-  mine_resonance: { title: '동굴 채굴과 공명', description: '재질별 채굴 효과와 벽을 돌아가는 타일 파동을 비교합니다.', scene: 'mine', poster: 585, material: 'glass' },
+  mine_resonance: { title: '동굴 채굴과 공명', description: '재질별 채굴 효과와 벽을 우회해 아래층으로 이어지는 타일 파동을 비교합니다.', scene: 'mine', poster: 585, material: 'glass' },
   load_test: { title: '충돌과 구조물 하중', description: '튕김과 마찰, 하중 경고와 보강재의 파손을 비교합니다.', scene: 'bridge', poster: 1140, material: 'wood' },
   screen_alert: { title: '상태와 경보', description: '완료, 긴급 알림, 회의 전환을 화면 좌표에 배치합니다.', scene: 'puzzle', poster: 879 },
   board_feedback: { title: '보드게임 피드백', description: '착수, 금수, 승리선에 서로 다른 시각·사운드 신호를 보냅니다.', scene: 'board', poster: 1130 },
@@ -31,7 +31,9 @@ const mineTiles = Array.from({ length: 15 * 7 }, (_, index) => {
   const col = index % 15;
   const row = Math.floor(index / 15);
   const material = col > 10 && row > 3 ? 'water' : col < 5 ? 'dirt' : (col + row * 3) % 7 < 2 ? 'glass' : 'stone';
-  return { id: `tile-${index}`, col, row, x: 26 + col * 22, y: 31 + row * 22, material, blocked: col === 7 && row !== 4 };
+  const links = row === 4 && (col === 10 || col === 11) ? [`tile-${index + (col === 10 ? 1 : -1)}`] : undefined;
+  return { id: `tile-${index}`, col, row, x: 26 + col * 22, y: 31 + row * 22, material, blocked: col === 7 && row !== 4,
+    ...(material === 'water' && { level: -1 }), ...(links && { links }) };
 });
 const board = { origin: { x: 124, y: 49 }, cellSize: 17, cell: [2, 4], winningLine: [[2, 4], [3, 4], [4, 4], [5, 4], [6, 4]] };
 const { boardCell, boardLine } = boardPositions(board);
