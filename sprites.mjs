@@ -50,3 +50,17 @@ export function normalizeSprite(value) {
   }).sort((a, b) => a.time - b.time);
   return { version: 1, name, blend, playback, pages: normalizedPages, frames: normalizedFrames, markers: normalizedMarkers, duration: total };
 }
+
+export function spriteFrameAt(clip, milliseconds) {
+  if (milliseconds < 0) return undefined;
+  if (milliseconds >= clip.duration && clip.playback === 'once') return undefined;
+  const time = clip.playback === 'loop' ? milliseconds % clip.duration : milliseconds;
+  let lower = 0;
+  let upper = clip.frames.length;
+  while (lower + 1 < upper) {
+    const middle = (lower + upper) >>> 1;
+    if (clip.frames[middle].start <= time) lower = middle;
+    else upper = middle;
+  }
+  return clip.frames[lower];
+}

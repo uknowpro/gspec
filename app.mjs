@@ -11,7 +11,7 @@ import { cueFields, keyProperties, materials, variantCues } from './spec.mjs';
 import { exportEffect, layoutFrames } from './export-assets.mjs';
 import { serializeRuntime } from './runtime.mjs';
 import { drawSampleScene, examples, sampleScene } from './samples.mjs';
-import { importSpriteFiles, spritePath, spriteStore } from './sprite-project.mjs';
+import { decodeSpritePages, importSpriteFiles, spritePath, spriteStore } from './sprite-project.mjs';
 import { spriteGenStates } from './sprite-gen.mjs';
 
 const get = (id) => document.getElementById(id);
@@ -52,6 +52,10 @@ let muted = false;
 const audioAssets = new Map();
 let audioLoad = 0;
 let preparingAudio = false;
+let preparingSprites = false;
+let spriteLoad = 0;
+let loadedSprite;
+const spriteAssets = new Map();
 let sampleNotice = '';
 let transparent = false;
 let startAtBeginning = false;
@@ -97,6 +101,8 @@ get('sprite-import').addEventListener('submit', async (event) => {
     const path = spritePath(name);
     const data = await importSpriteFiles([...form.elements.files.files], { name, fps: Number(form.elements.fps.value), state: form.elements.state.value });
     await sprites.save(path, data);
+    loadedSprite = { path, clip: data.clip };
+    get('sprite-use').disabled = !valid || !timeline;
     if (!projectFiles.hasProject()) download(JSON.stringify(data), 'application/json', path.split('/').at(-1));
     output.value = `${path} · ${data.clip.frames.length}프레임`;
   } catch (error) {
@@ -104,6 +110,13 @@ get('sprite-import').addEventListener('submit', async (event) => {
   } finally {
     submit.disabled = false;
   }
+});
+get('sprite-use').addEventListener('click', () => {
+  if (!valid || !timeline || !loadedSprite) return;
+  const at = Math.min(timeline.duration - 1, Math.round(position * 1000));
+  const extent = Math.max(...loadedSprite.clip.frames.map(({ width, height }) => Math.max(width, height)));
+  source.value = insertStatement(source.value, `cue at=${at}ms visual=sprite sprite=${loadedSprite.path} size=${Math.min(2048, extent)}px lifetime=${Math.ceil(loadedSprite.clip.duration)}ms`);
+  source.dispatchEvent(new Event('input'));
 });
 
 function setStatus(state, message) {
@@ -174,7 +187,7 @@ function render() {
   metrics.hidden = !timeline;
   if (timeline) {
     if (!transparent) drawSampleScene(terrain, previewScene, origin, position);
-    const { active, total } = drawCueEffects(terrain, timeline, position * 1000, { transparent });
+    const { active, total } = drawCueEffects(terrain, timeline, position * 1000, { transparent, sprites: spriteAssets });
     const stats = `시각 ${active}/${total} · 최대 동시 발음 ${mixStats.voices}/${timeline.voiceLimit} · 생략 ${mixStats.dropped} · 보정 전 피크 ${Math.round(mixStats.peak * 100)}%`;
     if (metrics.value !== stats) metrics.value = stats;
     phase = timeline.loop ? '반복 타임라인' : '이펙트 타임라인';
@@ -264,6 +277,27 @@ function prepareScene(draft = effect, nextOrigin = origin) {
   ({ left: samples, right: rightSamples } = mix);
   mixStats = mix;
   loadAudioAssets(++audioLoad);
+  loadSprites(++spriteLoad);
+}
+
+async function loadSprites(generation) {
+  const paths = [...new Set((timeline?.events ?? []).filter(({ visual }) => visual === 'sprite').map(({ sprite }) => sprite))];
+  const missing = paths.filter((path) => !spriteAssets.has(path));
+  preparingSprites = Boolean(missing.length);
+  get('sprite-errors').value = '';
+  if (!preparingSprites) return;
+  const results = await Promise.allSettled(missing.map(async (path) => {
+    const { data } = await sprites.load(path);
+    const loaded = await decodeSpritePages(data);
+    if (generation === spriteLoad) spriteAssets.set(path, loaded);
+    else for (const image of loaded.images) image.close();
+  }));
+  if (generation !== spriteLoad) return;
+  preparingSprites = false;
+  const unavailable = missing.filter((_, i) => results[i].status === 'rejected');
+  if (unavailable.length) get('sprite-errors').value = `스프라이트를 열 수 없습니다 · ${unavailable.join(', ')}`;
+  render();
+  updateControls();
 }
 
 async function loadAudioAssets(generation) {
@@ -301,13 +335,14 @@ function showPreviewFrame() {
 }
 
 function updateControls() {
-  play.disabled = !valid || preparingAudio;
+  play.disabled = !valid || preparingAudio || preparingSprites;
   saveAudio.disabled = !valid || preparingAudio || !samples?.length;
   scrub.disabled = !valid;
   get('previous-frame').disabled = !valid;
   get('next-frame').disabled = !valid;
   get('effect-color').disabled = !valid || activeVariant !== 'base' || !explicitColor();
-  get('export-assets').disabled = !valid || preparingAudio;
+  get('export-assets').disabled = !valid || preparingAudio || preparingSprites || (timeline?.events.some(({ visual, sprite }) => visual === 'sprite' && !spriteAssets.has(sprite)) ?? false);
+  get('sprite-use').disabled = !valid || !timeline || !loadedSprite;
   play.classList.toggle('playing', playing);
   get('play-label').textContent = playing ? '일시정지' : startAtBeginning ? '처음부터 재생' : '재생';
 }
@@ -593,13 +628,13 @@ function describeExport() {
 
 async function runExport(event) {
   event.preventDefault();
-  if (!valid || preparingAudio || exportJob) return;
+  if (!valid || preparingAudio || preparingSprites || exportJob) return;
   const output = get('export-status');
   const button = get('export-run');
-  const current = { effect, origin, samples, rightSamples, storm, timeline };
+  const current = { effect, origin, samples, rightSamples, storm, timeline, sprites: new Map(spriteAssets) };
   const options = { transparent: true };
   const draw = (canvas, time) => {
-    if (current.timeline) drawCueEffects(canvas, current.timeline, time * 1000, options);
+    if (current.timeline) drawCueEffects(canvas, current.timeline, time * 1000, { ...options, sprites: current.sprites });
     else if (current.storm) drawStorm(canvas, current.effect, current.storm, time, options);
     else if (current.effect.cinematic) drawCinematic(canvas, current.effect, time, current.origin, options);
     else drawTerrain(canvas, current.effect.pulse, time, current.origin, options);

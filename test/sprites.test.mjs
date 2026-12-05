@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { normalizeSprite } from '../sprites.mjs';
+import { normalizeSprite, spriteFrameAt } from '../sprites.mjs';
 import { readSpriteGenAtlas, readSpriteGenStrip, spriteGenStates } from '../sprite-gen.mjs';
 
 const onePage = { version: 1, name: 'burst', pages: [{ width: 64, height: 16 }], frames: [
@@ -38,4 +38,12 @@ test('selects an atlas row without flattening repeated frames and variable durat
   const clip = readSpriteGenAtlas(descriptor, [{ width: 32, height: 16 }], 'strike', 'attack');
   assert.deepEqual(clip.frames.map(({ x, duration }) => [x, duration]), [[16, 40], [0, 110], [16, 52]]);
   assert.equal(clip.playback, 'once');
+});
+
+test('sprite playback selects exact authored cells for once, hold and loop', () => {
+  for (const [playback, expected] of [['once', undefined], ['hold', 33], ['loop', 0]]) {
+    const clip = normalizeSprite({ ...onePage, playback });
+    assert.equal(spriteFrameAt(clip, 33).start, 33);
+    assert.equal(spriteFrameAt(clip, 122)?.start, expected);
+  }
 });

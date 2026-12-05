@@ -1,4 +1,5 @@
 import { impactAt, seededRandom, valueAt, visibilityAt } from './timeline.mjs';
+import { spriteFrameAt } from './sprites.mjs';
 
 const fullCircle = Math.PI * 2;
 const white = '#f7f4ff';
@@ -179,7 +180,18 @@ function rain(context, { color, size, seed }, t, plan) {
 
 const painters = { ring, flash, glow, particles, trail, tracer, arc, bolt, rain };
 
-export function drawCueEffects(canvas, plan, milliseconds, { transparent = false, anchors } = {}) {
+function drawSprite(context, asset, event, age) {
+  if (!asset) return;
+  const frame = spriteFrameAt(asset.clip, age);
+  if (!frame) return;
+  const { page, x, y, width, height, pivot } = frame;
+  const scale = event.size / asset.extent;
+  if (event.direction) context.rotate(event.direction * radians);
+  context.imageSmoothingEnabled = false;
+  context.drawImage(asset.images[page], x, y, width, height, -pivot[0] * scale, -pivot[1] * scale, width * scale, height * scale);
+}
+
+export function drawCueEffects(canvas, plan, milliseconds, { transparent = false, anchors, sprites } = {}) {
   const context = canvas.getContext('2d');
   context.save();
   context.setTransform(canvas.width / plan.width, 0, 0, canvas.height / plan.height, 0, 0);
@@ -189,19 +201,21 @@ export function drawCueEffects(canvas, plan, milliseconds, { transparent = false
   if (!transparent && (impact.offsetX || impact.offsetY)) context.translate(impact.offsetX, impact.offsetY);
   for (const { event, age } of stats.visible) {
     const paint = painters[event.visual];
-    if (!paint) continue;
+    const sprite = event.visual === 'sprite' ? sprites?.get(event.sprite) : undefined;
+    if (!paint && !sprite) continue;
     const t = age / event.lifetime;
     context.save();
     const anchor = event.follows && event.entity != null && anchors?.[event.entity];
     const offsetX = anchor ? anchor.x - event.anchorX : 0;
     const offsetY = anchor ? anchor.y - event.anchorY : 0;
     context.translate(event.x + offsetX, event.y + offsetY);
-    context.globalCompositeOperation = blendModes[event.blend] ?? (transparent ? 'source-over' : 'screen');
+    context.globalCompositeOperation = blendModes[event.blend] ?? blendModes[sprite?.clip.blend] ?? (transparent ? 'source-over' : 'screen');
     const adjusted = event.curves || event.facingOffset ? { ...event, size: valueAt(event, 'size', age),
       direction: valueAt(event, 'direction', age, event.direction ?? 0) + (event.facingOffset ?? 0),
       bloom: valueAt(event, 'bloom', age) } : event;
-    context.globalAlpha = event.curves?.opacity ? valueAt(event, 'opacity', age) : event.opacity * (1 - t) ** 0.8;
-    paint(context, adjusted, t, plan);
+    context.globalAlpha = event.curves?.opacity ? valueAt(event, 'opacity', age) : sprite ? event.opacity : event.opacity * (1 - t) ** 0.8;
+    if (sprite) drawSprite(context, sprite, adjusted, age);
+    else paint(context, adjusted, t, plan);
     context.restore();
   }
   context.restore();

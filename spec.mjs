@@ -52,7 +52,7 @@ const ranges = {
 export const keyProperties = ['size', 'opacity', 'bloom', 'direction', 'gain', 'pitch'];
 
 const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness', 'trailLength', 'bloom',
-  'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape'];
+  'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape', 'sprite'];
 const audioFields = ['audio', 'gain', 'pitch', 'sample', 'delay', 'attack', 'release', 'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'mute'];
 const sharedFields = ['at', 'every', 'count', 'target', 'spread', 'lifetime', 'when', 'material', 'facing', 'offsetX', 'offsetY', 'overlap'];
 const cueSettings = [...sharedFields, ...visualFields, ...audioFields];
@@ -82,7 +82,7 @@ const enumValues = {
   material: ['any', ...materials],
   facing: ['absolute', 'relative'],
   overlap: ['stack', 'restart', 'ignore'],
-  visual: ['none', 'ring', 'flash', 'glow', 'particles', 'trail', 'tracer', 'arc', 'bolt', 'rain'],
+  visual: ['none', 'ring', 'flash', 'glow', 'particles', 'trail', 'tracer', 'arc', 'bolt', 'rain', 'sprite'],
   audio: ['none', 'impact', 'thunder', 'bell', 'rain', 'whoosh', 'sample'],
   blend: ['auto', 'normal', 'add', 'screen', 'multiply'],
   shape: ['streak', 'dot', 'square'],
@@ -97,7 +97,7 @@ const optional = {
     size: 16, opacity: 100, spread: 40, gain: 80, pitch: null, sample: null, blend: 'auto', thickness: null, trailLength: null,
     bloom: null, amount: 17, direction: 0, cone: 360, speedMin: null, speedMax: null, gravity: null, spin: 0, lifeSpread: 0, shape: 'streak',
     delay: 0, attack: 1.67, release: 7.14, filter: 'none', cutoff: 1800, pan: 0, tune: 0, sampleLoop: false, mute: false,
-    when: 'any', material: 'any', facing: 'absolute', offsetX: 0, offsetY: 0, overlap: 'stack' },
+    when: 'any', material: 'any', facing: 'absolute', offsetX: 0, offsetY: 0, overlap: 'stack', sprite: null },
 };
 
 export class SpecError extends Error {
@@ -139,6 +139,10 @@ export function variantCues(effect, name) {
 
 function parseValue(key, value, line, column, allowReference = false) {
   const invalid = (message) => new SpecError(line, message, column);
+  if (key === 'sprite') {
+    if (/^(sprites|sprite-samples)\/[a-z][\w-]{0,63}\.sprite\.json$/i.test(value)) return value;
+    throw invalid('sprite에는 sprites/<이름>.sprite.json을 입력하세요.');
+  }
   if (key === 'sample') {
     if (/^[\w./-]+\.wav$/i.test(value) && !value.startsWith('/') && !value.split('/').some((part) => !part || part === '..')) return value;
     throw invalid('sample에는 프로젝트 기준 WAV 경로를 입력하세요.');
@@ -279,6 +283,7 @@ export function parseSpec(source) {
       }
       if (resolveCueValues(cue, defaults).at >= effect.timeline.length) throw new SpecError(cue.line, 'cue의 시작은 타임라인 종료보다 앞서야 합니다.');
       if (cue.audio === 'sample' && !cue.sample) throw new SpecError(cue.line, 'audio=sample에는 sample 경로가 필요합니다.');
+      if (cue.visual === 'sprite' && !cue.sprite) throw new SpecError(cue.line, 'visual=sprite에는 sprite 경로가 필요합니다.');
     }
     for (const cue of cues) {
       validateCue(cue);

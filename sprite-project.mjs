@@ -74,11 +74,30 @@ export function spriteStore(hasProject) {
     },
     async load(path, { refresh = false } = {}) {
       if (!refresh && cache.has(path)) return cache.get(path);
-      const response = await fetch(endpoint(path));
+      const response = await fetch(path.startsWith('sprite-samples/') ? `/${path}` : endpoint(path));
       if (!response.ok) throw new Error(`Could not open ${path}.`);
       const record = { data: validateSpritePackage(await response.json()), revision: response.headers.get('ETag') };
       cache.set(path, record);
       return record;
     },
   };
+}
+
+export async function decodeSpritePages(data) {
+  const result = await Promise.allSettled(data.images.map(async (png, i) => {
+    const bytes = Uint8Array.from(atob(png), (byte) => byte.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+    if (bitmap.width !== data.clip.pages[i].width || bitmap.height !== data.clip.pages[i].height) {
+      bitmap.close();
+      throw new Error('Sprite PNG page dimensions did not match its descriptor.');
+    }
+    return bitmap;
+  }));
+  const error = result.find((item) => item.status === 'rejected');
+  if (error) {
+    for (const item of result) if (item.status === 'fulfilled') item.value.close();
+    throw error.reason;
+  }
+  const extent = data.clip.frames.reduce((size, { width, height }) => Math.max(size, width, height), 1);
+  return { clip: data.clip, images: result.map(({ value }) => value), extent };
 }
