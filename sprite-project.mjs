@@ -1,4 +1,4 @@
-import { normalizeSprite } from './sprites.mjs';
+import { normalizeSprite, resolveSpriteEdit } from './sprites.mjs';
 import { isSpriteGenStrip, readSpriteGenAtlas, readSpriteGenStrip, spriteGenStates } from './sprite-gen.mjs';
 
 const packageSize = 32 * 1024 * 1024;
@@ -16,7 +16,8 @@ export function validateSpritePackage(data) {
     && image.startsWith('iVBORw0KGgo') && /^[A-Za-z0-9+/]+=*$/.test(image))) throw new Error('Expected a PNG image for every sprite page.');
   if (clip.pages.reduce((area, page) => area + page.width * page.height, 0) > 32_000_000
     || data.images.reduce((size, image) => size + image.length, 0) > packageSize) throw new Error('Sprite package is too large.');
-  return { version: 1, clip, images: [...data.images] };
+  resolveSpriteEdit(clip, data.edit);
+  return { version: 1, clip, images: [...data.images], ...(data.edit && { edit: data.edit }) };
 }
 
 function readPng(file) {
@@ -98,6 +99,7 @@ export async function decodeSpritePages(data) {
     for (const item of result) if (item.status === 'fulfilled') item.value.close();
     throw error.reason;
   }
-  const extent = data.clip.frames.reduce((size, { width, height }) => Math.max(size, width, height), 1);
-  return { clip: data.clip, images: result.map(({ value }) => value), extent };
+  const clip = resolveSpriteEdit(data.clip, data.edit);
+  const extent = clip.frames.reduce((size, { width, height }) => Math.max(size, width, height), 1);
+  return { clip, images: result.map(({ value }) => value), extent };
 }

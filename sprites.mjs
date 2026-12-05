@@ -64,3 +64,20 @@ export function spriteFrameAt(clip, milliseconds) {
   }
   return clip.frames[lower];
 }
+
+export function spriteEditFor(clip) {
+  return { frames: clip.frames.map((_, source) => ({ source })) };
+}
+
+export function resolveSpriteEdit(clip, edit) {
+  if (!edit) return clip;
+  requireValue(Array.isArray(edit.frames) && edit.frames.length > 0 && edit.frames.length <= spriteLimits.frames, 'edited frames');
+  const frames = edit.frames.map((row) => {
+    requireValue(Number.isInteger(row.source) && clip.frames[row.source], 'edited source frame');
+    const original = clip.frames[row.source];
+    return { ...original, duration: row.duration ?? original.duration };
+  });
+  const markers = edit.frames.flatMap(({ source }, frame) => clip.markers.filter((marker) => marker.frame === source)
+    .map((marker) => ({ ...marker, frame, offset: Math.min(marker.offset, frames[frame].duration - 1) })));
+  return normalizeSprite({ ...clip, frames, markers });
+}

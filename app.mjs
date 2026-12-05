@@ -13,6 +13,8 @@ import { serializeRuntime } from './runtime.mjs';
 import { drawSampleScene, examples, sampleScene } from './samples.mjs';
 import { decodeSpritePages, importSpriteFiles, spritePath, spriteStore } from './sprite-project.mjs';
 import { spriteGenStates } from './sprite-gen.mjs';
+import { resolveSpriteEdit } from './sprites.mjs';
+import { spriteEditor } from './sprite-editor.mjs';
 
 const get = (id) => document.getElementById(id);
 const source = get('source');
@@ -72,6 +74,17 @@ const projectFiles = projectEditor(source, (text) => {
   compile();
 });
 const sprites = spriteStore(projectFiles.hasProject);
+const sequenceEditor = spriteEditor({
+  element: get('sprite-editor'), store: sprites,
+  onChange(path, data) {
+    const visible = spriteAssets.get(path);
+    if (visible) spriteAssets.set(path, { ...visible, clip: resolveSpriteEdit(data.clip, data.edit) });
+    render();
+  },
+  onSave(path, data) {
+    if (!projectFiles.hasProject()) download(JSON.stringify(data), 'application/json', path.split('/').at(-1));
+  },
+});
 get('sprite-import').elements.files.addEventListener('change', async (event) => {
   const field = event.target;
   const manifest = [...field.files].find(({ name }) => /\.json$/i.test(name));
@@ -102,6 +115,7 @@ get('sprite-import').addEventListener('submit', async (event) => {
     const data = await importSpriteFiles([...form.elements.files.files], { name, fps: Number(form.elements.fps.value), state: form.elements.state.value });
     await sprites.save(path, data);
     loadedSprite = { path, clip: data.clip };
+    await sequenceEditor.open(path);
     get('sprite-use').disabled = !valid || !timeline;
     if (!projectFiles.hasProject()) download(JSON.stringify(data), 'application/json', path.split('/').at(-1));
     output.value = `${path} · ${data.clip.frames.length}프레임`;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { normalizeSprite, spriteFrameAt } from '../sprites.mjs';
+import { normalizeSprite, resolveSpriteEdit, spriteFrameAt } from '../sprites.mjs';
 import { readSpriteGenAtlas, readSpriteGenStrip, spriteGenStates } from '../sprite-gen.mjs';
 
 const onePage = { version: 1, name: 'burst', pages: [{ width: 64, height: 16 }], frames: [
@@ -46,4 +46,12 @@ test('sprite playback selects exact authored cells for once, hold and loop', () 
     assert.equal(spriteFrameAt(clip, 33).start, 33);
     assert.equal(spriteFrameAt(clip, 122)?.start, expected);
   }
+});
+
+test('sequence edits preserve original metadata and remap inherited markers', () => {
+  const original = normalizeSprite(onePage);
+  const clip = resolveSpriteEdit(original, { frames: [{ source: 1, duration: 12 }, { source: 0 }, { source: 1 }] });
+  assert.deepEqual(clip.frames.map(({ duration }) => duration), [12, 33, 89]);
+  assert.deepEqual(clip.markers.map(({ time }) => time), [6, 51]);
+  assert.equal(original.frames[1].duration, 89);
 });
