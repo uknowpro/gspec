@@ -47,10 +47,10 @@ effect relay_intercept {
     thickness=1.1px opacity=71% lifetime=420ms
   cue name=metal_debris at=800ms sync=@touchdown material=metal target=attached anchor=pad visual=particles audio=bell
     color=#FFCC87 size=6px amount=28 direction=-89deg cone=154deg speedMin=40px/s speedMax=139px/s gravity=360px/s2
-    floor=8px bounce=52% friction=22% shape=streak pitch=680Hz gain=51% pan=-9% lifetime=420ms blend=add
+    floor=8px bounce=52% friction=22% impactSparks=4 shape=streak pitch=680Hz gain=51% pan=-9% lifetime=420ms blend=add
   cue name=glass_debris at=800ms sync=@touchdown material=glass target=attached anchor=pad visual=particles audio=bell
     color=#AAE8FF size=4px amount=34 direction=-90deg cone=124deg speedMin=50px/s speedMax=185px/s gravity=270px/s2
-    floor=8px bounce=43% friction=19% shape=square pitch=1480Hz gain=47% pan=-6% lifetime=490ms blend=add
+    floor=8px bounce=43% friction=19% impactSparks=6 shape=square pitch=1480Hz gain=47% pan=-6% lifetime=490ms blend=add
   cue name=water_splash at=800ms sync=@touchdown material=water target=attached anchor=pad visual=particles audio=whoosh
     color=#4899F0 size=11px amount=42 direction=-90deg cone=169deg speedMin=23px/s speedMax=116px/s gravity=105px/s2
     floor=8px bounce=8% friction=60% shape=dot filter=lowpass cutoff=830Hz gain=54% pan=-5% lifetime=600ms blend=add

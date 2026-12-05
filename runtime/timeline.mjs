@@ -6,16 +6,12 @@ import { clockElapsed, planClocks, wallDuration } from './clocks.mjs';
 import { planMotionStates, plannedTransitionWindows } from './motion-state.mjs';
 import { planCamera } from './camera.mjs';
 import { sampleOutline, triangulateOutline } from './area.mjs';
+import { particleStates } from './particles.mjs';
+import { seededRandom } from './random.mjs';
+
+export { seededRandom } from './random.mjs';
 
 const maxEvents = 10000;
-
-export function seededRandom(seed) {
-  let state = seed >>> 0;
-  return () => {
-    state = (Math.imul(1664525, state) + 1013904223) >>> 0;
-    return state / 4294967296;
-  };
-}
 
 function distance(a, b) {
   return Math.hypot(a.x - b.x, a.y - b.y);
@@ -339,7 +335,8 @@ export function visibilityAt(plan, milliseconds, camera = plan.camera, stateTime
   if (plan.loop && time < window) collect(time + plan.duration);
   collect(time);
   const total = result.length;
-  if (!plan.particleLimit && !plan.lodFar && (total <= (plan.visualLimit ?? total) || !result.some(({ event }) => event.priority))) {
+  if (!plan.particleLimit && !plan.lodFar && !result.some(({ event }) => event.impactSparks)
+    && (total <= (plan.visualLimit ?? total) || !result.some(({ event }) => event.priority))) {
     return { total, visible: total > plan.visualLimit ? result.slice(-plan.visualLimit) : result };
   }
   const ranked = result.map(({ event, age }, order) => ({ event, age, order, distance: camera ? distance(camera, event) : 0 }));
@@ -352,13 +349,18 @@ export function visibilityAt(plan, milliseconds, camera = plan.camera, stateTime
   for (const item of selected) {
     const event = item.event;
     if (event.visual !== 'particles') continue;
-    const amount = event.amount ?? 17;
+    const points = event.impactSparks ? particleStates({ ...event, size: valueAt(event, 'size', item.age),
+      direction: valueAt(event, 'direction', item.age, event.direction ?? 0) + (event.facingOffset ?? 0) }, item.age / event.lifetime) : undefined;
+    const amount = points?.length ?? event.amount ?? 17;
     const falloff = plan.lodFar > plan.lodNear ? Math.min(1, Math.max(0.2, (plan.lodFar - item.distance) / (plan.lodFar - plan.lodNear))) : 1;
     const budgeted = Math.min(remaining, Math.floor(amount * falloff));
     remaining -= budgeted;
     particles += budgeted;
     omittedParticles += amount - budgeted;
-    if (amount !== budgeted) item.event = { ...event, amount: budgeted };
+    if (points) item.particlePoints = amount === budgeted ? points : points.slice(0, budgeted);
+    else if (amount !== budgeted) item.event = { ...event, amount: budgeted };
   }
-  return { total, particles, omittedParticles, visible: selected.sort((a, b) => a.order - b.order).map(({ event, age }) => ({ event, age })) };
+  const visible = selected.sort((a, b) => a.order - b.order).map(({ event, age, particlePoints }) =>
+    ({ event, age, ...(particlePoints && { particlePoints }) }));
+  return { total, particles, omittedParticles, visible };
 }

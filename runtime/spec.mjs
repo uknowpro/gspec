@@ -79,6 +79,7 @@ const ranges = {
   floor: [0, 4096, 'px'],
   bounce: [0, 95, '%'],
   friction: [0, 100, '%'],
+  impactSparks: [0, 8, ''],
   parallax: [0, 200, '%'],
   visualLimit: [1, 2000, ''],
   voiceLimit: [1, 128, ''],
@@ -90,7 +91,7 @@ const ranges = {
 export const keyProperties = ['size', 'opacity', 'bloom', 'direction', 'gain', 'pitch'];
 
 const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness', 'trailLength', 'bloom',
-  'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape', 'flashShape', 'sprite', 'motion', 'echoCount', 'echoGap', 'floor', 'bounce', 'friction', 'layer', 'parallax'];
+  'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape', 'flashShape', 'sprite', 'motion', 'echoCount', 'echoGap', 'floor', 'bounce', 'friction', 'impactSparks', 'layer', 'parallax'];
 const audioFields = ['audio', 'audioGroup', 'gain', 'gainJitter', 'pitch', 'pitchJitter', 'sample', 'sampleSet', 'sampleStart', 'sampleEnd', 'delay', 'attack', 'release',
   'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'mute', 'duck', 'duckGroups', 'cooldown', 'audioDistance', 'farGain', 'farCutoff', 'farSample'];
 const sharedFields = ['at', 'every', 'count', 'target', 'anchor', 'spread', 'areaWidth', 'areaHeight', 'outline', 'lifetime', 'when', 'material', 'contact', 'minImpact', 'minStress',
@@ -124,7 +125,7 @@ const parameters = {
   segment: ['cue', 'at', 'length', 'active'],
 };
 
-const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'priority', 'frame', 'layer', 'echoCount']);
+const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'priority', 'frame', 'layer', 'echoCount', 'impactSparks']);
 const repeatable = new Set(['input', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'segment']);
 const booleanSettings = new Set(['loop', 'sampleLoop', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow']);
 const enumValues = {
@@ -468,6 +469,9 @@ export function parseSpec(source) {
       if (cue.visual === 'sprite' && !cue.sprite) throw new SpecError(cue.line, 'visual=sprite에는 sprite 경로가 필요합니다.');
       if (cue.visual === 'afterimage' && !motions.has(cue.motion)) throw new SpecError(cue.line, 'visual=afterimage에는 등록된 motion이 필요합니다.');
       if (cue.visual === 'particles' && resolved.floor != null && !(resolved.gravity > 0)) throw new SpecError(cue.line, '입자 바닥에는 양수인 gravity가 필요합니다.');
+      if (cue.impactSparks != null && (cue.visual !== 'particles' || resolved.floor == null)) {
+        throw new SpecError(cue.line, 'impactSparks에는 바닥이 지정된 파티클이 필요합니다.');
+      }
       if (cue.target === 'polygon' && !cue.outline) throw new SpecError(cue.line, 'target=polygon에는 outline이 필요합니다.');
       if (resolved.sampleEnd != null && resolved.sampleEnd <= (resolved.sampleStart ?? 0)) {
         throw new SpecError(cue.line, 'WAV 종료 지점은 시작 지점보다 뒤에 있어야 합니다.');

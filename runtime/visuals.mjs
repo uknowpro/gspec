@@ -3,6 +3,9 @@ import { spriteFrameAt } from './sprites.mjs';
 import { motionContactsAt, motionPoint, motionZonesAt, poseAt } from './motion.mjs';
 import { clockElapsed } from './clocks.mjs';
 import { activeMotionTime } from './motion-state.mjs';
+import { particleStates } from './particles.mjs';
+
+export { particleStates } from './particles.mjs';
 
 const fullCircle = Math.PI * 2;
 const white = '#f7f4ff';
@@ -61,54 +64,13 @@ function glow(context, { size, color }, t) {
   light(context, color, size * (0.8 + t * 0.7), Math.sin(Math.PI * t) ** 0.65);
 }
 
-function bounceParticle(vx, vy, gravity, floor, bounce, friction, time) {
-  const impactSpeed = Math.sqrt(vy * vy + 2 * gravity * floor);
-  const first = (impactSpeed - vy) / gravity;
-  if (time < first) return { x: vx * time, y: vy * time + gravity * time * time / 2 };
-  let x = vx * first;
-  let remaining = time - first;
-  let speed = impactSpeed;
-  for (let index = 0; index < 16; index++) {
-    speed *= bounce;
-    vx *= 1 - friction;
-    if (speed < 1) break;
-    const flight = 2 * speed / gravity;
-    if (remaining < flight) return { x: x + vx * remaining, y: floor - speed * remaining + gravity * remaining ** 2 / 2 };
-    x += vx * flight;
-    remaining -= flight;
-  }
-  return { x, y: floor };
-}
-
-export function particleStates(event, t) {
-  const { size, seed, amount = 17, cone = 360, direction = 0, lifetime = 280, gravity, speedMin, speedMax, lifeSpread = 0, spin = 0,
-    floor, bounce = 0, friction = 0 } = event;
-  const random = seededRandom(seed);
-  const particles = [];
-  const seconds = t * lifetime / 1000;
-  for (let index = 0; index < amount; index++) {
-    const angle = (direction + (random() - (cone === 360 ? 0 : 0.5)) * cone) * radians;
-    const variation = random();
-    const length = size * (0.05 + random() * 0.18) * (1 - t);
-    const lifespan = lifeSpread ? 1 - random() * lifeSpread / 100 : 1;
-    if (t >= lifespan) continue;
-    const base = speedMin ?? speedMax;
-    const speed = base != null ? base + ((speedMax ?? base) - base) * variation : null;
-    const radius = speed == null ? size * (0.5 + variation * 1.95) * (1 - (1 - t) ** 2) : speed * seconds;
-    const initial = speed ?? size * (0.5 + variation * 1.95) * 2000 / lifetime;
-    const point = floor != null && gravity > 0
-      ? bounceParticle(Math.cos(angle) * initial, Math.sin(angle) * initial, gravity, floor, bounce / 100, friction / 100, seconds)
-      : { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius + (gravity == null ? t * t * size * 1.3 : gravity * seconds * seconds / 2) };
-    particles.push({ ...point, length, angle: angle + spin * radians * seconds, index });
-  }
-  return particles;
-}
-
-function particles(context, event, t) {
+function particles(context, event, t, _plan, points) {
   const { size, color, bloom, shape, thickness } = event;
   context.shadowBlur = bloom ?? Math.min(9, size / 4);
   context.shadowColor = color;
-  for (const { x, y, length, angle, index } of particleStates(event, t)) {
+  const opacity = context.globalAlpha;
+  for (const { x, y, length, angle, index, alpha = 1 } of points ?? particleStates(event, t)) {
+    context.globalAlpha = opacity * alpha;
     const lineWidth = thickness ?? (index % 6 ? 0.8 : 1.5);
     if (shape === 'dot' || shape === 'square') {
       context.save();
@@ -278,7 +240,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
   const drawables = [...(plan.motions ?? []).map((motion) => ({ motion, layer: motion.layer ?? 0 })),
     ...stats.visible.map((item) => ({ ...item, layer: item.event.layer ?? 0 }))];
   if (drawables.some(({ layer }) => layer !== 0)) drawables.sort((a, b) => a.layer - b.layer);
-  for (const { motion, event, age } of drawables) {
+  for (const { motion, event, age, particlePoints } of drawables) {
     if (motion) { drawMotion(context, motion, impact.time, anchors, sprites); continue; }
     if (event.visual === 'afterimage') {
       const motion = plan.motionByName.get(event.motion);
@@ -320,7 +282,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     context.globalAlpha = event.curves?.opacity ? valueAt(event, 'opacity', age) : sprite ? event.opacity : event.opacity * (1 - t) ** 0.8;
     if (event.visual === 'flash') context.globalAlpha *= flashStrength;
     if (sprite) drawSprite(context, sprite, adjusted, age);
-    else paint(context, adjusted, t, plan);
+    else paint(context, adjusted, t, plan, particlePoints);
     context.restore();
   }
   if (showZones) for (const { role, x, y, radius } of motionZonesAt(plan, impact.time, anchors)) {

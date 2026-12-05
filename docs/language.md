@@ -82,7 +82,7 @@ On a sprite motion, a joint can also use `anchor=<name>` from the active frame. 
 
 Set `follow=false` on an attached cue to keep each emission at its starting position. A cue attached to a moving joint samples that joint at each repeat. Landing Profile uses this for two surface-specific steps and a stationary stop wave. [Landing Profile](../examples/landing_profile.gspec)
 
-Particle cues can specify `floor=20px bounce=50% friction=30%` with positive `gravity`. The floor is measured below the cue's local origin. Bounce controls the vertical energy retained at each contact, and friction controls horizontal velocity loss. These settings can vary by cue, material, or variant.
+Particle cues can specify `floor=20px bounce=50% friction=30%` with positive `gravity`. The floor is measured below the cue's local origin. Bounce controls the vertical energy retained at each contact, and friction controls horizontal velocity loss. `impactSparks=4` sets the maximum secondary sparks per contact. The emitted count depends on the incoming speed and the horizontal speed lost to friction. Secondary sparks share the frame's particle budget. These settings can vary by cue, material, or variant.
 
 Clock regions use the main timeline in milliseconds. Regions on the same channel cannot overlap. The rate changes the progression of poses between their fixed times, the lifetime of visible cues, camera shake decay, or audio playback and pitch. Cue starts and authored timeline markers keep their original times. Sprite-frame markers use the visual clock. For example, `clock channel=visual at=420ms length=360ms rate=45% ramp=70ms` slows visuals while the audio clock continues at its native rate.
 

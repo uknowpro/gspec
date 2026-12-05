@@ -456,6 +456,27 @@ test('material variants can vary particle bounce and friction without passing th
   assert.ok(particleStates({ ...event, friction: 100 }, 0.6)[0].x < particleStates(event, 0.6)[0].x);
 });
 
+test('floor contacts emit repeatable sparks from each bounce inside the frame particle budget', () => {
+  const source = `effect floor_sparks {
+    timeline length=1400ms particleLimit=3
+    cue at=0ms visual=particles amount=1 cone=0deg direction=30deg speedMin=100px/s lifetime=1200ms
+      gravity=260px/s2 floor=15px bounce=70% friction=0% impactSparks=6
+  }`;
+  const payload = JSON.parse(JSON.stringify(serializeRuntime(parseSpec(source))));
+  const plan = planRuntime(payload);
+  const [event] = plan.events;
+  const sample = (ms, friction = 0) => particleStates({ ...event, friction }, ms / 1200);
+  assert.deepEqual([100, 225, 400, 765].map((time) => sample(time).length), [1, 4, 1, 3]);
+  assert.equal(sample(225, 100).length, 7);
+  assert.deepEqual(sample(765), sample(765));
+  assert.ok(sample(765).slice(1).every(({ y, alpha }) => y < 15 && alpha > 0 && alpha < 1));
+  const frame = visibilityAt(plan, 225);
+  assert.equal(frame.particles, 3);
+  assert.equal(frame.omittedParticles, 1);
+  assert.deepEqual(frame.visible[0].particlePoints, sample(225).slice(0, 3));
+  assert.throws(() => parseSpec(source.replace('floor=15px ', '')), /impactSparks/);
+});
+
 test('splitting a cue preserves its seeded render and PCM continuity until a segment is muted', () => {
   const definition = `gspec 1
 effect segment_line {
