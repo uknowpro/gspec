@@ -1,6 +1,6 @@
 export const spriteLimits = Object.freeze({ pages: 64, frames: 4096, dimension: 8192, duration: 120000 });
 export const spriteBlends = ['normal', 'add', 'screen', 'multiply'];
-export const spritePlayback = ['once', 'hold', 'loop'];
+export const spritePlayback = ['once', 'hold', 'loop', 'staged'];
 const identifier = /^[a-z][\w-]*$/i;
 
 function requireValue(condition, path) {
@@ -49,13 +49,19 @@ export function normalizeSprite(value) {
       && normalizedFrames[frame] && Number.isFinite(offset) && offset >= 0 && offset < normalizedFrames[frame].duration, 'marker');
     return { name, frame, offset, time: normalizedFrames[frame].start + offset };
   }).sort((a, b) => a.time - b.time);
-  return { version: 1, name, blend, playback, pages: normalizedPages, frames: normalizedFrames, markers: normalizedMarkers, duration: total };
+  const result = { version: 1, name, blend, playback, pages: normalizedPages, frames: normalizedFrames, markers: normalizedMarkers, duration: total };
+  if (playback === 'staged') {
+    const { from, to } = value.loopRange ?? {};
+    requireValue(Number.isInteger(from) && Number.isInteger(to) && from > 0 && to >= from && to < normalizedFrames.length - 1, 'loop range');
+    result.loopRange = { from, to };
+  }
+  return result;
 }
 
-export function spriteFrameAt(clip, milliseconds) {
-  if (milliseconds < 0) return undefined;
+export function spriteFrameAt(clip, milliseconds, lifetime = Infinity) {
+  if (milliseconds < 0 || milliseconds >= lifetime) return undefined;
   if (milliseconds >= clip.duration && clip.playback === 'once') return undefined;
-  const time = clip.playback === 'loop' ? milliseconds % clip.duration : milliseconds;
+  const time = spriteTimeAt(clip, milliseconds, lifetime);
   let lower = 0;
   let upper = clip.frames.length;
   while (lower + 1 < upper) {
@@ -64,6 +70,16 @@ export function spriteFrameAt(clip, milliseconds) {
     else upper = middle;
   }
   return clip.frames[lower];
+}
+
+function spriteTimeAt(clip, age, lifetime) {
+  if (clip.playback === 'loop') return age % clip.duration;
+  if (clip.playback !== 'staged') return age;
+  const start = clip.frames[clip.loopRange.from].start;
+  const end = clip.frames[clip.loopRange.to + 1].start;
+  const release = Math.max(0, lifetime - (clip.duration - end));
+  if (age >= release) return Math.min(clip.duration, end + age - release);
+  return age < start ? age : start + (age - start) % (end - start);
 }
 
 export function spriteEditFor(clip) {
@@ -86,7 +102,8 @@ export function resolveSpriteEdit(clip, edit) {
   });
   const markers = edit.frames.flatMap(({ source }, frame) => clip.markers.filter((marker) => marker.frame === source)
     .map((marker) => ({ ...marker, frame, offset: Math.min(marker.offset, frames[frame].duration - 1) })));
-  return normalizeSprite({ ...clip, frames, markers, blend: edit.blend ?? clip.blend });
+  return normalizeSprite({ ...clip, frames, markers, blend: edit.blend ?? clip.blend,
+    playback: edit.playback ?? clip.playback, loopRange: edit.loopRange ?? clip.loopRange });
 }
 
 export function inspectSpritePixels(rgba, width, height) {

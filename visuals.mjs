@@ -182,7 +182,7 @@ const painters = { ring, flash, glow, particles, trail, tracer, arc, bolt, rain 
 
 function drawSprite(context, asset, event, age) {
   if (!asset) return;
-  const frame = spriteFrameAt(asset.clip, age);
+  const frame = spriteFrameAt(asset.clip, age, event.activeFor ?? event.lifetime);
   if (!frame) return;
   const { page, x, y, width, height, pivot } = frame;
   const scale = event.size / asset.extent;

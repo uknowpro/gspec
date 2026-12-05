@@ -62,3 +62,9 @@ test('crop translates the source pivot and flip is local to that pivot', () => {
   assert.deepEqual([frame.x, frame.y, frame.width, frame.height, frame.pivot, frame.flipX], [19, 7, 9, 8, [5, 6], true]);
   assert.throws(() => resolveSpriteEdit(original, { frames: [{ source: 1, crop: [8, 0, 9, 16] }] }), /crop/);
 });
+
+test('staged playback runs an intro, loops the middle, then releases in time for the cue end', () => {
+  const clip = normalizeSprite({ ...onePage, playback: 'staged', loopRange: { from: 1, to: 2 }, frames: [0, 1, 2, 3]
+    .map((i) => ({ ...onePage.frames[0], x: i * 16, duration: 50 })) });
+  assert.deepEqual([0, 50, 100, 150, 190, 249, 250, 299].map((time) => spriteFrameAt(clip, time, 300).x), [0, 16, 32, 16, 16, 32, 48, 48]);
+});

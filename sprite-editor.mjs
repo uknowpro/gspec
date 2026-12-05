@@ -1,4 +1,4 @@
-import { inspectSpritePixels, resolveSpriteEdit, spriteEditFor, spriteLimits } from './sprites.mjs';
+import { inspectSpritePixels, resolveSpriteEdit, spriteEditFor, spriteFrameAt, spriteLimits } from './sprites.mjs';
 import { decodeSpritePages } from './sprite-project.mjs';
 
 export function spriteEditor({ element, store, onChange, onSave }) {
@@ -14,6 +14,7 @@ export function spriteEditor({ element, store, onChange, onSave }) {
   let loading = 0;
   let saving = false;
   let preview;
+  let previewAnimation;
   const cropControls = [...panel.querySelectorAll('[data-crop]')];
   const surface = find('[data-sprite-preview]');
   const scratch = document.createElement('canvas');
@@ -69,6 +70,10 @@ export function spriteEditor({ element, store, onChange, onSave }) {
     const crop = row.crop ?? [0, 0, original.width, original.height];
     cropControls.forEach((control, i) => { control.value = crop[i]; });
     find('[data-sprite-blend]').value = clip.blend;
+    find('[data-sprite-playback]').value = clip.playback;
+    find('[data-loop-range]').hidden = clip.playback !== 'staged';
+    find('[data-loop-start]').value = (clip.loopRange?.from ?? 1) + 1;
+    find('[data-loop-end]').value = (clip.loopRange?.to ?? Math.max(1, clip.frames.length - 2)) + 1;
     drawPreview(clip.frames[selected], clip.blend);
     find('[data-move-up]').disabled = selected === 0;
     find('[data-move-down]').disabled = selected + 1 === clip.frames.length;
@@ -79,6 +84,7 @@ export function spriteEditor({ element, store, onChange, onSave }) {
   }
 
   function change(mutator) {
+    cancelAnimationFrame(previewAnimation);
     const next = structuredClone(edit);
     const nextSelected = mutator(next) ?? selected;
     try {
@@ -92,11 +98,13 @@ export function spriteEditor({ element, store, onChange, onSave }) {
       onChange(path, { ...record.data, edit });
     } catch (error) {
       message.value = error.message;
+      refresh();
     }
   }
 
   async function open(nextPath) {
     if (saving) return;
+    cancelAnimationFrame(previewAnimation);
     const generation = ++loading;
     try {
       const next = await store.load(nextPath);
@@ -124,7 +132,7 @@ export function spriteEditor({ element, store, onChange, onSave }) {
     event.preventDefault();
     open(event.currentTarget.elements.path.value.trim());
   });
-  list.addEventListener('change', () => { selected = Number(list.value); refresh(); });
+  list.addEventListener('change', () => { cancelAnimationFrame(previewAnimation); selected = Number(list.value); refresh(); });
   find('[data-frame-duration]').addEventListener('change', (e) => change((next) => { next.frames[selected].duration = Number(e.target.value); }));
   for (const axis of ['x', 'y']) find(`[data-pivot-${axis}]`).addEventListener('change', () => change((next) => {
     next.frames[selected].pivot = [Number(find('[data-pivot-x]').value), Number(find('[data-pivot-y]').value)];
@@ -143,6 +151,28 @@ export function spriteEditor({ element, store, onChange, onSave }) {
     next.frames[selected].crop = cropControls.map((control) => Number(control.value));
   }));
   find('[data-sprite-blend]').addEventListener('change', (e) => change((next) => { next.blend = e.target.value; }));
+  find('[data-sprite-playback]').addEventListener('change', (e) => change((next) => {
+    next.playback = e.target.value;
+    if (next.playback === 'staged' && !next.loopRange) next.loopRange = { from: 1, to: next.frames.length - 2 };
+  }));
+  find('[data-apply-loop]').addEventListener('click', () => change((next) => {
+    next.loopRange = { from: Number(find('[data-loop-start]').value) - 1, to: Number(find('[data-loop-end]').value) - 1 };
+  }));
+  find('[data-play-sprite]').addEventListener('click', () => {
+    cancelAnimationFrame(previewAnimation);
+    const clip = resolveSpriteEdit(record.data.clip, edit);
+    const length = clip.playback === 'once' ? clip.duration : clip.duration * 2;
+    const start = performance.now();
+    let last;
+    function play(now) {
+      const frame = spriteFrameAt(clip, now - start, length);
+      if (!frame) { refresh(); return; }
+      if (frame !== last) drawPreview(frame, clip.blend);
+      last = frame;
+      previewAnimation = requestAnimationFrame(play);
+    }
+    previewAnimation = requestAnimationFrame(play);
+  });
   for (const [selector, offset] of [['[data-move-up]', -1], ['[data-move-down]', 1]]) {
     find(selector).addEventListener('click', () => change((next) => {
       const [frame] = next.frames.splice(selected, 1);
