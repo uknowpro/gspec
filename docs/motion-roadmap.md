@@ -10,6 +10,17 @@ The PE header identifies a 32-bit x86 executable without a COFF symbol table. An
 
 PE address mapping confirmed that the freeze identifiers, the player step, roll, and air-dodge identifiers, and the camera create, step, and draw identifiers each have a data pointer record next to a code-section address. This is stronger evidence than a plain text match. It still does not establish durations, call conditions, or gameplay state order.
 
+The `SCPT` directory has 587 script names with distinct code IDs, including `player_attack`, `player_rolling`, `player_airdodge`, `player_animation`, `screen_shake`, `screen_freeze`, and `play_sound_materialbounce`. The `SPRT` table stores separate unarmed running clips. Its frame-count and playback-rate fields report the following values. The time values use only the stored frame count divided by nominal asset FPS. Actual gameplay can override playback or leave a clip before it finishes. [Reference parser](https://github.com/UnderminersTeam/UndertaleModTool/blob/master/UndertaleModLib/Models/UndertaleSprite.cs#L551)
+
+| Unarmed clip | Frames | Stored rate | Nominal asset length |
+| --- | --- | --- | --- |
+| Idle | 11 | 15 FPS | 733 ms |
+| Run entry | 4 | 15 FPS | 267 ms |
+| Run loop | 10 | 15 FPS | 667 ms |
+| Run exit | 5 | 15 FPS | 333 ms |
+| Roll | 7 | 1 frame per game step | Depends on game-step timing |
+| Jump | 4 | 1 frame per game step | Depends on game-step timing |
+
 | Static lead | GSpec implementation | Evidence gap |
 | --- | --- | --- |
 | Player step, air movement, roll, and air-dodge names | Motion states with speed and event conditions, state locks, and a replayable input queue | Frame duration, speed, recovery, and actual transitions |
@@ -24,8 +35,8 @@ Askiisoft describes close, fast action and acrobatic combat. Devolver identifies
 
 | Stage | Work | Evidence |
 | --- | --- | --- |
-| 01 | Reference inventory and timing evidence | Package inventory recorded. Timing evidence pending. |
-| 02–03 | Ground movement, jumps, landing, and dashes | Motion curves cover displacement. Reference intervals pending. |
+| 01 | Reference inventory and timing evidence | Package inventory, script IDs, code pointers, and stored sprite counts and rates recorded. Runtime timing remains open. |
+| 02–03 | Ground movement, jumps, landing, and dashes | Static entry, loop, exit, roll, and jump assets identified. Actual state durations and displacement remain open. |
 | 04–06 | Contact, defense, recoil, and failure | Contact marker proof implemented. Remaining cases pending. |
 | 07–10 | Pixel motion, time, camera, and sound review | Existing sprite, hit stop, camera, and audio code inspected. Reference timing pending. |
 | 11 | Motion language | Named motions, poses, contact markers, clip playback modes, and validation implemented. |
@@ -36,6 +47,6 @@ Askiisoft describes close, fast action and acrobatic combat. Devolver identifies
 | 23–25 | Timeline, reference analysis, and comparison | Pose rows, multi-cue edits, non-destructive clip splitting, undo and redo, timing CSV, marker-aligned A/B, and annotated local video sync are implemented. |
 | 26–27 | Demo and genre validation | Signal Relay, Inspection Cycle, Pressure Front, and Landing Profile cover synchronized contact, motion states, wide areas, and material-dependent platformer landings. The genre regression also exercises projectiles, board feedback, environmental transitions, and physical contact. |
 | 28 | Engine exports | Motion and timing JSON implemented. The same 23-frame ZIP passed Godot 4.7.2 and Unity 6000.6.8f1 import. Desktop batch export passed variant generation and atomic output protection. |
-| 29–30 | Regression, cross-platform checks, and release | Go, Node, Windows Electron, and Edge passed locally. Motion and engine-delivery checks also passed the Windows, macOS, and Linux CI matrix. Final release checks pending. [CI run](https://github.com/uknowpro/gspec/actions/runs/47535974711) |
+| 29–30 | Regression, cross-platform checks, and release | Go, 62 Node tests, Windows Electron, and Edge passed locally. Latest code passed Windows, macOS, and Linux CI. Final release checks pending. [CI run](https://github.com/uknowpro/gspec/actions/runs/47537972093) |
 
 One local Windows Node run measured seven iterations after a warmup, including planning, a 44.1 kHz mix, and visibility evaluation at 60 samples per second over each timeline. Crowd Pulse scheduled 116 events with 32 visible cues and seven voices at peak. Pressure Front scheduled 83 events with 38 visible cues and two voices at peak. Their median whole-timeline CPU times were 21.7 ms and 13.0 ms, respectively. These are code-path measurements for GSpec, separate from browser frame time and the game's runtime.
