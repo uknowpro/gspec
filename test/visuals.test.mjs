@@ -28,3 +28,16 @@ test('each effect primitive draws without painting a background', () => {
     assert.ok(!capture(plan, false).includes('clearRect'));
   }
 });
+import { particleStates } from '../visuals.mjs';
+
+test('particle controls are deterministic and affect speed, gravity and rotation', () => {
+  const cue = planTimeline(parseSpec(`effect plume {
+    timeline length=1000ms
+    cue at=0ms visual=particles amount=4 cone=0deg direction=90deg lifetime=1000ms
+      speedMin=100px/s speedMax=100px/s gravity=200px/s2 spin=180deg/s
+  }`)).events[0];
+  const points = particleStates(cue, 0.5);
+  assert.equal(points.length, 4);
+  assert.deepEqual(points, particleStates(cue, 0.5));
+  assert.ok(points.every(({ x, y, angle }) => Math.abs(x) < 0.001 && y === 75 && angle === Math.PI));
+});

@@ -2,6 +2,8 @@ import { seededRandom, visibleEvents } from './timeline.mjs';
 
 const fullCircle = Math.PI * 2;
 const white = '#f7f4ff';
+const radians = Math.PI / 180;
+const blendModes = { normal: 'source-over', add: 'lighter', screen: 'screen', multiply: 'multiply' };
 
 function stroke(context, color, width, points) {
   context.strokeStyle = color;
@@ -21,12 +23,12 @@ function light(context, color, radius, strength) {
   context.fillRect(-radius, -radius, radius * 2, radius * 2);
 }
 
-function ring(context, { size, color }, t) {
+function ring(context, { size, color, bloom, thickness }, t) {
   const radius = size * (0.24 + t * 1.55);
-  context.shadowBlur = 7;
+  context.shadowBlur = bloom ?? 7;
   context.shadowColor = color;
   context.strokeStyle = color;
-  context.lineWidth = 0.6 + (1 - t) * 2.2;
+  context.lineWidth = thickness ?? 0.6 + (1 - t) * 2.2;
   context.beginPath();
   context.ellipse(0, 0, radius, radius * 0.54, 0, 0, fullCircle);
   context.stroke();
@@ -48,40 +50,72 @@ function glow(context, { size, color }, t) {
   light(context, color, size * (0.8 + t * 0.7), Math.sin(Math.PI * t) ** 0.65);
 }
 
-function particles(context, { size, color, seed }, t) {
+export function particleStates(event, t) {
+  const { size, seed, amount = 17, cone = 360, direction = 0, lifetime = 280, gravity, speedMin, speedMax, lifeSpread = 0, spin = 0 } = event;
   const random = seededRandom(seed);
-  context.shadowBlur = Math.min(9, size / 4);
-  context.shadowColor = color;
-  for (let index = 0; index < 17; index++) {
-    const direction = random() * fullCircle;
-    const radius = size * (0.5 + random() * 1.95) * (1 - (1 - t) ** 2);
-    const x = Math.cos(direction) * radius;
-    const y = Math.sin(direction) * radius + t * t * size * 1.3;
+  const particles = [];
+  const seconds = t * lifetime / 1000;
+  for (let index = 0; index < amount; index++) {
+    const angle = (direction + (random() - (cone === 360 ? 0 : 0.5)) * cone) * radians;
+    const variation = random();
     const length = size * (0.05 + random() * 0.18) * (1 - t);
-    stroke(context, index % 4 ? color : white, index % 6 ? 0.8 : 1.5,
-      [[x, y], [x - Math.cos(direction) * length, y - Math.sin(direction) * length]]);
+    const lifespan = lifeSpread ? 1 - random() * lifeSpread / 100 : 1;
+    if (t >= lifespan) continue;
+    const base = speedMin ?? speedMax;
+    const speed = base != null ? base + ((speedMax ?? base) - base) * variation : null;
+    const radius = speed == null ? size * (0.5 + variation * 1.95) * (1 - (1 - t) ** 2) : speed * seconds;
+    const x = Math.cos(angle) * radius;
+    const y = Math.sin(angle) * radius + (gravity == null ? t * t * size * 1.3 : gravity * seconds * seconds / 2);
+    particles.push({ x, y, length, angle: angle + spin * radians * seconds, index });
+  }
+  return particles;
+}
+
+function particles(context, event, t) {
+  const { size, color, bloom, shape, thickness } = event;
+  context.shadowBlur = bloom ?? Math.min(9, size / 4);
+  context.shadowColor = color;
+  for (const { x, y, length, angle, index } of particleStates(event, t)) {
+    const lineWidth = thickness ?? (index % 6 ? 0.8 : 1.5);
+    if (shape === 'dot' || shape === 'square') {
+      context.save();
+      context.translate(x, y);
+      context.rotate(angle);
+      context.fillStyle = index % 4 ? color : white;
+      if (shape === 'square') context.fillRect(-lineWidth, -lineWidth, lineWidth * 2, lineWidth * 2);
+      else {
+        context.beginPath();
+        context.ellipse(0, 0, lineWidth, lineWidth, 0, 0, fullCircle);
+        context.fill();
+      }
+      context.restore();
+      continue;
+    }
+    stroke(context, index % 4 ? color : white, lineWidth,
+      [[x, y], [x - Math.cos(angle) * length, y - Math.sin(angle) * length]]);
   }
 }
 
-function trail(context, { size, color, seed }, t) {
+function trail(context, { size, color, seed, trailLength, thickness, direction }, t) {
   const random = seededRandom(seed);
   const strength = context.globalAlpha;
+  if (direction) context.rotate(direction * radians);
   for (let index = 0; index < 7; index++) {
     const height = (random() - 0.5) * size * (0.5 + t);
-    const distance = size * (0.5 + random() * 1.5) * (0.3 + t);
+    const distance = (trailLength ?? size) * (0.5 + random() * 1.5) * (0.3 + t);
     context.globalAlpha = strength * (0.44 + random() * 0.56);
-    stroke(context, index % 3 ? color : white, 0.65 + (1 - t) * 0.5,
+    stroke(context, index % 3 ? color : white, thickness ?? 0.65 + (1 - t) * 0.5,
       [[-distance, height], [-distance * 0.2, height + t * size * 0.35]]);
   }
 }
 
-function arc(context, { size, color }, t) {
-  const spread = size * (0.65 + t * 0.65);
-  context.rotate(-0.42 + t * 0.7);
-  context.shadowBlur = 10;
+function arc(context, { size, color, direction, trailLength, thickness, bloom }, t) {
+  const spread = (trailLength ?? size) * (0.65 + t * 0.65);
+  context.rotate(-0.42 + t * 0.7 + (direction ?? 0) * radians);
+  context.shadowBlur = bloom ?? 10;
   context.shadowColor = color;
   context.strokeStyle = color;
-  context.lineWidth = Math.max(0.5, size * 0.14 * (1 - t));
+  context.lineWidth = thickness ?? Math.max(0.5, size * 0.14 * (1 - t));
   context.beginPath();
   context.moveTo(-spread, -spread * 0.55);
   context.quadraticCurveTo(spread * 1.9, -spread, spread * 0.55, spread * 0.2);
@@ -141,7 +175,7 @@ export function drawCueEffects(canvas, plan, milliseconds, { transparent = false
     const t = age / event.lifetime;
     context.save();
     context.translate(event.x, event.y);
-    context.globalCompositeOperation = transparent ? 'source-over' : 'screen';
+    context.globalCompositeOperation = blendModes[event.blend] ?? (transparent ? 'source-over' : 'screen');
     context.globalAlpha = event.opacity * (1 - t) ** 0.8;
     paint(context, event, t, plan);
     context.restore();

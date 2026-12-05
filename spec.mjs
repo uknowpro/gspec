@@ -25,7 +25,22 @@ const ranges = {
   spread: [0, 2048, 'px'],
   gain: [0, 100, '%'],
   pitch: [20, 5000, 'Hz'],
+  amount: [0, 500, ''],
+  direction: [-360, 360, 'deg'],
+  cone: [0, 360, 'deg'],
+  speedMin: [0, 2000, 'px/s'],
+  speedMax: [0, 2000, 'px/s'],
+  gravity: [-3000, 3000, 'px/s2'],
+  spin: [-1440, 1440, 'deg/s'],
+  lifeSpread: [0, 95, '%'],
+  thickness: [0.25, 128, 'px'],
+  trailLength: [0, 2048, 'px'],
+  bloom: [0, 128, 'px'],
 };
+
+const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness', 'trailLength', 'bloom',
+  'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape'];
+const audioFields = ['audio', 'gain', 'pitch', 'sample'];
 
 const parameters = {
   pulse: ['color', 'speed', 'duration', 'width'],
@@ -34,20 +49,24 @@ const parameters = {
   storm: ['bolts', 'reach', 'stagger', 'forks'],
   input: ['name', 'default', 'min', 'max'],
   timeline: ['length', 'loop', 'seed'],
-  cue: ['name', 'at', 'every', 'count', 'target', 'visual', 'audio', 'color', 'lifetime', 'size', 'opacity', 'spread', 'gain', 'pitch', 'sample'],
+  cue: ['name', 'at', 'every', 'count', 'target', 'lifetime', 'spread', ...visualFields, ...audioFields],
 };
 
-const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed']);
+const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount']);
 const repeatable = new Set(['input', 'cue']);
 const enumValues = {
   loop: ['true', 'false'],
   target: ['origin', 'line', 'area', 'nearest', 'attached', 'screen', 'terrain'],
   visual: ['none', 'ring', 'flash', 'glow', 'particles', 'trail', 'arc', 'bolt', 'rain'],
   audio: ['none', 'impact', 'thunder', 'bell', 'rain', 'whoosh', 'sample'],
+  blend: ['auto', 'normal', 'add', 'screen', 'multiply'],
+  shape: ['streak', 'dot', 'square'],
 };
 const optional = {
   timeline: { loop: false, seed: 1 },
-  cue: { name: '', every: 0, count: 1, target: 'origin', visual: 'none', audio: 'none', color: '#C4ABFF', lifetime: 280, size: 16, opacity: 100, spread: 40, gain: 80, pitch: null, sample: null },
+  cue: { name: '', every: 0, count: 1, target: 'origin', visual: 'none', audio: 'none', color: '#C4ABFF', lifetime: 280,
+    size: 16, opacity: 100, spread: 40, gain: 80, pitch: null, sample: null, blend: 'auto', thickness: null, trailLength: null,
+    bloom: null, amount: 17, direction: 0, cone: 360, speedMin: null, speedMax: null, gravity: null, spin: 0, lifeSpread: 0, shape: 'streak' },
 };
 
 export class SpecError extends Error {
@@ -62,10 +81,8 @@ export class SpecError extends Error {
 const reference = /^\$[a-z][\w-]*$/i;
 
 export function cueFields(group) {
-  const visual = ['visual', 'color', 'size', 'opacity'];
-  const audio = ['audio', 'gain', 'pitch', 'sample'];
   const shared = ['at', 'every', 'count', 'target', 'spread', 'lifetime'];
-  const fields = group === 'visual' ? [...shared, ...visual] : group === 'audio' ? [...shared, ...audio] : parameters.cue;
+  const fields = group === 'visual' ? [...shared, ...visualFields] : group === 'audio' ? [...shared, ...audioFields] : parameters.cue;
   return fields.filter((key) => key !== 'name').map((key) => {
     const [min, max, unit] = ranges[key] ?? [];
     return { key, min, max, unit, choices: enumValues[key], integer: integerSettings.has(key), defaultValue: optional.cue[key] };
@@ -120,7 +137,7 @@ function parseValue(key, value, line, column, allowReference = false) {
   const numericPart = unit ? value.slice(0, -unit.length) : value;
   const number = Number(numericPart);
 
-  if (!value.endsWith(unit) || !/^\d+(\.\d+)?$/.test(numericPart) || number < min || number > max ||
+  if (!value.endsWith(unit) || !/^-?\d+(\.\d+)?$/.test(numericPart) || number < min || number > max ||
       (integerSettings.has(key) && !Number.isInteger(number))) {
     throw invalid(`${key}에는 ${min}–${max}${unit} 범위의 값을 입력하세요.`);
   }

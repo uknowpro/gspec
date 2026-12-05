@@ -62,6 +62,7 @@ export function planTimeline(effect, scene = {}, values = {}) {
       if (time >= length) break;
       if (events.length >= maxEvents) throw new RangeError('타임라인에 예약된 이벤트가 너무 많습니다.');
       events.push({
+        ...cue,
         id: `${cueIndex}:${index}`, name: cue.name || null, time,
         x: point.x, y: point.y, entity: point.id ?? null,
         fromX: cue.target === 'nearest' ? (targets[index - 1] ?? context.origin).x : point.x,
