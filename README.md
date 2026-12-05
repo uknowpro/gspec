@@ -1,6 +1,6 @@
 # GSpec
 
-GSpec is an offline authoring tool for 2D game effects. A `.gspec` file describes visuals, sound, and timing together. Both editions share the same editor and project format.
+GSpec is an offline authoring tool for 2D game effects. A `.gspec` file describes procedural visuals, imported sprites, sound, and timing. Both editions share the same editor and project format.
 
 **[Download GSpec](https://github.com/uknowpro/gspec/releases)**. Choose a portable archive for the local browser editor, or the desktop package for an Electron window. Extract ZIP and tar archives before running them. On Ubuntu 24.04, install the desktop `.deb` with `sudo apt install ./<package>.deb`.
 
@@ -10,11 +10,11 @@ GSpec is an offline authoring tool for 2D game effects. A `.gspec` file describe
 go run . serve
 ```
 
-The editor opens at `http://127.0.0.1:4173`. Run `go build -o dist/gspec .` for a standalone binary (use `-o dist/gspec.exe` on Windows). Edit a sample, press play or `Ctrl+Enter`, and scrub to inspect a frame. Export transparent PNG sheets, strips, or frames with WAV audio and runtime JSON.
+The editor opens at `http://127.0.0.1:4173`. Run `go build -o dist/gspec .` for a standalone binary (use `-o dist/gspec.exe` on Windows). Edit a sample, press play or `Ctrl+Enter`, and scrub to inspect a frame. Export transparent PNGs, a mixed WAV, optional audio stems, and runtime JSON with source media.
 
 Use `go test ./...` and `node --test` to run the server and effect tests.
 
-Run `gspec serve --project /path/to/game` to open and save project-relative `.gspec` files directly. The project output folder defaults to `gspec-output/`; set `{"output":"assets/generated"}` in the project root's `gspec.json` to change it.
+Run `gspec serve --project /path/to/game` to edit project-relative `.gspec` files and import PNGs, sprite-gen strips, or atlas states. Archives go to `gspec-output/` by default. Use `{"output":"assets/generated"}` in `gspec.json` to change the location. [Sprite import and editing](docs/sprite-assets.md)
 
 ## Desktop
 
@@ -38,11 +38,9 @@ Packages appear under `desktop/out/`. The app bundles the local host and the sha
 
 ## Cue-based examples
 
-- [Projectile lab](projectile_lab.gspec) layers muzzle flash, flight, impact, and reload.
-- [Crowd pulse](crowd_pulse.gspec) budgets overlapping area effects and sound.
-- [Material lab](material_lab.gspec) compares stone, wood, glass, and water.
-- [Chain circuit](arc_circuit.gspec) selects and connects nearby targets.
-- [Puzzle chain](puzzle_chain.gspec) sequences feedback from a combo count.
-- [After the rain](after_the_rain.gspec) layers rain, puddles, and changing light.
+- [Projectile lab](projectile_lab.gspec) layers imported sprite effects, procedural motion, and material audio. [Projectile patterns](range_patterns.gspec) demonstrates burst, piercing, and area variants.
+- [Counter step](counter_step.gspec) uses marker-synced parries and combo timing. [Crowd pulse](crowd_pulse.gspec) budgets overlapping effects and sound.
+- [Mine resonance](mine_resonance.gspec) follows connected terrain. [Load test](load_test.gspec) layers contact, load, and break feedback.
+- [Screen alert](screen_alert.gspec) and [Board feedback](board_feedback.gspec) demonstrate UI and board coordinates. [Window hours](window_hours.gspec) crossfades ambient audio.
 
-See the [language reference](docs/language.md), [engine export instructions](docs/export.md), [customization roadmap](docs/customization-roadmap.md), and [contribution guide](CONTRIBUTING.md).
+See the [language reference](docs/language.md), [engine export and game events](docs/export.md), and [contribution guide](CONTRIBUTING.md).

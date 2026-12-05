@@ -4,6 +4,7 @@
 /coverage/
 /desktop/out/
 /release/
+/gspec-output/
 *.exe
 *.test
 *.log

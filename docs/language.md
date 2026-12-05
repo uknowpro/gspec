@@ -40,3 +40,16 @@ Cue keyframes animate `size`, `opacity`, `bloom`, `direction`, `gain`, and `pitc
 `overlap=stack` keeps all repeated instances. At the same target point, `restart` cuts the preceding instance and `ignore` keeps the preceding instance until it expires. The renderer keeps the newest active instances up to `visualLimit` (default 500). The mixer admits earlier starts up to `voiceLimit` (default 48), using conservative 5 ms occupancy windows, and normalizes peaks above 90%.
 
 See [Projectile Lab](../projectile_lab.gspec) for a layered effect with keys, impact timing, and saved variants.
+
+## Sprite, audio, and game bindings
+
+| Controls | Examples |
+| --- | --- |
+| Sprite layer | `visual=sprite sprite=sprites/blast.sprite.json size=80px`. Use `blend=auto` to inherit the clip blend. |
+| Marker binding | `sync=explosion.motion_peak` schedules a cue or impact from the first matching marker on the named sprite cue. The authored `at` is the fallback. |
+| Audio takes | `sampleSet=audio/one.wav,audio/two.wav`, `gainJitter=15%`, `pitchJitter=2st`. Set `audioGroup=fx\|ambience\|voice\|ui`, `priority=40`, `cooldown=80ms`, or `duck=50%`. |
+| Contact | `contact=impact\|bounce\|slide\|break`, `minImpact=80px/s`, `minStress=90%`, `facing=surface`. |
+| World placement | `target=attached anchor=tip`, `target=propagate tileMaterial=water throughWalls=false`, `target=board-line`. Propagation uses `every` as its delay per hop. |
+| Rendering budget | `particleLimit=200 lodNear=50px lodFar=150px` combines a frame-wide particle budget with distance falloff. Higher `priority` preserves cues in the draw and voice budgets. |
+
+Use the same event JSON in the preview and [runtime planner](export.md). The scene host supplies live attachment positions and stops playback when it replaces a scene.
