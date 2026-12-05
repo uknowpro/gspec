@@ -316,6 +316,33 @@ test('the relay intercept demo joins braking, surface feedback, reflection, and 
   assert.doesNotThrow(() => parseSpec(source.replace('  motion name=drone', overlap.replace('clock channel', 'clock variant=base channel'))));
 });
 
+test('platformer footsteps emit at the moving joints and leave their effect at the plant position', async () => {
+  const source = await readFile(new URL('../examples/landing_profile.gspec', import.meta.url), 'utf8');
+  const effect = parseSpec(source);
+  const payload = serializeRuntime(effect, { scene: sampleScene(effect, 15) });
+  for (const material of ['dirt', 'water']) {
+    const plan = planRuntime(payload, { event: { material } });
+    const runner = plan.motionByName.get('runner');
+    assert.equal(poseAt(runner, 1490).x, poseAt(runner, 1560).x);
+    assert.equal(plan.events.find(({ name }) => name === 'stop_wave').time, 1490);
+    const { stems } = mixTimelineChannels(plan, 8000, new Map(), { includeStems: true });
+    for (const [step, time] of [['approach', 130], ['recovery', 1260]]) {
+      const name = `${material}_${step}`;
+      const event = plan.events.find((item) => item.name === name);
+      const joint = plan.joints.get(event.entity);
+      const point = motionPoint(runner, time, joint);
+      assert.deepEqual([event.time, event.x, event.y, event.follows], [time, point.x, point.y, false]);
+      assert.notEqual(motionPoint(runner, time + 40, joint).x, event.x);
+      assert.ok(stems.get(name).left.slice(time * 8, time * 8 + 100).some(Boolean));
+    }
+  }
+  const repeated = parseSpec(source.replace('anchor=rear_skid follow=false', 'anchor=rear_skid follow=false count=2 every=55ms'));
+  const plan = planRuntime(serializeRuntime(repeated, { scene: sampleScene(effect, 15) }), { event: { material: 'dirt' } });
+  const strides = plan.events.filter(({ name }) => name === 'dirt_approach');
+  assert.deepEqual(strides.map(({ time }) => time), [130, 185]);
+  assert.notEqual(strides[0].x, strides[1].x);
+});
+
 test('concave emission outlines exclude their notch and reject crossing edges', () => {
   const outline = triangulateOutline('0:0,40:0,40:10,10:10,10:40,0:40');
   const points = sampleOutline(outline, 200, { x: 0, y: 0 }, 0, seededRandom(130));

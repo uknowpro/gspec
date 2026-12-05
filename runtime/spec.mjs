@@ -91,7 +91,7 @@ const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness'
   'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape', 'sprite', 'motion', 'echoCount', 'echoGap', 'floor', 'bounce', 'friction', 'layer', 'parallax'];
 const audioFields = ['audio', 'audioGroup', 'gain', 'gainJitter', 'pitch', 'pitchJitter', 'sample', 'sampleSet', 'sampleStart', 'sampleEnd', 'delay', 'attack', 'release', 'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'mute', 'duck', 'cooldown'];
 const sharedFields = ['at', 'every', 'count', 'target', 'anchor', 'spread', 'areaWidth', 'areaHeight', 'outline', 'lifetime', 'when', 'material', 'contact', 'minImpact', 'minStress',
-  'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority', 'throughWalls', 'tileMaterial', 'speaker', 'onState', 'stopWithState'];
+  'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority', 'throughWalls', 'tileMaterial', 'speaker', 'onState', 'stopWithState', 'follow'];
 const cueSettings = [...sharedFields, ...visualFields, ...audioFields];
 export const materials = ['stone', 'metal', 'wood', 'dirt', 'water', 'glass'];
 
@@ -123,7 +123,7 @@ const parameters = {
 
 const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'priority', 'frame', 'layer', 'echoCount']);
 const repeatable = new Set(['input', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'segment']);
-const booleanSettings = new Set(['loop', 'sampleLoop', 'mute', 'throughWalls', 'flip', 'active', 'stopWithState']);
+const booleanSettings = new Set(['loop', 'sampleLoop', 'mute', 'throughWalls', 'flip', 'active', 'stopWithState', 'follow']);
 const enumValues = {
   loop: ['true', 'false'],
   sampleLoop: ['true', 'false'],
@@ -136,6 +136,7 @@ const enumValues = {
   flip: ['true', 'false'],
   active: ['true', 'false'],
   stopWithState: ['true', 'false'],
+  follow: ['true', 'false'],
   playback: ['inherit', 'once', 'hold', 'loop', 'pingpong'],
   role: ['contact', 'receiver', 'sensor'],
   channel: ['motion', 'visual', 'camera', 'audio'],
@@ -173,7 +174,7 @@ const optional = {
     audioGroup: 'fx', pitchJitter: 0, gainJitter: 0, sampleSet: null, duck: 0, cooldown: 0, priority: 0,
     when: 'any', material: 'any', facing: 'absolute', offsetX: 0, offsetY: 0, overlap: 'stack', sprite: null, sync: null, anchor: null,
     contact: 'any', minImpact: 0, minStress: 0, throughWalls: false, tileMaterial: 'any', speaker: 'any', motion: null, echoCount: 4, echoGap: 32,
-    floor: null, bounce: 0, friction: 0, layer: 0, parallax: 100, onState: null, stopWithState: false },
+    floor: null, bounce: 0, friction: 0, layer: 0, parallax: 100, onState: null, stopWithState: false, follow: true },
 };
 
 export class SpecError extends Error {

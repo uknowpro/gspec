@@ -169,9 +169,11 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
       const scene = joint ? { ...context, anchors: { ...context.anchors,
         [joint.name]: motionPoint(motionByName.get(joint.motion), at, joint) } } : context;
       const targets = pointsFor(cue, count, scene, random, facing);
-      for (const [index, point] of targets.entries()) {
-        const time = at + (point.hop ?? index) * cue.every;
+      for (const [index, target] of targets.entries()) {
+        const time = at + (target.hop ?? index) * cue.every;
         if (time >= span.end) break;
+        const point = joint && cue.follow === false && time !== at
+          ? { ...target, ...motionPoint(motionByName.get(joint.motion), time, joint) } : target;
         if (events.length >= maxEvents) throw new RangeError('타임라인에 예약된 이벤트가 너무 많습니다.');
         const seed = Math.floor(random() * 4294967296);
         const audioRandom = seededRandom(seed ^ 0x6a09e667);
@@ -191,7 +193,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
           curves: curvesByCue.get(cue.name),
           id: `${cueIndex}:${occurrence * count + index}`, name: cue.name || null, time,
           x: point.x + offsetX, y: point.y + offsetY, entity: point.id ?? null,
-          anchorX: point.x, anchorY: point.y, follows: cue.target === 'attached', facingOffset: facing, sourceId: context.sourceId,
+          anchorX: point.x, anchorY: point.y, follows: cue.target === 'attached' && cue.follow !== false, facingOffset: facing, sourceId: context.sourceId,
           fromX: from.x + offsetX,
           fromY: from.y + offsetY,
           visual: cue.visual, audio: cue.audio, size: cue.size, color: cue.color,

@@ -24,7 +24,7 @@ export const examples = {
   inspection_cycle: { title: '점검 드론', description: '이벤트와 속도 조건에 따라 대기·접근·스캔 모션을 전환합니다.', scene: 'relay', poster: 890 },
   recovery_drill: { title: '드론 복구 훈련', description: '방어, 반동, 전력 손실, 전송 성공에 서로 다른 모션·빛·소리를 연결합니다.', scene: 'relay', poster: 732 },
   pressure_front: { title: '압력 전선', description: '부채꼴 경보가 넓은 압력 파동으로 바뀌고 카메라와 잔류 입자가 뒤따릅니다.', scene: 'relay', poster: 1205 },
-  landing_profile: { title: '착지 실험실', description: '도약과 착지 포즈를 연결하고 흙과 물에서 파편·소리의 차이를 비교합니다.', scene: 'terrain', poster: 1075, material: 'dirt' },
+  landing_profile: { title: '착지 실험실', description: '흙과 물에서 발자국·착지·급정지에 반응하는 파편과 소리를 비교합니다.', scene: 'terrain', poster: 1075, material: 'dirt' },
 };
 
 const mineTiles = Array.from({ length: 15 * 7 }, (_, index) => {
