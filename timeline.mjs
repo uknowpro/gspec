@@ -15,11 +15,11 @@ function distance(a, b) {
 }
 
 function pointsFor(cue, count, scene, random) {
-  const { origin, target, terrain, entities, width, height } = scene;
+  const { origin, target, impact, terrain, entities, width, height } = scene;
   switch (cue.target) {
     case 'nearest':
-      return entities.filter((entity) => distance(origin, entity) <= cue.spread)
-        .sort((left, right) => distance(origin, left) - distance(origin, right) || (left.id < right.id ? -1 : 1))
+      return entities.filter((entity) => entity.active !== false && distance(origin, entity) <= cue.spread)
+        .sort((left, right) => distance(origin, left) - distance(origin, right) || (left.id < right.id ? -1 : Number(left.id > right.id)))
         .slice(0, count);
     case 'terrain':
       return terrain.filter((point) => distance(origin, point) <= cue.spread)
@@ -36,6 +36,8 @@ function pointsFor(cue, count, scene, random) {
       }));
     case 'attached':
       return Array(count).fill(target ?? origin);
+    case 'impact':
+      return Array(count).fill(impact ?? target ?? origin);
     case 'screen':
       return Array(count).fill({ x: width / 2, y: height / 2 });
     default:
@@ -47,7 +49,8 @@ export function planTimeline(effect, scene = {}, values = {}, { variant } = {}) 
   const context = { width: 360, height: 200, origin: { x: 180, y: 122 }, terrain: [], entities: [], ...scene };
   const random = seededRandom(effect.timeline.seed);
   const inputs = Object.fromEntries(Object.entries(effect.inputs).map(([name, input]) => {
-    const value = Number.isFinite(values[name]) ? values[name] : input.default;
+    const liveValue = name === 'strength' && Number.isFinite(context.strength) ? context.strength : input.default;
+    const value = Number.isFinite(values[name]) ? values[name] : liveValue;
     return [name, Math.max(input.min, Math.min(value, input.max))];
   }));
   const events = [];
@@ -62,6 +65,12 @@ export function planTimeline(effect, scene = {}, values = {}, { variant } = {}) 
   for (const [cueIndex, definition] of variantCues(effect, variant).entries()) {
     const cue = resolveCueValues(definition, inputs);
     if (cue.visual === 'none' && cue.audio === 'none') continue;
+    if (context.event && cue.when && cue.when !== 'any' && cue.when !== context.event) continue;
+    if (context.material && cue.material && cue.material !== 'any' && cue.material !== context.material) continue;
+    const facing = cue.facing === 'relative' && Number.isFinite(context.direction) ? context.direction : 0;
+    const radians = facing * Math.PI / 180;
+    const offsetX = (cue.offsetX ?? 0) * Math.cos(radians) - (cue.offsetY ?? 0) * Math.sin(radians);
+    const offsetY = (cue.offsetX ?? 0) * Math.sin(radians) + (cue.offsetY ?? 0) * Math.cos(radians);
     const count = cue.count;
     const targets = pointsFor(cue, count, context, random);
     for (const [index, point] of targets.entries()) {
@@ -72,9 +81,10 @@ export function planTimeline(effect, scene = {}, values = {}, { variant } = {}) 
         ...cue,
         curves: curvesByCue.get(cue.name),
         id: `${cueIndex}:${index}`, name: cue.name || null, time,
-        x: point.x, y: point.y, entity: point.id ?? null,
-        fromX: cue.target === 'nearest' ? (targets[index - 1] ?? context.origin).x : point.x,
-        fromY: cue.target === 'nearest' ? (targets[index - 1] ?? context.origin).y : point.y,
+        x: point.x + offsetX, y: point.y + offsetY, entity: point.id ?? null,
+        anchorX: point.x, anchorY: point.y, follows: cue.target === 'attached', facingOffset: facing,
+        fromX: (cue.target === 'nearest' ? targets[index - 1] ?? context.origin : point).x + offsetX,
+        fromY: (cue.target === 'nearest' ? targets[index - 1] ?? context.origin : point).y + offsetY,
         visual: cue.visual, audio: cue.audio, size: cue.size, color: cue.color,
         gain: cue.gain / 100, pitch: cue.pitch, sample: cue.sample,
         opacity: cue.opacity / 100, lifetime: loop ? Math.min(length, cue.lifetime) : cue.lifetime,

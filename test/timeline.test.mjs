@@ -75,3 +75,26 @@ test('named variants replace authored properties while keeping base layers indep
   assert.equal(replay.events[1].pitch, 1080);
   assert.throws(() => parseSpec(source.replace('cue=tone pitch=1080Hz', 'cue=missing pitch=1080Hz')), /missing/);
 });
+
+test('runtime scene bindings use event, material, direction, target state and normalized strength', () => {
+  const effect = parseSpec(`effect contact {
+    input name=strength min=1 max=40 default=8
+    timeline length=600ms
+    cue name=stone at=20ms when=hit material=stone visual=particles target=impact facing=relative offsetX=10px amount=$strength
+    cue name=metal at=20ms when=hit material=metal audio=bell
+    cue name=find at=20ms when=hit target=nearest count=2 spread=100px visual=arc
+    cue name=follow at=20ms when=hit target=attached visual=ring
+    cue name=prepare at=0ms when=reload audio=whoosh
+  }`);
+  const scene = {
+    event: 'hit', material: 'stone', impact: { x: 80, y: 25 }, direction: 90, strength: 54,
+    origin: { x: 0, y: 0 }, target: { id: 'player', x: 44, y: 10 },
+    entities: [{ id: 'hidden', x: 2, y: 0, active: false }, { id: 'live', x: 6, y: 0 }],
+  };
+  assert.equal(planTimeline(effect, scene).events.length, 3);
+  const [burst, arc, follow] = planTimeline(effect, scene).events;
+  assert.deepEqual([burst.x, burst.y, burst.facingOffset, burst.amount], [80, 35, 90, 40]);
+  assert.equal(arc.entity, 'live');
+  assert.deepEqual([follow.entity, follow.follows], ['player', true]);
+  assert.deepEqual(planTimeline(effect, { ...scene, event: 'reload' }).events.map(({ name }) => name), ['prepare']);
+});

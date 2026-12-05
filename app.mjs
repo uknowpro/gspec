@@ -7,7 +7,7 @@ import { planTimeline, playheadTime } from './timeline.mjs';
 import { drawCueEffects } from './visuals.mjs';
 import { decodePCM16Wav, mixTimelineChannels } from './audio.mjs';
 import { completionAt, insertStatement, offsetAt, setFirstColor, statementNames, stepFrame, writeStatementSetting } from './editor-tools.mjs';
-import { cueFields, keyProperties, variantCues } from './spec.mjs';
+import { cueFields, keyProperties, materials, variantCues } from './spec.mjs';
 import { exportEffect, layoutFrames } from './export-assets.mjs';
 import { drawSampleScene, examples, sampleScene } from './samples.mjs';
 
@@ -57,6 +57,8 @@ let exportJob;
 let selectedCue = 0;
 let activeVariant = 'base';
 let alternateVariant;
+let previewMaterial = '';
+let previewEvent = '';
 const projectFiles = projectEditor(source, (text) => {
   source.value = text;
   compile();
@@ -193,7 +195,16 @@ function updateTimeline() {
 
 function prepareScene(draft = effect, nextOrigin = origin) {
   const nextStorm = draft.storm ? planStorm(draft, nextOrigin) : undefined;
-  const nextPreview = sampleScene(draft, nextOrigin);
+  const cues = variantCues(draft, activeVariant);
+  const triggers = [...new Set((cues ?? []).map(({ when }) => when).filter((name) => name !== 'any'))];
+  if (!triggers.includes(previewEvent)) previewEvent = '';
+  const triggerPicker = get('preview-event');
+  triggerPicker.replaceChildren(new Option('전체', ''), ...triggers.map((name) => new Option(name)));
+  triggerPicker.value = previewEvent;
+  triggerPicker.disabled = !triggers.length;
+  get('preview-material').disabled = !cues?.some(({ material }) => material !== 'any');
+  get('preview-material').value = previewMaterial;
+  const nextPreview = { ...sampleScene(draft, nextOrigin), event: previewEvent, material: previewMaterial };
   const nextTimeline = draft.timeline ? planTimeline(draft, nextPreview, inputValues, { variant: activeVariant }) : undefined;
   const mix = nextTimeline ? mixTimelineChannels(nextTimeline, sampleRate, audioAssets) : {
     left: nextStorm ? synthesizeStorm(draft, nextStorm.strikes, sampleRate) : synthesizeEffect(draft, sampleRate),
@@ -414,6 +425,8 @@ function compile() {
       soloCue = undefined;
       activeVariant = 'base';
       alternateVariant = undefined;
+      previewMaterial = '';
+      previewEvent = '';
     }
     if (!parsed.variants?.some(({ name }) => name === activeVariant)) activeVariant = 'base';
     prepareScene(parsed, nextOrigin);
@@ -561,6 +574,17 @@ async function runExport(event) {
 }
 
 source.addEventListener('input', compile);
+get('preview-material').replaceChildren(new Option('전체', ''), ...materials.map((name) => new Option(name)));
+for (const [id, setValue] of [['preview-material', (value) => { previewMaterial = value; }],
+  ['preview-event', (value) => { previewEvent = value; }]]) {
+  get(id).addEventListener('change', (event) => {
+    if (!valid || !timeline) return;
+    setValue(event.target.value);
+    stopPlayback();
+    prepareScene();
+    showPreviewFrame();
+  });
+}
 get('cue-picker').addEventListener('change', (event) => selectCue(Number(event.target.value), true));
 get('cue-group').addEventListener('change', showCueProperties);
 get('variant-picker').addEventListener('change', (event) => selectVariant(event.target.value));

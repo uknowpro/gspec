@@ -164,7 +164,7 @@ function rain(context, { color, size, seed }, t, plan) {
 
 const painters = { ring, flash, glow, particles, trail, arc, bolt, rain };
 
-export function drawCueEffects(canvas, plan, milliseconds, { transparent = false } = {}) {
+export function drawCueEffects(canvas, plan, milliseconds, { transparent = false, anchors } = {}) {
   const context = canvas.getContext('2d');
   context.save();
   context.setTransform(canvas.width / plan.width, 0, 0, canvas.height / plan.height, 0, 0);
@@ -176,10 +176,14 @@ export function drawCueEffects(canvas, plan, milliseconds, { transparent = false
     if (!paint) continue;
     const t = age / event.lifetime;
     context.save();
-    context.translate(event.x, event.y);
+    const anchor = event.follows && event.entity != null && anchors?.[event.entity];
+    const offsetX = anchor ? anchor.x - event.anchorX : 0;
+    const offsetY = anchor ? anchor.y - event.anchorY : 0;
+    context.translate(event.x + offsetX, event.y + offsetY);
     context.globalCompositeOperation = blendModes[event.blend] ?? (transparent ? 'source-over' : 'screen');
-    const adjusted = event.curves ? { ...event,
-      size: valueAt(event, 'size', age), direction: valueAt(event, 'direction', age), bloom: valueAt(event, 'bloom', age) } : event;
+    const adjusted = event.curves || event.facingOffset ? { ...event, size: valueAt(event, 'size', age),
+      direction: valueAt(event, 'direction', age, event.direction ?? 0) + (event.facingOffset ?? 0),
+      bloom: valueAt(event, 'bloom', age) } : event;
     context.globalAlpha = event.curves?.opacity ? valueAt(event, 'opacity', age) : event.opacity * (1 - t) ** 0.8;
     paint(context, adjusted, t, plan);
     context.restore();

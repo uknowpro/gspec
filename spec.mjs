@@ -43,6 +43,8 @@ const ranges = {
   cutoff: [20, 20000, 'Hz'],
   pan: [-100, 100, '%'],
   tune: [-24, 24, 'st'],
+  offsetX: [-2048, 2048, 'px'],
+  offsetY: [-2048, 2048, 'px'],
 };
 
 export const keyProperties = ['size', 'opacity', 'bloom', 'direction', 'gain', 'pitch'];
@@ -50,7 +52,9 @@ export const keyProperties = ['size', 'opacity', 'bloom', 'direction', 'gain', '
 const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness', 'trailLength', 'bloom',
   'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape'];
 const audioFields = ['audio', 'gain', 'pitch', 'sample', 'delay', 'attack', 'release', 'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'mute'];
-const cueSettings = ['at', 'every', 'count', 'target', 'lifetime', 'spread', ...visualFields, ...audioFields];
+const sharedFields = ['at', 'every', 'count', 'target', 'spread', 'lifetime', 'when', 'material', 'facing', 'offsetX', 'offsetY'];
+const cueSettings = [...sharedFields, ...visualFields, ...audioFields];
+export const materials = ['stone', 'metal', 'wood', 'dirt', 'water', 'glass'];
 
 const parameters = {
   pulse: ['color', 'speed', 'duration', 'width'],
@@ -72,7 +76,9 @@ const enumValues = {
   sampleLoop: ['true', 'false'],
   mute: ['true', 'false'],
   filter: ['none', 'lowpass', 'highpass'],
-  target: ['origin', 'line', 'area', 'nearest', 'attached', 'screen', 'terrain'],
+  target: ['origin', 'line', 'area', 'nearest', 'attached', 'screen', 'terrain', 'impact'],
+  material: ['any', ...materials],
+  facing: ['absolute', 'relative'],
   visual: ['none', 'ring', 'flash', 'glow', 'particles', 'trail', 'arc', 'bolt', 'rain'],
   audio: ['none', 'impact', 'thunder', 'bell', 'rain', 'whoosh', 'sample'],
   blend: ['auto', 'normal', 'add', 'screen', 'multiply'],
@@ -87,7 +93,8 @@ const optional = {
   cue: { name: '', every: 0, count: 1, target: 'origin', visual: 'none', audio: 'none', color: '#C4ABFF', lifetime: 280,
     size: 16, opacity: 100, spread: 40, gain: 80, pitch: null, sample: null, blend: 'auto', thickness: null, trailLength: null,
     bloom: null, amount: 17, direction: 0, cone: 360, speedMin: null, speedMax: null, gravity: null, spin: 0, lifeSpread: 0, shape: 'streak',
-    delay: 0, attack: 1.67, release: 7.14, filter: 'none', cutoff: 1800, pan: 0, tune: 0, sampleLoop: false, mute: false },
+    delay: 0, attack: 1.67, release: 7.14, filter: 'none', cutoff: 1800, pan: 0, tune: 0, sampleLoop: false, mute: false,
+    when: 'any', material: 'any', facing: 'absolute', offsetX: 0, offsetY: 0 },
 };
 
 export class SpecError extends Error {
@@ -102,8 +109,7 @@ export class SpecError extends Error {
 const reference = /^\$[a-z][\w-]*$/i;
 
 export function cueFields(group) {
-  const shared = ['at', 'every', 'count', 'target', 'spread', 'lifetime'];
-  const fields = group === 'visual' ? [...shared, ...visualFields] : group === 'audio' ? [...shared, ...audioFields] : parameters.cue;
+  const fields = group === 'visual' ? [...sharedFields, ...visualFields] : group === 'audio' ? [...sharedFields, ...audioFields] : parameters.cue;
   return fields.filter((key) => key !== 'name').map((key) => {
     const [min, max, unit] = ranges[key] ?? [];
     return { key, min, max, unit, choices: enumValues[key], integer: integerSettings.has(key), defaultValue: optional.cue[key] };
@@ -135,7 +141,7 @@ function parseValue(key, value, line, column, allowReference = false) {
     throw invalid('sample에는 프로젝트 기준 WAV 경로를 입력하세요.');
   }
   if (key === 'value') return value;
-  if (key === 'name' || key === 'cue') {
+  if (key === 'name' || key === 'cue' || key === 'when') {
     if (/^[a-z][\w-]*$/i.test(value)) return value;
     throw invalid('name에는 영문으로 시작하는 식별자를 입력하세요.');
   }
