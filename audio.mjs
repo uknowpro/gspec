@@ -8,11 +8,19 @@ function oscillator(frequency, time) {
 }
 
 function makeVoice(event, rate, source) {
-  const seconds = Math.min(event.lifetime / 1000, source ? source.samples.length / source.rate : voiceLength[event.audio] ?? 0);
+  const speed = 2 ** ((event.tune ?? 0) / 12);
+  const sourceDuration = source ? source.samples.length / source.rate / speed : voiceLength[event.audio] ?? 0;
+  const maximum = Math.max(0, (event.lifetime - (event.delay ?? 0)) / 1000);
+  const seconds = source && event.sampleLoop && source.samples.length ? maximum : Math.min(maximum, sourceDuration);
   const voice = new Float32Array(Math.round(seconds * rate));
   const random = seededRandom(event.seed);
   const basePitch = event.pitch ?? 370 + event.seed % 250;
   let filtered = 0;
+  let low = 0;
+  let phaseRadians = 0;
+  const attack = (event.attack ?? 1.67) / 1000;
+  const release = (event.release ?? 7.14) / 1000;
+  const filterCoefficient = 1 - Math.exp(-tau * (event.cutoff ?? 1800) / rate);
 
   for (let index = 0; index < voice.length; index++) {
     const time = index / rate;
@@ -20,12 +28,13 @@ function makeVoice(event, rate, source) {
     const pitch = valueAt(event, 'pitch', time * 1000, basePitch);
     const noise = random() * 2 - 1;
     filtered += (noise - filtered) * 0.08;
-    const fade = Math.min(1, time * 600, (seconds - time) * 140);
+    const fade = Math.min(1, attack ? time / attack : 1, release ? (seconds - time) / release : 1);
     let value;
     if (source) {
-      const offset = time * source.rate;
+      const offset = time * source.rate * speed % source.samples.length;
       const start = Math.floor(offset);
-      value = (source.samples[start] ?? 0) * (1 - (offset - start)) + (source.samples[start + 1] ?? 0) * (offset - start);
+      const end = event.sampleLoop ? (start + 1) % source.samples.length : start + 1;
+      value = source.samples[start] * (1 - (offset - start)) + (source.samples[end] ?? 0) * (offset - start);
     } else {
       switch (event.audio) {
         case 'impact':
@@ -35,7 +44,7 @@ function makeVoice(event, rate, source) {
           value = (filtered * 0.85 + oscillator(49 - phase * 22, time) * 0.42) * (1 - phase) ** 2 + noise * Math.exp(-time * 30) * 0.24;
           break;
         case 'bell':
-          value = (oscillator(pitch, time) * 0.65 + oscillator(pitch * 2.01, time) * 0.20 + oscillator(pitch * 3.77, time) * 0.13) * Math.exp(-time * 12);
+          value = (Math.sin(phaseRadians) * 0.65 + Math.sin(phaseRadians * 2.01) * 0.20 + Math.sin(phaseRadians * 3.77) * 0.13) * Math.exp(-time * 12);
           break;
         case 'rain':
           value = (noise * 0.36 + filtered * 0.58) * Math.sin(Math.PI * phase) ** 0.65;
@@ -47,34 +56,53 @@ function makeVoice(event, rate, source) {
           value = 0;
       }
     }
+    phaseRadians += tau * pitch / rate;
+    low += (value - low) * filterCoefficient;
+    if (event.filter === 'lowpass') value = low;
+    if (event.filter === 'highpass') value -= low;
     voice[index] = value * fade * valueAt(event, 'gain', time * 1000, event.gain ?? 0.8);
   }
   return voice;
 }
 
 export function mixTimelineAudio(plan, rate = 44100, assets = new Map()) {
-  const audible = plan.events.filter((event) => event.audio !== 'none');
-  if (!audible.length) return new Float32Array(0);
+  const { left, right } = mixTimelineChannels(plan, rate, assets);
+  return right ? left.map((value, index) => (value + right[index]) / 2) : left;
+}
+
+export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), { solo } = {}) {
+  const audible = plan.events.filter((event) => event.audio !== 'none' && !event.mute && (solo === undefined || event.id.split(':')[0] === String(solo)));
+  if (!audible.length) return { left: new Float32Array(0), right: null, peak: 0 };
   const output = new Float32Array(Math.round(plan.duration * rate / 1000));
-  if (!output.length) return output;
+  const right = audible.some((event) => event.pan) ? new Float32Array(output.length) : null;
 
   for (const event of audible) {
     const source = assets.get(event.sample);
     if (event.audio === 'sample' && !source) continue;
     const voice = makeVoice(event, rate, source);
-    const start = Math.round(event.time * rate / 1000);
+    const start = Math.round((event.time + (event.delay ?? 0)) * rate / 1000);
     const count = plan.loop ? voice.length : Math.min(voice.length, output.length - start);
-    for (let index = 0; index < count; index++) output[(start + index) % output.length] += voice[index];
+    const pan = (event.pan ?? 0) / 100;
+    const leftGain = 1 - Math.max(0, pan);
+    const rightGain = 1 + Math.min(0, pan);
+    for (let index = 0; index < count; index++) {
+      const frame = (start + index) % output.length;
+      output[frame] += voice[index] * leftGain;
+      if (right) right[frame] += voice[index] * rightGain;
+    }
   }
 
-  let peak = 0.9;
+  let peak = 0;
   for (const value of output) peak = Math.max(peak, Math.abs(value));
+  if (right) for (const value of right) peak = Math.max(peak, Math.abs(value));
+  const normalization = Math.min(1, 0.9 / (peak || 1));
   const cutoff = plan.loop ? 0 : Math.min(output.length, Math.round(rate * 0.008));
   for (let index = 0; index < output.length; index++) {
     const endFade = cutoff ? Math.min(1, (output.length - 1 - index) / cutoff) : 1;
-    output[index] *= endFade * 0.9 / peak;
+    output[index] *= endFade * normalization;
+    if (right) right[index] *= endFade * normalization;
   }
-  return output;
+  return { left: output, right, peak };
 }
 
 export function decodePCM16Wav(bytes) {

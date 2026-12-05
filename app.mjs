@@ -5,7 +5,7 @@ import { drawStorm, planStorm, stormOrigin } from './storm.mjs';
 import { projectEditor } from './project-ui.mjs';
 import { planTimeline, playheadTime } from './timeline.mjs';
 import { drawCueEffects } from './visuals.mjs';
-import { decodePCM16Wav, mixTimelineAudio } from './audio.mjs';
+import { decodePCM16Wav, mixTimelineChannels } from './audio.mjs';
 import { completionAt, insertStatement, offsetAt, setFirstColor, statementNames, stepFrame, writeStatementSetting } from './editor-tools.mjs';
 import { cueFields, keyProperties } from './spec.mjs';
 import { exportEffect, layoutFrames } from './export-assets.mjs';
@@ -31,6 +31,8 @@ let storm;
 let timeline;
 let previewScene;
 let samples;
+let rightSamples;
+let soloCue;
 let valid = false;
 let origin = defaultOrigin;
 let position = 0;
@@ -110,7 +112,7 @@ function drawWaveform() {
     const start = Math.floor(column * samples.length / columns);
     const end = Math.ceil((column + 1) * samples.length / columns);
     let peak = 0;
-    for (let index = start; index < end; index++) peak = Math.max(peak, Math.abs(samples[index]));
+    for (let index = start; index < end; index++) peak = Math.max(peak, Math.abs(samples[index]), Math.abs(rightSamples?.[index] ?? 0));
 
     const amplitude = Math.min(height / 2, 1 + peak * height * 0.9);
     context.moveTo(column + 0.5, height / 2 - amplitude);
@@ -191,14 +193,15 @@ function prepareScene(draft = effect, nextOrigin = origin) {
   const nextStorm = draft.storm ? planStorm(draft, nextOrigin) : undefined;
   const nextPreview = sampleScene(draft, nextOrigin);
   const nextTimeline = draft.timeline ? planTimeline(draft, nextPreview, inputValues) : undefined;
-  const nextSamples = nextTimeline ? mixTimelineAudio(nextTimeline, sampleRate, audioAssets)
-    : nextStorm ? synthesizeStorm(draft, nextStorm.strikes, sampleRate) : synthesizeEffect(draft, sampleRate);
+  const mix = nextTimeline ? mixTimelineChannels(nextTimeline, sampleRate, audioAssets) : {
+    left: nextStorm ? synthesizeStorm(draft, nextStorm.strikes, sampleRate) : synthesizeEffect(draft, sampleRate),
+  };
   effect = draft;
   origin = nextOrigin;
   storm = nextStorm;
   timeline = nextTimeline;
   previewScene = nextPreview;
-  samples = nextSamples;
+  ({ left: samples, right: rightSamples } = mix);
   loadAudioAssets(++audioLoad);
 }
 
@@ -220,7 +223,7 @@ async function loadAudioAssets(generation) {
   audioStatus.textContent = sampleNotice;
   audioStatus.hidden = !sampleNotice;
   preparingAudio = false;
-  samples = mixTimelineAudio(timeline, sampleRate, audioAssets);
+  ({ left: samples, right: rightSamples } = mixTimelineChannels(timeline, sampleRate, audioAssets));
   updateTimeline();
   updateControls();
 }
@@ -261,6 +264,9 @@ function showCueProperties() {
   selector.replaceChildren(...cues.map((cue, index) => new Option(cue.name || `레이어 ${index + 1}`, index)));
   selector.value = String(selectedCue);
   const cue = cues[selectedCue];
+  const solo = get('solo-layer');
+  solo.disabled = cue.audio === 'none';
+  solo.setAttribute('aria-pressed', String(soloCue === selectedCue));
   const fields = cueFields(get('cue-group').value).map((field) => {
     const label = document.createElement('label');
     const control = document.createElement(field.choices ? 'select' : 'input');
@@ -373,6 +379,7 @@ function compile() {
     if (changed) {
       inputValues = {};
       selectedCue = 0;
+      soloCue = undefined;
     }
     prepareScene(parsed, nextOrigin);
     valid = true;
@@ -409,7 +416,9 @@ async function togglePlayback() {
   audioStatus.textContent = sampleNotice;
   audioStatus.hidden = !sampleNotice;
 
-  if (samples.length) try {
+  const audition = timeline && soloCue !== undefined ? mixTimelineChannels(timeline, sampleRate, audioAssets, { solo: soloCue })
+    : { left: samples, right: rightSamples };
+  if (audition.left.length) try {
     if (!audioContext) {
       audioContext = new AudioContext();
       volume = audioContext.createGain();
@@ -420,9 +429,10 @@ async function togglePlayback() {
     await audioContext.resume();
     if (currentRun !== run) return;
 
-    if (position < samples.length / sampleRate) {
-      const buffer = audioContext.createBuffer(1, samples.length, sampleRate);
-      buffer.copyToChannel(samples, 0);
+    if (position < audition.left.length / sampleRate) {
+      const buffer = audioContext.createBuffer(audition.right ? 2 : 1, audition.left.length, sampleRate);
+      buffer.copyToChannel(audition.left, 0);
+      if (audition.right) buffer.copyToChannel(audition.right, 1);
       player = audioContext.createBufferSource();
       player.buffer = buffer;
       player.loop = Boolean(timeline?.loop);
@@ -481,7 +491,7 @@ async function runExport(event) {
   if (!valid || preparingAudio || exportJob) return;
   const output = get('export-status');
   const button = get('export-run');
-  const current = { effect, origin, samples, storm, timeline };
+  const current = { effect, origin, samples, rightSamples, storm, timeline };
   const options = { transparent: true };
   const draw = (canvas, time) => {
     if (current.timeline) drawCueEffects(canvas, current.timeline, time * 1000, options);
@@ -499,7 +509,7 @@ async function runExport(event) {
       cues: current.effect.cues.map(({ line, ...cue }) => cue),
     } : undefined;
     const archive = await exportEffect(layout, draw, {
-      audio: current.samples?.length ? encodeWav(current.samples, sampleRate) : undefined,
+      audio: current.samples?.length ? encodeWav(current.samples, sampleRate, current.rightSamples) : undefined,
       runtime,
       signal: controller.signal,
       progress: (completed, total) => { output.value = `렌더링 ${completed} / ${total}`; },
@@ -518,6 +528,13 @@ async function runExport(event) {
 source.addEventListener('input', compile);
 get('cue-picker').addEventListener('change', (event) => selectCue(Number(event.target.value), true));
 get('cue-group').addEventListener('change', showCueProperties);
+get('solo-layer').addEventListener('click', () => {
+  stopPlayback();
+  soloCue = soloCue === selectedCue ? undefined : selectedCue;
+  startAtBeginning = true;
+  showCueProperties();
+  updateControls();
+});
 get('key-property').replaceChildren(...keyProperties.map((name) => new Option(name)));
 get('add-keyframe').addEventListener('submit', (event) => {
   event.preventDefault();
@@ -630,7 +647,7 @@ saveSpec.addEventListener('click', () => {
   if (!projectFiles.saveCode(filename)) download(source.value, 'text/plain', filename);
 });
 saveAudio.addEventListener('click', () => {
-  const data = encodeWav(samples, sampleRate);
+  const data = encodeWav(samples, sampleRate, rightSamples);
   const filename = `${effect.name}.wav`;
   if (!projectFiles.saveOutput(filename, data, 'audio/wav')) download(data, 'audio/wav', filename);
 });

@@ -37,13 +37,19 @@ const ranges = {
   trailLength: [0, 2048, 'px'],
   bloom: [0, 128, 'px'],
   hold: [0, 2000, 'ms'],
+  delay: [0, 10000, 'ms'],
+  attack: [0, 10000, 'ms'],
+  release: [0, 10000, 'ms'],
+  cutoff: [20, 20000, 'Hz'],
+  pan: [-100, 100, '%'],
+  tune: [-24, 24, 'st'],
 };
 
 export const keyProperties = ['size', 'opacity', 'bloom', 'direction', 'gain', 'pitch'];
 
 const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness', 'trailLength', 'bloom',
   'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape'];
-const audioFields = ['audio', 'gain', 'pitch', 'sample'];
+const audioFields = ['audio', 'gain', 'pitch', 'sample', 'delay', 'attack', 'release', 'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'mute'];
 
 const parameters = {
   pulse: ['color', 'speed', 'duration', 'width'],
@@ -61,6 +67,9 @@ const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', '
 const repeatable = new Set(['input', 'cue', 'key', 'impact']);
 const enumValues = {
   loop: ['true', 'false'],
+  sampleLoop: ['true', 'false'],
+  mute: ['true', 'false'],
+  filter: ['none', 'lowpass', 'highpass'],
   target: ['origin', 'line', 'area', 'nearest', 'attached', 'screen', 'terrain'],
   visual: ['none', 'ring', 'flash', 'glow', 'particles', 'trail', 'arc', 'bolt', 'rain'],
   audio: ['none', 'impact', 'thunder', 'bell', 'rain', 'whoosh', 'sample'],
@@ -75,7 +84,8 @@ const optional = {
   impact: { hold: 0, shake: 0 },
   cue: { name: '', every: 0, count: 1, target: 'origin', visual: 'none', audio: 'none', color: '#C4ABFF', lifetime: 280,
     size: 16, opacity: 100, spread: 40, gain: 80, pitch: null, sample: null, blend: 'auto', thickness: null, trailLength: null,
-    bloom: null, amount: 17, direction: 0, cone: 360, speedMin: null, speedMax: null, gravity: null, spin: 0, lifeSpread: 0, shape: 'streak' },
+    bloom: null, amount: 17, direction: 0, cone: 360, speedMin: null, speedMax: null, gravity: null, spin: 0, lifeSpread: 0, shape: 'streak',
+    delay: 0, attack: 1.67, release: 7.14, filter: 'none', cutoff: 1800, pan: 0, tune: 0, sampleLoop: false, mute: false },
 };
 
 export class SpecError extends Error {
@@ -123,7 +133,7 @@ function parseValue(key, value, line, column, allowReference = false) {
 
   if (enumValues[key]) {
     if (!enumValues[key].includes(value)) throw invalid(`${key}: ${enumValues[key].join(', ')}`);
-    return key === 'loop' ? value === 'true' : value;
+    return ['loop', 'sampleLoop', 'mute'].includes(key) ? value === 'true' : value;
   }
 
   if (allowReference && Object.hasOwn(ranges, key) && reference.test(value)) return value;

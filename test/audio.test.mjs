@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { decodePCM16Wav, mixTimelineAudio } from '../audio.mjs';
+import { decodePCM16Wav, mixTimelineAudio, mixTimelineChannels } from '../audio.mjs';
 import { encodeWav } from '../effect.mjs';
 import { parseSpec } from '../spec.mjs';
 import { planTimeline } from '../timeline.mjs';
@@ -30,4 +30,22 @@ test('round trips PCM and mixes project assets at the requested rate', () => {
   }`);
   const mixed = mixTimelineAudio(planTimeline(spec), 16000, new Map([['audio/hit.wav', decoded]]));
   assert.ok(mixed.slice(160, 170).some((value) => value < 0));
+});
+
+test('delays and pans a filtered layer, with a preview-only solo and interleaved WAV output', () => {
+  const plan = planTimeline(parseSpec(`effect stereo {
+    timeline length=400ms
+    cue name=bell at=10ms delay=25ms audio=bell pan=100% attack=5ms release=40ms filter=lowpass cutoff=1200Hz
+    cue name=silent at=0ms audio=thunder mute=true
+  }`));
+  const { left, right } = mixTimelineChannels(plan, 8000, new Map(), { solo: 0 });
+  assert.ok(left.every((value) => value === 0));
+  assert.ok(right.slice(0, 280).every((value) => value === 0));
+  assert.ok(right.slice(280).some((value) => value !== 0));
+  assert.equal(mixTimelineChannels(plan, 8000, new Map(), { solo: 1 }).left.length, 0);
+  const wav = new DataView(encodeWav(left, 8000, right));
+  assert.equal(wav.getUint16(22, true), 2);
+  assert.equal(wav.getUint32(40, true), left.length * 4);
+  assert.equal(wav.getInt16(44 + 300 * 4, true), 0);
+  assert.notEqual(wav.getInt16(46 + 300 * 4, true), 0);
 });
