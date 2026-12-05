@@ -1,6 +1,7 @@
 import { resolveCueValues, variantCues } from './spec.mjs';
 import { eventSeed, gameParameters } from './game-event.mjs';
 import { propagationPoints } from './terrain-wave.mjs';
+import { easings, motionPoint, planMotions } from './motion.mjs';
 
 const maxEvents = 10000;
 
@@ -77,10 +78,15 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     && (!Number.isFinite(context.impactSpeed) || context.impactSpeed >= (cue.minImpact ?? 0))
     && (!Number.isFinite(context.stressRatio) || context.stressRatio * 100 >= (cue.minStress ?? 0));
   const definitions = variantCues(effect, variant).map((cue) => resolveCueValues(cue, inputs));
+  const markerTimes = new Map((effect.markers ?? []).map(({ name, at }) => [name, at]));
+  const motions = planMotions(effect, context, markerTimes);
+  const motionByName = new Map(motions.map((motion) => [motion.name, motion]));
+  const joints = new Map((effect.joints ?? []).map((joint) => [joint.name, joint]));
   const markerSources = new Map(definitions.filter((cue) => cue.visual === 'sprite' && visibleToScene(cue) && cue.count > 0)
     .map((cue) => [cue.name, cue]));
   const cueStart = (cue) => {
     if (!cue.sync) return cue.at;
+    if (cue.sync.startsWith('@')) return markerTimes.get(cue.sync.slice(1)) ?? cue.at;
     const [name, marker] = cue.sync.split('.');
     const source = markerSources.get(name);
     const markers = source && spriteClips?.[source.sprite]?.markers;
@@ -98,11 +104,14 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     const offsetX = (cue.offsetX ?? 0) * Math.cos(radians) - (cue.offsetY ?? 0) * Math.sin(radians);
     const offsetY = (cue.offsetX ?? 0) * Math.sin(radians) + (cue.offsetY ?? 0) * Math.cos(radians);
     const count = cue.count;
-    const targets = pointsFor(cue, count, context, random);
+    const at = cueStart(cue);
+    const joint = cue.target === 'attached' && joints.get(cue.anchor);
+    const scene = joint ? { ...context, anchors: { ...context.anchors,
+      [joint.name]: motionPoint(motionByName.get(joint.motion), at, joint) } } : context;
+    const targets = pointsFor(cue, count, scene, random);
     const lastByPoint = new Map();
     const firstByPoint = new Map();
     const lifetime = loop ? Math.min(length, cue.lifetime) : cue.lifetime;
-    const at = cueStart(cue);
     for (const [index, point] of targets.entries()) {
       const time = at + (point.hop ?? index) * cue.every;
       if (time >= length) break;
@@ -151,13 +160,10 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     .filter(({ at }) => at < length).sort((a, b) => a.at - b.at);
   return { duration: length, loop, width: context.width, height: context.height, events, impacts,
     visualLimit, voiceLimit, visualEvents, visualWindow, particleLimit, lodNear, lodFar, camera: context.camera ?? context.origin,
-    sceneId: context.sceneId };
+    sceneId: context.sceneId, ...(markerTimes.size && { markers: [...markerTimes].map(([name, timeMs]) => ({ name, timeMs })) }),
+    ...(motions.length && { motions, motionByName, joints,
+      zones: (effect.zones ?? []).map((zone) => ({ ...zone, at: cueStart(zone) })) }) };
 }
-
-const easings = {
-  linear: (t) => t, in: (t) => t * t, out: (t) => 1 - (1 - t) ** 2,
-  smooth: (t) => t * t * (3 - 2 * t), step: () => 0,
-};
 
 export function valueAt(event, property, age, fallback = event[property]) {
   const keys = event.curves?.[property];

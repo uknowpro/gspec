@@ -1,5 +1,6 @@
 import { impactAt, seededRandom, valueAt, visibilityAt } from './timeline.mjs';
 import { spriteFrameAt } from './sprites.mjs';
+import { motionPoint, motionZonesAt, poseAt } from './motion.mjs';
 
 const fullCircle = Math.PI * 2;
 const white = '#f7f4ff';
@@ -185,9 +186,10 @@ function veil(context, { color, x, y }, _time, plan) {
 
 const painters = { ring, flash, glow, particles, trail, tracer, arc, bolt, rain, veil };
 
-function drawSprite(context, asset, event, age) {
+function drawSprite(context, asset, event, age, poseFrame) {
   if (!asset) return;
-  const frame = spriteFrameAt(asset.clip, age, event.activeFor ?? event.lifetime);
+  const clip = event.playback && event.playback !== 'inherit' ? { ...asset.clip, playback: event.playback } : asset.clip;
+  const frame = poseFrame ? clip.frames[poseFrame - 1] : spriteFrameAt(clip, age, event.activeFor ?? event.lifetime);
   if (!frame) return;
   const { page, x, y, width, height, pivot } = frame;
   const scale = event.size / asset.extent;
@@ -197,7 +199,39 @@ function drawSprite(context, asset, event, age) {
   context.drawImage(asset.images[page], x, y, width, height, -pivot[0] * scale, -pivot[1] * scale, width * scale, height * scale);
 }
 
-export function drawCueEffects(canvas, plan, milliseconds, { transparent = false, anchors, sprites, camera, shake = true } = {}) {
+function drawMotion(context, motion, time, anchors, sprites) {
+  const pose = poseAt(motion, time);
+  const point = motion.target === 'attached' ? anchors?.[motion.anchor] ?? motion.origin : motion.origin;
+  context.save();
+  context.translate(point.x + pose.x, point.y + pose.y);
+  context.rotate(pose.angle * radians);
+  context.scale((motion.flip ? -1 : 1) * pose.scale / 100, pose.scale / 100);
+  if (motion.sprite) {
+    drawSprite(context, sprites?.get(motion.sprite), motion, Math.max(0, time - motion.poses[0].time), pose.frame);
+  } else {
+    const length = motion.size;
+    context.strokeStyle = '#102326';
+    context.lineWidth = length * 0.13;
+    context.fillStyle = motion.color;
+    context.beginPath();
+    context.moveTo(-length * 0.52, -length * 0.16);
+    context.lineTo(-length * 0.24, -length * 0.46);
+    context.lineTo(length * 0.35, -length * 0.42);
+    context.lineTo(length * 0.56, -length * 0.05);
+    context.lineTo(length * 0.2, length * 0.34);
+    context.lineTo(-length * 0.42, length * 0.31);
+    context.closePath();
+    context.fill();
+    context.stroke();
+    context.fillStyle = '#15353b';
+    context.fillRect(-length * 0.21, -length * 0.12, length * 0.59, length * 0.21);
+    context.fillStyle = '#fff4c9';
+    context.fillRect(length * 0.07, -length * 0.07, length * 0.23, length * 0.08);
+  }
+  context.restore();
+}
+
+export function drawCueEffects(canvas, plan, milliseconds, { transparent = false, anchors, sprites, camera, shake = true, showZones = false } = {}) {
   const context = canvas.getContext('2d');
   context.save();
   context.setTransform(canvas.width / plan.width, 0, 0, canvas.height / plan.height, 0, 0);
@@ -205,13 +239,16 @@ export function drawCueEffects(canvas, plan, milliseconds, { transparent = false
   const impact = impactAt(plan, milliseconds);
   const stats = visibilityAt(plan, impact.time, camera);
   if (shake && !transparent && (impact.offsetX || impact.offsetY)) context.translate(impact.offsetX, impact.offsetY);
+  for (const motion of plan.motions ?? []) if (motion.layer <= 0) drawMotion(context, motion, impact.time, anchors, sprites);
   for (const { event, age } of stats.visible) {
     const paint = painters[event.visual];
     const sprite = event.visual === 'sprite' ? sprites?.get(event.sprite) : undefined;
     if (!paint && !sprite) continue;
     const t = age / event.lifetime;
     context.save();
-    const anchor = event.follows && event.entity != null && anchors?.[event.entity];
+    const joint = event.follows && plan.joints?.get(event.entity);
+    const anchor = joint ? motionPoint(plan.motionByName.get(joint.motion), impact.time, joint, anchors)
+      : event.follows && event.entity != null && anchors?.[event.entity];
     const offsetX = anchor ? anchor.x - event.anchorX : 0;
     const offsetY = anchor ? anchor.y - event.anchorY : 0;
     context.translate(event.x + offsetX, event.y + offsetY);
@@ -223,6 +260,14 @@ export function drawCueEffects(canvas, plan, milliseconds, { transparent = false
     if (sprite) drawSprite(context, sprite, adjusted, age);
     else paint(context, adjusted, t, plan);
     context.restore();
+  }
+  for (const motion of plan.motions ?? []) if (motion.layer > 0) drawMotion(context, motion, impact.time, anchors, sprites);
+  if (showZones) for (const { role, x, y, radius } of motionZonesAt(plan, impact.time, anchors)) {
+    context.strokeStyle = { contact: '#ffbc8d', receiver: '#86ded1', sensor: '#c4abff' }[role];
+    context.lineWidth = 1.5;
+    context.beginPath();
+    context.arc(x, y, radius, 0, fullCircle);
+    context.stroke();
   }
   context.restore();
   return { active: stats.visible.length, total: stats.total, particles: stats.particles, omittedParticles: stats.omittedParticles };

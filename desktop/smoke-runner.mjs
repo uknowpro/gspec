@@ -119,6 +119,18 @@ try {
     assert.ok(Math.abs(wave.readInt16LE(byte) - expected.readInt16LE(byte)) <= 1, 'Runtime mix differs from the exported WAV');
   }
   console.log('Desktop visual and audio edits, variant reopen, PNG frames, stereo WAV, and runtime replay passed.');
+  const motionZip = await readFile(join(project, 'gspec-output', 'signal_relay.zip'));
+  const motionFiles = storedFiles(motionZip);
+  const motionFrames = JSON.parse(motionFiles.get('signal_relay.frames.json'));
+  const motionPlan = planRuntime(JSON.parse(motionFiles.get('signal_relay.vfx.json')));
+  assert.deepEqual(motionFrames.markers, [{ name: 'contact', timeMs: 1000 }]);
+  assert.equal(motionPlan.motions[0].poses.find(({ x }) => x === 0).time, 1000);
+  assert.equal(motionPlan.events.find(({ name }) => name === 'contact_tone').time, 1000);
+  assert.equal(motionPlan.impacts[0].at, 1000);
+  const motionStem = motionFiles.get('audio/stems/contact_tone.wav');
+  assert.ok(motionStem.subarray(44, 44 + 44100 * 4).every((sampleByte) => sampleByte === 0));
+  assert.ok(motionStem.subarray(44 + 44100 * 4, 44 + 44125 * 4).some((sampleByte) => sampleByte !== 0));
+  console.log('Editing a shared contact marker moved the pose, impact and WAV onset in the exported archive.');
 } finally {
   if (dirname(project) !== cache || !basename(project).startsWith('desktop-smoke-')) throw new Error('Unexpected smoke project path.');
   await rm(project, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });

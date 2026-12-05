@@ -42,6 +42,7 @@ const sampleGroups = {
   environment: ['환경', ['after_the_rain', 'load_test', 'window_hours']],
   interface: ['UI 피드백', ['puzzle_chain', 'screen_alert', 'board_feedback', 'window_hours']],
   audio: ['효과음', ['projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
+  motion: ['모션', ['signal_relay', 'counter_step', 'range_patterns']],
 };
 get('example-category').replaceChildren(new Option('전체', ''), ...Object.entries(sampleGroups).map(([key, [label]]) => new Option(label, key)));
 
@@ -314,7 +315,7 @@ function drawWaveform() {
 function drawPreview(canvas, plan) {
   if (!transparent) drawSampleScene(canvas, previewScene, origin, position);
   const stats = drawCueEffects(canvas, plan, position * 1000, { transparent, sprites: spriteAssets,
-    shake: !window.matchMedia('(prefers-reduced-motion: reduce)').matches });
+    shake: !window.matchMedia('(prefers-reduced-motion: reduce)').matches, showZones: get('show-zones').checked });
   if (get('show-origin').checked) {
     const context = canvas.getContext('2d');
     const sprite = plan.events.find((event) => event.id.startsWith(`${selectedCue}:`) && event.visual === 'sprite'
@@ -413,7 +414,14 @@ function updateTimeline() {
   });
   get('cue-markers').replaceChildren(...marks);
   drawLayerTracks({ tracks: get('layer-tracks'), markers: get('marker-track'), cues: effect ? variantCues(effect, activeVariant) : [],
-    timeline, duration, selection: selectedCue, sprites: spriteClipMap(spriteAssets), audioAssets, onCue: selectCue, seek: seekTime });
+    timeline, duration, selection: selectedCue, sprites: spriteClipMap(spriteAssets), audioAssets, onCue: selectCue, seek: seekTime,
+    onMarker(name, time) {
+      get('motion-markers').open = true;
+      get('motion-marker-name').value = name;
+      showMarkerTime();
+      seekTime(time, false);
+    },
+  });
   drawWaveform();
   render();
 }
@@ -480,8 +488,8 @@ function refreshPreview() {
 }
 
 async function loadSprites(generation) {
-  const paths = [...new Set([...(timeline?.events ?? []), ...(comparisonTimeline?.events ?? [])]
-    .filter(({ visual }) => visual === 'sprite').map(({ sprite }) => sprite))];
+  const paths = [...new Set([...(timeline?.events ?? []).map(({ sprite }) => sprite),
+    ...(comparisonTimeline?.events ?? []).map(({ sprite }) => sprite), ...(timeline?.motions ?? []).map(({ sprite }) => sprite)].filter(Boolean))];
   const missing = paths.filter((path) => !spriteAssets.has(path));
   preparingSprites = Boolean(missing.length);
   get('sprite-errors').value = '';
@@ -545,10 +553,13 @@ function updateControls() {
   get('loop-preview').setAttribute('aria-pressed', String(loopEnabled()));
   get('position-x').disabled = !valid;
   get('position-y').disabled = !valid || !timeline;
+  get('show-zones-field').hidden = !timeline?.zones?.length;
   get('previous-frame').disabled = !valid;
   get('next-frame').disabled = !valid;
   get('effect-color').disabled = !valid || activeVariant !== 'base' || !explicitColor();
-  get('export-assets').disabled = !valid || preparingAudio || preparingSprites || (timeline?.events.some(({ visual, sprite }) => visual === 'sprite' && !spriteAssets.has(sprite)) ?? false);
+  const missingSprite = timeline?.events.some(({ visual, sprite }) => visual === 'sprite' && !spriteAssets.has(sprite))
+    || timeline?.motions?.some(({ sprite }) => sprite && !spriteAssets.has(sprite));
+  get('export-assets').disabled = !valid || preparingAudio || preparingSprites || Boolean(missingSprite);
   get('sprite-use').disabled = !valid || !timeline || !loadedSprite;
   play.classList.toggle('playing', playing);
   get('play-label').textContent = playing ? '일시정지' : startAtBeginning ? '처음부터 재생' : '재생';
@@ -826,7 +837,25 @@ function compile(newDocument = false) {
   }
 
   showCueProperties();
+  showMotionMarkers();
   updateControls();
+}
+
+function showMotionMarkers() {
+  const selector = get('motion-marker-name');
+  const selected = selector.value;
+  const markers = valid ? effect.markers ?? [] : [];
+  get('motion-markers').hidden = !markers.length;
+  selector.replaceChildren(...markers.map(({ name }) => new Option(name)));
+  if (markers.some(({ name }) => name === selected)) selector.value = selected;
+  showMarkerTime();
+}
+
+function showMarkerTime() {
+  const selected = effect?.markers?.find(({ name }) => name === get('motion-marker-name').value);
+  const field = get('motion-marker-time');
+  field.value = selected?.at ?? '';
+  get('motion-marker-status').value = '';
 }
 
 function loopEnabled() {
@@ -967,7 +996,7 @@ async function describeExport() {
 }
 
 function mediaReferences(effect) {
-  const definitions = [...effect.cues, ...(effect.variants ?? []).map(({ overrides }) => overrides)];
+  const definitions = [...effect.cues, ...(effect.motions ?? []), ...(effect.variants ?? []).map(({ overrides }) => overrides)];
   return {
     spritePaths: new Set(definitions.map(({ sprite }) => sprite).filter(Boolean)),
     soundPaths: new Set(definitions.flatMap(({ sample, sampleSet }) => [sample, ...(sampleSet ?? [])]).filter(Boolean)),
@@ -1034,7 +1063,7 @@ async function runExport(event) {
     button.disabled = true;
     const media = current.timeline ? await runtimeMedia(current.effect, current.sprites, controller.signal) : { files: [] };
     const runtime = current.timeline ? serializeRuntime(current.effect, { ...current, ...media }) : undefined;
-    if (runtime?.spriteClips) layout.markers = runtimeMarkers(current.timeline, runtime.spriteClips);
+    if (runtime && (runtime.spriteClips || current.timeline.markers?.length)) layout.markers = runtimeMarkers(current.timeline, runtime.spriteClips);
     if (current.timeline && includeStems) {
       const { stems } = mixTimelineChannels(current.timeline, sampleRate, current.audioAssets, { includeStems: true });
       for (const [name, { left, right }] of stems) media.files.push({ name: `audio/stems/${name}.wav`, bytes: new Uint8Array(encodeWav(left, sampleRate, right)) });
@@ -1059,6 +1088,23 @@ async function runExport(event) {
 }
 
 source.addEventListener('input', compile);
+get('motion-marker-name').addEventListener('change', showMarkerTime);
+get('edit-motion-marker').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const marker = effect?.markers?.find(({ name }) => name === get('motion-marker-name').value);
+  const time = get('motion-marker-time').valueAsNumber;
+  if (!valid || !marker || !Number.isFinite(time)) return;
+  const next = writeStatementSetting(source.value, marker.line, 'at', `${time}ms`);
+  try {
+    parseSpec(next);
+    source.value = next;
+    source.dispatchEvent(new Event('input'));
+    seekTime(time / 1000, false);
+    get('motion-marker-status').value = `${marker.name} · ${time}ms 적용`;
+  } catch (error) {
+    get('motion-marker-status').value = error.message;
+  }
+});
 get('game-event-form').addEventListener('submit', (event) => {
   event.preventDefault();
   if (!timeline || !valid) return;
@@ -1231,6 +1277,7 @@ for (const id of ['position-x', 'position-y']) get(id).addEventListener('change'
   if (Number.isFinite(x) && Number.isFinite(y)) movePreview(x, y);
 });
 get('show-origin').addEventListener('change', render);
+get('show-zones').addEventListener('change', render);
 get('preview-zoom').addEventListener('change', updatePreviewZoom);
 function updatePreviewZoom() {
   const frame = get('preview-scroll');

@@ -7,9 +7,9 @@
 | Sheet | Equal-size frames packed left to right, row by row into one or more PNG pages. |
 | Strip | Horizontal PNG strips named `effect_stripN.png`, where `N` is the number of frames. |
 | Frames | One transparent PNG per sampled frame. |
-| `*.frames.json` | Frame page, rectangle, timestamp, display duration, shared pixel pivot, and scheduled sprite markers. |
+| `*.frames.json` | Frame page, rectangle, timestamp, display duration, shared pixel pivot, and scheduled sprite and timeline markers. |
 | `*.wav` | 16-bit PCM at 44.1 kHz. The mix is stereo when an audible layer has nonzero pan. |
-| `*.vfx.json` | Version 2 cue definitions, keys, impacts, variants, and the preview selection used for the baked assets. |
+| `*.vfx.json` | Version 2 cue definitions, keys, impacts, variants, optional motion layers and poses, and the preview selection used for the baked assets. |
 | `audio/stems/*.wav` | Optional per-layer contributions at the same offset, pan, and output scale as the main mix. |
 | `media/` | Sprite PNG pages and source WAV files. Runtime maps resolve project references to ZIP paths. |
 

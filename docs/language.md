@@ -23,6 +23,11 @@ effect puzzle_chain {
 | `key` | Named `cue`, `property`, cue-relative `at`, `value`, and optional `ease`. |
 | `impact` | Timeline `at`, optional visual `hold` in ms and preview `shake` in px. |
 | `variant` | `name`, named `cue`, and the settings to override. Use another row with the same name for another cue. |
+| `marker` | A unique `name` and timeline `at`. Cues and impacts can use `sync=@name`. |
+| `motion` | A named motion layer with an optional `sprite` path, `target`, `anchor`, `size`, `color`, `layer`, `flip`, and `playback`. |
+| `pose` | A `motion` name and either an absolute `at` or `sync=@marker` with a signed `offset`. Set `x`, `y`, `angle`, `scale`, `ease`, and an optional 1-based sprite `frame`. |
+| `joint` | A named attachment at local `x` and `y` on a `motion`. Use `target=attached anchor=<joint name>` on a cue. |
+| `zone` | A debug region with a name, `motion`, local position, `radius`, and `role=contact`, `receiver`, or `sensor`. Schedule it with `at` or `sync=@marker` and set its `lifetime`. |
 
 Numeric cue fields accept a literal with its unit or `$inputName`. Input values are clamped to the declared input range and the setting's range. For a count binding, zero suppresses the cue.
 
@@ -40,6 +45,26 @@ Cue keyframes animate `size`, `opacity`, `bloom`, `direction`, `gain`, and `pitc
 `overlap=stack` keeps all repeated instances. At the same target point, `restart` cuts the preceding instance and `ignore` keeps the preceding instance until it expires. The renderer keeps the newest active instances up to `visualLimit` (default 500). The mixer admits earlier starts up to `voiceLimit` (default 48), using conservative 5 ms occupancy windows, and normalizes peaks above 90%.
 
 See [Projectile Lab](../examples/projectile_lab.gspec) for a layered effect with keys, impact timing, and saved variants.
+
+## Motion and contact markers
+
+```text
+gspec 1
+effect relay_contact {
+  timeline length=1200ms
+  marker name=contact at=640ms
+  motion name=probe target=impact size=24px
+  pose motion=probe at=0ms x=-85px y=12px angle=-20deg scale=85%
+  pose motion=probe sync=@contact x=0px y=0px ease=out
+  pose motion=probe sync=@contact offset=220ms x=-18px y=12px ease=smooth
+  cue name=flash at=640ms sync=@contact target=impact visual=flash audio=bell
+  impact at=640ms sync=@contact hold=40ms shake=2px
+}
+```
+
+Moving `contact` changes the matching poses, the visual and audio cue, and the hit stop. The position offsets are relative to the motion target. Motion targets are `origin`, `impact`, `screen`, and `attached` with a named anchor. The first and last poses hold outside their interpolation range. A motion with a sprite uses that clip from its first pose time. The built-in probe makes motion visible without media. Choose **Signal Relay** in the editor and change **Motion Markers** to try the complete example. [Signal Relay](../examples/signal_relay.gspec)
+
+Set sprite playback to `once`, `hold`, `loop`, or `pingpong`, or inherit it from the sprite package. Passing a frame on a pose holds that cel until the next pose. A joint follows the pose translation, rotation, scale, and flip. Toggle the zone overlay in the preview settings to inspect scheduled contact regions. Runtime hosts can call `motionZonesAt` from `runtime/motion.mjs` to read active regions in scene coordinates.
 
 ## Sprite, audio, and game bindings
 

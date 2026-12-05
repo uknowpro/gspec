@@ -54,6 +54,14 @@ const ranges = {
   minStress: [0, 500, '%'],
   offsetX: [-2048, 2048, 'px'],
   offsetY: [-2048, 2048, 'px'],
+  offset: [-120000, 120000, 'ms'],
+  x: [-4096, 4096, 'px'],
+  y: [-4096, 4096, 'px'],
+  angle: [-360, 360, 'deg'],
+  scale: [1, 400, '%'],
+  frame: [1, 4096, ''],
+  layer: [-100, 100, ''],
+  radius: [1, 1024, 'px'],
   visualLimit: [1, 2000, ''],
   voiceLimit: [1, 128, ''],
   particleLimit: [1, 40000, ''],
@@ -82,10 +90,16 @@ const parameters = {
   variant: ['name', 'cue', ...cueSettings],
   key: ['cue', 'property', 'at', 'value', 'ease'],
   impact: ['at', 'hold', 'shake', 'sync'],
+  marker: ['name', 'at'],
+  motion: ['name', 'target', 'anchor', 'sprite', 'size', 'color', 'layer', 'playback', 'flip'],
+  pose: ['motion', 'at', 'sync', 'offset', 'x', 'y', 'angle', 'scale', 'frame', 'ease'],
+  joint: ['name', 'motion', 'x', 'y'],
+  zone: ['name', 'motion', 'x', 'y', 'radius', 'at', 'sync', 'lifetime', 'role'],
 };
 
-const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'priority']);
-const repeatable = new Set(['input', 'cue', 'variant', 'key', 'impact']);
+const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'priority', 'frame', 'layer']);
+const repeatable = new Set(['input', 'cue', 'variant', 'key', 'impact', 'marker', 'motion', 'pose', 'joint', 'zone']);
+const booleanSettings = new Set(['loop', 'sampleLoop', 'mute', 'throughWalls', 'flip']);
 const enumValues = {
   loop: ['true', 'false'],
   sampleLoop: ['true', 'false'],
@@ -95,6 +109,9 @@ const enumValues = {
   material: ['any', ...materials],
   tileMaterial: ['any', ...materials],
   throughWalls: ['true', 'false'],
+  flip: ['true', 'false'],
+  playback: ['inherit', 'once', 'hold', 'loop', 'pingpong'],
+  role: ['contact', 'receiver', 'sensor'],
   facing: ['absolute', 'relative', 'surface'],
   contact: ['any', ...contactKinds],
   overlap: ['stack', 'restart', 'ignore'],
@@ -110,6 +127,10 @@ const optional = {
   timeline: { loop: false, seed: 1 },
   key: { ease: 'linear' },
   impact: { hold: 0, shake: 0, sync: null },
+  motion: { target: 'origin', anchor: null, sprite: null, size: 28, color: '#82DED1', layer: 0, playback: 'inherit', flip: false },
+  pose: { sync: null, offset: 0, x: 0, y: 0, angle: 0, scale: 100, frame: null, ease: 'linear' },
+  joint: { x: 0, y: 0 },
+  zone: { x: 0, y: 0, radius: 10, at: 0, sync: null, lifetime: 100, role: 'contact' },
   cue: { name: '', every: 0, count: 1, target: 'origin', visual: 'none', audio: 'none', color: '#C4ABFF', lifetime: 280,
     size: 16, opacity: 100, spread: 40, gain: 80, pitch: null, sample: null, blend: 'auto', thickness: null, trailLength: null,
     bloom: null, amount: 17, direction: 0, cone: 360, speedMin: null, speedMax: null, gravity: null, spin: 0, lifeSpread: 0, shape: 'streak',
@@ -163,8 +184,8 @@ function parseValue(key, value, line, column, allowReference = false) {
     throw invalid('sprite에는 sprites/<이름>.sprite.json을 입력하세요.');
   }
   if (key === 'sync') {
-    if (/^[a-z][\w-]*\.[a-z][\w-]*$/i.test(value)) return value;
-    throw invalid('sync에는 cue.marker를 입력하세요.');
+    if (/^(?:[a-z][\w-]*\.[a-z][\w-]*|@[a-z][\w-]*)$/i.test(value)) return value;
+    throw invalid('sync에는 cue.marker 또는 @marker를 입력하세요.');
   }
   if (key === 'sampleSet') {
     const list = value.split(',');
@@ -176,14 +197,14 @@ function parseValue(key, value, line, column, allowReference = false) {
     throw invalid('sample에는 프로젝트 기준 WAV 경로를 입력하세요.');
   }
   if (key === 'value') return value;
-  if (key === 'name' || key === 'cue' || key === 'when' || key === 'anchor' || key === 'speaker') {
+  if (['name', 'cue', 'when', 'anchor', 'speaker', 'motion'].includes(key)) {
     if (/^[a-z][\w-]*$/i.test(value)) return value;
     throw invalid('name에는 영문으로 시작하는 식별자를 입력하세요.');
   }
 
   if (enumValues[key]) {
     if (!enumValues[key].includes(value)) throw invalid(`${key}: ${enumValues[key].join(', ')}`);
-    return ['loop', 'sampleLoop', 'mute', 'throughWalls'].includes(key) ? value === 'true' : value;
+    return booleanSettings.has(key) ? value === 'true' : value;
   }
 
   if (allowReference && Object.hasOwn(ranges, key) && reference.test(value)) return value;
@@ -252,6 +273,11 @@ export function parseSpec(source) {
   const variants = [];
   const keys = [];
   const impacts = [];
+  const markers = new Map();
+  const motions = new Map();
+  const poses = [];
+  const joints = new Map();
+  const zones = new Map();
   for (const { name: command, line, assignments } of commands) {
     const expected = Object.hasOwn(parameters, command) ? parameters[command] : undefined;
     if (!expected) throw new SpecError(line, `지원하는 명령은 ${Object.keys(parameters).join(', ')}입니다. 입력값: ${command}`);
@@ -270,7 +296,7 @@ export function parseSpec(source) {
     }
 
     const resolved = { ...optional[command], ...values };
-    const required = { variant: ['name', 'cue'], timeline: ['length'] }[command] ?? expected;
+    const required = { variant: ['name', 'cue'], timeline: ['length'], pose: ['motion'] }[command] ?? expected;
     const missing = required.filter((key) => !Object.hasOwn(resolved, key));
     if (missing.length) throw new SpecError(line, `${missing.join(', ')} 값을 입력하세요.`);
 
@@ -291,13 +317,22 @@ export function parseSpec(source) {
       keys.push({ ...resolved, value: parseValue(resolved.property, resolved.value, line, 1), line });
     } else if (command === 'impact') {
       impacts.push({ ...resolved, line });
+    } else if (['marker', 'motion', 'joint', 'zone'].includes(command)) {
+      const definitions = { marker: markers, motion: motions, joint: joints, zone: zones }[command];
+      if (definitions.has(resolved.name)) throw new SpecError(line, `이미 정의된 ${command}입니다: ${resolved.name}`);
+      definitions.set(resolved.name, { ...resolved, line });
+    } else if (command === 'pose') {
+      if (Object.hasOwn(resolved, 'at') === Boolean(resolved.sync)) throw new SpecError(line, 'pose에는 at 또는 sync 중 하나가 필요합니다.');
+      if (resolved.sync && !resolved.sync.startsWith('@')) throw new SpecError(line, 'pose의 sync에는 @marker를 입력하세요.');
+      if (!resolved.sync && resolved.offset) throw new SpecError(line, 'offset은 sync와 함께 사용하세요.');
+      poses.push({ ...resolved, line });
     } else {
       effect[command] = resolved;
     }
   }
 
-  if (cues.length || effect.timeline || keys.length || impacts.length || variants.length) {
-    if (!effect.timeline || !cues.length) throw new SpecError(footer.number, 'timeline과 하나 이상의 cue가 필요합니다.');
+  if (cues.length || effect.timeline || keys.length || impacts.length || variants.length || markers.size || motions.size || poses.length || joints.size || zones.size) {
+    if (!effect.timeline || !(cues.length || motions.size)) throw new SpecError(footer.number, 'timeline과 하나 이상의 cue 또는 motion이 필요합니다.');
     if ((effect.timeline.lodFar ?? 0) > 0 && (effect.timeline.lodNear ?? 0) >= effect.timeline.lodFar) {
       throw new SpecError(commands.find(({ name }) => name === 'timeline').line, 'lodNear는 lodFar보다 가까워야 합니다.');
     }
@@ -332,6 +367,10 @@ export function parseSpec(source) {
     }
     if (variants.length) effect.variants = variants;
     for (const item of [...cues, ...variants.map(({ overrides, line }) => ({ ...overrides, line })), ...impacts]) {
+      if (item.sync?.startsWith('@')) {
+        if (!markers.has(item.sync.slice(1))) throw new SpecError(item.line, `마커를 찾을 수 없습니다: ${item.sync}`);
+        continue;
+      }
       const sourceName = item.sync?.split('.')[0];
       if (sourceName && (!namedCues.has(sourceName) || sourceName === item.name)) {
         throw new SpecError(item.line, `동기화에 사용할 레이어를 찾을 수 없습니다: ${sourceName}`);
@@ -339,6 +378,42 @@ export function parseSpec(source) {
     }
     effect.inputs = inputs;
     effect.cues = cues;
+    for (const marker of markers.values()) {
+      if (marker.at >= effect.timeline.length) throw new SpecError(marker.line, '마커는 타임라인 종료보다 앞서야 합니다.');
+    }
+    const poseTimes = new Map();
+    for (const pose of poses) {
+      if (!motions.has(pose.motion)) throw new SpecError(pose.line, `모션을 찾을 수 없습니다: ${pose.motion}`);
+      if (pose.frame && !motions.get(pose.motion).sprite) throw new SpecError(pose.line, 'frame에는 스프라이트 모션이 필요합니다.');
+      const marker = pose.sync && markers.get(pose.sync.slice(1));
+      if (pose.sync && !marker) throw new SpecError(pose.line, `마커를 찾을 수 없습니다: ${pose.sync}`);
+      const at = marker ? marker.at + pose.offset : pose.at;
+      if (at < 0 || at > effect.timeline.length) throw new SpecError(pose.line, '포즈가 타임라인 범위를 벗어났습니다.');
+      const times = poseTimes.get(pose.motion) ?? new Set();
+      if (times.has(at)) throw new SpecError(pose.line, `같은 시점에 포즈가 이미 있습니다: ${at}ms`);
+      times.add(at);
+      poseTimes.set(pose.motion, times);
+    }
+    for (const motion of motions.values()) {
+      if (!['origin', 'impact', 'attached', 'screen'].includes(motion.target)) throw new SpecError(motion.line, '지원하지 않는 모션 기준점입니다.');
+      if (motion.target === 'attached' && !motion.anchor) throw new SpecError(motion.line, 'target=attached에는 anchor가 필요합니다.');
+      if (!poseTimes.has(motion.name)) throw new SpecError(motion.line, '모션에는 하나 이상의 pose가 필요합니다.');
+    }
+    for (const item of [...joints.values(), ...zones.values()]) {
+      if (!motions.has(item.motion)) throw new SpecError(item.line, `모션을 찾을 수 없습니다: ${item.motion}`);
+    }
+    for (const zone of zones.values()) {
+      const marker = zone.sync && markers.get(zone.sync.slice(1));
+      if (zone.sync && (!zone.sync.startsWith('@') || !marker)) throw new SpecError(zone.line, 'zone의 sync에는 등록된 @marker가 필요합니다.');
+      if ((marker?.at ?? zone.at) >= effect.timeline.length) throw new SpecError(zone.line, 'zone은 타임라인 종료보다 앞서야 합니다.');
+    }
+    if (markers.size) effect.markers = [...markers.values()];
+    if (motions.size) {
+      effect.motions = [...motions.values()];
+      effect.poses = poses;
+    }
+    if (joints.size) effect.joints = [...joints.values()];
+    if (zones.size) effect.zones = [...zones.values()];
     const keyTimes = new Set();
     for (const key of keys) {
       if (!namedCues.has(key.cue)) throw new SpecError(key.line, `키프레임 레이어를 찾을 수 없습니다: ${key.cue}`);

@@ -19,6 +19,7 @@ export const examples = {
   screen_alert: { title: '상태와 경보', description: '완료, 긴급 알림, 회의 전환을 화면 좌표에 배치합니다.', scene: 'puzzle', poster: 879 },
   board_feedback: { title: '보드게임 피드백', description: '착수, 금수, 승리선에 서로 다른 시각·사운드 신호를 보냅니다.', scene: 'board', poster: 1130 },
   window_hours: { title: '창가의 대화와 시간대', description: '화자 강조와 화면 전환에 맞춰 빗소리와 실내 환경음을 넘깁니다.', scene: 'dialogue', poster: 1300 },
+  signal_relay: { title: '신호 중계소', description: '정비 드론의 접촉 시점을 바꿔 모션·섬광·효과음·히트스톱을 함께 조정합니다.', scene: 'relay', poster: 1020 },
 };
 
 const mineTiles = Array.from({ length: 15 * 7 }, (_, index) => {
@@ -38,7 +39,7 @@ export function sampleScene(effect, origin) {
   })) : [4, 9, 17, 23, 27].map((index) => ({
     id: `target-${index}`, x: index * tile + 6, y: ground[index] - 12,
   }));
-  const impact = scene === 'range' ? { x: 155 + origin * 6, y: 98 }
+  const impact = scene === 'relay' ? { x: 226, y: 92 } : scene === 'range' ? { x: 155 + origin * 6, y: 98 }
     : scene === 'mine' ? { x: origin * tile + 6, y: 119 } : { x: origin * tile + 6, y: 115 };
   return {
     scene, width: 360, height: 200, entities,
@@ -47,7 +48,7 @@ export function sampleScene(effect, origin) {
     ...(scene === 'bridge' && { surfaceNormal: { x: 0, y: -1 }, impactSpeed: 240, stressRatio: 0.98, anchors: { joint: impact } }),
     ...(scene === 'board' && { boardLine, anchors: { cell: boardCell } }),
     ...(scene === 'dialogue' && { sceneId: 'window_room', anchors: { left: { x: 87, y: 101 }, right: { x: 273, y: 101 } } }),
-    origin: scene === 'range' ? { x: 60, y: 103 }
+    origin: scene === 'relay' ? { x: 66, y: 111 } : scene === 'range' ? { x: 60, y: 103 }
       : scene === 'crowd' ? { x: origin * tile + 6, y: 112 }
       : scene === 'puzzle' ? { x: 180 + (origin - 15) * tile, y: 102 }
       : { x: origin * tile + 6, y: ground[origin] - 2 },
@@ -214,7 +215,41 @@ function dialogueScene(canvas, preview, time) {
   rectangle(context, '#414858', 38, 170, 192, 2);
 }
 
+function relayScene(canvas, preview, time) {
+  const context = canvas.getContext('2d');
+  context.setTransform(canvas.width / 360, 0, 0, canvas.height / 200, 0, 0);
+  const backdrop = context.createLinearGradient(0, 0, 0, 200);
+  backdrop.addColorStop(0, '#142232');
+  backdrop.addColorStop(1, '#091820');
+  rectangle(context, backdrop, 0, 0, 360, 200);
+  for (let x = 4; x < 360; x += 28) rectangle(context, '#243a48', x, 26, 1, 119);
+  for (let y = 26; y <= 145; y += 17) rectangle(context, '#243a48', 0, y, 360, 1);
+  rectangle(context, '#2f5363', 0, 142, 360, 5);
+  rectangle(context, '#1f3542', 0, 147, 360, 16);
+  rectangle(context, '#0b2029', 0, 163, 360, 37);
+  for (let x = 20; x < 360; x += 57) {
+    rectangle(context, '#33515a', x, 158, 32, 2);
+    rectangle(context, '#52828b', x + 2, 152, 6, 2);
+  }
+  const { x, y } = preview.impact;
+  context.strokeStyle = '#6ba2a6';
+  context.lineWidth = 1.5;
+  context.beginPath();
+  context.moveTo(x, y + 27);
+  context.lineTo(x, 142);
+  context.lineTo(x + 36, 142);
+  context.stroke();
+  rectangle(context, '#1f4a58', x - 10, y - 30, 34, 56);
+  rectangle(context, '#2d6372', x - 7, y - 27, 28, 50);
+  rectangle(context, '#0e2736', x - 2, y - 17, 18, 34);
+  for (let i = 0; i < 3; i++) rectangle(context, Math.floor(time * 4) % 3 === i ? '#f4cd87' : '#799e91', x + 2, y - 10 + i * 8, 10, 2);
+}
+
 export function drawSampleScene(canvas, preview, origin, time) {
+  if (preview.scene === 'relay') {
+    relayScene(canvas, preview, time);
+    return;
+  }
   if (preview.scene === 'dialogue') {
     dialogueScene(canvas, preview, time);
     return;

@@ -9,17 +9,21 @@ export function serializeRuntime(effect, { variant = 'base', inputs = {}, scene 
     cues: effect.cues.map(withoutSourceLine), keyframes: (effect.keyframes ?? []).map(withoutSourceLine),
     impacts: (effect.impacts ?? []).map(withoutSourceLine), variants: (effect.variants ?? []).map(withoutSourceLine),
     selection: { variant, inputs, scene },
+    ...(effect.markers?.length && { markers: effect.markers.map(withoutSourceLine) }),
+    ...(effect.motions?.length && { motions: effect.motions.map(withoutSourceLine), poses: effect.poses.map(withoutSourceLine) }),
+    ...(effect.joints?.length && { joints: effect.joints.map(withoutSourceLine) }),
+    ...(effect.zones?.length && { zones: effect.zones.map(withoutSourceLine) }),
     ...(spriteClips && Object.keys(spriteClips).length > 0 && { spriteClips }),
     ...(spriteFiles && Object.keys(spriteFiles).length > 0 && { spriteFiles }),
     ...(audioFiles && Object.keys(audioFiles).length > 0 && { audioFiles }),
   };
 }
 
-export function runtimeMarkers(plan, clips) {
-  return plan.events.flatMap((event) => (clips[event.sprite]?.markers ?? [])
+export function runtimeMarkers(plan, clips = {}) {
+  const spriteMarkers = plan.events.flatMap((event) => (clips[event.sprite]?.markers ?? [])
     .filter(({ time }) => time < event.activeFor && event.time + time < plan.duration)
-    .map(({ name, time }) => ({ name, cue: event.name, event: event.id, timeMs: event.time + time })))
-    .sort((a, b) => a.timeMs - b.timeMs);
+    .map(({ name, time }) => ({ name, cue: event.name, event: event.id, timeMs: event.time + time })));
+  return [...(plan.markers ?? []), ...spriteMarkers].sort((a, b) => a.timeMs - b.timeMs);
 }
 
 export function planRuntime(payload, { scene, event, inputs = {}, variant = payload.selection?.variant ?? 'base' } = {}) {

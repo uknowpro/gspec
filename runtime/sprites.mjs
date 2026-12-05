@@ -1,6 +1,6 @@
 export const spriteLimits = Object.freeze({ pages: 64, frames: 4096, dimension: 8192, duration: 120000 });
 export const spriteBlends = ['normal', 'add', 'screen', 'multiply'];
-export const spritePlayback = ['once', 'hold', 'loop', 'staged'];
+export const spritePlayback = ['once', 'hold', 'loop', 'staged', 'pingpong'];
 const identifier = /^[a-z][\w-]*$/i;
 
 function requireValue(condition, path) {
@@ -74,6 +74,14 @@ export function spriteFrameAt(clip, milliseconds, lifetime = Infinity) {
 
 function spriteTimeAt(clip, age, lifetime) {
   if (clip.playback === 'loop') return age % clip.duration;
+  if (clip.playback === 'pingpong') {
+    if (clip.frames.length < 3) return age % clip.duration;
+    const first = clip.frames[0].duration;
+    const last = clip.frames.at(-1).duration;
+    const cycle = clip.duration * 2 - first - last;
+    const time = age % cycle;
+    return time < clip.duration ? time : clip.duration * 2 - last - time - Number.EPSILON * clip.duration;
+  }
   if (clip.playback !== 'staged') return age;
   const start = clip.frames[clip.loopRange.from].start;
   const end = clip.frames[clip.loopRange.to + 1].start;

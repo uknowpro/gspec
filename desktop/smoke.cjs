@@ -150,6 +150,50 @@ async function verifyEditor(window) {
   })()`);
   if (!restored) throw new Error('The desktop workspace did not restore its file, layer, zoom, and panel width.');
   console.log(JSON.stringify(result));
+  await verifyMotion(window);
+}
+
+async function verifyMotion(window) {
+  const result = await window.webContents.executeJavaScript(String.raw`
+    (async () => {
+      const get = (id) => document.getElementById(id);
+      const waitFor = async (predicate, name) => {
+        const deadline = performance.now() + 7000;
+        while (!predicate()) {
+          if (performance.now() > deadline) throw new Error('Motion review timed out: ' + name);
+          await new Promise((resolve) => setTimeout(resolve, 35));
+        }
+      };
+      const picker = get('example-picker');
+      picker.value = 'signal_relay';
+      picker.dispatchEvent(new Event('change'));
+      await waitFor(() => get('filename').textContent === 'signal_relay.gspec' && !get('export-assets').disabled, 'open the original sample');
+      const marker = get('marker-track').querySelector('[title^="contact"]');
+      marker.click();
+      const time = get('motion-marker-time');
+      if (time.value !== '920') throw new Error('The named marker did not open its editable time.');
+      time.value = '1000';
+      get('edit-motion-marker').requestSubmit();
+      if (!get('source').value.includes('marker name=contact at=1000ms') || get('scrub').value !== '1') {
+        throw new Error('The marker edit did not update the source and seek the preview.');
+      }
+      const poses = get('layer-tracks').querySelectorAll('.pose-marker');
+      if (![...poses].some((pose) => pose.title.endsWith('1000 ms'))) throw new Error('The contact pose did not move.');
+      get('export-assets').click();
+      const form = get('export-form');
+      form.elements.width.value = '120';
+      form.elements.height.value = '70';
+      form.elements.fps.value = '10';
+      form.elements.stems.checked = true;
+      form.dispatchEvent(new Event('input'));
+      await waitFor(() => !get('export-run').disabled && get('export-list').textContent.includes('audio/stems/contact_tone.wav'), 'inspect the contact stem');
+      form.requestSubmit();
+      await waitFor(() => get('export-status').value.includes('완료'), 'export motion');
+      return { motion: get('export-status').value };
+    })().catch((error) => ({ error: error.stack || error.message }))
+  `);
+  if (result.error) throw new Error(result.error);
+  console.log(JSON.stringify(result));
 }
 
 module.exports = { verifyEditor };

@@ -185,6 +185,7 @@ summary { min-height: 27px; align-content: center; }
 .lane-region[data-kind="audio"]::after { border-color: #a0e6cb; background: #387d65a0; }
 .lane-region[data-kind="mixed"]::after { background: linear-gradient(#7656aabf 49%, #387d65bd 50%); }
 .lane-marker::after { inset: 6px auto 6px 12px; border-color: #ffba80; background: #9c694a9c; }
+.pose-marker::after { inset: 9px auto 9px 10px; width: 8px; border: 0; background: #86ded1; transform: rotate(45deg); }
 .lane-region[aria-pressed="true"]::after, .lane-marker:hover::after { border-color: #ffe1a8; box-shadow: inset 0 0 0 1px #ffe1a8; }
 .lane-region:focus-visible, .lane-marker:focus-visible { outline-offset: -2px; }
 .lane-track[data-inactive] { opacity: .55; }

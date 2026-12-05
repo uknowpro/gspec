@@ -16,7 +16,7 @@ export function setCueSelection(container, index) {
   }
 }
 
-export function drawLayerTracks({ tracks, markers, cues, timeline, duration, selection, sprites, audioAssets, onCue, seek }) {
+export function drawLayerTracks({ tracks, markers, cues, timeline, duration, selection, sprites, audioAssets, onCue, seek, onMarker }) {
   tracks.replaceChildren();
   markers.replaceChildren();
   if (!timeline || !duration) return;
@@ -37,6 +37,24 @@ export function drawLayerTracks({ tracks, markers, cues, timeline, duration, sel
     } else layers.set(index, { start, end });
   }
   const rows = document.createDocumentFragment();
+  for (const motion of timeline.motions ?? []) {
+    const label = document.createElement('span');
+    label.className = 'track-label';
+    label.textContent = motion.name;
+    const track = document.createElement('div');
+    track.className = 'track lane-track';
+    for (const { time } of motion.poses) {
+      const key = document.createElement('button');
+      key.className = 'lane-marker pose-marker';
+      key.type = 'button';
+      key.style.left = `clamp(0px, calc(${percent(time)}% - 14px), calc(100% - 28px))`;
+      key.title = `${motion.name} 포즈 · ${Math.round(time)} ms`;
+      key.setAttribute('aria-label', key.title);
+      key.addEventListener('click', () => seek(time / 1000, false));
+      track.append(key);
+    }
+    rows.append(label, track);
+  }
   for (const [index, cue] of cues.entries()) {
     const name = cueName(cue, index);
     const lane = layers.get(index);
@@ -72,15 +90,19 @@ export function drawLayerTracks({ tracks, markers, cues, timeline, duration, sel
   }
   tracks.append(rows);
   setCueSelection(tracks, selection);
-  const events = [...timeline.impacts.map(({ at }) => ({ name: '타격', timeMs: at })), ...runtimeMarkers(timeline, sprites)];
-  for (const { name, timeMs } of events) {
+  const impacts = timeline.impacts.filter(({ at }) => !timeline.markers?.some(({ timeMs }) => timeMs === at));
+  const events = [...impacts.map(({ at }) => ({ name: '타격', timeMs: at })), ...runtimeMarkers(timeline, sprites)];
+  for (const { name, timeMs, cue } of events) {
     const marker = document.createElement('button');
     marker.type = 'button';
     marker.className = 'lane-marker';
     marker.style.left = `clamp(0px, calc(${percent(timeMs)}% - 14px), calc(100% - 28px))`;
     marker.title = `${name} · ${Math.round(timeMs)} ms`;
     marker.setAttribute('aria-label', marker.title);
-    marker.addEventListener('click', () => seek(timeMs / 1000));
+    marker.addEventListener('click', () => {
+      if (!cue && timeline.markers?.some((entry) => entry.name === name && entry.timeMs === timeMs)) onMarker(name, timeMs / 1000);
+      else seek(timeMs / 1000, false);
+    });
     markers.append(marker);
   }
 }

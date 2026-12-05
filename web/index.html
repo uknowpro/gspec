@@ -92,7 +92,7 @@
                 <label>프레임 <select data-frames></select></label>
                 <label>표시 시간 (ms) <input data-frame-duration type="number" min="1" step="any"></label>
                 <label>합성 <select data-sprite-blend><option>normal</option><option>add</option><option>screen</option><option>multiply</option></select></label>
-                <label>재생 <select data-sprite-playback><option>once</option><option>hold</option><option>loop</option><option>staged</option></select></label>
+                <label>재생 <select data-sprite-playback><option>once</option><option>hold</option><option>loop</option><option>staged</option><option>pingpong</option></select></label>
                 <button data-play-sprite class="button subtle compact" type="button">클립 재생</button>
                 <button data-compare-sprite class="button subtle compact" type="button" aria-pressed="false">원본 비교</button>
                 <button data-move-up class="button subtle compact" type="button">앞으로</button>
@@ -206,6 +206,7 @@
             <label>충돌 재질 <select id="preview-material" disabled></select></label>
             <label>게임 이벤트 <select id="preview-event" disabled></select></label>
             <label><input type="checkbox" id="show-origin"> 기준점 표시</label>
+            <label id="show-zones-field" hidden><input type="checkbox" id="show-zones"> 판정 영역 표시</label>
             <label>위치 X <input id="position-x" type="number" min="0" max="360" step="any"></label>
             <label>위치 Y <input id="position-y" type="number" min="0" max="200" step="any"></label>
           </div>
@@ -214,6 +215,15 @@
             <label>게임 이벤트 JSON <textarea id="game-event-input" rows="2" placeholder='{"event":"hit","material":"metal","strength":42}'></textarea></label>
             <button class="button subtle compact" type="submit">이벤트 적용</button>
             <output id="game-event-status" role="status"></output>
+          </form>
+        </details>
+        <details class="effect-inspector" id="motion-markers" open hidden>
+          <summary>모션 마커</summary>
+          <form id="edit-motion-marker" class="inspector-settings">
+            <label>마커 <select id="motion-marker-name"></select></label>
+            <label>시간 (ms) <input id="motion-marker-time" type="number" min="0" step="any" required></label>
+            <button class="button outline compact" type="submit">시간 적용</button>
+            <output id="motion-marker-status" role="status"></output>
           </form>
         </details>
         <details class="effect-inspector" id="layer-panel" open hidden>

@@ -1,0 +1,30 @@
+// An original maintenance drone restores power to a relay.
+gspec 1
+effect signal_relay {
+  timeline length=2300ms seed=931 visualLimit=90 voiceLimit=12 particleLimit=380
+  marker name=contact at=920ms
+  motion name=probe target=impact size=34px color=#82DED1
+  pose motion=probe at=0ms x=-160px y=30px angle=-4deg scale=90%
+  pose motion=probe sync=@contact offset=-430ms x=-142px y=8px angle=-14deg scale=95% ease=smooth
+  pose motion=probe sync=@contact offset=-180ms x=-75px y=-13px angle=16deg scale=100% ease=in
+  pose motion=probe sync=@contact x=0px y=0px angle=-2deg scale=104% ease=out
+  pose motion=probe sync=@contact offset=180ms x=-13px y=14px angle=13deg scale=94% ease=out
+  pose motion=probe at=1900ms x=-36px y=20px angle=2deg scale=90% ease=smooth
+  joint name=probe_tip motion=probe x=12px y=-2px
+  zone name=probe_sensor motion=probe x=12px y=-2px role=sensor radius=13px sync=@contact lifetime=72ms
+  impact at=920ms sync=@contact hold=48ms shake=2px
+  cue name=charge at=340ms target=impact color=#59C9CA visual=glow size=45px lifetime=620ms audio=whoosh gain=28%
+  cue name=core at=920ms sync=@contact target=impact visual=flash color=#FFF3BE size=33px lifetime=215ms blend=add
+  cue name=impulse at=920ms sync=@contact target=impact visual=ring color=#79E8D8 size=38px lifetime=540ms blend=add
+  cue name=contact_tone at=920ms sync=@contact target=impact audio=bell pitch=1190Hz gain=57% pan=22%
+  cue name=sparks at=920ms sync=@contact target=impact visual=particles color=#FBC88F amount=35 size=31px
+    direction=-40deg cone=260deg speedMin=35px/s speedMax=170px/s gravity=150px/s2 lifetime=570ms shape=streak blend=add
+  cue name=indicator at=920ms sync=@contact target=attached anchor=probe_tip visual=glow color=#FAE2AA size=9px lifetime=180ms blend=add
+  cue name=signal at=920ms sync=@contact target=line visual=ring audio=bell color=#78CFF5 size=16px lifetime=370ms
+    count=4 every=118ms spread=120px pitch=720Hz gain=24% opacity=65% blend=add
+  key cue=impulse property=size at=420ms value=102px ease=out
+  key cue=impulse property=opacity at=480ms value=0% ease=in
+  variant name=backup cue=impulse color=#FFD4A3 size=55px gain=50%
+  variant name=backup cue=contact_tone pitch=860Hz gain=66%
+  variant name=backup cue=signal color=#DDBDFC pitch=510Hz
+}
