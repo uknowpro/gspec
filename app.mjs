@@ -11,7 +11,7 @@ import { cueFields, keyProperties, materials, variantCues } from './spec.mjs';
 import { exportEffect, layoutFrames } from './export-assets.mjs';
 import { runtimeMarkers, serializeRuntime } from './runtime.mjs';
 import { drawSampleScene, examples, sampleScene } from './samples.mjs';
-import { decodeSpritePages, importSpriteFiles, replaceSpriteSource, spritePath, spriteStore } from './sprite-project.mjs';
+import { decodeSpritePages, importSpriteFiles, readPng, replaceSpriteSource, spritePath, spriteStore } from './sprite-project.mjs';
 import { spriteGenStates } from './sprite-gen.mjs';
 import { resolveSpriteEdit } from './sprites.mjs';
 import { spriteEditor } from './sprite-editor.mjs';
@@ -78,6 +78,34 @@ const projectFiles = projectEditor(source, (text) => {
   compile();
 });
 const sprites = spriteStore(projectFiles.hasProject);
+const toolForm = get('sprite-tool-form');
+toolForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const result = get('sprite-tool-status');
+  const submit = toolForm.querySelector('button[type=submit]');
+  if (submit.disabled) return;
+  const { mode, provider, prompt, reference: input } = toolForm.elements;
+  const reference = input.files[0];
+  if (reference && reference.size > 23 * 1024 * 1024) { result.value = 'PNG 파일은 23 MiB 이하여야 합니다.'; return; }
+  submit.disabled = true;
+  result.value = 'sprite-gen 실행 중';
+  try {
+    const image = reference ? await readPng(reference) : undefined;
+    const response = await fetch('/api/project/tools/sprite-gen', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: mode.value, provider: provider.value, prompt: prompt.value, image }) });
+    if (!response.ok) throw new Error((await response.text()).trim());
+    const data = new DataTransfer();
+    data.items.add(new File([await response.blob()], 'sprite-gen.png', { type: 'image/png' }));
+    const field = get('sprite-import').elements.files;
+    field.files = data.files;
+    field.dispatchEvent(new Event('change'));
+    result.value = 'PNG를 만들었습니다. 위에서 이름을 입력하고 가져오세요.';
+  } catch (error) {
+    result.value = error.message;
+  } finally {
+    submit.disabled = false;
+  }
+});
 const sequenceEditor = spriteEditor({
   element: get('sprite-editor'), store: sprites,
   onChange(path, data) {
@@ -939,6 +967,10 @@ try {
   reset.disabled = false;
   compile();
   await projectFiles.connect();
+  if (projectFiles.hasProject()) {
+    const tool = await fetch('/api/project/tools/sprite-gen').catch(() => null);
+    get('sprite-tool-form').hidden = !tool?.ok;
+  }
 } catch (error) {
   setStatus('error', error.message);
 } finally {

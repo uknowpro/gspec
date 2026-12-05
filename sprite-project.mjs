@@ -54,7 +54,7 @@ export function validateSpritePackage(data) {
   return { version: 1, clip, images: [...data.images], ...(data.edit && { edit: data.edit }) };
 }
 
-function readPng(file) {
+export function readPng(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(reader.error);

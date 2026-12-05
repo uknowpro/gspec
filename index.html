@@ -58,6 +58,14 @@
           <button id="sprite-use" class="button outline compact" type="button" disabled>현재 위치에 스프라이트 레이어 추가</button>
           <output id="sprite-status" role="status"></output>
           <output id="sprite-errors" role="status"></output>
+          <form id="sprite-tool-form" class="inspector-settings" hidden>
+            <label>sprite-gen 작업 <select name="mode"><option value="cutout">로컬 배경 분리</option><option value="generate">외부 생성</option></select></label>
+            <label>원본 PNG <input name="reference" type="file" accept=".png"></label>
+            <label>외부 생성 제공자 <select name="provider"><option value="">선택</option><option>codex</option><option>openai</option><option>grok</option><option>higgsfield</option></select></label>
+            <label>생성 프롬프트 <textarea name="prompt" rows="2" maxlength="4096"></textarea></label>
+            <button class="button outline compact" type="submit">sprite-gen 실행</button>
+            <output id="sprite-tool-status" role="status"></output>
+          </form>
           <div id="sprite-editor">
             <form data-open-sprite class="inspector-settings">
               <label>스프라이트 편집 <input name="path" placeholder="sprites/burst.sprite.json" required></label>

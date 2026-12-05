@@ -7,3 +7,7 @@ Blend modes are `normal`, `add`, `screen`, and `multiply`. Playback is `once`, `
 In a project, imported assets are saved under `sprites/<name>.sprite.json`. The package holds the normalized descriptor and PNG page bytes. Select individual PNGs or a sheet with its JSON. The importer accepts a sprite-gen strip or a finalized sprite-gen atlas and a selected state.
 
 Add a package to an effect with `cue at=200ms visual=sprite sprite=sprites/burst.sprite.json size=80px lifetime=400ms`. The built-in Projectile Lab layers an additive sprite and ordinary alpha smoke with procedural effects and material-dependent audio.
+
+## Optional sprite-gen tool
+
+With sprite-gen installed separately, run `gspec serve --project <folder> --sprite-gen <absolute executable path>`. Electron reads the same path from `GSPEC_SPRITE_GEN` when it opens a project. The sprite inspector then offers local background cutout and image generation. Choose a provider explicitly for generation. Its account, network requests, and charges follow the configured provider. The resulting PNG enters the normal import form for review.

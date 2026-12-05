@@ -22,10 +22,12 @@ const maxSourceSize = 1 << 20
 const maxOutputSize = 128 << 20
 
 type project struct {
-	root   *os.Root
-	name   string
-	output string
-	mu     sync.Mutex
+	root      *os.Root
+	name      string
+	output    string
+	mu        sync.Mutex
+	spriteGen string
+	toolMu    sync.Mutex
 }
 
 func openProject(directory string) (*project, error) {
@@ -81,6 +83,8 @@ func (p *project) handler(fallback http.Handler) http.Handler {
 	router.HandleFunc("GET /api/project/audio", p.readAudio)
 	router.HandleFunc("GET /api/project/sprite", p.sprite)
 	router.HandleFunc("PUT /api/project/sprite", p.sprite)
+	router.HandleFunc("GET /api/project/tools/sprite-gen", p.spriteTool)
+	router.HandleFunc("POST /api/project/tools/sprite-gen", p.spriteTool)
 	router.HandleFunc("PUT /api/project/file", p.save)
 	router.HandleFunc("PUT /api/project/output", p.writeOutput)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
