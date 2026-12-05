@@ -1,11 +1,12 @@
-# GSpec 0.3.0
+# Motion, effects, and sound authoring
 
 GSpec authoring is available as a lightweight browser edition and an Electron desktop edition. Both use the same local Go host and `.gspec` language.
 
-- Import PNG sequences, sprite-gen strips, and atlas states. Reorder and trim frames, edit pivots and timing, and compare alpha blends over light and dark backgrounds.
-- Connect sprite markers to visual layers, sound and impact holds. Choose seeded audio takes, duck ambience, and preserve priority cues in crowded scenes.
-- Bind game events to terrain propagation, contact speed and normals, board coordinates, and dialogue anchors.
-- Ship transparent PNGs, WAV and optional stems with runtime media and metadata. Projectile Lab was checked in Unity and Godot.
-- The optional sprite-gen launcher uses a separately configured executable. The shared project format works in both editions.
+- Author motion states, interruption windows, sprite cels, and attached points. Compare authored movement with in-place playback and align both previews on a shared marker.
+- Coordinate motion, effects, sound, and camera cues with independent clocks. Edit tracks together, isolate comparison layers, and reuse named presets in the editor or batch exports.
+- Hold individual motions on impact, vary debris by surface, route waves through linked terrain, and composite offscreen fields behind foreground masks.
+- Choose audio takes and filters by distance, lower selected audio groups during priority cues, and export matched WAV stems.
+- Review local clips with timestamp-indexed frame stepping and CSV annotations. Try the original Relay Intercept demo for an end-to-end example.
+- Export transparent PNGs, attachment and frame data, WAV, and runtime JSON. The same Relay Intercept archive was imported in Unity and Godot.
 
 Existing `.gspec` files and version 1 runtime JSON remain readable. Download the package for your OS and architecture and compare it with `SHA256SUMS`. Ubuntu desktop uses a `.deb` installer. Desktop builds are unsigned.
