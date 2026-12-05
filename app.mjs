@@ -174,15 +174,16 @@ function updateTimeline() {
     tracks.style.setProperty('--impact', `${100 * cinematic.windup / 1000 / duration}%`);
     tracks.style.setProperty('--charge', `${100 * cinematic.windup / 1000 / visualDuration}%`);
   }
-  const marks = timeline ? effect.cues.map((cue, index) => {
+  const marks = timeline ? effect.cues.flatMap((cue, index) => {
     const event = timeline.events.find(({ id }) => id.startsWith(`${index}:`));
+    if (!event) return [];
     const marker = document.createElement('button');
     marker.type = 'button';
-    marker.style.left = `${100 * ((event?.time ?? 0) / 1000) / duration}%`;
+    marker.style.left = `${100 * event.time / 1000 / duration}%`;
     marker.setAttribute('aria-label', cue.name || `레이어 ${index + 1}`);
     marker.setAttribute('aria-pressed', String(index === selectedCue));
     marker.addEventListener('click', () => selectCue(index, true));
-    return marker;
+    return [marker];
   }) : [...new Set(storm?.strikes.map(({ time }) => time) ?? [])].slice(0, 160).map((time) => {
     const marker = document.createElement('i');
     marker.style.left = `${100 * time / duration}%`;
@@ -252,7 +253,8 @@ async function loadAudioAssets(generation) {
 function showPreviewFrame() {
   const cinematic = effect?.cinematic;
   startAtBeginning = Boolean(cinematic || timeline);
-  position = timeline ? Math.min(timeline.duration - 1, examples[effect.name]?.poster ?? (timeline.events[0]?.time ?? 0) + 75) / 1000
+  const poster = previewEvent ? undefined : examples[effect?.name]?.poster;
+  position = timeline ? Math.min(timeline.duration - 1, poster ?? (timeline.events[0]?.time ?? 0) + 75) / 1000
     : storm?.poster ?? (cinematic ? (cinematic.windup + cinematic.hitstop) / 1000 + 0.115 : 0);
   updateTimeline();
   updateControls();

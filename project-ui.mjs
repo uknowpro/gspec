@@ -55,10 +55,10 @@ export function projectEditor(source, loadSource) {
       const response = await request(path ? endpoint('file', path) : sample);
       const text = await response.text();
       activePath = path;
-      savedSource = text;
+      savedSource = text.replace(/\r\n?/g, '\n');
       revision = response.headers.get('ETag') ?? '';
       if (!path) samplePath = sample;
-      loadSource(text);
+      loadSource(savedSource);
       markDirty();
       announce(path || project?.name || '');
       return true;

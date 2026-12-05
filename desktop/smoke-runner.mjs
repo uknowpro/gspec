@@ -1,8 +1,12 @@
 import { spawn } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
+import { startBackend } from './backend.cjs';
+import { planRuntime } from '../runtime.mjs';
+import { mixTimelineChannels } from '../audio.mjs';
+import { encodeWav } from '../effect.mjs';
 
 const desktop = dirname(fileURLToPath(import.meta.url));
 const cache = resolve(desktop, '..', '.cache');
@@ -12,32 +16,89 @@ const bundle = join(desktop, 'out', `GSpec-${process.platform}-${process.arch}`)
 const executable = process.env.GSPEC_DESKTOP_EXECUTABLE ?? (process.platform === 'darwin'
   ? join(bundle, 'GSpec.app', 'Contents', 'MacOS', 'GSpec')
   : join(bundle, process.platform === 'win32' ? 'GSpec.exe' : 'GSpec'));
+const host = resolve(desktop, '..', 'dist', 'desktop-host', process.platform === 'win32' ? 'gspec.exe' : 'gspec');
+
+function storedFiles(archive) {
+  const files = new Map();
+  let offset = 0;
+  while (archive.readUInt32LE(offset) === 0x04034b50) {
+    assert.equal(archive.readUInt16LE(offset + 8), 0);
+    const size = archive.readUInt32LE(offset + 18);
+    const nameLength = archive.readUInt16LE(offset + 26);
+    const start = offset + 30 + nameLength + archive.readUInt16LE(offset + 28);
+    const name = archive.toString('utf8', offset + 30, offset + 30 + nameLength);
+    files.set(name, archive.subarray(start, start + size));
+    offset = start + size;
+  }
+  assert.equal(archive.readUInt32LE(offset), 0x02014b50);
+  return files;
+}
 
 try {
+  const fixture = await readFile(resolve(desktop, '..', 'puzzle_chain.gspec'), 'utf8');
+  await writeFile(join(project, 'crlf.gspec'), fixture.replace(/\r?\n/g, '\r\n'));
+  const portable = await startBackend(host);
+  try {
+    const paths = ['/', '/runtime.mjs', '/projectile_lab.gspec', '/api/project'];
+    const [page, runtime, sample, projectStatus] = await Promise.all(paths.map((path) =>
+      fetch(portable.origin + path, { signal: AbortSignal.timeout(5000) })));
+    assert.match(await page.text(), /id="variant-picker"/);
+    assert.match(await runtime.text(), /export function planRuntime/);
+    assert.match(await sample.text(), /effect projectile_lab/);
+    assert.equal(projectStatus.status, 404);
+    console.log('Portable Go host serves the shared editor and runs without a project.');
+  } finally {
+    portable.stop();
+  }
+
   await new Promise((resolve, reject) => {
     const child = spawn(executable, [], {
       windowsHide: true, stdio: 'inherit',
       env: { ...process.env, GSPEC_DESKTOP_SMOKE: '1', GSPEC_PROJECT: project },
     });
+    let timedOut = false;
     const timeout = setTimeout(() => {
+      timedOut = true;
       child.kill();
-      reject(new Error('Desktop smoke test timed out.'));
-    }, 25000);
+    }, 40000);
     child.once('error', (error) => { clearTimeout(timeout); reject(error); });
     child.once('exit', (code) => {
       clearTimeout(timeout);
-      if (code === 0) resolve();
+      if (timedOut) reject(new Error('Desktop smoke test timed out.'));
+      else if (code === 0) resolve();
       else reject(new Error(`Desktop smoke test exited with code ${code}.`));
     });
   });
   const code = await readFile(join(project, 'effects', 'desktop-smoke.gspec'), 'utf8');
-  const archive = await readFile(join(project, 'gspec-output', 'puzzle_chain.zip'));
-  assert.match(code, /effect puzzle_chain/);
-  assert.equal(archive.readUInt32LE(0), 0x04034b50);
-  assert.ok(archive.includes('puzzle_chain.frames.json'));
-  assert.ok(archive.includes('puzzle_chain.wav'));
-  console.log('Desktop project save and asset export passed.');
+  const stem = 'projectile_lab--review--metal';
+  const archive = await readFile(join(project, 'gspec-output', `${stem}.zip`));
+  assert.match(code, /effect projectile_lab/);
+  assert.match(code, /variant name=review cue=muzzle color=#00e1ff/);
+  assert.match(code, /variant name=review cue=report gain=57%/);
+  const files = storedFiles(archive);
+  const manifest = JSON.parse(files.get(`${stem}.frames.json`));
+  const payload = JSON.parse(files.get(`${stem}.vfx.json`));
+  const wave = files.get(`${stem}.wav`);
+  const image = files.get(manifest.pages[0].file);
+  assert.deepEqual(manifest.selection, { variant: 'review', material: 'metal', event: null });
+  assert.deepEqual(manifest.pivot, { x: 30, y: 52 });
+  assert.equal(manifest.frames.length, 25);
+  assert.equal(image.toString('ascii', 1, 4), 'PNG');
+  assert.equal(image.readUInt32BE(16), manifest.pages[0].width);
+  assert.equal(image.readUInt32BE(20), manifest.pages[0].height);
+  const plan = planRuntime(payload);
+  assert.equal(plan.events.find((event) => event.name === 'muzzle').color, '#00e1ff');
+  assert.ok(plan.events.some((event) => event.name === 'metal_chime'));
+  assert.ok(!plan.events.some((event) => event.name === 'stone_crack'));
+  assert.equal(wave.readUInt16LE(22), 2);
+  const mix = mixTimelineChannels(plan);
+  const expected = Buffer.from(encodeWav(mix.left, 44100, mix.right));
+  assert.equal(wave.length, expected.length);
+  for (let byte = 44; byte < wave.length; byte += 2) {
+    assert.ok(Math.abs(wave.readInt16LE(byte) - expected.readInt16LE(byte)) <= 1, 'Runtime mix differs from the exported WAV');
+  }
+  console.log('Desktop visual and audio edits, variant reopen, PNG frames, stereo WAV, and runtime replay passed.');
 } finally {
   if (dirname(project) !== cache || !basename(project).startsWith('desktop-smoke-')) throw new Error('Unexpected smoke project path.');
-  await rm(project, { recursive: true, force: true });
+  await rm(project, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
 }
