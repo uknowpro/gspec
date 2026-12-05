@@ -22,3 +22,5 @@ effect puzzle_chain {
 | `cue` | `at`, optional repeat `count` and `every`, target, visual, audio, and appearance. |
 
 `count` accepts an integer or `$inputName`. Visual cues can use a ring, flash, glow, particles, trail, arc, or bolt. Target selectors include origin, line, area, nearest, attached, screen, and terrain.
+
+Set `gain=70%` to adjust a cue's sound or `pitch=440Hz` for a bell. A project can reference a 16-bit mono or stereo PCM WAV with `audio=sample sample=audio/hit.wav`. Audio and visuals start at the same scheduled cue time.

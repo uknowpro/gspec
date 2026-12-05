@@ -5,6 +5,7 @@ import { drawStorm, planStorm, stormOrigin } from './storm.mjs';
 import { projectEditor } from './project-ui.mjs';
 import { planTimeline, playheadTime } from './timeline.mjs';
 import { drawCueEffects } from './visuals.mjs';
+import { decodePCM16Wav, mixTimelineAudio } from './audio.mjs';
 
 const get = (id) => document.getElementById(id);
 const source = get('source');
@@ -36,6 +37,10 @@ let audioContext;
 let volume;
 let player;
 let muted = false;
+const audioAssets = new Map();
+let audioLoad = 0;
+let preparingAudio = false;
+let sampleNotice = '';
 let transparent = false;
 let startAtBeginning = false;
 const projectFiles = projectEditor(source, (text) => {
@@ -157,7 +162,32 @@ function prepareScene() {
     terrain: ground.map((y, index) => ({ x: index * tile + 6, y })),
     entities: [4, 9, 17, 23, 27].map((index) => ({ id: `target-${index}`, x: index * tile + 6, y: ground[index] - 12 })),
   }) : undefined;
-  samples = timeline ? new Float32Array(0) : storm ? synthesizeStorm(effect, storm.strikes, sampleRate) : synthesizeEffect(effect, sampleRate);
+  samples = timeline ? mixTimelineAudio(timeline, sampleRate, audioAssets)
+    : storm ? synthesizeStorm(effect, storm.strikes, sampleRate) : synthesizeEffect(effect, sampleRate);
+  loadAudioAssets(++audioLoad);
+}
+
+async function loadAudioAssets(generation) {
+  const paths = [...new Set((timeline?.events ?? [])
+    .map(({ sample }) => sample).filter((path) => path && !audioAssets.has(path)))];
+  preparingAudio = paths.length > 0;
+  sampleNotice = '';
+  audioStatus.hidden = true;
+  if (!preparingAudio) return;
+  const results = await Promise.allSettled(paths.map(async (path) => {
+    const response = await fetch(`/api/project/audio?path=${encodeURIComponent(path)}`);
+    if (!response.ok) throw new Error(path);
+    audioAssets.set(path, decodePCM16Wav(await response.arrayBuffer()));
+  }));
+  if (generation !== audioLoad) return;
+  const missing = paths.filter((_, index) => results[index].status === 'rejected');
+  sampleNotice = missing.length ? `WAV 파일을 열 수 없습니다 · ${missing.join(', ')}` : '';
+  audioStatus.textContent = sampleNotice;
+  audioStatus.hidden = !sampleNotice;
+  preparingAudio = false;
+  samples = mixTimelineAudio(timeline, sampleRate, audioAssets);
+  updateTimeline();
+  updateControls();
 }
 
 function showPreviewFrame() {
@@ -170,8 +200,8 @@ function showPreviewFrame() {
 }
 
 function updateControls() {
-  play.disabled = !valid;
-  saveAudio.disabled = !valid || !samples?.length;
+  play.disabled = !valid || preparingAudio;
+  saveAudio.disabled = !valid || preparingAudio || !samples?.length;
   scrub.disabled = !valid;
   play.classList.toggle('playing', playing);
   get('play-label').textContent = playing ? '일시정지' : startAtBeginning ? '처음부터 재생' : '재생';
@@ -208,7 +238,7 @@ function compile() {
 }
 
 async function togglePlayback() {
-  if (!valid) return;
+  if (!valid || preparingAudio) return;
   if (playing) {
     stopPlayback();
     return;
@@ -219,9 +249,10 @@ async function togglePlayback() {
   playing = true;
   const currentRun = ++run;
   updateControls();
-  audioStatus.hidden = true;
+  audioStatus.textContent = sampleNotice;
+  audioStatus.hidden = !sampleNotice;
 
-  try {
+  if (samples.length) try {
     if (!audioContext) {
       audioContext = new AudioContext();
       volume = audioContext.createGain();
@@ -237,6 +268,7 @@ async function togglePlayback() {
       buffer.copyToChannel(samples, 0);
       player = audioContext.createBufferSource();
       player.buffer = buffer;
+      player.loop = Boolean(timeline?.loop);
       player.connect(volume);
       player.start(0, position);
     }

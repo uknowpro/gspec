@@ -78,6 +78,7 @@ func (p *project) handler(fallback http.Handler) http.Handler {
 	router.Handle("/", fallback)
 	router.HandleFunc("GET /api/project", p.list)
 	router.HandleFunc("GET /api/project/file", p.read)
+	router.HandleFunc("GET /api/project/audio", p.readAudio)
 	router.HandleFunc("PUT /api/project/file", p.save)
 	router.HandleFunc("PUT /api/project/output", p.writeOutput)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -152,6 +153,27 @@ func (p *project) read(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("ETag", revision(data))
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Write(data)
+}
+
+func (p *project) readAudio(w http.ResponseWriter, r *http.Request) {
+	name, err := projectPath(r.URL.Query().Get("path"))
+	if err != nil || !strings.EqualFold(filepath.Ext(name), ".wav") {
+		http.Error(w, "Expected a project-relative WAV path", http.StatusBadRequest)
+		return
+	}
+	file, err := p.root.Open(name)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() > maxOutputSize {
+		http.Error(w, "Could not read the WAV asset", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Content-Type", "audio/wav")
+	http.ServeContent(w, r, filepath.Base(name), info.ModTime(), file)
 }
 
 func (p *project) save(w http.ResponseWriter, r *http.Request) {

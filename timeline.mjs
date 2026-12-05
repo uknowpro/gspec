@@ -65,6 +65,7 @@ export function planTimeline(effect, scene = {}, values = {}) {
         fromX: cue.target === 'nearest' ? (targets[index - 1] ?? context.origin).x : point.x,
         fromY: cue.target === 'nearest' ? (targets[index - 1] ?? context.origin).y : point.y,
         visual: cue.visual, audio: cue.audio, size: cue.size, color: cue.color,
+        gain: cue.gain / 100, pitch: cue.pitch, sample: cue.sample,
         opacity: cue.opacity / 100, lifetime: loop ? Math.min(length, cue.lifetime) : cue.lifetime,
         seed: Math.floor(random() * 4294967296),
       });

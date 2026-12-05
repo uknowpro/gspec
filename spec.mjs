@@ -23,6 +23,8 @@ const ranges = {
   seed: [0, 4294967295, ''],
   opacity: [0, 100, '%'],
   spread: [0, 2048, 'px'],
+  gain: [0, 100, '%'],
+  pitch: [20, 5000, 'Hz'],
 };
 
 const parameters = {
@@ -32,7 +34,7 @@ const parameters = {
   storm: ['bolts', 'reach', 'stagger', 'forks'],
   input: ['name', 'default', 'min', 'max'],
   timeline: ['length', 'loop', 'seed'],
-  cue: ['name', 'at', 'every', 'count', 'target', 'visual', 'audio', 'color', 'lifetime', 'size', 'opacity', 'spread'],
+  cue: ['name', 'at', 'every', 'count', 'target', 'visual', 'audio', 'color', 'lifetime', 'size', 'opacity', 'spread', 'gain', 'pitch', 'sample'],
 };
 
 const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed']);
@@ -41,11 +43,11 @@ const enumValues = {
   loop: ['true', 'false'],
   target: ['origin', 'line', 'area', 'nearest', 'attached', 'screen', 'terrain'],
   visual: ['none', 'ring', 'flash', 'glow', 'particles', 'trail', 'arc', 'bolt'],
-  audio: ['none', 'impact', 'thunder', 'bell', 'rain', 'whoosh'],
+  audio: ['none', 'impact', 'thunder', 'bell', 'rain', 'whoosh', 'sample'],
 };
 const optional = {
   timeline: { loop: false, seed: 1 },
-  cue: { name: '', every: 0, count: 1, target: 'origin', visual: 'none', audio: 'none', color: '#C4ABFF', lifetime: 280, size: 16, opacity: 100, spread: 40 },
+  cue: { name: '', every: 0, count: 1, target: 'origin', visual: 'none', audio: 'none', color: '#C4ABFF', lifetime: 280, size: 16, opacity: 100, spread: 40, gain: 80, pitch: null, sample: null },
 };
 
 export class SpecError extends Error {
@@ -59,6 +61,10 @@ export class SpecError extends Error {
 
 function parseValue(key, value, line, column) {
   const invalid = (message) => new SpecError(line, message, column);
+  if (key === 'sample') {
+    if (/^[\w./-]+\.wav$/i.test(value) && !value.startsWith('/') && !value.split('/').some((part) => !part || part === '..')) return value;
+    throw invalid('sample에는 프로젝트 기준 WAV 경로를 입력하세요.');
+  }
   if (key === 'name') {
     if (/^[a-z][\w-]*$/i.test(value)) return value;
     throw invalid('name에는 영문으로 시작하는 식별자를 입력하세요.');
@@ -160,6 +166,7 @@ export function parseSpec(source) {
       inputs[name] = { min, max, default: fallback };
     } else if (command === 'cue') {
       if (resolved.visual === 'none' && resolved.audio === 'none') throw new SpecError(line, 'cue에는 시각 효과 또는 소리가 필요합니다.');
+      if (resolved.audio === 'sample' && !resolved.sample) throw new SpecError(line, 'audio=sample에는 sample 경로가 필요합니다.');
       cues.push({ ...resolved, line });
     } else {
       effect[command] = resolved;
