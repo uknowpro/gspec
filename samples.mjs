@@ -12,11 +12,13 @@ export const examples = {
   crowd_pulse: { title: '포위망 파동', description: '밀집한 대상에게 전격과 광역 파편이 겹칩니다.', scene: 'crowd', poster: 960 },
   material_lab: { title: '충돌 재질 실험실', description: '나무, 유리, 물, 돌에서 같은 충돌이 어떻게 달라지는지 확인합니다.', scene: 'surface', poster: 322, material: 'glass' },
   counter_step: { title: '반격과 연속 타격', description: '대시, 연속 타격, 반사, 마무리 타격의 박자와 정점을 비교합니다.', scene: 'targets', poster: 793 },
+  range_patterns: { title: '투사체 패턴', description: '단발, 연사, 관통, 범위 충돌을 변형으로 비교합니다.', scene: 'range', poster: 245 },
 };
 
 export function sampleScene(effect, origin) {
   const scene = examples[effect.name]?.scene ?? 'terrain';
-  const entities = scene === 'crowd' ? Array.from({ length: 34 }, (_, index) => ({
+  const entities = effect.name === 'range_patterns' ? [127, 177, 222].map((x, i) => ({ id: `receiver-${i}`, x, y: 103 }))
+    : scene === 'crowd' ? Array.from({ length: 34 }, (_, index) => ({
     id: `drone-${index}`, x: 25 + index * 73 % 308, y: 67 + index * 31 % 99,
   })) : [4, 9, 17, 23, 27].map((index) => ({
     id: `target-${index}`, x: index * tile + 6, y: ground[index] - 12,
@@ -94,6 +96,11 @@ function testChamber(canvas, preview) {
     rectangle(context, '#384356', 18, 107, 28, 20);
     rectangle(context, '#9ba8bd', 40, 101, 19, 4);
     rectangle(context, '#2e394a', 29, 126, 6, 17);
+    for (const entity of preview.entities.filter(({ id }) => id.startsWith('receiver-'))) {
+      rectangle(context, '#4d5e72', entity.x - 3, entity.y - 11, 6, 22);
+      rectangle(context, '#89a2b3', entity.x - 2, entity.y - 8, 1, 16);
+      rectangle(context, '#3c4858', entity.x, entity.y + 11, 2, 28);
+    }
     rectangle(context, '#343e4d', x + 2, y - 34, 25, 72);
     rectangle(context, surface, x, y - 29, 15, 60);
     rectangle(context, '#abb1bb', x, y - 27, 2, 55);
