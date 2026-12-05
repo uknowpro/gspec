@@ -138,5 +138,12 @@ export function projectEditor(source, loadSource) {
         .catch((error) => announce(error.message, true));
       return true;
     },
+    async saveBundle(filename, data, signal) {
+      if (!project) return false;
+      await request(endpoint('output', filename), { method: 'PUT', body: data, signal,
+        headers: { 'Content-Type': 'application/zip' } });
+      announce(`저장됨 · ${project.output}/${filename}`);
+      return true;
+    },
   };
 }

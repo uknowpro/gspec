@@ -217,8 +217,9 @@ func (p *project) save(w http.ResponseWriter, r *http.Request) {
 func (p *project) writeOutput(w http.ResponseWriter, r *http.Request) {
 	filename := r.URL.Query().Get("path")
 	local, err := projectPath(filename)
-	if err != nil || path.Base(filename) != filename || !strings.EqualFold(path.Ext(filename), ".wav") {
-		http.Error(w, "Expected a .wav output filename", http.StatusBadRequest)
+	extension := strings.ToLower(path.Ext(filename))
+	if err != nil || path.Base(filename) != filename || (extension != ".wav" && extension != ".zip") {
+		http.Error(w, "Expected a .wav or .zip output filename", http.StatusBadRequest)
 		return
 	}
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxOutputSize))

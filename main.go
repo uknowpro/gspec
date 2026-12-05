@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-//go:embed index.html styles.css app.mjs project-ui.mjs editor-tools.mjs effect.mjs spec.mjs timeline.mjs visuals.mjs audio.mjs terrain.mjs cinematic.mjs storm.mjs *.gspec
+//go:embed index.html styles.css app.mjs project-ui.mjs editor-tools.mjs effect.mjs spec.mjs timeline.mjs visuals.mjs audio.mjs export-assets.mjs terrain.mjs cinematic.mjs storm.mjs *.gspec
 var frontend embed.FS
 
 func main() {

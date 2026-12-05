@@ -23,4 +23,4 @@ Run `gspec serve --project /path/to/game` to open and save project-relative `.gs
 | `cinematic` | Optional windup, hit stop, shake, sparks, and afterglow |
 | `storm` | Optional strike count, reach, interval, and branch count |
 
-See [the lightning sample](thunder_domain.gspec), [the language reference](docs/language.md), and [the delivery plan](docs/roadmap.md).
+See [the lightning sample](thunder_domain.gspec), [the language reference](docs/language.md), [engine export instructions](docs/export.md), and [the delivery plan](docs/roadmap.md).

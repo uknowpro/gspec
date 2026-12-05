@@ -7,6 +7,7 @@ import { planTimeline, playheadTime } from './timeline.mjs';
 import { drawCueEffects } from './visuals.mjs';
 import { decodePCM16Wav, mixTimelineAudio } from './audio.mjs';
 import { completionAt, offsetAt, setFirstColor, stepFrame } from './editor-tools.mjs';
+import { exportEffect, layoutFrames } from './export-assets.mjs';
 
 const get = (id) => document.getElementById(id);
 const source = get('source');
@@ -47,6 +48,7 @@ let transparent = false;
 let startAtBeginning = false;
 let diagnostic;
 let inputValues = {};
+let exportJob;
 const projectFiles = projectEditor(source, (text) => {
   source.value = text;
   compile();
@@ -223,6 +225,7 @@ function updateControls() {
   get('previous-frame').disabled = !valid;
   get('next-frame').disabled = !valid;
   get('effect-color').disabled = !valid || !explicitColor();
+  get('export-assets').disabled = !valid || preparingAudio;
   play.classList.toggle('playing', playing);
   get('play-label').textContent = playing ? '일시정지' : startAtBeginning ? '처음부터 재생' : '재생';
 }
@@ -352,6 +355,66 @@ function download(data, type, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function exportLayout() {
+  const values = new FormData(get('export-form'));
+  const width = Number(values.get('width'));
+  const height = Number(values.get('height'));
+  return layoutFrames({
+    name: effect.name, width, height, duration, fps: Number(values.get('fps')), mode: values.get('mode'),
+    pivot: { x: Math.round((origin * tile + 6) / 360 * width), y: Math.round(ground[origin] / 200 * height) },
+  });
+}
+
+function describeExport() {
+  if (exportJob) return;
+  const output = get('export-status');
+  try {
+    const layout = exportLayout();
+    output.value = `${layout.frames.length}프레임 · PNG ${layout.pages.length}개 · 투명 배경`;
+  } catch (error) {
+    output.value = error.message;
+  }
+}
+
+async function runExport(event) {
+  event.preventDefault();
+  if (!valid || preparingAudio || exportJob) return;
+  const output = get('export-status');
+  const button = get('export-run');
+  const current = { effect, origin, samples, storm, timeline };
+  const options = { transparent: true };
+  const draw = (canvas, time) => {
+    if (current.timeline) drawCueEffects(canvas, current.timeline, time * 1000, options);
+    else if (current.storm) drawStorm(canvas, current.effect, current.storm, time, options);
+    else if (current.effect.cinematic) drawCinematic(canvas, current.effect, time, current.origin, options);
+    else drawTerrain(canvas, current.effect.pulse, time, current.origin, options);
+  };
+  const controller = new AbortController();
+  try {
+    const layout = exportLayout();
+    exportJob = controller;
+    button.disabled = true;
+    const runtime = current.timeline ? {
+      version: 1, name: current.effect.name, timeline: current.effect.timeline, inputs: current.effect.inputs,
+      cues: current.effect.cues.map(({ line, ...cue }) => cue),
+    } : undefined;
+    const archive = await exportEffect(layout, draw, {
+      audio: current.samples?.length ? encodeWav(current.samples, sampleRate) : undefined,
+      runtime,
+      signal: controller.signal,
+      progress: (completed, total) => { output.value = `렌더링 ${completed} / ${total}`; },
+    });
+    const name = `${layout.name}.zip`;
+    if (!await projectFiles.saveBundle(name, archive, controller.signal)) download(archive, 'application/zip', name);
+    output.value = `내보내기 완료 · ${name}`;
+  } catch (error) {
+    output.value = controller.signal.aborted ? '내보내기가 취소되었습니다.' : error.message;
+  } finally {
+    exportJob = undefined;
+    button.disabled = false;
+  }
+}
+
 source.addEventListener('input', compile);
 source.addEventListener('scroll', syncScroll);
 source.addEventListener('keydown', (event) => {
@@ -411,6 +474,21 @@ get('effect-volume').addEventListener('input', (event) => {
 get('effect-color').addEventListener('change', (event) => {
   source.value = setFirstColor(source.value, event.target.value);
   source.dispatchEvent(new Event('input'));
+});
+get('export-assets').addEventListener('click', () => {
+  describeExport();
+  get('export-dialog').showModal();
+});
+get('export-form').addEventListener('input', describeExport);
+get('export-form').addEventListener('submit', runExport);
+get('export-cancel').addEventListener('click', () => {
+  if (exportJob) exportJob.abort();
+  else get('export-dialog').close();
+});
+get('export-dialog').addEventListener('cancel', (event) => {
+  if (!exportJob) return;
+  event.preventDefault();
+  exportJob.abort();
 });
 for (const [button, direction] of [['previous-frame', -1], ['next-frame', 1]]) {
   get(button).addEventListener('click', () => {

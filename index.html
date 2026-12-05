@@ -15,6 +15,7 @@
       <span class="topbar-divider" aria-hidden="true"></span>
       <span class="product">에셋 스튜디오</span>
       <button class="button subtle top-action" id="save-spec" type="button">코드 저장 <span aria-hidden="true">↓</span></button>
+      <button class="button outline" id="export-assets" type="button" disabled>에셋 내보내기</button>
     </div>
   </header>
 
@@ -115,6 +116,28 @@
       <div>
         <button id="project-cancel" class="button subtle" type="button">취소</button>
         <button class="button primary" type="submit">저장</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="export-dialog" class="project-dialog">
+    <form id="export-form">
+      <h2>에셋 내보내기</h2>
+      <div class="export-settings">
+        <label>가로 <input type="number" name="width" min="16" max="2048" value="360" required></label>
+        <label>세로 <input type="number" name="height" min="16" max="2048" value="200" required></label>
+        <label>FPS <input type="number" name="fps" min="1" max="120" value="30" required></label>
+        <label>PNG 형식
+          <select name="mode">
+            <option value="sheet">격자 시트</option>
+            <option value="strip">가로 스트립</option>
+            <option value="frames">개별 프레임</option>
+          </select>
+        </label>
+      </div>
+      <output id="export-status" role="status"></output>
+      <div>
+        <button class="button subtle" id="export-cancel" type="button">취소</button>
+        <button class="button primary" id="export-run" type="submit">ZIP 생성</button>
       </div>
     </form>
   </dialog>
