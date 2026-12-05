@@ -86,5 +86,21 @@ export function resolveSpriteEdit(clip, edit) {
   });
   const markers = edit.frames.flatMap(({ source }, frame) => clip.markers.filter((marker) => marker.frame === source)
     .map((marker) => ({ ...marker, frame, offset: Math.min(marker.offset, frames[frame].duration - 1) })));
-  return normalizeSprite({ ...clip, frames, markers });
+  return normalizeSprite({ ...clip, frames, markers, blend: edit.blend ?? clip.blend });
+}
+
+export function inspectSpritePixels(rgba, width, height) {
+  let visible = 0;
+  let soft = 0;
+  let edge = 0;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const a = rgba[(y * width + x) * 4 + 3];
+      if (!a) continue;
+      visible++;
+      if (a < 64) soft++;
+      if (x === 0 || x === width - 1 || y === 0 || y === height - 1) edge++;
+    }
+  }
+  return { visible, soft, edge };
 }

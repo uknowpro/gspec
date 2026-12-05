@@ -1,4 +1,5 @@
-import { resolveSpriteEdit, spriteEditFor, spriteLimits } from './sprites.mjs';
+import { inspectSpritePixels, resolveSpriteEdit, spriteEditFor, spriteLimits } from './sprites.mjs';
+import { decodeSpritePages } from './sprite-project.mjs';
 
 export function spriteEditor({ element, store, onChange, onSave }) {
   const find = (selector) => element.querySelector(selector);
@@ -12,7 +13,45 @@ export function spriteEditor({ element, store, onChange, onSave }) {
   let selected = 0;
   let loading = 0;
   let saving = false;
+  let preview;
   const cropControls = [...panel.querySelectorAll('[data-crop]')];
+  const surface = find('[data-sprite-preview]');
+  const scratch = document.createElement('canvas');
+  const blending = { normal: 'source-over', add: 'lighter', screen: 'screen', multiply: 'multiply' };
+
+  function drawPreview(frame, blend) {
+    if (!preview) return;
+    const context = surface.getContext('2d');
+    const half = surface.width / 2;
+    const { page, x, y, width, height, pivot, flipX } = frame;
+    const scale = Math.min((half - 30) / width, (surface.height - 30) / height);
+    for (const [i, color] of ['#162132', '#e9e7e1'].entries()) {
+      const left = i * half;
+      context.save();
+      context.fillStyle = color;
+      context.fillRect(left, 0, half, surface.height);
+      context.beginPath();
+      context.rect(left, 0, half, surface.height);
+      context.clip();
+      context.translate(left + half / 2, surface.height / 2);
+      context.globalCompositeOperation = blending[blend];
+      context.imageSmoothingEnabled = false;
+      context.scale(flipX ? -1 : 1, 1);
+      context.drawImage(preview.images[page], x, y, width, height, -pivot[0] * scale, -pivot[1] * scale, width * scale, height * scale);
+      context.restore();
+      context.fillStyle = i ? '#1e2940' : '#b4c7df';
+      context.fillRect(left + half / 2 - 4, surface.height / 2, 9, 1);
+      context.fillRect(left + half / 2, surface.height / 2 - 4, 1, 9);
+    }
+    const sampling = Math.min(1, 128 / Math.max(width, height));
+    scratch.width = Math.max(1, Math.round(width * sampling));
+    scratch.height = Math.max(1, Math.round(height * sampling));
+    const pixels = scratch.getContext('2d', { willReadFrequently: true });
+    pixels.imageSmoothingEnabled = false;
+    pixels.drawImage(preview.images[page], x, y, width, height, 0, 0, scratch.width, scratch.height);
+    const { visible, soft, edge } = inspectSpritePixels(pixels.getImageData(0, 0, scratch.width, scratch.height).data, scratch.width, scratch.height);
+    find('[data-alpha-check]').value = `표본 ${scratch.width}×${scratch.height} · 표시 ${visible} · 약한 알파 ${soft} · 경계 접점 ${edge}`;
+  }
 
   function refresh() {
     panel.hidden = !record;
@@ -29,6 +68,8 @@ export function spriteEditor({ element, store, onChange, onSave }) {
     find('[data-flip]').checked = row.flipX ?? original.flipX;
     const crop = row.crop ?? [0, 0, original.width, original.height];
     cropControls.forEach((control, i) => { control.value = crop[i]; });
+    find('[data-sprite-blend]').value = clip.blend;
+    drawPreview(clip.frames[selected], clip.blend);
     find('[data-move-up]').disabled = selected === 0;
     find('[data-move-down]').disabled = selected + 1 === clip.frames.length;
     find('[data-duplicate]').disabled = clip.frames.length === spriteLimits.frames;
@@ -59,7 +100,13 @@ export function spriteEditor({ element, store, onChange, onSave }) {
     const generation = ++loading;
     try {
       const next = await store.load(nextPath);
-      if (generation !== loading) return;
+      const imageData = await decodeSpritePages(next.data);
+      if (generation !== loading) {
+        imageData.images.forEach((image) => image.close());
+        return;
+      }
+      preview?.images.forEach((image) => image.close());
+      preview = imageData;
       path = nextPath;
       record = next;
       edit = next.data.edit ?? spriteEditFor(next.data.clip);
@@ -95,6 +142,7 @@ export function spriteEditor({ element, store, onChange, onSave }) {
   find('[data-apply-crop]').addEventListener('click', () => change((next) => {
     next.frames[selected].crop = cropControls.map((control) => Number(control.value));
   }));
+  find('[data-sprite-blend]').addEventListener('change', (e) => change((next) => { next.blend = e.target.value; }));
   for (const [selector, offset] of [['[data-move-up]', -1], ['[data-move-down]', 1]]) {
     find(selector).addEventListener('click', () => change((next) => {
       const [frame] = next.frames.splice(selected, 1);
