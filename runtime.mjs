@@ -1,4 +1,5 @@
 import { planTimeline } from './timeline.mjs';
+import { sceneFromGameEvent } from './game-event.mjs';
 
 const withoutSourceLine = ({ line, ...item }) => item;
 
@@ -12,7 +13,7 @@ export function serializeRuntime(effect, { variant = 'base', inputs = {}, scene 
   };
 }
 
-export function planRuntime(payload, { scene, inputs = {}, variant = payload.selection?.variant ?? 'base' } = {}) {
+export function planRuntime(payload, { scene, event, inputs = {}, variant = payload.selection?.variant ?? 'base' } = {}) {
   if (![1, 2].includes(payload.version) || !payload.timeline || !Array.isArray(payload.cues)) {
     throw new TypeError('Unsupported GSpec runtime payload.');
   }
@@ -20,6 +21,7 @@ export function planRuntime(payload, { scene, inputs = {}, variant = payload.sel
     throw new RangeError(`Unknown GSpec variant: ${variant}`);
   }
   const values = { ...payload.selection?.inputs, ...inputs };
-  if (Number.isFinite(scene?.strength) && !Object.hasOwn(inputs, 'strength')) delete values.strength;
-  return planTimeline({ ...payload, inputs: payload.inputs ?? {} }, scene ?? payload.selection?.scene, values, { variant, spriteClips: payload.spriteClips });
+  const context = sceneFromGameEvent(event, scene ?? payload.selection?.scene);
+  if (Number.isFinite(event?.strength ?? scene?.strength) && !Object.hasOwn(inputs, 'strength')) delete values.strength;
+  return planTimeline({ ...payload, inputs: payload.inputs ?? {} }, context, values, { variant, spriteClips: payload.spriteClips });
 }

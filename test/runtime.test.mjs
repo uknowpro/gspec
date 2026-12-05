@@ -39,3 +39,14 @@ test('version 1 runtime payloads still compile', () => {
   const [event] = planRuntime(payload).events;
   assert.deepEqual([event.time, event.x, event.y, event.visual], [10, 180, 122, 'ring']);
 });
+
+test('game event input binds source identity, a named anchor, and a relative direction', () => {
+  const effect = parseSpec(`effect attach {
+    timeline length=600ms
+    cue name=muzzle at=10ms when=fire visual=flash target=attached anchor=tip facing=relative
+  }`);
+  const event = { event: 'fire', sourceId: 'robot.7', direction: -90, anchors: { tip: { x: 17, y: 24 } } };
+  const [mapped] = planRuntime(serializeRuntime(effect), { event }).events;
+  assert.deepEqual([mapped.x, mapped.y, mapped.entity, mapped.facingOffset, mapped.sourceId], [17, 24, 'tip', 270, 'robot.7']);
+  assert.notEqual(mapped.seed, planRuntime(serializeRuntime(effect), { event: { ...event, sourceId: 'robot.9' } }).events[0].seed);
+});

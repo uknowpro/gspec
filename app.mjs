@@ -15,6 +15,7 @@ import { decodeSpritePages, importSpriteFiles, replaceSpriteSource, spritePath, 
 import { spriteGenStates } from './sprite-gen.mjs';
 import { resolveSpriteEdit } from './sprites.mjs';
 import { spriteEditor } from './sprite-editor.mjs';
+import { sceneFromGameEvent } from './game-event.mjs';
 
 const get = (id) => document.getElementById(id);
 const source = get('source');
@@ -70,6 +71,7 @@ let activeVariant = 'base';
 let alternateVariant;
 let previewMaterial = '';
 let previewEvent = '';
+let gameEvent;
 const projectFiles = projectEditor(source, (text) => {
   source.value = text;
   compile();
@@ -301,7 +303,7 @@ function prepareScene(draft = effect, nextOrigin = origin, fetchSprites = true) 
   triggerPicker.disabled = !triggers.length;
   get('preview-material').disabled = !cues?.some(({ material }) => material !== 'any');
   get('preview-material').value = previewMaterial;
-  const nextPreview = { ...sampleScene(draft, nextOrigin), event: previewEvent, material: previewMaterial };
+  const nextPreview = sceneFromGameEvent(gameEvent, { ...sampleScene(draft, nextOrigin), event: previewEvent, material: previewMaterial });
   const nextTimeline = draft.timeline ? planTimeline(draft, nextPreview, inputValues, { variant: activeVariant, spriteClips: spriteClipMap(spriteAssets) }) : undefined;
   const mix = nextTimeline ? mixTimelineChannels(nextTimeline, sampleRate, audioAssets) : {
     left: nextStorm ? synthesizeStorm(draft, nextStorm.strikes, sampleRate) : synthesizeEffect(draft, sampleRate),
@@ -550,6 +552,8 @@ function compile() {
       alternateVariant = undefined;
       previewMaterial = examples[parsed.name]?.material ?? '';
       previewEvent = '';
+      gameEvent = undefined;
+      get('game-event-input').value = '';
     }
     if (!parsed.variants?.some(({ name }) => name === activeVariant)) activeVariant = 'base';
     prepareScene(parsed, nextOrigin);
@@ -704,6 +708,23 @@ async function runExport(event) {
 }
 
 source.addEventListener('input', compile);
+get('game-event-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (!timeline || !valid) return;
+  const output = get('game-event-status');
+  try {
+    const input = get('game-event-input').value.trim();
+    const next = input ? JSON.parse(input) : undefined;
+    sceneFromGameEvent(next);
+    gameEvent = next;
+    stopPlayback();
+    prepareScene();
+    showPreviewFrame();
+    output.value = gameEvent ? '게임 이벤트 적용' : '샘플 입력 복원';
+  } catch (error) {
+    output.value = error.message;
+  }
+});
 get('preview-material').replaceChildren(new Option('전체', ''), ...materials.map((name) => new Option(name)));
 for (const [id, setValue] of [['preview-material', (value) => { previewMaterial = value; }],
   ['preview-event', (value) => { previewEvent = value; }]]) {

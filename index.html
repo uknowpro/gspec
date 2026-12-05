@@ -165,6 +165,11 @@
             <label>게임 이벤트 <select id="preview-event" disabled></select></label>
           </div>
           <div class="inspector-inputs" id="preview-inputs"></div>
+          <form id="game-event-form" class="inspector-settings">
+            <label>게임 이벤트 JSON <textarea id="game-event-input" rows="2" placeholder='{"event":"hit","material":"metal","strength":42}'></textarea></label>
+            <button class="button subtle compact" type="submit">이벤트 적용</button>
+            <output id="game-event-status" role="status"></output>
+          </form>
         </details>
         <details class="effect-inspector" id="layer-panel" hidden>
           <summary>레이어 속성</summary>

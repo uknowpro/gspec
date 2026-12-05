@@ -1,4 +1,5 @@
 import { resolveCueValues, variantCues } from './spec.mjs';
+import { eventSeed } from './game-event.mjs';
 
 const maxEvents = 10000;
 
@@ -35,6 +36,9 @@ function pointsFor(cue, count, scene, random) {
         x: origin.x + (count === 1 ? 0 : (index / (count - 1) - 0.5) * cue.spread * 2), y: origin.y,
       }));
     case 'attached':
+      if (cue.anchor && scene.anchors && Object.hasOwn(scene.anchors, cue.anchor)) {
+        return Array(count).fill({ ...scene.anchors[cue.anchor], id: cue.anchor });
+      }
       return Array(count).fill(target ?? origin);
     case 'impact':
       return Array(count).fill(impact ?? target ?? origin);
@@ -47,7 +51,7 @@ function pointsFor(cue, count, scene, random) {
 
 export function planTimeline(effect, scene = {}, values = {}, { variant, spriteClips } = {}) {
   const context = { width: 360, height: 200, origin: { x: 180, y: 122 }, terrain: [], entities: [], ...scene };
-  const random = seededRandom(effect.timeline.seed);
+  const random = seededRandom(eventSeed(effect.timeline.seed, context.sourceId));
   const inputs = Object.fromEntries(Object.entries(effect.inputs).map(([name, input]) => {
     const liveValue = name === 'strength' && Number.isFinite(context.strength) ? context.strength : input.default;
     const value = Number.isFinite(values[name]) ? values[name] : liveValue;
@@ -110,7 +114,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
         curves: curvesByCue.get(cue.name),
         id: `${cueIndex}:${index}`, name: cue.name || null, time,
         x: point.x + offsetX, y: point.y + offsetY, entity: point.id ?? null,
-        anchorX: point.x, anchorY: point.y, follows: cue.target === 'attached', facingOffset: facing,
+        anchorX: point.x, anchorY: point.y, follows: cue.target === 'attached', facingOffset: facing, sourceId: context.sourceId,
         fromX: from.x + offsetX,
         fromY: from.y + offsetY,
         visual: cue.visual, audio: cue.audio, size: cue.size, color: cue.color,
