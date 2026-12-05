@@ -221,7 +221,7 @@ function render() {
   if (timeline) {
     if (!transparent) drawSampleScene(terrain, previewScene, origin, position);
     const { active, total } = drawCueEffects(terrain, timeline, position * 1000, { transparent, sprites: spriteAssets });
-    const stats = `시각 ${active}/${total} · 최대 동시 발음 ${mixStats.voices}/${timeline.voiceLimit} · 생략 ${mixStats.dropped} · 보정 전 피크 ${Math.round(mixStats.peak * 100)}%`;
+    const stats = `시각 ${active}/${total} · 최대 동시 발음 ${mixStats.voices}/${timeline.voiceLimit} · 생략 ${mixStats.dropped} · 합친 반복음 ${mixStats.merged ?? 0} · 보정 전 피크 ${Math.round(mixStats.peak * 100)}%`;
     if (metrics.value !== stats) metrics.value = stats;
     phase = timeline.loop ? '반복 타임라인' : '이펙트 타임라인';
   } else if (storm) {

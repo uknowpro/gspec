@@ -19,6 +19,23 @@ test('a material audio layer chooses samples and gain and pitch variation reprod
   assert.ok(first.every(({ gainScale, pitchOffset }) => Math.abs(gainScale - 1) <= 0.2 && Math.abs(pitchOffset) <= 2));
 });
 
+test('priority keeps urgent audio, cooldown merges repeats, and ducking lowers only ambience', () => {
+  const plan = (duck, voiceLimit = 2) => planTimeline(parseSpec(`effect alert {
+    timeline length=500ms voiceLimit=${voiceLimit}
+    cue name=ambience at=0ms audio=rain audioGroup=ambience gain=55% lifetime=400ms pan=-100%
+    cue name=alert at=100ms every=10ms count=3 audio=bell audioGroup=ui pan=100%
+      lifetime=100ms gain=45% priority=50 cooldown=45ms duck=${duck}%
+  }`));
+  const normal = mixTimelineChannels(plan(0), 8000);
+  const ducked = mixTimelineChannels(plan(80), 8000);
+  assert.equal(ducked.merged, 2);
+  assert.deepEqual(ducked.right, normal.right);
+  assert.ok(Math.abs(ducked.left[1000]) < Math.abs(normal.left[1000]) / 2);
+  const oneVoice = mixTimelineChannels(plan(80, 1), 8000);
+  assert.equal(oneVoice.dropped, 1);
+  assert.ok(oneVoice.left.every((sample) => sample === 0));
+});
+
 test('cue audio starts at its timeline offset and uses a bounded mix', () => {
   const spec = parseSpec(`effect mix {
     timeline length=1000ms seed=12

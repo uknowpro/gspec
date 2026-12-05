@@ -82,13 +82,24 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), { so
   const right = audible.some((event) => event.pan) ? new Float32Array(output.length) : null;
   const width = Math.max(1, Math.round(rate * 0.005));
   const occupancy = new Uint8Array(Math.ceil(output.length / width));
+  const ducking = new Float32Array(occupancy.length);
   const limit = plan.voiceLimit ?? 48;
   let voices = 0;
   let dropped = 0;
+  let merged = 0;
 
   const scheduled = audible.map((event) => ({ event, start: Math.round((event.time + (event.delay ?? 0)) * rate / 1000) }))
     .sort((a, b) => a.start - b.start);
-  for (const { event, start } of scheduled) {
+  const lastByCue = new Map();
+  const candidates = scheduled.filter(({ event, start }) => {
+    if (!event.cooldown) return true;
+    const key = `${event.sourceId ?? ''}:${event.name ?? event.id.split(':')[0]}`;
+    if (start - lastByCue.get(key) < event.cooldown * rate / 1000) { merged++; return false; }
+    lastByCue.set(key, start);
+    return true;
+  }).sort((a, b) => (b.event.priority ?? 0) - (a.event.priority ?? 0) || a.start - b.start);
+  const accepted = [];
+  for (const { event, start } of candidates) {
     const source = event.audio === 'sample' ? assets.get(event.sample) : undefined;
     if (event.audio === 'sample' && !source?.samples.length) continue;
     const seconds = voiceSeconds(event, source);
@@ -108,14 +119,33 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), { so
     for (const [from, to] of ranges) {
       for (let block = from; block < to; block++) voices = Math.max(voices, ++occupancy[block]);
     }
+    accepted.push({ event, count, start, source, seconds });
+    if (event.duck && event.audioGroup !== 'ambience') {
+      const countBlocks = Math.max(1, Math.ceil(count / width));
+      for (let step = 0; step < countBlocks + 12; step++) {
+        if (!plan.loop && first + step >= ducking.length) break;
+        const block = (first + step) % ducking.length;
+        const fade = Math.min(1, (step + 0.5) / 2, 1 - Math.max(0, step - countBlocks) / 12);
+        ducking[block] = Math.max(ducking[block], event.duck / 100 * fade);
+      }
+    }
+  }
+  for (const { event, count, start, source, seconds } of accepted) {
     const voice = makeVoice(event, rate, source, seconds);
     const pan = (event.pan ?? 0) / 100;
     const leftGain = 1 - Math.max(0, pan);
     const rightGain = 1 + Math.min(0, pan);
     for (let index = 0; index < count; index++) {
       const frame = (start + index) % output.length;
-      output[frame] += voice[index] * leftGain;
-      if (right) right[frame] += voice[index] * rightGain;
+      let sample = voice[index];
+      if (event.audioGroup === 'ambience') {
+        const block = Math.floor(frame / width);
+        const current = ducking[block];
+        const following = ducking[block + 1] ?? (plan.loop ? ducking[0] : current);
+        sample *= 1 - (current + (following - current) * (frame % width) / width);
+      }
+      output[frame] += sample * leftGain;
+      if (right) right[frame] += sample * rightGain;
     }
   }
 
@@ -129,7 +159,7 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), { so
     output[index] *= endFade * normalization;
     if (right) right[index] *= endFade * normalization;
   }
-  return { left: output, right, peak, voices, dropped };
+  return { left: output, right, peak, voices, dropped, merged };
 }
 
 export function decodePCM16Wav(bytes) {

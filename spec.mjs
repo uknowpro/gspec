@@ -45,6 +45,9 @@ const ranges = {
   tune: [-24, 24, 'st'],
   pitchJitter: [0, 12, 'st'],
   gainJitter: [0, 100, '%'],
+  duck: [0, 100, '%'],
+  cooldown: [0, 10000, 'ms'],
+  priority: [-100, 100, ''],
   offsetX: [-2048, 2048, 'px'],
   offsetY: [-2048, 2048, 'px'],
   visualLimit: [1, 2000, ''],
@@ -55,8 +58,8 @@ export const keyProperties = ['size', 'opacity', 'bloom', 'direction', 'gain', '
 
 const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness', 'trailLength', 'bloom',
   'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape', 'sprite'];
-const audioFields = ['audio', 'audioGroup', 'gain', 'gainJitter', 'pitch', 'pitchJitter', 'sample', 'sampleSet', 'delay', 'attack', 'release', 'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'mute'];
-const sharedFields = ['at', 'every', 'count', 'target', 'spread', 'lifetime', 'when', 'material', 'facing', 'offsetX', 'offsetY', 'overlap', 'sync'];
+const audioFields = ['audio', 'audioGroup', 'gain', 'gainJitter', 'pitch', 'pitchJitter', 'sample', 'sampleSet', 'delay', 'attack', 'release', 'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'mute', 'duck', 'cooldown'];
+const sharedFields = ['at', 'every', 'count', 'target', 'spread', 'lifetime', 'when', 'material', 'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority'];
 const cueSettings = [...sharedFields, ...visualFields, ...audioFields];
 export const materials = ['stone', 'metal', 'wood', 'dirt', 'water', 'glass'];
 
@@ -73,7 +76,7 @@ const parameters = {
   impact: ['at', 'hold', 'shake', 'sync'],
 };
 
-const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit']);
+const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'priority']);
 const repeatable = new Set(['input', 'cue', 'variant', 'key', 'impact']);
 const enumValues = {
   loop: ['true', 'false'],
@@ -100,7 +103,7 @@ const optional = {
     size: 16, opacity: 100, spread: 40, gain: 80, pitch: null, sample: null, blend: 'auto', thickness: null, trailLength: null,
     bloom: null, amount: 17, direction: 0, cone: 360, speedMin: null, speedMax: null, gravity: null, spin: 0, lifeSpread: 0, shape: 'streak',
     delay: 0, attack: 1.67, release: 7.14, filter: 'none', cutoff: 1800, pan: 0, tune: 0, sampleLoop: false, mute: false,
-    audioGroup: 'fx', pitchJitter: 0, gainJitter: 0, sampleSet: null,
+    audioGroup: 'fx', pitchJitter: 0, gainJitter: 0, sampleSet: null, duck: 0, cooldown: 0, priority: 0,
     when: 'any', material: 'any', facing: 'absolute', offsetX: 0, offsetY: 0, overlap: 'stack', sprite: null, sync: null },
 };
 
