@@ -44,3 +44,5 @@ Packages appear under `desktop/out/`. The app bundles the local host and the sha
 - [After the rain](after_the_rain.gspec) layers rain, puddles, and changing light.
 
 See the [language reference](docs/language.md), [engine export instructions](docs/export.md), [delivery plan](docs/roadmap.md), and [contribution guide](CONTRIBUTING.md).
+
+See the [customization roadmap](docs/customization-roadmap.md) for the next release.
