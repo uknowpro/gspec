@@ -18,8 +18,8 @@ effect inspection_cycle {
   state name=approach motion=approach_probe lock=440ms
   state name=scan motion=scan_probe lock=350ms
   transition fromState=idle toState=approach when=approach minSpeed=30px/s
-  transition fromState=approach toState=scan when=scan buffer=230ms
-  transition fromState=scan toState=idle when=reset
+  transition fromState=approach toState=scan when=scan buffer=230ms windows=440ms:530ms,620ms:740ms
+  transition fromState=scan toState=idle when=reset windows=350ms:1100ms
   joint name=scanner motion=scan_probe x=11px y=0px
   zone name=scan_surface motion=scan_probe x=11px radius=16px role=sensor onState=scan at=0ms lifetime=420ms
   cue name=scan_start onState=scan stopWithState=true at=0ms target=attached anchor=scanner visual=ring color=#9DE8FA size=31px

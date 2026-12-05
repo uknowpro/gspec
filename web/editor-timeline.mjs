@@ -43,6 +43,26 @@ export function drawLayerTracks({ tracks, markers, cues, timeline, duration, sel
     }
   }
   const rows = document.createDocumentFragment();
+  if (timeline.transitionWindows?.length) {
+    const label = document.createElement('span');
+    label.className = 'track-label';
+    label.textContent = '전이 허용 구간';
+    const track = document.createElement('div');
+    track.className = 'track lane-track';
+    for (const { state, when, to, start, end } of timeline.transitionWindows) {
+      const region = document.createElement('button');
+      region.type = 'button';
+      region.className = 'lane-region';
+      region.dataset.kind = 'transition';
+      region.style.left = `min(${percent(start)}%, calc(100% - 28px))`;
+      region.style.width = `${percent(end) - percent(start)}%`;
+      region.title = `${state} → ${to} · ${when} · ${Math.round(start)}–${Math.round(end)} ms`;
+      region.setAttribute('aria-label', region.title);
+      region.addEventListener('click', () => seek(start / 1000, false));
+      track.append(region);
+    }
+    rows.append(label, track);
+  }
   for (const motion of timeline.motions ?? []) {
     const label = document.createElement('span');
     label.className = 'track-label';

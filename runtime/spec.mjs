@@ -116,7 +116,7 @@ const parameters = {
   bus: ['audioGroup', 'gain', 'mute'],
   machine: ['initial'],
   state: ['name', 'motion', 'lock'],
-  transition: ['fromState', 'toState', 'when', 'minSpeed', 'buffer'],
+  transition: ['fromState', 'toState', 'when', 'minSpeed', 'buffer', 'windows'],
   camera: ['at', 'sync', 'offset', 'x', 'y', 'scale', 'color', 'opacity', 'ease'],
   segment: ['cue', 'at', 'length', 'active'],
 };
@@ -217,6 +217,20 @@ export function variantCues(effect, name) {
 
 function parseValue(key, value, line, column, allowReference = false) {
   const invalid = (message) => new SpecError(line, message, column);
+  if (key === 'windows') {
+    const list = value.split(',');
+    if (list.length > 16) throw invalid('windows에는 최대 16개의 구간을 입력하세요.');
+    const windows = list.map((entry) => {
+      const pair = entry.split(':');
+      if (pair.length !== 2) throw invalid('windows에는 120ms:240ms 형식으로 입력하세요.');
+      const [start, end] = pair.map((time) => parseValue('at', time, line, column));
+      return { start, end };
+    }).sort((a, b) => a.start - b.start);
+    if (windows.some(({ start, end }, index) => start >= end || start < (windows[index - 1]?.end ?? 0))) {
+      throw invalid('windows의 각 구간은 시작보다 끝이 늦어야 하며 서로 겹칠 수 없습니다.');
+    }
+    return windows;
+  }
   if (key === 'inputs') {
     const entries = new Map();
     for (const entry of value.split(',')) {
@@ -357,7 +371,7 @@ export function parseSpec(source) {
 
     const resolved = { ...optional[command], ...values };
     const required = { variant: ['name', 'cue'], timeline: ['length'], pose: ['motion'], camera: [],
-      clock: ['channel', 'at', 'length', 'rate'] }[command] ?? expected;
+      clock: ['channel', 'at', 'length', 'rate'], transition: ['fromState', 'toState', 'when'] }[command] ?? expected;
     const missing = required.filter((key) => !Object.hasOwn(resolved, key));
     if (missing.length) throw new SpecError(line, `${missing.join(', ')} 값을 입력하세요.`);
 
@@ -389,7 +403,8 @@ export function parseSpec(source) {
       if (buses.has(resolved.audioGroup)) throw new SpecError(line, `이미 정의된 오디오 그룹입니다: ${resolved.audioGroup}`);
       buses.set(resolved.audioGroup, { ...resolved, line });
     } else if (command === 'transition') {
-      transitions.push({ from: resolved.fromState, to: resolved.toState, when: resolved.when, minSpeed: resolved.minSpeed, buffer: resolved.buffer, line });
+      const { fromState: from, toState: to, ...settings } = resolved;
+      transitions.push({ from, to, ...settings, line });
     } else if (['marker', 'motion', 'joint', 'zone', 'state'].includes(command)) {
       const definitions = { marker: markers, motion: motions, joint: joints, zone: zones, state: states }[command];
       if (definitions.has(resolved.name)) throw new SpecError(line, `이미 정의된 ${command}입니다: ${resolved.name}`);
@@ -588,6 +603,9 @@ export function parseSpec(source) {
         const id = `${transition.from}:${transition.when}`;
         if (!states.has(transition.from) || !states.has(transition.to) || choices.has(id)) {
           throw new SpecError(transition.line, '전이 상태가 정의되어 있어야 하며 상태별 이벤트는 한 번만 설정하세요.');
+        }
+        if (transition.windows?.at(-1).end <= states.get(transition.from).lock) {
+          throw new SpecError(transition.line, 'windows에 상태 lock 이후의 구간이 필요합니다.');
         }
         choices.add(id);
       }

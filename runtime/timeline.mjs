@@ -3,7 +3,7 @@ import { eventSeed, gameParameters } from './game-event.mjs';
 import { propagationPoints } from './terrain-wave.mjs';
 import { easings, motionPoint, planMotions } from './motion.mjs';
 import { clockElapsed, planClocks, wallDuration } from './clocks.mjs';
-import { planMotionStates } from './motion-state.mjs';
+import { planMotionStates, plannedTransitionWindows } from './motion-state.mjs';
 import { planCamera } from './camera.mjs';
 import { sampleOutline, triangulateOutline } from './area.mjs';
 
@@ -115,6 +115,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const clocks = planClocks(effect.clocks?.filter((clock) => !clock.variant || clock.variant === (variant ?? 'base')));
   const motions = planMotions(effect, context, markerTimes, clocks.motion, spriteClips);
   const states = planMotionStates(effect.machine, effect.states, effect.transitions, context.motionSignals, length);
+  const transitionWindows = plannedTransitionWindows(states, effect.states, effect.transitions);
   const byState = new Map();
   for (const span of states) {
     if (!byState.has(span.state)) byState.set(span.state, []);
@@ -234,7 +235,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     sceneId: context.sceneId, ...(cameraTrack && { cameraTrack }), ...(Object.keys(clocks).length && { clocks }),
     ...(effect.buses?.length && { buses: Object.fromEntries(effect.buses.map((bus) => [bus.audioGroup, bus])) }),
     ...(markerTimes.size && { markers: [...markerTimes].map(([name, timeMs]) => ({ name, timeMs })) }),
-    ...(states.length && { states }), ...(motions.length && { motions, motionByName, joints,
+    ...(states.length && { states }), ...(transitionWindows.length && { transitionWindows }), ...(motions.length && { motions, motionByName, joints,
       zones: (effect.zones ?? []).flatMap((zone) => spansFor(zone).flatMap((span) => {
         const at = cueStart(zone, span);
         return at < span.end ? [{ ...zone, at, lifetime: zone.onState ? Math.min(zone.lifetime, span.end - at) : zone.lifetime }] : [];

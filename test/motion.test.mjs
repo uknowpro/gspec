@@ -169,6 +169,14 @@ test('motion transitions respect signal speed, state locks, and buffered windows
   const noScan = planRuntime(serializeRuntime(source), { event: { motionSignals: event.motionSignals.slice(0, 3) } });
   assert.equal(noScan.states.at(-1).state, 'approach');
   assert.equal(noScan.events.length, 0);
+  assert.deepEqual(noScan.transitionWindows.map(({ start, end }) => [start, end]), [[740, 830], [920, 1040]]);
+  for (const [signalAt, expected] of [[829, 829], [830, 920], [1039, 1039], [1040, undefined]]) {
+    const replay = planRuntime(serializeRuntime(source), { event: { motionSignals: [
+      { at: 300, event: 'approach', speed: 60 }, { at: signalAt, event: 'scan' },
+    ] } });
+    assert.equal(replay.states.find(({ state }) => state === 'scan')?.start, expected);
+  }
+  assert.ok(timingCSV(timingReport(noScan)).includes('"transition_window","approach.scan","920","1040"'));
   const shifted = planRuntime(serializeRuntime(source), {
     event: { motionSignals: event.motionSignals.map((signal) => ({ ...signal, at: signal.at + 100 })) },
   });

@@ -191,6 +191,7 @@ summary { min-height: 27px; align-content: center; }
 .lane-region, .lane-marker { position: absolute; top: 0; bottom: 0; min-width: 28px; height: 100%; padding: 0; border: 0; border-radius: 3px; background: transparent; }
 .lane-region::after, .lane-marker::after { content: ''; position: absolute; inset: 5px 0; border-left: 2px solid #d6c3ff; border-radius: 3px; background: #7656aa9e; }
 .lane-region[data-kind="audio"]::after { border-color: #a0e6cb; background: #387d65a0; }
+.lane-region[data-kind="transition"]::after { border-color: #ffc88c; background: #946834aa; }
 .lane-marker::after { inset: 6px auto 6px 12px; border-color: #ffba80; background: #9c694a9c; }
 .pose-marker::after { inset: 9px auto 9px 10px; width: 8px; border: 0; background: #86ded1; transform: rotate(45deg); }
 .camera-marker::after { inset: 8px auto 8px 9px; width: 10px; border: 0; background: #92b8fa; }

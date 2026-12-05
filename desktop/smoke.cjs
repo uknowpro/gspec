@@ -214,6 +214,13 @@ async function verifyMotion(window) {
         }
       };
       const picker = get('example-picker');
+      select('example-picker', 'inspection_cycle');
+      await waitFor(() => get('filename').textContent === 'inspection_cycle.gspec' && !get('export-assets').disabled, 'open the inspection motion graph');
+      get('game-event-input').value = JSON.stringify({ motionSignals: [{ at: 300, event: 'approach', speed: 60 }] });
+      get('game-event-form').requestSubmit();
+      const nextWindow = get('layer-tracks').querySelector('[data-kind="transition"][title$="920–1040 ms"]');
+      nextWindow.click();
+      if (Math.abs(Number(get('scrub').value) - .92) > .001) throw new Error('The second interruption window should be seekable.');
       select('example-picker', 'relay_intercept');
       await waitFor(() => get('filename').textContent === 'relay_intercept.gspec' && !get('export-assets').disabled, 'open the combined relay demo');
       select('timeline-position', '855');

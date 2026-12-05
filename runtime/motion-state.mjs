@@ -1,3 +1,13 @@
+function firstTransitionAt(transition, state, enteredAt, signalAt) {
+  const earliest = Math.max(enteredAt + state.lock, signalAt);
+  if (!transition.windows) return earliest;
+  for (const window of transition.windows) {
+    const at = Math.max(earliest, enteredAt + window.start);
+    if (at < enteredAt + window.end) return at;
+  }
+  return Infinity;
+}
+
 export function planMotionStates(machine, states, transitions, signals, duration) {
   if (!machine) return [];
   const byName = new Map(states.map((state) => [state.name, state]));
@@ -19,17 +29,28 @@ export function planMotionStates(machine, states, transitions, signals, duration
     const transition = transitions.find(({ from, when, minSpeed }) => from === current.name
       && when === signal.event && (signal.speed ?? 0) >= minSpeed);
     if (!transition) continue;
-    const unlockedAt = start + current.lock;
-    if (signal.at >= unlockedAt) {
+    const availableAt = firstTransitionAt(transition, current, start, signal.at);
+    if (signal.at === availableAt) {
       switchTo(transition.to, signal.at);
       buffered = undefined;
-    } else if (unlockedAt <= signal.at + transition.buffer && unlockedAt < duration) {
-      buffered = { to: transition.to, at: unlockedAt };
+    } else if (availableAt <= signal.at + transition.buffer && availableAt < duration) {
+      buffered = { to: transition.to, at: availableAt };
     }
   }
   if (buffered) switchTo(buffered.to, buffered.at);
   spans.push({ state: current.name, motion: current.motion, start, end: duration });
   return spans;
+}
+
+export function plannedTransitionWindows(visits, states = [], transitions = []) {
+  if (!transitions.some(({ windows }) => windows)) return [];
+  const locks = new Map(states.map(({ name, lock }) => [name, lock]));
+  return visits.flatMap((visit) => transitions.filter(({ from }) => from === visit.state)
+    .flatMap(({ when, to, windows }) => (windows ?? []).flatMap((window) => {
+      const start = visit.start + Math.max(window.start, locks.get(visit.state));
+      const end = Math.min(visit.end, visit.start + window.end);
+      return start <= end && start < visit.start + window.end ? [{ state: visit.state, when, to, start, end }] : [];
+    })));
 }
 
 export function activeMotionTime(motion, time) {
