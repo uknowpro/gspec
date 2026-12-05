@@ -1,5 +1,6 @@
 import { buildBackdrop } from './cinematic.mjs';
 import { drawTerrain, ground, tile } from './terrain.mjs';
+import { boardPositions } from './game-event.mjs';
 
 export const examples = {
   thunder_domain: { title: '천뢰 폭풍', description: '먹구름에 전하가 모이면 번개가 지형을 연달아 강타합니다.' },
@@ -15,6 +16,8 @@ export const examples = {
   range_patterns: { title: '투사체 패턴', description: '단발, 연사, 관통, 범위 충돌을 변형으로 비교합니다.', scene: 'range', poster: 245 },
   mine_resonance: { title: '동굴 채굴과 공명', description: '재질별 채굴 효과와 벽을 돌아가는 타일 파동을 비교합니다.', scene: 'mine', poster: 585, material: 'glass' },
   load_test: { title: '충돌과 구조물 하중', description: '튕김과 마찰, 하중 경고와 보강재의 파손을 비교합니다.', scene: 'bridge', poster: 1140, material: 'wood' },
+  screen_alert: { title: '상태와 경보', description: '완료, 긴급 알림, 회의 전환을 화면 좌표에 배치합니다.', scene: 'puzzle', poster: 879 },
+  board_feedback: { title: '보드게임 피드백', description: '착수, 금수, 승리선에 서로 다른 시각·사운드 신호를 보냅니다.', scene: 'board', poster: 1130 },
 };
 
 const mineTiles = Array.from({ length: 15 * 7 }, (_, index) => {
@@ -23,6 +26,8 @@ const mineTiles = Array.from({ length: 15 * 7 }, (_, index) => {
   const material = col > 10 && row > 3 ? 'water' : col < 5 ? 'dirt' : (col + row * 3) % 7 < 2 ? 'glass' : 'stone';
   return { id: `tile-${index}`, col, row, x: 26 + col * 22, y: 31 + row * 22, material, blocked: col === 7 && row !== 4 };
 });
+const board = { origin: { x: 124, y: 49 }, cellSize: 17, cell: [2, 4], winningLine: [[2, 4], [3, 4], [4, 4], [5, 4], [6, 4]] };
+const { boardCell, boardLine } = boardPositions(board);
 
 export function sampleScene(effect, origin) {
   const scene = examples[effect.name]?.scene ?? 'terrain';
@@ -39,6 +44,7 @@ export function sampleScene(effect, origin) {
     impact,
     ...(scene === 'mine' && { terrainGraph: mineTiles }),
     ...(scene === 'bridge' && { surfaceNormal: { x: 0, y: -1 }, impactSpeed: 240, stressRatio: 0.98, anchors: { joint: impact } }),
+    ...(scene === 'board' && { boardLine, anchors: { cell: boardCell } }),
     origin: scene === 'range' ? { x: 60, y: 103 }
       : scene === 'crowd' ? { x: origin * tile + 6, y: 112 }
       : scene === 'puzzle' ? { x: 180 + (origin - 15) * tile, y: 102 }
@@ -163,7 +169,28 @@ function bridgeScene(canvas, preview) {
   rectangle(context, '#3C303A', x - 3, y - 3, 6, 3);
 }
 
+function boardScene(canvas, preview) {
+  const context = canvas.getContext('2d');
+  context.setTransform(canvas.width / 360, 0, 0, canvas.height / 200, 0, 0);
+  rectangle(context, '#182229', 0, 0, 360, 200);
+  rectangle(context, '#806653', 108, 33, 153, 153);
+  for (let i = 0; i < 8; i++) {
+    rectangle(context, '#c09260', board.origin.x, board.origin.y + board.cellSize * i, board.cellSize * 7, 1);
+    rectangle(context, '#c09260', board.origin.x + board.cellSize * i, board.origin.y, 1, board.cellSize * 7);
+  }
+  for (const [i, { x, y }] of preview.boardLine.entries()) {
+    context.beginPath();
+    context.fillStyle = i % 2 ? '#34434a' : '#dfc6a5';
+    context.arc(x, y, 5.5, 0, Math.PI * 2);
+    context.fill();
+  }
+}
+
 export function drawSampleScene(canvas, preview, origin, time) {
+  if (preview.scene === 'board') {
+    boardScene(canvas, preview);
+    return;
+  }
   if (preview.scene === 'bridge') {
     bridgeScene(canvas, preview);
     return;

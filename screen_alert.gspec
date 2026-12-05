@@ -1,0 +1,15 @@
+gspec 1
+effect screen_alert {
+  input name=urgency min=0 max=100 default=65
+  timeline length=2450ms seed=837 visualLimit=28 voiceLimit=7
+  cue name=air at=0ms audio=rain audioGroup=ambience gain=22% filter=lowpass cutoff=720Hz lifetime=2000ms
+  cue name=credit at=155ms when=complete target=screen visual=ring audio=bell color=#82F4C5 size=47px pitch=790Hz gain=43% lifetime=395ms
+  cue name=credit_sparks at=190ms when=complete target=screen visual=particles color=#B2F6CF size=26px amount=15 speedMax=142px/s
+  cue name=alarm at=690ms when=warning target=screen every=158ms count=3 visual=glow audio=bell audioGroup=ui
+    color=#FF6F6D size=96px opacity=$urgency pitch=428Hz priority=70 duck=65% cooldown=150ms gain=52% lifetime=310ms
+  cue name=transition at=1490ms when=meeting target=screen visual=ring color=#9CB5EF size=42px lifetime=520ms thickness=2.2px
+  cue name=notification at=1590ms when=meeting audio=bell audioGroup=ui pitch=350Hz gain=46% duck=45% priority=45 lifetime=430ms
+  key cue=transition property=size at=485ms value=103px ease=out
+  key cue=notification property=pitch at=180ms value=550Hz ease=out
+  variant name=subtle cue=alarm color=#F8BB7A size=76px gain=37%
+}

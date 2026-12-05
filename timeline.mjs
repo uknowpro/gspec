@@ -19,6 +19,8 @@ function distance(a, b) {
 function pointsFor(cue, count, scene, random) {
   const { origin, target, impact, terrain, entities, width, height } = scene;
   switch (cue.target) {
+    case 'board-line':
+      return (scene.boardLine ?? []).slice(0, count);
     case 'propagate':
       return propagationPoints(scene.terrainGraph, impact ?? origin, { ...cue, count });
     case 'nearest':

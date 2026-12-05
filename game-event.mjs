@@ -2,6 +2,20 @@ const id = /^[a-zA-Z0-9][\w.-]{0,63}$/;
 export const contactKinds = ['impact', 'bounce', 'slide', 'break'];
 export const gameParameters = ['strength', 'impactSpeed', 'stressRatio', 'friction', 'comboIndex', 'urgency', 'progress'];
 
+export function boardPositions(board) {
+  const origin = eventPoint(board.origin, 'board origin');
+  if (!Number.isFinite(board.cellSize) || board.cellSize <= 0 || board.cellSize > 2048) throw new TypeError('Invalid board cell size.');
+  function position(cell) {
+    if (!Array.isArray(cell) || cell.length !== 2 || !cell.every((value) => Number.isInteger(value) && Math.abs(value) <= 1000)) {
+      throw new TypeError('Invalid board coordinate.');
+    }
+    return { x: origin.x + cell[0] * board.cellSize, y: origin.y + cell[1] * board.cellSize };
+  }
+  const line = board.winningLine ?? [];
+  if (!Array.isArray(line) || line.length > 128) throw new TypeError('Invalid winning line.');
+  return { boardCell: board.cell ? position(board.cell) : undefined, boardLine: line.map(position) };
+}
+
 function eventPoint(value, label) {
   if (!value || !Number.isFinite(value.x) || !Number.isFinite(value.y)
     || Math.abs(value.x) > 1e6 || Math.abs(value.y) > 1e6) throw new TypeError(`Invalid game event ${label}.`);
@@ -41,6 +55,11 @@ export function sceneFromGameEvent(event, scene = {}) {
   if (event.terrainGraph != null) {
     if (!Array.isArray(event.terrainGraph) || event.terrainGraph.length > 16384) throw new TypeError('Invalid game event terrain tiles.');
     result.terrainGraph = event.terrainGraph;
+  }
+  if (event.board != null) {
+    const { boardCell, boardLine } = boardPositions(event.board);
+    result.boardLine = boardLine;
+    if (boardCell) result.anchors = { ...result.anchors, cell: boardCell };
   }
   return result;
 }
