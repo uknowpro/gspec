@@ -1,0 +1,52 @@
+export const spriteLimits = Object.freeze({ pages: 64, frames: 4096, dimension: 8192, duration: 120000 });
+export const spriteBlends = ['normal', 'add', 'screen', 'multiply'];
+export const spritePlayback = ['once', 'hold', 'loop'];
+const identifier = /^[a-z][\w-]*$/i;
+
+function requireValue(condition, path) {
+  if (!condition) throw new TypeError(`Invalid sprite ${path}.`);
+}
+
+function point(value, label) {
+  requireValue(Array.isArray(value) && value.length === 2 && value.every((n) => Number.isFinite(n) && Math.abs(n) <= spriteLimits.dimension * 2), label);
+  return [...value];
+}
+
+function dimension(n) {
+  return Number.isInteger(n) && n >= 1 && n <= spriteLimits.dimension;
+}
+
+export function normalizeSprite(value) {
+  requireValue(value?.version === 1, 'version');
+  const { pages, frames, name, blend = 'normal', playback = 'once', markers = [] } = value;
+  requireValue(typeof name === 'string' && identifier.test(name), 'name');
+  requireValue(spriteBlends.includes(blend), 'blend');
+  requireValue(spritePlayback.includes(playback), 'playback');
+  requireValue(Array.isArray(pages) && pages.length > 0 && pages.length <= spriteLimits.pages, 'pages');
+  const normalizedPages = pages.map((page, i) => {
+    requireValue(dimension(page?.width) && dimension(page.height), `page ${i + 1} dimensions`);
+    return { width: page.width, height: page.height };
+  });
+  requireValue(Array.isArray(frames) && frames.length > 0 && frames.length <= spriteLimits.frames, 'frames');
+  let total = 0;
+  const normalizedFrames = frames.map((frame, i) => {
+    const { page, x, y, width, height, duration, pivot = [width / 2, height / 2] } = frame ?? {};
+    const sheet = Number.isInteger(page) && normalizedPages[page];
+    const label = `frame ${i + 1}`;
+    requireValue(sheet && dimension(width) && dimension(height) && Number.isInteger(x) && Number.isInteger(y)
+      && x >= 0 && y >= 0 && x + width <= sheet.width && y + height <= sheet.height, `${label} rectangle`);
+    requireValue(Number.isFinite(duration) && duration >= 1 && duration <= spriteLimits.duration, `${label} duration`);
+    const start = total;
+    total += duration;
+    return { page, x, y, width, height, pivot: point(pivot, `${label} pivot`), duration, start };
+  });
+  requireValue(total <= spriteLimits.duration, 'total duration');
+  requireValue(Array.isArray(markers) && markers.length <= spriteLimits.frames, 'markers');
+  const normalizedMarkers = markers.map((marker) => {
+    const { name, frame, offset = 0 } = marker ?? {};
+    requireValue(typeof name === 'string' && identifier.test(name) && Number.isInteger(frame)
+      && normalizedFrames[frame] && Number.isFinite(offset) && offset >= 0 && offset < normalizedFrames[frame].duration, 'marker');
+    return { name, frame, offset, time: normalizedFrames[frame].start + offset };
+  }).sort((a, b) => a.time - b.time);
+  return { version: 1, name, blend, playback, pages: normalizedPages, frames: normalizedFrames, markers: normalizedMarkers, duration: total };
+}
