@@ -258,7 +258,9 @@ function drawMotion(context, motion, time, anchors, sprites) {
   context.restore();
 }
 
-export function drawCueEffects(canvas, plan, milliseconds, { transparent = false, anchors, sprites, camera, shake = true, showZones = false, view } = {}) {
+export function drawCueEffects(canvas, plan, milliseconds, {
+  transparent = false, anchors, sprites, camera, shake = true, flashStrength = 1, showZones = false, view,
+} = {}) {
   const context = canvas.getContext('2d');
   context.save();
   context.setTransform(canvas.width / plan.width, 0, 0, canvas.height / plan.height, 0, 0);
@@ -288,6 +290,7 @@ export function drawCueEffects(canvas, plan, milliseconds, { transparent = false
     const paint = painters[event.visual];
     const sprite = event.visual === 'sprite' ? sprites?.get(event.sprite) : undefined;
     if (!paint && !sprite) continue;
+    if (event.visual === 'flash' && !flashStrength) continue;
     const t = age / event.lifetime;
     context.save();
     if (view && event.parallax != null && event.parallax !== 100) {
@@ -308,6 +311,7 @@ export function drawCueEffects(canvas, plan, milliseconds, { transparent = false
       direction: valueAt(event, 'direction', age, event.direction ?? 0) + (event.facingOffset ?? 0),
       bloom: valueAt(event, 'bloom', age) } : event;
     context.globalAlpha = event.curves?.opacity ? valueAt(event, 'opacity', age) : sprite ? event.opacity : event.opacity * (1 - t) ** 0.8;
+    if (event.visual === 'flash') context.globalAlpha *= flashStrength;
     if (sprite) drawSprite(context, sprite, adjusted, age);
     else paint(context, adjusted, t, plan);
     context.restore();

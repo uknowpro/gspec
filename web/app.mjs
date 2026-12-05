@@ -372,7 +372,7 @@ function drawPreview(canvas, plan, time = position) {
 function drawPreviewScene(canvas, plan, screenStrength, time, view) {
   if (!transparent) drawSampleScene(canvas, previewScene, origin, time);
   const stats = drawCueEffects(canvas, plan, time * 1000, { transparent, sprites: spriteAssets,
-    shake: screenStrength, showZones: get('show-zones').checked, view });
+    shake: screenStrength, flashStrength: Number(get('flash-effect-level').value) / 100, showZones: get('show-zones').checked, view });
   if (get('show-origin').checked) {
     const context = canvas.getContext('2d');
     const sprite = plan.events.find((event) => event.id.startsWith(`${selectedCue}:`) && event.visual === 'sprite'
@@ -494,6 +494,7 @@ function updateComparison() {
   const variant = activeVariant === 'base' ? alternateVariant ?? effect.variants?.[0]?.name : 'base';
   comparisonTimeline = comparing && timeline && variant != null
     ? planTimeline(effect, previewScene, inputValues, { variant, spriteClips: spriteClipMap(spriteAssets) }) : undefined;
+  get('flash-effect-field').hidden = ![timeline, comparisonTimeline].some((plan) => plan?.events.some(({ visual }) => visual === 'flash'));
   get('comparison-stage').hidden = !comparisonTimeline;
   get('primary-variant-label').hidden = !comparisonTimeline;
   get('stage-frame').toggleAttribute('data-compare', Boolean(comparisonTimeline));
@@ -1585,6 +1586,7 @@ for (const id of ['position-x', 'position-y']) get(id).addEventListener('change'
 get('show-origin').addEventListener('change', render);
 get('show-zones').addEventListener('change', render);
 get('screen-effect-level').addEventListener('input', render);
+get('flash-effect-level').addEventListener('input', render);
 reducedMotion.addEventListener('change', render);
 get('preview-zoom').addEventListener('change', updatePreviewZoom);
 function updatePreviewZoom() {

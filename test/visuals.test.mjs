@@ -4,7 +4,7 @@ import { drawCueEffects } from '../runtime/visuals.mjs';
 import { parseSpec } from '../runtime/spec.mjs';
 import { planTimeline } from '../runtime/timeline.mjs';
 
-function capture(plan, transparent) {
+function capture(plan, transparent, flashStrength) {
   const calls = [];
   const gradient = { addColorStop() {} };
   const methods = ['save', 'restore', 'setTransform', 'clearRect', 'translate', 'beginPath', 'ellipse', 'stroke', 'fillRect', 'moveTo', 'lineTo', 'rotate', 'quadraticCurveTo', 'createRadialGradient'];
@@ -13,7 +13,7 @@ function capture(plan, transparent) {
     calls.push(method);
     return gradient;
   }]));
-  drawCueEffects({ width: 720, height: 400, getContext: () => context }, plan, 105, { transparent });
+  drawCueEffects({ width: 720, height: 400, getContext: () => context }, plan, 105, { transparent, flashStrength });
   return calls;
 }
 
@@ -27,6 +27,20 @@ test('each effect primitive draws without painting a background', () => {
     assert.equal(calls.filter((call) => call === 'save').length, calls.filter((call) => call === 'restore').length);
     assert.ok(!capture(plan, false).includes('clearRect'));
   }
+});
+
+test('the preview flash control can hide a flash while retaining other layers', () => {
+  const plan = planTimeline(parseSpec(`effect preview {
+    timeline length=1000ms
+    cue at=0ms visual=flash
+    cue at=0ms visual=ring
+  }`));
+  const baseline = capture(plan, true);
+  const reduced = capture(plan, true, 0);
+  assert.ok(baseline.includes('createRadialGradient'));
+  assert.ok(!reduced.includes('createRadialGradient'));
+  assert.ok(reduced.includes('ellipse'));
+  assert.ok(capture(plan, true, 0.5).includes('createRadialGradient'));
 });
 import { particleStates } from '../runtime/visuals.mjs';
 
