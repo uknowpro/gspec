@@ -82,6 +82,17 @@
                 <button data-undo class="button subtle compact" type="button">되돌리기</button>
                 <button data-save-sprite class="button outline compact" type="button">스프라이트 저장</button>
               </div>
+              <div class="inspector-settings">
+                <label>기준점 <select data-pivot-preset><option value="">직접 입력</option><option value="center">중심</option><option value="ground">바닥</option><option value="original">원본</option></select></label>
+                <label>기준 X <input data-pivot-x type="number" step="any"></label>
+                <label>기준 Y <input data-pivot-y type="number" step="any"></label>
+                <label><input data-flip type="checkbox"> 좌우 반전</label>
+                <label>자르기 X <input data-crop type="number" min="0"></label>
+                <label>자르기 Y <input data-crop type="number" min="0"></label>
+                <label>너비 <input data-crop type="number" min="1"></label>
+                <label>높이 <input data-crop type="number" min="1"></label>
+                <button data-apply-crop class="button subtle compact" type="button">자르기 적용</button>
+              </div>
             </div>
             <output data-edit-status role="status"></output>
           </div>

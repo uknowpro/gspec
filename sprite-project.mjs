@@ -100,6 +100,6 @@ export async function decodeSpritePages(data) {
     throw error.reason;
   }
   const clip = resolveSpriteEdit(data.clip, data.edit);
-  const extent = clip.frames.reduce((size, { width, height }) => Math.max(size, width, height), 1);
+  const extent = data.clip.frames.reduce((size, { width, height }) => Math.max(size, width, height), 1);
   return { clip, images: result.map(({ value }) => value), extent };
 }

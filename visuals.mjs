@@ -187,6 +187,7 @@ function drawSprite(context, asset, event, age) {
   const { page, x, y, width, height, pivot } = frame;
   const scale = event.size / asset.extent;
   if (event.direction) context.rotate(event.direction * radians);
+  if (frame.flipX) context.scale(-1, 1);
   context.imageSmoothingEnabled = false;
   context.drawImage(asset.images[page], x, y, width, height, -pivot[0] * scale, -pivot[1] * scale, width * scale, height * scale);
 }

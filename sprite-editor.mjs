@@ -12,6 +12,7 @@ export function spriteEditor({ element, store, onChange, onSave }) {
   let selected = 0;
   let loading = 0;
   let saving = false;
+  const cropControls = [...panel.querySelectorAll('[data-crop]')];
 
   function refresh() {
     panel.hidden = !record;
@@ -20,6 +21,14 @@ export function spriteEditor({ element, store, onChange, onSave }) {
     list.replaceChildren(...clip.frames.map(({ duration }, i) => new Option(`${i + 1} · ${duration.toFixed(2)} ms`, i)));
     list.value = String(selected);
     find('[data-frame-duration]').value = clip.frames[selected].duration;
+    const row = edit.frames[selected];
+    const original = record.data.clip.frames[row.source];
+    const [x, y] = row.pivot ?? original.pivot;
+    find('[data-pivot-x]').value = x;
+    find('[data-pivot-y]').value = y;
+    find('[data-flip]').checked = row.flipX ?? original.flipX;
+    const crop = row.crop ?? [0, 0, original.width, original.height];
+    cropControls.forEach((control, i) => { control.value = crop[i]; });
     find('[data-move-up]').disabled = selected === 0;
     find('[data-move-down]').disabled = selected + 1 === clip.frames.length;
     find('[data-duplicate]').disabled = clip.frames.length === spriteLimits.frames;
@@ -70,6 +79,22 @@ export function spriteEditor({ element, store, onChange, onSave }) {
   });
   list.addEventListener('change', () => { selected = Number(list.value); refresh(); });
   find('[data-frame-duration]').addEventListener('change', (e) => change((next) => { next.frames[selected].duration = Number(e.target.value); }));
+  for (const axis of ['x', 'y']) find(`[data-pivot-${axis}]`).addEventListener('change', () => change((next) => {
+    next.frames[selected].pivot = [Number(find('[data-pivot-x]').value), Number(find('[data-pivot-y]').value)];
+  }));
+  find('[data-pivot-preset]').addEventListener('change', (e) => {
+    const mode = e.currentTarget.value;
+    if (!mode) return;
+    change((next) => {
+      const source = record.data.clip.frames[next.frames[selected].source];
+      next.frames[selected].pivot = mode === 'original' ? source.pivot : [source.width / 2, mode === 'ground' ? source.height : source.height / 2];
+    });
+    e.currentTarget.value = '';
+  });
+  find('[data-flip]').addEventListener('change', (e) => change((next) => { next.frames[selected].flipX = e.target.checked; }));
+  find('[data-apply-crop]').addEventListener('click', () => change((next) => {
+    next.frames[selected].crop = cropControls.map((control) => Number(control.value));
+  }));
   for (const [selector, offset] of [['[data-move-up]', -1], ['[data-move-down]', 1]]) {
     find(selector).addEventListener('click', () => change((next) => {
       const [frame] = next.frames.splice(selected, 1);

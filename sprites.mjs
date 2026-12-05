@@ -30,7 +30,7 @@ export function normalizeSprite(value) {
   requireValue(Array.isArray(frames) && frames.length > 0 && frames.length <= spriteLimits.frames, 'frames');
   let total = 0;
   const normalizedFrames = frames.map((frame, i) => {
-    const { page, x, y, width, height, duration, pivot = [width / 2, height / 2] } = frame ?? {};
+    const { page, x, y, width, height, duration, pivot = [width / 2, height / 2], flipX = false } = frame ?? {};
     const sheet = Number.isInteger(page) && normalizedPages[page];
     const label = `frame ${i + 1}`;
     requireValue(sheet && dimension(width) && dimension(height) && Number.isInteger(x) && Number.isInteger(y)
@@ -38,7 +38,8 @@ export function normalizeSprite(value) {
     requireValue(Number.isFinite(duration) && duration >= 1 && duration <= spriteLimits.duration, `${label} duration`);
     const start = total;
     total += duration;
-    return { page, x, y, width, height, pivot: point(pivot, `${label} pivot`), duration, start };
+    requireValue(typeof flipX === 'boolean', `${label} flip`);
+    return { page, x, y, width, height, pivot: point(pivot, `${label} pivot`), flipX, duration, start };
   });
   requireValue(total <= spriteLimits.duration, 'total duration');
   requireValue(Array.isArray(markers) && markers.length <= spriteLimits.frames, 'markers');
@@ -75,7 +76,13 @@ export function resolveSpriteEdit(clip, edit) {
   const frames = edit.frames.map((row) => {
     requireValue(Number.isInteger(row.source) && clip.frames[row.source], 'edited source frame');
     const original = clip.frames[row.source];
-    return { ...original, duration: row.duration ?? original.duration };
+    const { x, y, width, height } = original;
+    const [left, top, cropWidth, cropHeight] = row.crop ?? [0, 0, width, height];
+    requireValue([left, top, cropWidth, cropHeight].every(Number.isInteger) && left >= 0 && top >= 0
+      && cropWidth > 0 && cropHeight > 0 && left + cropWidth <= width && top + cropHeight <= height, 'frame crop');
+    const pivot = point(row.pivot ?? original.pivot, 'edited pivot');
+    return { ...original, x: x + left, y: y + top, width: cropWidth, height: cropHeight,
+      pivot: [pivot[0] - left, pivot[1] - top], flipX: row.flipX ?? original.flipX, duration: row.duration ?? original.duration };
   });
   const markers = edit.frames.flatMap(({ source }, frame) => clip.markers.filter((marker) => marker.frame === source)
     .map((marker) => ({ ...marker, frame, offset: Math.min(marker.offset, frames[frame].duration - 1) })));

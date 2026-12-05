@@ -55,3 +55,10 @@ test('sequence edits preserve original metadata and remap inherited markers', ()
   assert.deepEqual(clip.markers.map(({ time }) => time), [6, 51]);
   assert.equal(original.frames[1].duration, 89);
 });
+
+test('crop translates the source pivot and flip is local to that pivot', () => {
+  const original = normalizeSprite(onePage);
+  const [frame] = resolveSpriteEdit(original, { frames: [{ source: 1, crop: [3, 7, 9, 8], flipX: true }] }).frames;
+  assert.deepEqual([frame.x, frame.y, frame.width, frame.height, frame.pivot, frame.flipX], [19, 7, 9, 8, [5, 6], true]);
+  assert.throws(() => resolveSpriteEdit(original, { frames: [{ source: 1, crop: [8, 0, 9, 16] }] }), /crop/);
+});
