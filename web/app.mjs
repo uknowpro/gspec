@@ -21,6 +21,9 @@ import { editorPreferences, readPreference, writePreference } from './editor-pre
 import { drawImportPreview } from './sprite-import-preview.mjs';
 import { sourceHistory } from './source-history.mjs';
 import { timingCSV, timingReport } from '../runtime/timing-report.mjs';
+import { cameraAt } from '../runtime/camera.mjs';
+import { referenceVideo } from './reference-video.mjs';
+import { busMeters } from './bus-meters.mjs';
 
 const get = (id) => document.getElementById(id);
 const batchMode = new URLSearchParams(window.location.search).get('batch') === '1';
@@ -29,6 +32,10 @@ const batchStartup = batchMode ? new Promise((resolve) => { finishBatchStartup =
 const source = get('source');
 const editHistory = sourceHistory();
 const terrain = get('terrain');
+const cameraBuffer = document.createElement('canvas');
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const reference = referenceVideo(get('reference-panel'), download);
+const groupMeters = busMeters(get('bus-meters'), get('edit-bus').elements.group);
 const waveform = get('waveform');
 const scrub = get('scrub');
 const play = get('play');
@@ -44,11 +51,11 @@ const defaultExamplePath = examplePath('thunder_domain');
 const sampleGroups = {
   impact: ['충돌', ['ground_impact', 'projectile_lab', 'material_lab', 'counter_step', 'mine_resonance', 'load_test']],
   projectile: ['투사체', ['projectile_lab', 'range_patterns']],
-  area: ['광역', ['thunder_domain', 'violet_rift', 'arc_circuit', 'crowd_pulse', 'mine_resonance']],
+  area: ['광역', ['pressure_front', 'thunder_domain', 'violet_rift', 'arc_circuit', 'crowd_pulse', 'mine_resonance']],
   environment: ['환경', ['after_the_rain', 'load_test', 'window_hours']],
   interface: ['UI 피드백', ['puzzle_chain', 'screen_alert', 'board_feedback', 'window_hours']],
   audio: ['효과음', ['projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
-  motion: ['모션', ['signal_relay', 'inspection_cycle', 'counter_step', 'range_patterns']],
+  motion: ['모션', ['signal_relay', 'inspection_cycle', 'landing_profile', 'counter_step', 'range_patterns']],
 };
 get('example-category').replaceChildren(new Option('전체', ''), ...Object.entries(sampleGroups).map(([key, [label]]) => new Option(label, key)));
 
@@ -68,6 +75,7 @@ let storm;
 let timeline;
 let comparisonTimeline;
 let comparing = false;
+let comparisonOffset = 0;
 let previewScene;
 let samples;
 let rightSamples;
@@ -76,6 +84,7 @@ let soloCue;
 let soloGroup;
 let audition;
 let previewLoop;
+let reverse = false;
 let valid = false;
 let origin = defaultOrigin;
 let position = 0;
@@ -321,14 +330,53 @@ function drawWaveform() {
   context.stroke();
 }
 
-function drawPreview(canvas, plan) {
-  if (!transparent) drawSampleScene(canvas, previewScene, origin, position);
-  const stats = drawCueEffects(canvas, plan, position * 1000, { transparent, sprites: spriteAssets,
-    shake: !window.matchMedia('(prefers-reduced-motion: reduce)').matches, showZones: get('show-zones').checked });
+function screenEffectStrength() {
+  return reducedMotion.matches ? 0 : Number(get('screen-effect-level').value) / 100;
+}
+
+function previewCamera(plan, time = position) {
+  const strength = screenEffectStrength();
+  const key = !transparent && strength ? cameraAt(plan, time * 1000) : undefined;
+  return { strength, key, scale: key ? 1 + (key.scale / 100 - 1) * strength : 1 };
+}
+
+function drawPreview(canvas, plan, time = position) {
+  const camera = previewCamera(plan, time);
+  const target = camera.key ? cameraBuffer : canvas;
+  if (target !== canvas) {
+    if (target.width !== canvas.width) target.width = canvas.width;
+    if (target.height !== canvas.height) target.height = canvas.height;
+  }
+  const view = camera.key ? { x: camera.key.x * camera.strength, y: camera.key.y * camera.strength, scale: camera.scale } : undefined;
+  const stats = drawPreviewScene(target, plan, camera.strength, time, view);
+  if (camera.key) {
+    const context = canvas.getContext('2d');
+    const { width, height } = canvas;
+    const { key, scale, strength } = camera;
+    context.save();
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.fillStyle = '#131427';
+    context.fillRect(0, 0, width, height);
+    context.imageSmoothingEnabled = false;
+    const x = width * ((1 - scale) / 2 - key.x / plan.width * scale * strength);
+    const y = height * ((1 - scale) / 2 - key.y / plan.height * scale * strength);
+    context.drawImage(target, x, y, width * scale, height * scale);
+    context.fillStyle = key.color;
+    context.globalAlpha = key.opacity / 100 * strength;
+    context.fillRect(0, 0, width, height);
+    context.restore();
+  }
+  return stats;
+}
+
+function drawPreviewScene(canvas, plan, screenStrength, time, view) {
+  if (!transparent) drawSampleScene(canvas, previewScene, origin, time);
+  const stats = drawCueEffects(canvas, plan, time * 1000, { transparent, sprites: spriteAssets,
+    shake: screenStrength, showZones: get('show-zones').checked, view });
   if (get('show-origin').checked) {
     const context = canvas.getContext('2d');
     const sprite = plan.events.find((event) => event.id.startsWith(`${selectedCue}:`) && event.visual === 'sprite'
-      && event.time <= position * 1000 && event.time + event.activeFor > position * 1000);
+      && event.time <= time * 1000 && event.time + event.activeFor > time * 1000);
     context.save();
     context.setTransform(canvas.width / plan.width, 0, 0, canvas.height / plan.height, 0, 0);
     for (const [label, point, color] of [['원점', previewScene.origin, '#ffffff'], ['발생 위치', previewScene.impact, '#ffe09f'],
@@ -370,18 +418,19 @@ function render() {
   get('audio-diagnostics').hidden = !timeline;
   if (timeline) {
     const { active, total, particles, omittedParticles } = drawPreview(terrain, timeline);
-    if (comparisonTimeline) drawPreview(get('comparison-canvas'), comparisonTimeline);
+    if (comparisonTimeline) drawPreview(get('comparison-canvas'), comparisonTimeline,
+      Math.max(0, Math.min(comparisonTimeline.duration / 1000, position + comparisonOffset)));
     const particleMetric = particles == null ? '' : ` · 파편 ${particles}/${particles + omittedParticles}`;
     const stats = `시각 ${active}/${total}${particleMetric} · 최대 동시 발음 ${audition.voices}/${timeline.voiceLimit} · 생략 ${audition.dropped} · 합친 반복음 ${audition.merged ?? 0} · 보정 전 피크 ${Math.round(audition.peak * 100)}%`;
     if (metrics.value !== stats) metrics.value = stats;
     phase = timeline.loop ? '반복 타임라인' : '이펙트 타임라인';
   } else if (storm) {
-    drawStorm(terrain, effect, storm, position, { transparent });
+    drawStorm(terrain, effect, storm, position, { transparent, screenStrength: screenEffectStrength() });
     if (position < storm.first) phase = '전하 축적';
     else if (position < storm.last + 0.16) phase = '광역 낙뢰';
     else phase = position < storm.lastArrival + effect.pulse.duration / 1000 ? '지면 전류' : '잔광';
   } else if (effect?.cinematic) {
-    drawCinematic(terrain, effect, position, origin, { transparent });
+    drawCinematic(terrain, effect, position, origin, { transparent, screenStrength: screenEffectStrength() });
     const { windup, hitstop } = effect.cinematic;
     const elapsed = position * 1000 - windup;
     const travel = pulseDuration(effect.pulse, origin) * 1000 - effect.pulse.duration;
@@ -396,6 +445,8 @@ function render() {
   if (document.activeElement !== get('timeline-position')) get('timeline-position').value = Math.round(position * 1000);
   get('tracks').style.setProperty('--progress', duration ? `${100 * position / duration}%` : '0%');
   updatePeak();
+  if (get('audio-buses').open) groupMeters.update(position);
+  reference.sync(position, playing && !reverse);
 }
 
 function updateTimeline() {
@@ -449,7 +500,32 @@ function updateComparison() {
   get('compare-variant').setAttribute('aria-pressed', String(Boolean(comparisonTimeline)));
   get('primary-variant-label').textContent = activeVariant === 'base' ? '기본' : activeVariant;
   get('comparison-label').textContent = variant === 'base' ? '기본' : variant ?? '';
+  updateComparisonAlignment();
   updatePreviewZoom();
+}
+
+function updateComparisonAlignment() {
+  const field = get('compare-alignment');
+  const selected = field.value;
+  const offsets = new Map();
+  if (comparisonTimeline) {
+    const clips = spriteClipMap(spriteAssets);
+    const firstByName = (plan) => {
+      const first = new Map();
+      for (const { name, cue, timeMs } of runtimeMarkers(plan, clips)) {
+        const key = cue ? `${cue}.${name}` : `@${name}`;
+        if (!first.has(key)) first.set(key, timeMs);
+      }
+      return first;
+    };
+    const base = firstByName(timeline);
+    const compare = firstByName(comparisonTimeline);
+    for (const [name, time] of base) if (compare.has(name)) offsets.set(name, (compare.get(name) - time) / 1000);
+  }
+  field.replaceChildren(new Option('같은 타임라인 시간', ''), ...[...offsets].map(([name, offset]) => new Option(`${name} · ${Math.round(offset * 1000)}ms`, name)));
+  if (offsets.has(selected)) field.value = selected;
+  comparisonOffset = offsets.get(field.value) ?? 0;
+  get('compare-alignment-field').hidden = !offsets.size;
 }
 
 function updateAudition() {
@@ -486,6 +562,7 @@ function prepareScene(draft = effect, nextOrigin = origin, fetchSprites = true) 
   get('position-y').value = placement.y;
   updateComparison();
   updateAudition();
+  scheduleBusMeters();
   loadAudioAssets(++audioLoad);
   if (fetchSprites) loadSprites(++spriteLoad);
 }
@@ -540,6 +617,7 @@ async function loadAudioAssets(generation) {
   mixStats = mixTimelineChannels(timeline, sampleRate, audioAssets);
   ({ left: samples, right: rightSamples } = mixStats);
   updateAudition();
+  scheduleBusMeters();
   updateTimeline();
   updateControls();
 }
@@ -567,6 +645,8 @@ function updateControls() {
   get('cue-count').value = `${cueSelection.size}개 선택`;
   get('loop-preview').disabled = !valid;
   get('loop-preview').setAttribute('aria-pressed', String(loopEnabled()));
+  get('reverse-preview').disabled = !valid;
+  get('reverse-preview').setAttribute('aria-pressed', String(reverse));
   get('position-x').disabled = !valid;
   get('position-y').disabled = !valid || !timeline;
   get('show-zones-field').hidden = !timeline?.zones?.length;
@@ -578,7 +658,7 @@ function updateControls() {
   get('export-assets').disabled = !valid || preparingAudio || preparingSprites || Boolean(missingSprite);
   get('sprite-use').disabled = !valid || !timeline || !loadedSprite;
   play.classList.toggle('playing', playing);
-  get('play-label').textContent = playing ? '일시정지' : startAtBeginning ? '처음부터 재생' : '재생';
+  get('play-label').textContent = playing ? '일시정지' : startAtBeginning ? (reverse ? '끝에서 재생' : '처음부터 재생') : '재생';
 }
 
 function explicitColor() {
@@ -622,6 +702,7 @@ function showCueProperties() {
   get('layer-list-panel').hidden = !cues.length;
   if (!cues.length) {
     get('layer-list').replaceChildren();
+    get('cue-segments').replaceChildren();
     return;
   }
   selectedCue = Math.min(selectedCue, cues.length - 1);
@@ -631,6 +712,7 @@ function showCueProperties() {
   selector.replaceChildren(...cues.map((cue, index) => new Option(cueName(cue, index), index)));
   selector.value = String(selectedCue);
   const cue = cues[selectedCue];
+  showCueSegments(cue);
   const variants = [...new Set((effect.variants ?? []).map(({ name }) => name))];
   const picker = get('variant-picker');
   picker.replaceChildren(new Option('기본', 'base'), ...variants.map((name) => new Option(name)));
@@ -680,6 +762,21 @@ function showCueProperties() {
   if (focused && fields.has(focused)) fields.get(focused).lastElementChild.focus({ preventScroll: true });
   showVariantDiff();
   showKeyframes(cue);
+}
+
+function showCueSegments(cue) {
+  const container = get('cue-segments');
+  const segments = (effect.segments ?? []).filter((segment) => segment.cue === cue.name);
+  container.replaceChildren(...segments.map((segment) => {
+    const label = document.createElement('label');
+    const enabled = document.createElement('input');
+    enabled.type = 'checkbox';
+    enabled.checked = segment.active;
+    enabled.addEventListener('change', () => editCue(segment, 'active', String(enabled.checked)));
+    label.append(`${segment.at}–${segment.at + segment.length}ms`, enabled);
+    return label;
+  }));
+  get('split-layer').disabled = !cue.name || cueSelection.size !== 1;
 }
 
 function showVariantDiff() {
@@ -813,6 +910,7 @@ function stopPlayback() {
   player?.stop();
   player = undefined;
   updateControls();
+  reference.sync(position, false);
 }
 
 function compile(newDocument = false) {
@@ -831,6 +929,7 @@ function compile(newDocument = false) {
       soloCue = undefined;
       soloGroup = undefined;
       previewLoop = undefined;
+      reverse = false;
       comparing = false;
       previewPlacement = undefined;
       activeVariant = 'base';
@@ -896,6 +995,11 @@ function showMixer() {
   get('solo-group').setAttribute('aria-pressed', String(soloGroup === group));
 }
 
+function scheduleBusMeters() {
+  const open = get('audio-buses').open;
+  groupMeters.plan(open ? timeline : undefined, sampleRate, audioAssets, () => position);
+}
+
 function loopEnabled() {
   return previewLoop ?? Boolean(timeline?.loop);
 }
@@ -916,7 +1020,12 @@ async function togglePlayback() {
     return;
   }
 
-  if (startAtBeginning || position >= duration - 0.001) position = 0;
+  const period = timeline?.loop ? timeline.duration / 1000 : duration;
+  const loop = loopEnabled();
+  const endpoint = loop ? period : duration;
+  const direction = reverse ? -1 : 1;
+  if (reverse ? startAtBeginning || position <= 0.001 : startAtBeginning || position >= endpoint - 0.001) position = reverse ? endpoint : 0;
+  if (loop) position = Math.min(position, period);
   startAtBeginning = false;
   playing = true;
   const currentRun = ++run;
@@ -924,8 +1033,6 @@ async function togglePlayback() {
   audioStatus.textContent = sampleNotice;
   audioStatus.hidden = !sampleNotice;
 
-  const period = timeline?.loop ? timeline.duration / 1000 : duration;
-  const loop = loopEnabled();
   if (audition.left.length) try {
     if (!audioContext) {
       audioContext = new AudioContext();
@@ -937,16 +1044,23 @@ async function togglePlayback() {
     await audioContext.resume();
     if (currentRun !== run) return;
 
-    const length = loop ? Math.max(1, Math.round(period * sampleRate)) : audition.left.length;
-    if (position < length / sampleRate) {
+    const length = loop || reverse ? Math.max(1, Math.round(endpoint * sampleRate)) : audition.left.length;
+    const offset = reverse ? Math.max(0, length / sampleRate - position) : position;
+    if (offset < length / sampleRate) {
       const buffer = audioContext.createBuffer(audition.right ? 2 : 1, length, sampleRate);
-      buffer.copyToChannel(audition.left.subarray(0, length), 0);
-      if (audition.right) buffer.copyToChannel(audition.right.subarray(0, length), 1);
+      for (const [index, input] of [audition.left, audition.right].entries()) {
+        if (!input) continue;
+        const channel = input.subarray(0, length);
+        if (reverse) {
+          const output = buffer.getChannelData(index);
+          for (let i = 0; i < channel.length; i++) output[length - i - 1] = channel[i];
+        } else buffer.copyToChannel(channel, index);
+      }
       player = audioContext.createBufferSource();
       player.buffer = buffer;
       player.loop = loop;
       player.connect(volume);
-      player.start(0, position);
+      player.start(0, offset);
     }
   } catch {
     if (currentRun !== run) return;
@@ -954,12 +1068,13 @@ async function togglePlayback() {
     audioStatus.hidden = false;
   }
 
-  const start = performance.now() - position * 1000;
+  const start = performance.now();
+  const from = position;
   const frame = (now) => {
-    const elapsed = (now - start) / 1000;
-    position = loop && period > 0 ? elapsed % period : Math.min(duration, elapsed);
+    const time = from + direction * (now - start) / 1000;
+    position = loop && period > 0 ? ((time % period) + period) % period : Math.max(0, Math.min(duration, time));
     render();
-    if (position >= duration) stopPlayback();
+    if (!loop && (reverse ? position <= 0 : position >= duration)) stopPlayback();
     else animation = requestAnimationFrame(frame);
   };
 
@@ -1214,7 +1329,35 @@ get('edit-cue-time').addEventListener('submit', (event) => {
     result.value = error.message;
   }
 });
+get('split-layer').addEventListener('click', () => {
+  const selected = effect?.cues?.[selectedCue];
+  const event = timeline?.events.find(({ id }) => id.startsWith(`${selectedCue}:`));
+  if (!valid || !selected?.name || !event || cueSelection.size !== 1 || activeVariant !== 'base') return;
+  const time = Math.round((position * 1000 - event.time) * 1000) / 1000;
+  const segments = (effect.segments ?? []).filter(({ cue }) => cue === selected.name);
+  const current = segments.length ? segments.find(({ at, length }) => time - at >= 1 && at + length - time >= 1)
+    : { at: 0, length: event.activeFor, active: true };
+  const status = get('cue-time-status');
+  if (!current || time - current.at < 1 || current.at + current.length - time < 1) {
+    status.value = '큐 구간의 안쪽에서 위치를 선택하세요.';
+    return;
+  }
+  const duration = (value) => `${Math.round(value * 1000) / 1000}ms`;
+  const segment = (at, length) => `segment cue=${selected.name} at=${duration(at)} length=${duration(length)} active=${current.active}`;
+  let updated = current.line ? writeStatementSetting(source.value, current.line, 'length', duration(time - current.at))
+    : insertStatement(source.value, segment(current.at, time - current.at));
+  updated = insertStatement(updated, segment(time, current.at + current.length - time));
+  try {
+    parseSpec(updated);
+    source.value = updated;
+    source.dispatchEvent(new Event('input'));
+    status.value = `${time}ms에서 구간 분리`;
+  } catch (error) {
+    status.value = error.message;
+  }
+});
 get('edit-bus').elements.group.addEventListener('change', showMixer);
+get('audio-buses').addEventListener('toggle', scheduleBusMeters);
 get('edit-bus').addEventListener('submit', (event) => {
   event.preventDefault();
   if (!valid || !timeline) return;
@@ -1276,6 +1419,7 @@ get('compare-variant').addEventListener('click', () => {
   updateControls();
   render();
 });
+get('compare-alignment').addEventListener('change', () => { updateComparisonAlignment(); render(); });
 get('create-variant').addEventListener('submit', (event) => {
   event.preventDefault();
   const name = new FormData(event.target).get('name');
@@ -1391,6 +1535,12 @@ get('loop-preview').addEventListener('click', () => {
   stopPlayback();
   if (resume) togglePlayback();
 });
+get('reverse-preview').addEventListener('click', () => {
+  const resume = playing;
+  reverse = !reverse;
+  stopPlayback();
+  if (resume) togglePlayback();
+});
 function movePreview(x, y) {
   origin = tileAt(x / 360);
   if (timeline) previewPlacement = { x, y };
@@ -1404,8 +1554,12 @@ get('stage').addEventListener('click', (event) => {
     get('position-x').focus();
     return;
   }
-  movePreview(Math.max(0, Math.min(360, 360 * (event.clientX - bounds.left) / bounds.width)),
-    Math.max(0, Math.min(200, 200 * (event.clientY - bounds.top) / bounds.height)));
+  const x = 360 * (event.clientX - bounds.left) / bounds.width;
+  const y = 200 * (event.clientY - bounds.top) / bounds.height;
+  const camera = timeline ? previewCamera(timeline) : undefined;
+  const panX = camera?.key ? (x - 180) / camera.scale + 180 + camera.key.x * camera.strength : x;
+  const panY = camera?.key ? (y - 100) / camera.scale + 100 + camera.key.y * camera.strength : y;
+  movePreview(Math.max(0, Math.min(360, panX)), Math.max(0, Math.min(200, panY)));
 });
 for (const id of ['position-x', 'position-y']) get(id).addEventListener('change', (event) => {
   if (!valid || !event.target.reportValidity()) return;
@@ -1415,6 +1569,8 @@ for (const id of ['position-x', 'position-y']) get(id).addEventListener('change'
 });
 get('show-origin').addEventListener('change', render);
 get('show-zones').addEventListener('change', render);
+get('screen-effect-level').addEventListener('input', render);
+reducedMotion.addEventListener('change', render);
 get('preview-zoom').addEventListener('change', updatePreviewZoom);
 function updatePreviewZoom() {
   const frame = get('preview-scroll');

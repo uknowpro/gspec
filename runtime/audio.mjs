@@ -1,5 +1,6 @@
 import { seededRandom, valueAt } from './timeline.mjs';
 import { clockElapsed, wallDuration } from './clocks.mjs';
+import { stretchWithPitch } from './audio-stretch.mjs';
 
 const tau = Math.PI * 2;
 const voiceLength = { impact: 0.34, thunder: 1.45, bell: 0.43, rain: 2, whoosh: 0.52 };
@@ -104,6 +105,7 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), { so
   const audible = plan.events.filter((event) => {
     const bus = plan.buses?.[event.audioGroup];
     return event.audio !== 'none' && !event.mute && !bus?.mute && bus?.gain !== 0
+      && (!event.segments || event.segments.some(({ active }) => active))
       && (group === undefined || event.audioGroup === group) && (solo === undefined || event.id.split(':')[0] === String(solo));
   });
   if (listStems && !audible.length) return { stemNames: [] };
@@ -141,12 +143,24 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), { so
     const length = clock ? Math.round(duration * rate / 1000) : Math.round(seconds * rate);
     const count = plan.loop ? length : Math.min(length, output.length - start);
     if (count <= 0 || !output.length) continue;
-    const offset = start % output.length;
-    const end = Math.min(output.length, offset + count);
-    const first = Math.floor(offset / width);
-    const last = Math.ceil(end / width);
-    const wrap = Math.min(first, Math.ceil((offset + count - end) / width));
-    const ranges = [[first, last], [0, wrap]];
+    const local = (time) => Math.max(0, Math.min(count, Math.ceil((event.time + time) * rate / 1000 - start - 1e-8)));
+    const spans = event.segments ? event.segments.filter(({ active }) => active)
+      .map(({ at, length }) => [local(at), local(at + length)]).filter(([from, to]) => to > from) : [[0, count]];
+    if (!spans.length) continue;
+    const rangeList = spans.flatMap(([from, to]) => {
+      const offset = (start + from) % output.length;
+      const end = Math.min(output.length, offset + to - from);
+      const first = Math.floor(offset / width);
+      const last = Math.ceil(end / width);
+      const wrap = Math.min(first, Math.ceil((offset + to - from - end) / width));
+      return wrap ? [[0, wrap], [first, last]] : [[first, last]];
+    }).sort((a, b) => a[0] - b[0]);
+    const ranges = [];
+    for (const [from, to] of rangeList) {
+      const previous = ranges.at(-1);
+      if (previous && from <= previous[1]) previous[1] = Math.max(previous[1], to);
+      else ranges.push([from, to]);
+    }
     if (ranges.some(([from, to]) => occupancy.subarray(from, to).some((count) => count >= limit))) {
       dropped++;
       continue;
@@ -154,14 +168,17 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), { so
     for (const [from, to] of ranges) {
       for (let block = from; block < to; block++) voices = Math.max(voices, ++occupancy[block]);
     }
-    accepted.push({ event, count, start, source, seconds });
+    accepted.push({ event, spans, count, start, source, seconds });
     if (event.duck && event.audioGroup !== 'ambience') {
-      const countBlocks = Math.max(1, Math.ceil(count / width));
-      for (let step = 0; step < countBlocks + 12; step++) {
-        if (!plan.loop && first + step >= ducking.length) break;
-        const block = (first + step) % ducking.length;
-        const fade = Math.min(1, (step + 0.5) / 2, 1 - Math.max(0, step - countBlocks) / 12);
-        ducking[block] = Math.max(ducking[block], event.duck / 100 * fade);
+      for (const [from, to] of spans) {
+        const first = Math.floor((start + from) % output.length / width);
+        const countBlocks = Math.max(1, Math.ceil((to - from) / width));
+        for (let step = 0; step < countBlocks + 12; step++) {
+          if (!plan.loop && first + step >= ducking.length) break;
+          const block = (first + step) % ducking.length;
+          const fade = Math.min(1, (step + 0.5) / 2, 1 - Math.max(0, step - countBlocks) / 12);
+          ducking[block] = Math.max(ducking[block], event.duck / 100 * fade);
+        }
       }
     }
   }
@@ -172,7 +189,7 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), { so
     if (listStems) return { stemNames: [...names] };
     for (const name of names) stems.set(name, { left: new Float32Array(output.length), right: right && new Float32Array(output.length) });
   }
-  for (const { event, count, start, source, seconds } of accepted) {
+  for (const { event, spans, count, start, source, seconds } of accepted) {
     const voice = makeVoice(event, rate, source, seconds);
     const stem = stems?.get(stemName(event));
     const pan = (event.pan ?? 0) / 100;
@@ -180,11 +197,13 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), { so
     const rightGain = 1 + Math.min(0, pan);
     const groupGain = (plan.buses?.[event.audioGroup]?.gain ?? 100) / 100;
     const startMs = start * 1000 / rate;
-    for (let index = 0; index < count; index++) {
+    const elapsedSamples = (index) => clockElapsed(clock, startMs, (start + index) * 1000 / rate, loopLength) * rate / 1000;
+    const pitched = clock?.keepPitch ? stretchWithPitch(voice, count, rate, elapsedSamples) : undefined;
+    for (const [from, to] of spans) for (let index = from; index < to; index++) {
       const frame = (start + index) % output.length;
-      let sample = voice[index];
-      if (clock) {
-        const offset = clockElapsed(clock, startMs, (start + index) * 1000 / rate, loopLength) * rate / 1000;
+      let sample = pitched ? pitched[index] : voice[index];
+      if (clock && !pitched) {
+        const offset = elapsedSamples(index);
         const base = Math.floor(offset);
         const blend = offset - base;
         sample = (voice[base] ?? 0) * (1 - blend) + (voice[base + 1] ?? 0) * blend;

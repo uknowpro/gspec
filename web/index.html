@@ -95,6 +95,7 @@
                 <label>재생 <select data-sprite-playback><option>once</option><option>hold</option><option>loop</option><option>staged</option><option>pingpong</option></select></label>
                 <button data-play-sprite class="button subtle compact" type="button">클립 재생</button>
                 <button data-compare-sprite class="button subtle compact" type="button" aria-pressed="false">원본 비교</button>
+                <label><input type="checkbox" data-onion-skin> 앞뒤 프레임 겹치기</label>
                 <button data-move-up class="button subtle compact" type="button">앞으로</button>
                 <button data-move-down class="button subtle compact" type="button">뒤로</button>
                 <button data-duplicate class="button subtle compact" type="button">복제</button>
@@ -125,6 +126,17 @@
                 <label>높이 <input data-crop type="number" min="1"></label>
                 <button data-apply-crop class="button subtle compact" type="button">자르기 적용</button>
               </div>
+              <details class="advanced-fields">
+                <summary>프레임 부착점</summary>
+                <div class="inspector-settings">
+                  <label>부착점 <select data-anchor-list></select></label>
+                  <label>이름 <input data-anchor-name placeholder="tip" maxlength="64"></label>
+                  <label>X <input type="number" data-anchor-x step="any" value="0"></label>
+                  <label>Y <input type="number" data-anchor-y step="any" value="0"></label>
+                  <button class="button subtle compact" type="button" data-set-anchor>부착점 적용</button>
+                  <button class="button subtle compact" type="button" data-remove-anchor>부착점 제거</button>
+                </div>
+              </details>
             </div>
             <output data-edit-status role="status"></output>
           </div>
@@ -175,6 +187,7 @@
         <div class="preview-controls">
           <button class="button primary" id="play" type="button" disabled><span class="play-icon" aria-hidden="true"></span><span id="play-label">재생</span></button>
           <button class="button subtle compact" id="loop-preview" type="button" aria-label="반복 재생" aria-pressed="false" disabled>반복</button>
+          <button class="button subtle compact" id="reverse-preview" type="button" aria-label="역방향 재생" aria-pressed="false" disabled>역방향</button>
           <label>배율 <select id="preview-zoom"><option value="fit">맞춤</option><option value="1">100%</option><option value="2">200%</option></select></label>
           <label class="audio-meter" title="현재 재생 위치의 피크 레벨">피크 <meter id="peak-meter" min="0" max="1" low="0.5" high="0.9" optimum="0" value="0"></meter><span id="peak-value">−∞ dBFS</span></label>
         </div>
@@ -187,6 +200,30 @@
       <aside class="panel inspector-panel" aria-labelledby="inspector-title">
         <header class="panel-header"><h2 id="inspector-title">속성</h2></header>
         <div class="inspector-content">
+        <details id="reference-panel" class="effect-inspector">
+          <summary>참고 영상</summary>
+          <div class="reference-controls">
+            <label>로컬 동영상 <input type="file" accept="video/*" data-reference-file></label>
+            <video data-reference-video controls muted playsinline hidden></video>
+            <div class="inspector-settings">
+              <label>소스 FPS <input type="number" min="1" max="240" step="any" value="60" data-reference-fps required></label>
+              <label>시간 (ms) <input type="number" min="0" step="1" data-reference-position></label>
+              <button class="button subtle compact" type="button" data-reference-previous>이전 프레임</button>
+              <button class="button subtle compact" type="button" data-reference-next>다음 프레임</button>
+              <label><input type="checkbox" data-reference-follow> GSpec과 재생</label>
+              <label>동기 오프셋 (ms) <input type="number" value="0" data-reference-offset></label>
+              <label>메모 <input type="text" maxlength="160" data-reference-note></label>
+              <label>끝 시간 (ms) <input type="number" min="0" step="1" data-reference-end></label>
+              <label>X (px) <input type="number" min="0" step="any" data-reference-x></label>
+              <label>Y (px) <input type="number" min="0" step="any" data-reference-y></label>
+              <label>근거 <select data-reference-evidence><option value="observed">관찰</option><option value="estimated">추정</option></select></label>
+              <button class="button subtle compact" type="button" data-reference-mark>시점 기록</button>
+            </div>
+            <output data-reference-status role="status"></output>
+            <ul data-reference-notes></ul>
+            <button class="button subtle compact" type="button" data-reference-export disabled>기록 CSV 저장</button>
+          </div>
+        </details>
         <details id="panel-settings" class="effect-inspector">
           <summary>패널 너비</summary>
           <div class="inspector-settings variable-settings">
@@ -211,6 +248,7 @@
             <label>게임 이벤트 <select id="preview-event" disabled></select></label>
             <label><input type="checkbox" id="show-origin"> 기준점 표시</label>
             <label id="show-zones-field" hidden><input type="checkbox" id="show-zones"> 판정 영역 표시</label>
+            <label>카메라·화면 효과 <input id="screen-effect-level" type="range" min="0" max="100" value="100"></label>
             <label>위치 X <input id="position-x" type="number" min="0" max="360" step="any"></label>
             <label>위치 Y <input id="position-y" type="number" min="0" max="200" step="any"></label>
           </div>
@@ -232,6 +270,8 @@
         </details>
         <details class="effect-inspector" id="audio-buses" hidden>
           <summary>오디오 그룹 믹스</summary>
+          <p class="effect-metrics">그룹별 단독 피크</p>
+          <div id="bus-meters" class="bus-meters"></div>
           <form id="edit-bus" class="inspector-settings">
             <label>그룹 <select name="group"><option value="fx">효과음</option><option value="ambience">환경음</option><option value="voice">음성</option><option value="ui">UI</option></select></label>
             <label>볼륨 (%) <input type="number" name="gain" min="0" max="100" value="100" step="any" required></label>
@@ -240,6 +280,18 @@
             <button class="button outline compact" type="submit">믹스 적용</button>
             <output id="bus-status" role="status"></output>
           </form>
+        </details>
+        <details id="timeline-edit" class="effect-inspector" hidden>
+          <summary>선택 큐 시간 편집</summary>
+          <form id="edit-cue-time" class="timeline-tools">
+            <output id="cue-count"></output>
+            <label>변경 <select name="action"><option value="at">시작 이동</option><option value="lifetime">길이 조절</option></select></label>
+            <label>차이 (ms) <input type="number" name="delta" value="10" step="any" required></label>
+            <button class="button outline compact" type="submit">적용</button>
+            <button class="button subtle compact" id="split-layer" type="button">재생 위치에서 나누기</button>
+            <output id="cue-time-status" role="status"></output>
+          </form>
+          <div id="cue-segments" class="cue-properties"></div>
         </details>
         <details class="effect-inspector" id="layer-panel" open hidden>
           <summary>레이어 속성</summary>
@@ -251,6 +303,7 @@
             <button class="button subtle compact" id="mute-layer" type="button" aria-pressed="false">레이어 음소거</button>
             <label>변형 <select id="variant-picker"></select></label>
             <button class="button subtle compact" id="compare-variant" type="button" aria-pressed="false">기본과 나란히 비교</button>
+            <label id="compare-alignment-field" hidden>비교 기준 <select id="compare-alignment"></select></label>
           </div>
           <div id="cue-properties" class="cue-properties"></div>
           <details id="advanced-fields" class="advanced-fields"><summary>고급 속성</summary><div id="cue-advanced" class="cue-properties"></div></details>
@@ -301,18 +354,11 @@
           </div>
           </div>
           <input id="scrub" type="range" min="0" max="0" step="0.001" value="0" aria-label="미리보기 재생 위치" disabled>
-          <details id="timeline-edit" class="audio-diagnostics" hidden>
-            <summary>선택 큐 시간 편집</summary>
-            <form id="edit-cue-time" class="timeline-tools">
-              <output id="cue-count"></output>
-              <label>변경 <select name="action"><option value="at">시작 이동</option><option value="lifetime">길이 조절</option></select></label>
-              <label>차이 (ms) <input type="number" name="delta" value="10" step="any" required></label>
-              <button class="button outline compact" type="submit">적용</button>
-              <output id="cue-time-status" role="status"></output>
-            </form>
+          <details id="audio-diagnostics" class="audio-diagnostics" hidden>
+            <summary>렌더링 및 오디오 진단</summary>
+            <output id="effect-metrics" class="effect-metrics" aria-live="off"></output>
+            <button class="button subtle compact" id="save-timing" type="button" hidden>타이밍 CSV 저장</button>
           </details>
-          <button class="button subtle compact" id="save-timing" type="button" hidden>타이밍 CSV 저장</button>
-          <details id="audio-diagnostics" class="audio-diagnostics" hidden><summary>렌더링 및 오디오 진단</summary><output id="effect-metrics" class="effect-metrics" aria-live="off"></output></details>
         </section>
     </div>
   </main>

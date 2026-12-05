@@ -1,6 +1,6 @@
 import { impactAt, seededRandom, valueAt, visibilityAt } from './timeline.mjs';
 import { spriteFrameAt } from './sprites.mjs';
-import { motionPoint, motionZonesAt, poseAt } from './motion.mjs';
+import { motionContactsAt, motionPoint, motionZonesAt, poseAt } from './motion.mjs';
 import { clockElapsed } from './clocks.mjs';
 import { activeMotionTime } from './motion-state.mjs';
 
@@ -54,8 +54,28 @@ function glow(context, { size, color }, t) {
   light(context, color, size * (0.8 + t * 0.7), Math.sin(Math.PI * t) ** 0.65);
 }
 
+function bounceParticle(vx, vy, gravity, floor, bounce, friction, time) {
+  const impactSpeed = Math.sqrt(vy * vy + 2 * gravity * floor);
+  const first = (impactSpeed - vy) / gravity;
+  if (time < first) return { x: vx * time, y: vy * time + gravity * time * time / 2 };
+  let x = vx * first;
+  let remaining = time - first;
+  let speed = impactSpeed;
+  for (let index = 0; index < 16; index++) {
+    speed *= bounce;
+    vx *= 1 - friction;
+    if (speed < 1) break;
+    const flight = 2 * speed / gravity;
+    if (remaining < flight) return { x: x + vx * remaining, y: floor - speed * remaining + gravity * remaining ** 2 / 2 };
+    x += vx * flight;
+    remaining -= flight;
+  }
+  return { x, y: floor };
+}
+
 export function particleStates(event, t) {
-  const { size, seed, amount = 17, cone = 360, direction = 0, lifetime = 280, gravity, speedMin, speedMax, lifeSpread = 0, spin = 0 } = event;
+  const { size, seed, amount = 17, cone = 360, direction = 0, lifetime = 280, gravity, speedMin, speedMax, lifeSpread = 0, spin = 0,
+    floor, bounce = 0, friction = 0 } = event;
   const random = seededRandom(seed);
   const particles = [];
   const seconds = t * lifetime / 1000;
@@ -68,9 +88,11 @@ export function particleStates(event, t) {
     const base = speedMin ?? speedMax;
     const speed = base != null ? base + ((speedMax ?? base) - base) * variation : null;
     const radius = speed == null ? size * (0.5 + variation * 1.95) * (1 - (1 - t) ** 2) : speed * seconds;
-    const x = Math.cos(angle) * radius;
-    const y = Math.sin(angle) * radius + (gravity == null ? t * t * size * 1.3 : gravity * seconds * seconds / 2);
-    particles.push({ x, y, length, angle: angle + spin * radians * seconds, index });
+    const initial = speed ?? size * (0.5 + variation * 1.95) * 2000 / lifetime;
+    const point = floor != null && gravity > 0
+      ? bounceParticle(Math.cos(angle) * initial, Math.sin(angle) * initial, gravity, floor, bounce / 100, friction / 100, seconds)
+      : { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius + (gravity == null ? t * t * size * 1.3 : gravity * seconds * seconds / 2) };
+    particles.push({ ...point, length, angle: angle + spin * radians * seconds, index });
   }
   return particles;
 }
@@ -186,7 +208,8 @@ function veil(context, { color, x, y }, _time, plan) {
   context.fillRect(-x, -y, plan.width, plan.height);
 }
 
-const painters = { ring, flash, glow, particles, trail, tracer, arc, bolt, rain, veil };
+const painters = { ring, flash, glow, particles, trail, tracer, arc, bolt, rain, veil,
+  light: (context, { size, color, bloom }) => light(context, color, size, Math.min(1, (bloom ?? 90) / 100)) };
 
 function drawSprite(context, asset, event, age, poseFrame) {
   if (!asset) return;
@@ -235,21 +258,45 @@ function drawMotion(context, motion, time, anchors, sprites) {
   context.restore();
 }
 
-export function drawCueEffects(canvas, plan, milliseconds, { transparent = false, anchors, sprites, camera, shake = true, showZones = false } = {}) {
+export function drawCueEffects(canvas, plan, milliseconds, { transparent = false, anchors, sprites, camera, shake = true, showZones = false, view } = {}) {
   const context = canvas.getContext('2d');
   context.save();
   context.setTransform(canvas.width / plan.width, 0, 0, canvas.height / plan.height, 0, 0);
   if (transparent) context.clearRect(0, 0, plan.width, plan.height);
   const impact = impactAt(plan, milliseconds);
   const stats = visibilityAt(plan, impact.time, camera);
-  if (shake && !transparent && (impact.offsetX || impact.offsetY)) context.translate(impact.offsetX, impact.offsetY);
-  for (const motion of plan.motions ?? []) if (motion.layer <= 0) drawMotion(context, motion, impact.time, anchors, sprites);
-  for (const { event, age } of stats.visible) {
+  if (shake && !transparent && (impact.offsetX || impact.offsetY)) context.translate(impact.offsetX * shake, impact.offsetY * shake);
+  const drawables = [...(plan.motions ?? []).map((motion) => ({ motion, layer: motion.layer ?? 0 })),
+    ...stats.visible.map((item) => ({ ...item, layer: item.event.layer ?? 0 }))];
+  if (drawables.some(({ layer }) => layer !== 0)) drawables.sort((a, b) => a.layer - b.layer);
+  for (const { motion, event, age } of drawables) {
+    if (motion) { drawMotion(context, motion, impact.time, anchors, sprites); continue; }
+    if (event.visual === 'afterimage') {
+      const motion = plan.motionByName.get(event.motion);
+      const opacity = valueAt(event, 'opacity', age, event.opacity);
+      context.save();
+      context.globalCompositeOperation = blendModes[event.blend] ?? 'source-over';
+      for (let i = event.echoCount; i > 0; i--) {
+        const time = impact.time - event.echoGap * i;
+        if (time < 0) continue;
+        context.globalAlpha = opacity * (1 - age / event.lifetime) * (1 - i / (event.echoCount + 1));
+        drawMotion(context, motion, time, anchors, sprites);
+      }
+      context.restore();
+      continue;
+    }
     const paint = painters[event.visual];
     const sprite = event.visual === 'sprite' ? sprites?.get(event.sprite) : undefined;
     if (!paint && !sprite) continue;
     const t = age / event.lifetime;
     context.save();
+    if (view && event.parallax != null && event.parallax !== 100) {
+      const depth = event.parallax / 100;
+      const scale = Math.max(0.05, 1 + (view.scale - 1) * depth) / view.scale;
+      context.translate(plan.width / 2 * (1 - scale) + view.x * (1 - scale * depth),
+        plan.height / 2 * (1 - scale) + view.y * (1 - scale * depth));
+      context.scale(scale, scale);
+    }
     const joint = event.follows && plan.joints?.get(event.entity);
     const anchor = joint ? motionPoint(plan.motionByName.get(joint.motion), impact.time, joint, anchors)
       : event.follows && event.entity != null && anchors?.[event.entity];
@@ -265,13 +312,18 @@ export function drawCueEffects(canvas, plan, milliseconds, { transparent = false
     else paint(context, adjusted, t, plan);
     context.restore();
   }
-  for (const motion of plan.motions ?? []) if (motion.layer > 0) drawMotion(context, motion, impact.time, anchors, sprites);
   if (showZones) for (const { role, x, y, radius } of motionZonesAt(plan, impact.time, anchors)) {
     context.strokeStyle = { contact: '#ffbc8d', receiver: '#86ded1', sensor: '#c4abff' }[role];
     context.lineWidth = 1.5;
     context.beginPath();
     context.arc(x, y, radius, 0, fullCircle);
     context.stroke();
+  }
+  if (showZones) for (const { point, normal } of motionContactsAt(plan, impact.time, anchors)) {
+    const { x, y } = point;
+    stroke(context, '#fff3b7', 1.5, [[x, y], [x + normal.x * 14, y + normal.y * 14]]);
+    context.fillStyle = '#fff3b7';
+    context.fillRect(x - 2, y - 2, 4, 4);
   }
   context.restore();
   return { active: stats.visible.length, total: stats.total, particles: stats.particles, omittedParticles: stats.omittedParticles };

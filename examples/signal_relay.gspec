@@ -12,13 +12,17 @@ effect signal_relay {
   pose motion=probe at=1900ms x=-36px y=20px angle=2deg scale=90% ease=smooth
   joint name=probe_tip motion=probe x=12px y=-2px
   zone name=probe_sensor motion=probe x=12px y=-2px role=sensor radius=13px sync=@contact lifetime=72ms
+  motion name=receiver target=impact size=12px color=#ACB6C1 layer=-1
+  pose motion=receiver at=0ms x=20px y=-2px
+  zone name=relay_socket motion=receiver role=receiver radius=10px sync=@contact lifetime=72ms
   impact at=920ms sync=@contact hold=48ms shake=2px
   cue name=charge at=340ms target=impact color=#59C9CA visual=glow size=45px lifetime=620ms audio=whoosh gain=28%
+  cue name=approach_echo at=590ms visual=afterimage motion=probe echoCount=5 echoGap=34ms opacity=58% lifetime=470ms
   cue name=core at=920ms sync=@contact target=impact visual=flash color=#FFF3BE size=33px lifetime=215ms blend=add
   cue name=impulse at=920ms sync=@contact target=impact visual=ring color=#79E8D8 size=38px lifetime=540ms blend=add
   cue name=contact_tone at=920ms sync=@contact target=impact audio=bell pitch=1190Hz gain=57% pan=22%
   cue name=sparks at=920ms sync=@contact target=impact visual=particles color=#FBC88F amount=35 size=31px
-    direction=-40deg cone=260deg speedMin=35px/s speedMax=170px/s gravity=150px/s2 lifetime=570ms shape=streak blend=add
+    direction=-40deg cone=260deg speedMin=35px/s speedMax=170px/s gravity=150px/s2 floor=50px bounce=44% friction=26% lifetime=570ms shape=streak blend=add
   cue name=indicator at=920ms sync=@contact target=attached anchor=probe_tip visual=glow color=#FAE2AA size=9px lifetime=180ms blend=add
   cue name=signal at=920ms sync=@contact target=line visual=ring audio=bell color=#78CFF5 size=16px lifetime=370ms
     count=4 every=118ms spread=120px pitch=720Hz gain=24% opacity=65% blend=add

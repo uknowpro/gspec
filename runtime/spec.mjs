@@ -1,4 +1,5 @@
 import { contactKinds } from './game-event.mjs';
+import { triangulateOutline } from './area.mjs';
 
 const ranges = {
   speed: [1, 120, 'tiles/s'],
@@ -69,6 +70,14 @@ const ranges = {
   minSpeed: [0, 6000, 'px/s'],
   lock: [0, 120000, 'ms'],
   buffer: [0, 3000, 'ms'],
+  areaWidth: [1, 4096, 'px'],
+  areaHeight: [1, 4096, 'px'],
+  echoCount: [1, 16, ''],
+  echoGap: [1, 1000, 'ms'],
+  floor: [0, 4096, 'px'],
+  bounce: [0, 95, '%'],
+  friction: [0, 100, '%'],
+  parallax: [0, 200, '%'],
   visualLimit: [1, 2000, ''],
   voiceLimit: [1, 128, ''],
   particleLimit: [1, 40000, ''],
@@ -79,9 +88,9 @@ const ranges = {
 export const keyProperties = ['size', 'opacity', 'bloom', 'direction', 'gain', 'pitch'];
 
 const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness', 'trailLength', 'bloom',
-  'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape', 'sprite'];
+  'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape', 'sprite', 'motion', 'echoCount', 'echoGap', 'floor', 'bounce', 'friction', 'layer', 'parallax'];
 const audioFields = ['audio', 'audioGroup', 'gain', 'gainJitter', 'pitch', 'pitchJitter', 'sample', 'sampleSet', 'sampleStart', 'sampleEnd', 'delay', 'attack', 'release', 'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'mute', 'duck', 'cooldown'];
-const sharedFields = ['at', 'every', 'count', 'target', 'anchor', 'spread', 'lifetime', 'when', 'material', 'contact', 'minImpact', 'minStress',
+const sharedFields = ['at', 'every', 'count', 'target', 'anchor', 'spread', 'areaWidth', 'areaHeight', 'outline', 'lifetime', 'when', 'material', 'contact', 'minImpact', 'minStress',
   'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority', 'throughWalls', 'tileMaterial', 'speaker'];
 const cueSettings = [...sharedFields, ...visualFields, ...audioFields];
 export const materials = ['stone', 'metal', 'wood', 'dirt', 'water', 'glass'];
@@ -100,35 +109,39 @@ const parameters = {
   marker: ['name', 'at'],
   motion: ['name', 'target', 'anchor', 'sprite', 'size', 'color', 'layer', 'playback', 'flip'],
   pose: ['motion', 'at', 'sync', 'offset', 'x', 'y', 'angle', 'scale', 'frame', 'ease'],
-  joint: ['name', 'motion', 'x', 'y'],
+  joint: ['name', 'motion', 'x', 'y', 'anchor'],
   zone: ['name', 'motion', 'x', 'y', 'radius', 'at', 'sync', 'lifetime', 'role'],
-  clock: ['channel', 'at', 'length', 'rate', 'ramp'],
+  clock: ['channel', 'at', 'length', 'rate', 'ramp', 'pitchMode'],
   bus: ['audioGroup', 'gain', 'mute'],
   machine: ['initial'],
   state: ['name', 'motion', 'lock'],
   transition: ['fromState', 'toState', 'when', 'minSpeed', 'buffer'],
+  camera: ['at', 'sync', 'offset', 'x', 'y', 'scale', 'color', 'opacity', 'ease'],
+  segment: ['cue', 'at', 'length', 'active'],
 };
 
-const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'priority', 'frame', 'layer']);
-const repeatable = new Set(['input', 'cue', 'variant', 'key', 'impact', 'marker', 'motion', 'pose', 'joint', 'zone', 'clock', 'bus', 'state', 'transition']);
-const booleanSettings = new Set(['loop', 'sampleLoop', 'mute', 'throughWalls', 'flip']);
+const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'priority', 'frame', 'layer', 'echoCount']);
+const repeatable = new Set(['input', 'cue', 'variant', 'key', 'impact', 'marker', 'motion', 'pose', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'segment']);
+const booleanSettings = new Set(['loop', 'sampleLoop', 'mute', 'throughWalls', 'flip', 'active']);
 const enumValues = {
   loop: ['true', 'false'],
   sampleLoop: ['true', 'false'],
   mute: ['true', 'false'],
   filter: ['none', 'lowpass', 'highpass'],
-  target: ['origin', 'line', 'area', 'nearest', 'attached', 'screen', 'terrain', 'impact', 'propagate', 'board-line'],
+  target: ['origin', 'line', 'area', 'sector', 'box', 'polygon', 'nearest', 'attached', 'screen', 'terrain', 'impact', 'propagate', 'board-line'],
   material: ['any', ...materials],
   tileMaterial: ['any', ...materials],
   throughWalls: ['true', 'false'],
   flip: ['true', 'false'],
+  active: ['true', 'false'],
   playback: ['inherit', 'once', 'hold', 'loop', 'pingpong'],
   role: ['contact', 'receiver', 'sensor'],
   channel: ['motion', 'visual', 'camera', 'audio'],
+  pitchMode: ['follow', 'keep'],
   facing: ['absolute', 'relative', 'surface'],
   contact: ['any', ...contactKinds],
   overlap: ['stack', 'restart', 'ignore'],
-  visual: ['none', 'ring', 'flash', 'glow', 'particles', 'trail', 'tracer', 'arc', 'bolt', 'rain', 'sprite', 'veil'],
+  visual: ['none', 'ring', 'flash', 'glow', 'light', 'particles', 'trail', 'tracer', 'arc', 'bolt', 'rain', 'sprite', 'veil', 'afterimage'],
   audio: ['none', 'impact', 'thunder', 'bell', 'rain', 'whoosh', 'sample'],
   audioGroup: ['fx', 'ambience', 'voice', 'ui'],
   blend: ['auto', 'normal', 'add', 'screen', 'multiply'],
@@ -142,19 +155,22 @@ const optional = {
   impact: { hold: 0, shake: 0, sync: null },
   motion: { target: 'origin', anchor: null, sprite: null, size: 28, color: '#82DED1', layer: 0, playback: 'inherit', flip: false },
   pose: { sync: null, offset: 0, x: 0, y: 0, angle: 0, scale: 100, frame: null, ease: 'linear' },
-  joint: { x: 0, y: 0 },
+  joint: { x: 0, y: 0, anchor: null },
   zone: { x: 0, y: 0, radius: 10, at: 0, sync: null, lifetime: 100, role: 'contact' },
-  clock: { ramp: 0 },
+  clock: { ramp: 0, pitchMode: 'follow' },
   bus: { gain: 100, mute: false },
   state: { lock: 0 },
   transition: { minSpeed: 0, buffer: 0 },
+  camera: { sync: null, offset: 0, x: 0, y: 0, scale: 100, color: '#FFFFFF', opacity: 0, ease: 'linear' },
+  segment: { active: true },
   cue: { name: '', every: 0, count: 1, target: 'origin', visual: 'none', audio: 'none', color: '#C4ABFF', lifetime: 280,
-    size: 16, opacity: 100, spread: 40, gain: 80, pitch: null, sample: null, blend: 'auto', thickness: null, trailLength: null,
+    size: 16, opacity: 100, spread: 40, areaWidth: null, areaHeight: null, outline: null, gain: 80, pitch: null, sample: null, blend: 'auto', thickness: null, trailLength: null,
     bloom: null, amount: 17, direction: 0, cone: 360, speedMin: null, speedMax: null, gravity: null, spin: 0, lifeSpread: 0, shape: 'streak',
     delay: 0, attack: 1.67, release: 7.14, filter: 'none', cutoff: 1800, pan: 0, tune: 0, sampleStart: 0, sampleEnd: null, sampleLoop: false, mute: false,
     audioGroup: 'fx', pitchJitter: 0, gainJitter: 0, sampleSet: null, duck: 0, cooldown: 0, priority: 0,
     when: 'any', material: 'any', facing: 'absolute', offsetX: 0, offsetY: 0, overlap: 'stack', sprite: null, sync: null, anchor: null,
-    contact: 'any', minImpact: 0, minStress: 0, throughWalls: false, tileMaterial: 'any', speaker: 'any' },
+    contact: 'any', minImpact: 0, minStress: 0, throughWalls: false, tileMaterial: 'any', speaker: 'any', motion: null, echoCount: 4, echoGap: 32,
+    floor: null, bounce: 0, friction: 0, layer: 0, parallax: 100 },
 };
 
 export class SpecError extends Error {
@@ -214,6 +230,11 @@ function parseValue(key, value, line, column, allowReference = false) {
     throw invalid('sample에는 프로젝트 기준 WAV 경로를 입력하세요.');
   }
   if (key === 'value') return value;
+  if (key === 'outline') {
+    try { triangulateOutline(value); }
+    catch (error) { throw invalid(error.message); }
+    return value;
+  }
   if (['name', 'cue', 'when', 'anchor', 'speaker', 'motion', 'initial', 'fromState', 'toState'].includes(key)) {
     if (/^[a-z][\w-]*$/i.test(value)) return value;
     throw invalid('name에는 영문으로 시작하는 식별자를 입력하세요.');
@@ -299,6 +320,8 @@ export function parseSpec(source) {
   const buses = new Map();
   const states = new Map();
   const transitions = [];
+  const camera = [];
+  const segments = [];
   for (const { name: command, line, assignments } of commands) {
     const expected = Object.hasOwn(parameters, command) ? parameters[command] : undefined;
     if (!expected) throw new SpecError(line, `지원하는 명령은 ${Object.keys(parameters).join(', ')}입니다. 입력값: ${command}`);
@@ -317,7 +340,7 @@ export function parseSpec(source) {
     }
 
     const resolved = { ...optional[command], ...values };
-    const required = { variant: ['name', 'cue'], timeline: ['length'], pose: ['motion'] }[command] ?? expected;
+    const required = { variant: ['name', 'cue'], timeline: ['length'], pose: ['motion'], camera: [] }[command] ?? expected;
     const missing = required.filter((key) => !Object.hasOwn(resolved, key));
     if (missing.length) throw new SpecError(line, `${missing.join(', ')} 값을 입력하세요.`);
 
@@ -340,6 +363,8 @@ export function parseSpec(source) {
       impacts.push({ ...resolved, line });
     } else if (command === 'clock') {
       clocks.push({ ...resolved, line });
+    } else if (command === 'segment') {
+      segments.push({ ...resolved, line });
     } else if (command === 'bus') {
       if (buses.has(resolved.audioGroup)) throw new SpecError(line, `이미 정의된 오디오 그룹입니다: ${resolved.audioGroup}`);
       buses.set(resolved.audioGroup, { ...resolved, line });
@@ -349,17 +374,17 @@ export function parseSpec(source) {
       const definitions = { marker: markers, motion: motions, joint: joints, zone: zones, state: states }[command];
       if (definitions.has(resolved.name)) throw new SpecError(line, `이미 정의된 ${command}입니다: ${resolved.name}`);
       definitions.set(resolved.name, { ...resolved, line });
-    } else if (command === 'pose') {
-      if (Object.hasOwn(resolved, 'at') === Boolean(resolved.sync)) throw new SpecError(line, 'pose에는 at 또는 sync 중 하나가 필요합니다.');
-      if (resolved.sync && !resolved.sync.startsWith('@')) throw new SpecError(line, 'pose의 sync에는 @marker를 입력하세요.');
+    } else if (command === 'pose' || command === 'camera') {
+      if (Object.hasOwn(resolved, 'at') === Boolean(resolved.sync)) throw new SpecError(line, `${command}에는 at 또는 sync 중 하나가 필요합니다.`);
+      if (resolved.sync && !resolved.sync.startsWith('@')) throw new SpecError(line, `${command}의 sync에는 @marker를 입력하세요.`);
       if (!resolved.sync && resolved.offset) throw new SpecError(line, 'offset은 sync와 함께 사용하세요.');
-      poses.push({ ...resolved, line });
+      (command === 'pose' ? poses : camera).push({ ...resolved, line });
     } else {
       effect[command] = resolved;
     }
   }
 
-  if (cues.length || effect.timeline || keys.length || impacts.length || variants.length || markers.size || motions.size || poses.length || joints.size || zones.size || clocks.length || buses.size || effect.machine || states.size || transitions.length) {
+  if (cues.length || effect.timeline || keys.length || impacts.length || variants.length || markers.size || motions.size || poses.length || joints.size || zones.size || clocks.length || buses.size || effect.machine || states.size || transitions.length || camera.length || segments.length) {
     if (!effect.timeline || !(cues.length || motions.size)) throw new SpecError(footer.number, 'timeline과 하나 이상의 cue 또는 motion이 필요합니다.');
     if ((effect.timeline.lodFar ?? 0) > 0 && (effect.timeline.lodNear ?? 0) >= effect.timeline.lodFar) {
       throw new SpecError(commands.find(({ name }) => name === 'timeline').line, 'lodNear는 lodFar보다 가까워야 합니다.');
@@ -379,6 +404,9 @@ export function parseSpec(source) {
       if (resolved.at >= effect.timeline.length) throw new SpecError(cue.line, 'cue의 시작은 타임라인 종료보다 앞서야 합니다.');
       if (cue.audio === 'sample' && !cue.sample && !cue.sampleSet) throw new SpecError(cue.line, 'audio=sample에는 sample 경로가 필요합니다.');
       if (cue.visual === 'sprite' && !cue.sprite) throw new SpecError(cue.line, 'visual=sprite에는 sprite 경로가 필요합니다.');
+      if (cue.visual === 'afterimage' && !motions.has(cue.motion)) throw new SpecError(cue.line, 'visual=afterimage에는 등록된 motion이 필요합니다.');
+      if (cue.visual === 'particles' && resolved.floor != null && !(resolved.gravity > 0)) throw new SpecError(cue.line, '입자 바닥에는 양수인 gravity가 필요합니다.');
+      if (cue.target === 'polygon' && !cue.outline) throw new SpecError(cue.line, 'target=polygon에는 outline이 필요합니다.');
       if (resolved.sampleEnd != null && resolved.sampleEnd <= (resolved.sampleStart ?? 0)) {
         throw new SpecError(cue.line, 'WAV 종료 지점은 시작 지점보다 뒤에 있어야 합니다.');
       }
@@ -447,16 +475,41 @@ export function parseSpec(source) {
     if (joints.size) effect.joints = [...joints.values()];
     if (zones.size) effect.zones = [...zones.values()];
     const clockEnds = new Map();
+    const audioPitchModes = new Set();
     if (clocks.length > 64) throw new SpecError(clocks[64].line, '타임라인에는 최대 64개의 clock 구간을 입력하세요.');
     for (const clock of clocks.sort((a, b) => a.at - b.at)) {
       if (clock.at + clock.length > effect.timeline.length || clock.ramp * 2 > clock.length) {
         throw new SpecError(clock.line, 'clock 시간 또는 진입·복귀 길이가 범위를 벗어났습니다.');
       }
       if (clock.at < (clockEnds.get(clock.channel) ?? 0)) throw new SpecError(clock.line, '같은 채널의 clock 구간은 겹칠 수 없습니다.');
+      if (clock.channel === 'audio') audioPitchModes.add(clock.pitchMode);
+      if ((clock.channel !== 'audio' && clock.pitchMode === 'keep') || audioPitchModes.size > 1) {
+        throw new SpecError(clock.line, 'pitchMode=keep은 오디오에만 적용되며 모든 오디오 구간에서 동일해야 합니다.');
+      }
       clockEnds.set(clock.channel, clock.at + clock.length);
     }
     if (clocks.length) effect.clocks = clocks;
     if (buses.size) effect.buses = [...buses.values()];
+    const cameraTimes = new Set();
+    for (const key of camera) {
+      const marker = key.sync && markers.get(key.sync.slice(1));
+      if (key.sync && !marker) throw new SpecError(key.line, `마커를 찾을 수 없습니다: ${key.sync}`);
+      const at = marker ? marker.at + key.offset : key.at;
+      if (at < 0 || at > effect.timeline.length || cameraTimes.has(at)) {
+        throw new SpecError(key.line, '카메라 키의 시간이 범위를 벗어났거나 겹칩니다.');
+      }
+      cameraTimes.add(at);
+    }
+    if (camera.length) effect.cameraKeys = camera;
+    const segmentEnds = new Map();
+    for (const segment of segments.sort((a, b) => a.at - b.at)) {
+      if (!namedCues.has(segment.cue)) throw new SpecError(segment.line, `구간 레이어를 찾을 수 없습니다: ${segment.cue}`);
+      if (segment.at < (segmentEnds.get(segment.cue) ?? 0) || segment.at + segment.length > 120000) {
+        throw new SpecError(segment.line, '같은 큐의 구간은 겹칠 수 없으며 전체 120초 이내여야 합니다.');
+      }
+      segmentEnds.set(segment.cue, segment.at + segment.length);
+    }
+    if (segments.length) effect.segments = segments;
     if (effect.machine || states.size || transitions.length) {
       if (!effect.machine || !states.has(effect.machine.initial)) throw new SpecError(footer.number, 'machine에 등록된 시작 상태를 입력하세요.');
       for (const state of states.values()) {

@@ -36,7 +36,7 @@ export function drawLayerTracks({ tracks, markers, cues, timeline, duration, sel
     if (lane) {
       lane.start = Math.min(start, lane.start);
       lane.end = Math.max(end, lane.end);
-    } else layers.set(index, { start, end });
+    } else layers.set(index, { start, end, time: event.time, segments: event.segments });
   }
   const rows = document.createDocumentFragment();
   for (const motion of timeline.motions ?? []) {
@@ -87,6 +87,17 @@ export function drawLayerTracks({ tracks, markers, cues, timeline, duration, sel
       region.setAttribute('aria-label', region.title);
       region.addEventListener('click', (event) => onCue(index, !event.shiftKey, event.shiftKey));
       track.append(region);
+      for (const { at, length, active } of lane.segments ?? []) {
+        const rangeStart = lane.time + at;
+        if (rangeStart >= lane.end) continue;
+        const segment = document.createElement('span');
+        segment.className = 'lane-segment';
+        segment.classList.toggle('inactive', !active);
+        segment.style.left = `${percent(rangeStart)}%`;
+        segment.style.width = `${percent(Math.min(lane.end, rangeStart + length)) - percent(rangeStart)}%`;
+        segment.setAttribute('aria-hidden', 'true');
+        track.append(segment);
+      }
     }
     rows.append(label, track);
   }

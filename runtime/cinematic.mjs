@@ -302,7 +302,7 @@ export function cinematicDuration(effect, origin) {
   return (windup + hitstop) / 1000 + Math.max(travel + tail, 0.4);
 }
 
-export function drawCinematic(canvas, effect, time, origin, { transparent = false } = {}) {
+export function drawCinematic(canvas, effect, time, origin, { transparent = false, screenStrength = 1 } = {}) {
   if (!transparent && (!backdrop || backdrop.width !== canvas.width || backdrop.height !== canvas.height)) {
     backdrop = buildBackdrop(canvas.width, canvas.height);
   }
@@ -315,7 +315,7 @@ export function drawCinematic(canvas, effect, time, origin, { transparent = fals
   const context = canvas.getContext('2d');
   const x = origin * tile + 7;
   const y = ground[origin];
-  const kick = strike && !transparent ? Math.exp(-strikeTime * 15) * shake : 0;
+  const kick = strike && !transparent ? Math.exp(-strikeTime * 15) * shake * screenStrength : 0;
   const dx = Math.sin(strikeTime * 84) * kick;
   const dy = Math.cos(strikeTime * 108) * kick * 0.35;
   context.setTransform(canvas.width / sceneWidth, 0, 0, canvas.height / sceneHeight, 0, 0);

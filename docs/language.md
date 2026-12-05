@@ -33,6 +33,8 @@ effect puzzle_chain {
 | `machine` | Set the `initial` motion state. |
 | `state` | Associate a `name` with a `motion` and a minimum `lock` before the next transition. |
 | `transition` | A `fromState` to `toState` transition triggered by `when`, with optional `minSpeed` and `buffer`. |
+| `camera` | Add a camera key at `at` or `sync=@marker`, with pan `x` and `y`, zoom `scale`, tint `color` and `opacity`, and `ease`. |
+| `segment` | Play a named `cue` only inside the enabled `at` and `length` intervals. `active=false` mutes an interval. Time is relative to each cue start. |
 
 Numeric cue fields accept a literal with its unit or `$inputName`. Input values are clamped to the declared input range and the setting's range. For a count binding, zero suppresses the cue.
 
@@ -71,11 +73,23 @@ Moving `contact` changes the matching poses, the visual and audio cue, and the h
 
 Set sprite playback to `once`, `hold`, `loop`, or `pingpong`, or inherit it from the sprite package. Passing a frame on a pose holds that cel until the next pose. A joint follows the pose translation, rotation, scale, and flip. Toggle the zone overlay in the preview settings to inspect scheduled contact regions. Runtime hosts can call `motionZonesAt` from `runtime/motion.mjs` to read active regions in scene coordinates.
 
+`motionContactsAt` reports overlap between `contact` or `sensor` regions and `receiver` regions. Results include the contact point, direction toward the receiver, and overlap depth. The overlay draws the point and normal. Hosts can translate these results into their own contact events.
+
+On a sprite motion, a joint can also use `anchor=<name>` from the active frame. Set these attachments in the sprite editor in source-frame pixels. Cropping preserves their position relative to the pivot. `visual=afterimage motion=<name>` samples earlier poses of a motion at `echoGap` intervals and fades up to `echoCount` copies.
+
+Particle cues can specify `floor=20px bounce=50% friction=30%` with positive `gravity`. The floor is measured below the cue's local origin. Bounce controls the vertical energy retained at each contact, and friction controls horizontal velocity loss. These settings can vary by cue, material, or variant.
+
 Clock regions use the main timeline in milliseconds. Regions on the same channel cannot overlap. The rate changes the progression of poses between their fixed times, the lifetime of visible cues, camera shake decay, or audio playback and pitch. Cue starts and authored timeline markers keep their original times. Sprite-frame markers use the visual clock. For example, `clock channel=visual at=420ms length=360ms rate=45% ramp=70ms` slows visuals while the audio clock continues at its native rate.
 
-Hold `Shift` while selecting cues to edit their start or duration together. Change linked start times through their marker. Use the timeline's CSV action to inspect planned pose positions, cue times, and hold intervals. The audio rows describe scheduled voice spans before voice-budget admission.
+Audio clocks default to `pitchMode=follow`, where pitch follows the playback rate. Set all audio clock rows to `pitchMode=keep` to use overlap-add time stretching for the preview and export. Results depend on the source material, especially for transients and very low rates.
+
+Hold `Shift` while selecting cues to edit their start or duration together. Change linked start times through their marker. Split a named cue at the playhead to edit each interval's visibility and audio. Splitting preserves the original event seed and sound phase. Use the timeline's CSV action to inspect planned pose positions, cue times, and hold intervals. The audio rows describe scheduled voice spans before voice-budget admission.
 
 To preview a motion state graph, pass `{"motionSignals":[{"at":300,"event":"approach","speed":75},{"at":570,"event":"scan"}]}` through Game Event JSON. Time uses milliseconds and speed uses logical pixels per second. A signal that matches a transition can wait for the current state's lock to expire when it lies inside the transition's buffer. Each entry to a state starts its motion from its local time zero. The host can pass the same signals to `planRuntime` and read the resulting state intervals. [Inspection Cycle](../examples/inspection_cycle.gspec)
+
+Wide cues can target a `sector`, `box`, or `polygon`. A sector uses `spread`, `direction`, and `cone`. A box uses `areaWidth`, `areaHeight`, and `direction`. A polygon uses `outline=0:0,40:0,40:10,10:10,10:40,0:40` with local pixel coordinates in perimeter order, and can rotate with `direction`. All three shapes can use a named scene `anchor`. Camera keys move the preview and are available in runtime JSON. The editor can reduce their strength and respects the system motion preference. [Pressure Front](../examples/pressure_front.gspec)
+
+Set `layer` to order foreground and background effects. `parallax=0%` keeps a cue in screen space during the authored camera movement, `100%` follows the world, and intermediate values move at a fraction of the camera pan and zoom. Use `visual=light` for a broad light contribution behind other effects.
 
 ## Sprite, audio, and game bindings
 

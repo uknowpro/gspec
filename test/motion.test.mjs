@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { sampleOutline, triangulateOutline } from '../runtime/area.mjs';
 import { mixTimelineChannels } from '../runtime/audio.mjs';
 import { clockElapsed, planClocks, wallDuration } from '../runtime/clocks.mjs';
+import { cameraAt } from '../runtime/camera.mjs';
 import { sceneFromGameEvent } from '../runtime/game-event.mjs';
-import { motionPoint, motionZonesAt, poseAt } from '../runtime/motion.mjs';
+import { motionContactsAt, motionPoint, motionZonesAt, poseAt } from '../runtime/motion.mjs';
 import { activeMotionTime, scheduledPoses } from '../runtime/motion-state.mjs';
 import { planRuntime, runtimeMarkers, serializeRuntime } from '../runtime/runtime.mjs';
 import { parseSpec } from '../runtime/spec.mjs';
-import { normalizeSprite, spriteFrameAt } from '../runtime/sprites.mjs';
-import { impactAt, planTimeline, visibleEvents } from '../runtime/timeline.mjs';
+import { normalizeSprite, resolveSpriteEdit, spriteFrameAt } from '../runtime/sprites.mjs';
+import { impactAt, planTimeline, seededRandom, visibleEvents } from '../runtime/timeline.mjs';
+import { particleStates } from '../runtime/visuals.mjs';
 import { timingCSV, timingReport } from '../runtime/timing-report.mjs';
 import { writeStatementSetting } from '../web/editor-tools.mjs';
 import { sourceHistory } from '../web/source-history.mjs';
@@ -30,14 +33,15 @@ test('one revised contact marker moves pose, visual cue, audio and impact in pre
     assert.deepEqual(portable(exported.events), portable(plan.events));
     assert.deepEqual(portable(exported.motions), portable(plan.motions));
     assert.deepEqual(runtimeMarkers(exported), [{ name: 'contact', timeMs: time }]);
-    assert.equal(poseAt(exported.motions[0], time).x, 0);
-    assert.ok(poseAt(exported.motions[0], time - 1).x < 0);
+    const probe = exported.motionByName.get('probe');
+    assert.equal(poseAt(probe, time).x, 0);
+    assert.ok(poseAt(probe, time - 1).x < 0);
     assert.equal(exported.events.find(({ name }) => name === 'core').time, time);
     assert.equal(exported.events.find(({ name }) => name === 'contact_tone').time, time);
     assert.equal(exported.events.find(({ name }) => name === 'contact_tone').pitch, 860);
     assert.equal(impactAt(exported, time + 10).time, time);
     const zone = motionZonesAt(exported, time)[0];
-    const joint = motionPoint(exported.motions[0], time, exported.joints.get('probe_tip'));
+    const joint = motionPoint(probe, time, exported.joints.get('probe_tip'));
     const indicator = exported.events.find(({ name }) => name === 'indicator');
     assert.equal(zone.x, joint.x);
     assert.equal(zone.y, joint.y);
@@ -45,6 +49,11 @@ test('one revised contact marker moves pose, visual cue, audio and impact in pre
     assert.equal(indicator.y, joint.y);
     assert.equal(indicator.entity, 'probe_tip');
     assert.equal(motionZonesAt(exported, time + 72).length, 0);
+    const [contact] = motionContactsAt(exported, time);
+    assert.equal(contact.source, 'probe_sensor');
+    assert.equal(contact.target, 'relay_socket');
+    assert.ok(contact.depth > 0 && contact.normal.x > 0.9);
+    assert.equal(motionContactsAt(exported, time - 1).length, 0);
     const report = timingReport(exported);
     assert.ok(timingCSV(report).includes(`"marker","contact","${time}","${time}"`));
     assert.equal(report.find(({ type, name }) => type === 'audio' && name === 'contact_tone').start, time);
@@ -94,7 +103,7 @@ test('local clocks stretch cues without moving contact, and the same ramps repla
   const replay = planRuntime(JSON.parse(JSON.stringify(serializeRuntime(effect))));
   assert.deepEqual(plan.clocks, replay.clocks);
   for (const track of [plan, replay]) {
-    assert.equal(poseAt(track.motions[0], 920).x, 0);
+    assert.equal(poseAt(track.motionByName.get('probe'), 920).x, 0);
     const flash = visibleEvents(track, 1120).find(({ event }) => event.name === 'core');
     assert.equal(flash.event.time, 920);
     assert.equal(flash.age, 100);
@@ -156,4 +165,104 @@ test('motion transitions respect signal speed, state locks, and buffered windows
   assert.equal(motionZonesAt(plan, 740)[0].role, 'sensor');
   assert.throws(() => sceneFromGameEvent({ motionSignals: [{ at: -1, event: 'scan' }] }), /Invalid motion signal/);
   assert.equal(planRuntime(serializeRuntime(source), { event: { motionSignals: event.motionSignals.slice(0, 3) } }).states.at(-1).state, 'approach');
+});
+
+test('wide-area samples stay within their oriented shapes and camera keys align to the shared arrival marker', async () => {
+  const file = new URL('../examples/pressure_front.gspec', import.meta.url);
+  const effect = parseSpec(await readFile(file, 'utf8'));
+  const scene = { origin: { x: 50, y: 110 }, anchors: { bank: { x: 195, y: 96 } } };
+  const plan = planRuntime(serializeRuntime(effect, { scene }));
+  const sectors = plan.events.filter(({ name }) => name === 'warning_sector');
+  assert.equal(sectors.length, 38);
+  for (const { x, y } of sectors) {
+    assert.ok(Math.hypot(x - 50, y - 110) <= 192);
+    assert.ok(Math.abs(Math.atan2(y - 110, x - 50)) <= 38 * Math.PI / 180);
+  }
+  const boxes = plan.events.filter(({ name }) => name === 'arrival_wave');
+  assert.equal(boxes.length, 24);
+  const angle = 12 * Math.PI / 180;
+  for (const { x, y } of boxes) {
+    assert.ok(Math.abs((x - 195) * Math.cos(angle) + (y - 96) * Math.sin(angle)) <= 146);
+    assert.ok(Math.abs((y - 96) * Math.cos(angle) - (x - 195) * Math.sin(angle)) <= 31);
+  }
+  assert.equal(cameraAt(plan, 990).scale, 118);
+  assert.equal(cameraAt(plan, 990).x, 34);
+  assert.equal(cameraAt(plan, 2800).opacity, 0);
+});
+
+test('concave emission outlines exclude their notch and reject crossing edges', () => {
+  const outline = triangulateOutline('0:0,40:0,40:10,10:10,10:40,0:40');
+  const points = sampleOutline(outline, 200, { x: 0, y: 0 }, 0, seededRandom(130));
+  assert.equal(points.length, 200);
+  assert.ok(points.every(({ x, y }) => x >= 0 && y >= 0 && x <= 40 && y <= 40 && (x <= 10 || y <= 10)));
+  assert.throws(() => triangulateOutline('0:0,10:10,10:0,0:10'), /intersect/);
+});
+
+test('sprite attachment positions survive editing, cropping, cel selection, and flip', () => {
+  const original = normalizeSprite({ version: 1, name: 'probe', pages: [{ width: 24, height: 16 }], frames: [
+    { page: 0, x: 0, y: 0, width: 12, height: 16, duration: 120, pivot: [6, 8], anchors: { tip: [9, 6] } },
+    { page: 0, x: 12, y: 0, width: 12, height: 16, duration: 120, pivot: [6, 8], anchors: { tip: [10, 4] } },
+  ] });
+  const clip = resolveSpriteEdit(original, { frames: [{ source: 0 }, { source: 1, crop: [1, 2, 10, 12], flipX: true, anchors: { tip: [9, 5] } }] });
+  assert.deepEqual(clip.frames[1].anchors.tip, [8, 3]);
+  const effect = parseSpec(`gspec 1
+effect sprite_joint {
+  timeline length=500ms
+  motion name=drone sprite=sprites/probe.sprite.json size=16px
+  pose motion=drone at=0ms frame=1
+  pose motion=drone at=100ms frame=2
+  joint name=tip_peer motion=drone anchor=tip x=1px
+  cue name=echo at=100ms visual=afterimage motion=drone lifetime=100ms
+  cue name=spark at=100ms visual=flash target=attached anchor=tip_peer
+}`);
+  const plan = planTimeline(effect, { origin: { x: 20, y: 20 } }, {}, { spriteClips: { 'sprites/probe.sprite.json': clip } });
+  const joint = plan.joints.get('tip_peer');
+  const motion = plan.motionByName.get('drone');
+  assert.deepEqual(motionPoint(motion, 0, joint), { x: 24, y: 18, scale: 1 });
+  assert.deepEqual(motionPoint(motion, 100, joint), { x: 18, y: 17, scale: 1 });
+  assert.equal(plan.events.find(({ name }) => name === 'spark').x, 18);
+  assert.equal(plan.events.find(({ name }) => name === 'echo').motion, 'drone');
+});
+
+test('material variants can vary particle bounce and friction without passing through the floor', () => {
+  const event = { size: 10, seed: 1, amount: 1, cone: 0, direction: 30, speedMin: 100, speedMax: 100, lifetime: 1200,
+    gravity: 260, floor: 15, bounce: 70, friction: 25 };
+  const travel = Array.from({ length: 60 }, (_, index) => particleStates(event, index / 60)[0]);
+  assert.ok(travel.every((point) => point.y <= 15 + 1e-9));
+  assert.ok(travel.slice(17, 30).some((point) => point.y < 14));
+  assert.ok(particleStates({ ...event, friction: 100 }, 0.6)[0].x < particleStates(event, 0.6)[0].x);
+});
+
+test('splitting a cue preserves its seeded render and PCM continuity until a segment is muted', () => {
+  const definition = `gspec 1
+effect segment_line {
+  timeline length=600ms voiceLimit=1
+  cue name=charged at=120ms visual=ring audio=bell gain=20% lifetime=300ms
+}`;
+  const source = definition.replace('\n}', '\n  segment cue=charged at=0ms length=100ms\n  segment cue=charged at=100ms length=200ms\n}');
+  const base = planTimeline(parseSpec(definition));
+  const split = planRuntime(serializeRuntime(parseSpec(source)));
+  assert.equal(visibleEvents(base, 242)[0].age, visibleEvents(split, 242)[0].age);
+  assert.deepEqual(mixTimelineChannels(base, 10000).left, mixTimelineChannels(split, 10000).left);
+  const cut = planTimeline(parseSpec(source.replace('length=200ms', 'length=200ms active=false')));
+  assert.equal(visibleEvents(cut, 242).length, 0);
+  assert.equal(visibleEvents(cut, 160).length, 1);
+  assert.ok(mixTimelineChannels(cut, 10000).left.subarray(2200).every((value) => value === 0));
+});
+
+test('an audio clock can slow a sample while preserving its pitch', () => {
+  const source = `gspec 1
+effect pitch_audition {
+  timeline length=700ms
+  clock channel=audio at=0ms length=700ms rate=50%
+  cue name=tone at=0ms audio=sample sample=tone.wav gain=70% attack=0ms release=0ms lifetime=300ms
+}`;
+  const rate = 8000;
+  const wave = Float32Array.from({ length: 2400 }, (_, i) => Math.sin(i * 220 * 2 * Math.PI / rate));
+  const assets = new Map([['tone.wav', { rate, samples: wave }]]);
+  const follow = mixTimelineChannels(planTimeline(parseSpec(source)), rate, assets).left;
+  const keep = mixTimelineChannels(planTimeline(parseSpec(source.replace('rate=50%', 'rate=50% pitchMode=keep'))), rate, assets).left;
+  const crossings = (values) => values.subarray(1000, 4000).reduce((n, value, i, span) => n + Number(i > 0 && span[i - 1] <= 0 && value > 0), 0);
+  assert.ok(crossings(follow) >= 40 && crossings(follow) <= 43);
+  assert.ok(crossings(keep) >= 78 && crossings(keep) <= 87);
 });

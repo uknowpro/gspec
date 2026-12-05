@@ -21,7 +21,7 @@ export function spriteEditor({ element, store, onChange, onSave }) {
   const scratch = document.createElement('canvas');
   const blending = { normal: 'source-over', add: 'lighter', screen: 'screen', multiply: 'multiply' };
 
-  function drawPreview(frame, blend) {
+  function drawPreview(frame, blend, neighbors = []) {
     if (!preview) return;
     const context = surface.getContext('2d');
     const half = surface.width / 2;
@@ -36,10 +36,23 @@ export function spriteEditor({ element, store, onChange, onSave }) {
       context.rect(left, 0, half, surface.height);
       context.clip();
       context.translate(left + half / 2, surface.height / 2);
-      context.globalCompositeOperation = blending[blend];
       context.imageSmoothingEnabled = false;
+      const paint = (cel, opacity, composite) => {
+        context.save();
+        context.globalAlpha = opacity;
+        context.globalCompositeOperation = composite;
+        context.scale(cel.flipX ? -1 : 1, 1);
+        context.drawImage(preview.images[cel.page], cel.x, cel.y, cel.width, cel.height,
+          -cel.pivot[0] * scale, -cel.pivot[1] * scale, cel.width * scale, cel.height * scale);
+        context.restore();
+      };
+      neighbors.forEach((neighbor) => paint(neighbor, 0.28, 'source-over'));
+      paint(frame, 1, blending[blend]);
       context.scale(flipX ? -1 : 1, 1);
-      context.drawImage(preview.images[page], x, y, width, height, -pivot[0] * scale, -pivot[1] * scale, width * scale, height * scale);
+      context.fillStyle = '#e99b42';
+      for (const [ax, ay] of Object.values(frame.anchors ?? {})) {
+        context.fillRect((ax - pivot[0]) * scale - 2, (ay - pivot[1]) * scale - 2, 4, 4);
+      }
       context.restore();
       context.fillStyle = i ? '#1e2940' : '#b4c7df';
       context.fillRect(left + half / 2 - 4, surface.height / 2, 9, 1);
@@ -78,7 +91,14 @@ export function spriteEditor({ element, store, onChange, onSave }) {
     find('[data-marker-list]').replaceChildren(...clip.markers.filter(({ frame }) => frame === selected)
       .map(({ name, offset }) => new Option(`${name} · ${offset}ms`, name)));
     find('[data-compare-sprite]').setAttribute('aria-pressed', String(comparison));
-    drawPreview(comparison ? original : clip.frames[selected], comparison ? record.data.clip.blend : clip.blend);
+    const anchors = { ...original.anchors, ...row.anchors };
+    const anchorList = find('[data-anchor-list]');
+    const chosen = anchorList.value;
+    anchorList.replaceChildren(new Option('선택', ''), ...Object.keys(anchors).filter((name) => anchors[name]).map((name) => new Option(name)));
+    anchorList.value = anchors[chosen] ? chosen : '';
+    find('[data-remove-anchor]').disabled = !anchorList.value;
+    const onions = !comparison && find('[data-onion-skin]').checked ? [clip.frames[selected - 1], clip.frames[selected + 1]].filter(Boolean) : [];
+    drawPreview(comparison ? original : clip.frames[selected], comparison ? record.data.clip.blend : clip.blend, onions);
     find('[data-move-up]').disabled = selected === 0;
     find('[data-move-down]').disabled = selected + 1 === clip.frames.length;
     find('[data-duplicate]').disabled = clip.frames.length === spriteLimits.frames;
@@ -139,6 +159,32 @@ export function spriteEditor({ element, store, onChange, onSave }) {
     open(event.currentTarget.elements.path.value.trim());
   });
   list.addEventListener('change', () => { cancelAnimationFrame(previewAnimation); selected = Number(list.value); refresh(); });
+  find('[data-onion-skin]').addEventListener('change', () => { cancelAnimationFrame(previewAnimation); refresh(); });
+  find('[data-anchor-list]').addEventListener('change', (event) => {
+    const name = event.target.value;
+    const row = edit.frames[selected];
+    const point = row.anchors?.[name] ?? record.data.clip.frames[row.source].anchors?.[name];
+    if (name && point) {
+      find('[data-anchor-name]').value = name;
+      [find('[data-anchor-x]').value, find('[data-anchor-y]').value] = point;
+    }
+    find('[data-remove-anchor]').disabled = !name;
+  });
+  find('[data-set-anchor]').addEventListener('click', () => {
+    const name = find('[data-anchor-name]').value.trim();
+    if (!/^[a-z][\w-]{0,63}$/i.test(name)) { message.value = '영문자로 시작하는 부착점 이름을 입력하세요.'; return; }
+    const position = [find('[data-anchor-x]').valueAsNumber, find('[data-anchor-y]').valueAsNumber];
+    change((next) => { const row = next.frames[selected]; row.anchors = { ...row.anchors, [name]: position }; });
+    if (find('[data-anchor-list]').querySelector(`option[value="${name}"]`)) {
+      find('[data-anchor-list]').value = name;
+      find('[data-remove-anchor]').disabled = false;
+    }
+  });
+  find('[data-remove-anchor]').addEventListener('click', () => {
+    const name = find('[data-anchor-list]').value;
+    if (!name) return;
+    change((next) => { const row = next.frames[selected]; row.anchors = { ...row.anchors, [name]: null }; });
+  });
   find('[data-frame-duration]').addEventListener('change', (e) => change((next) => { next.frames[selected].duration = Number(e.target.value); }));
   for (const axis of ['x', 'y']) find(`[data-pivot-${axis}]`).addEventListener('change', () => change((next) => {
     next.frames[selected].pivot = [Number(find('[data-pivot-x]').value), Number(find('[data-pivot-y]').value)];

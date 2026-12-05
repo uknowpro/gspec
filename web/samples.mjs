@@ -21,6 +21,8 @@ export const examples = {
   window_hours: { title: '창가의 대화와 시간대', description: '화자 강조와 화면 전환에 맞춰 빗소리와 실내 환경음을 넘깁니다.', scene: 'dialogue', poster: 1300 },
   signal_relay: { title: '신호 중계소', description: '정비 드론의 접촉 시점을 바꿔 모션·섬광·효과음·히트스톱을 함께 조정합니다.', scene: 'relay', poster: 1020 },
   inspection_cycle: { title: '점검 드론', description: '이벤트와 속도 조건에 따라 대기·접근·스캔 모션을 전환합니다.', scene: 'relay', poster: 890 },
+  pressure_front: { title: '압력 전선', description: '부채꼴 경보가 넓은 압력 파동으로 바뀌고 카메라와 잔류 입자가 뒤따릅니다.', scene: 'relay', poster: 1205 },
+  landing_profile: { title: '착지 실험실', description: '도약과 착지 포즈를 연결하고 흙과 물에서 파편·소리의 차이를 비교합니다.', scene: 'terrain', poster: 1075, material: 'dirt' },
 };
 
 const mineTiles = Array.from({ length: 15 * 7 }, (_, index) => {
@@ -45,6 +47,7 @@ export function sampleScene(effect, origin) {
   return {
     scene, width: 360, height: 200, entities,
     impact,
+    ...(effect.name === 'pressure_front' && { anchors: { bank: { x: 195, y: 96 } } }),
     ...(effect.name === 'inspection_cycle' && { motionSignals: [
       { event: 'approach', at: 300, speed: 75 }, { event: 'scan', at: 570 }, { event: 'reset', at: 1530 },
     ] }),

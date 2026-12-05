@@ -16,6 +16,14 @@ function dimension(n) {
   return Number.isInteger(n) && n >= 1 && n <= spriteLimits.dimension;
 }
 
+function frameAnchors(value, label) {
+  requireValue(value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length <= 32, `${label} anchors`);
+  return Object.fromEntries(Object.entries(value).map(([name, position]) => {
+    requireValue(identifier.test(name) && name.length <= 64, `${label} anchor name`);
+    return [name, point(position, `${label} anchor ${name}`)];
+  }));
+}
+
 export function normalizeSprite(value) {
   requireValue(value?.version === 1, 'version');
   const { pages, frames, name, blend = 'normal', playback = 'once', markers = [] } = value;
@@ -30,7 +38,7 @@ export function normalizeSprite(value) {
   requireValue(Array.isArray(frames) && frames.length > 0 && frames.length <= spriteLimits.frames, 'frames');
   let total = 0;
   const normalizedFrames = frames.map((frame, i) => {
-    const { page, x, y, width, height, duration, pivot = [width / 2, height / 2], flipX = false } = frame ?? {};
+    const { page, x, y, width, height, duration, pivot = [width / 2, height / 2], flipX = false, anchors } = frame ?? {};
     const sheet = Number.isInteger(page) && normalizedPages[page];
     const label = `frame ${i + 1}`;
     requireValue(sheet && dimension(width) && dimension(height) && Number.isInteger(x) && Number.isInteger(y)
@@ -39,7 +47,8 @@ export function normalizeSprite(value) {
     const start = total;
     total += duration;
     requireValue(typeof flipX === 'boolean', `${label} flip`);
-    return { page, x, y, width, height, pivot: point(pivot, `${label} pivot`), flipX, duration, start };
+    return { page, x, y, width, height, pivot: point(pivot, `${label} pivot`), flipX, duration, start,
+      ...(anchors && { anchors: frameAnchors(anchors, label) }) };
   });
   requireValue(total <= spriteLimits.duration, 'total duration');
   requireValue(Array.isArray(markers) && markers.length <= spriteLimits.frames, 'markers');
@@ -105,8 +114,14 @@ export function resolveSpriteEdit(clip, edit) {
     requireValue([left, top, cropWidth, cropHeight].every(Number.isInteger) && left >= 0 && top >= 0
       && cropWidth > 0 && cropHeight > 0 && left + cropWidth <= width && top + cropHeight <= height, 'frame crop');
     const pivot = point(row.pivot ?? original.pivot, 'edited pivot');
+    const anchors = original.anchors || row.anchors ? Object.fromEntries(Object.entries({ ...original.anchors, ...row.anchors })
+      .filter(([, value]) => value !== null).map(([name, value]) => {
+        const [ax, ay] = point(value, `edited anchor ${name}`);
+        return [name, [ax - left, ay - top]];
+      })) : undefined;
     return { ...original, x: x + left, y: y + top, width: cropWidth, height: cropHeight,
-      pivot: [pivot[0] - left, pivot[1] - top], flipX: row.flipX ?? original.flipX, duration: row.duration ?? original.duration };
+      pivot: [pivot[0] - left, pivot[1] - top], flipX: row.flipX ?? original.flipX, duration: row.duration ?? original.duration,
+      ...(anchors && { anchors }) };
   });
   const markers = edit.frames.flatMap(({ source, markers: authored = [], hiddenMarkers = [] }, frame) => [
     ...clip.markers.filter((marker) => marker.frame === source && !authored.some(({ name }) => name === marker.name) && !hiddenMarkers.includes(marker.name))

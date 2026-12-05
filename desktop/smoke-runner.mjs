@@ -124,7 +124,7 @@ try {
   const motionFrames = JSON.parse(motionFiles.get('signal_relay.frames.json'));
   const motionPlan = planRuntime(JSON.parse(motionFiles.get('signal_relay.vfx.json')));
   assert.deepEqual(motionFrames.markers, [{ name: 'contact', timeMs: 1000 }]);
-  assert.equal(motionPlan.motions[0].poses.find(({ x }) => x === 0).time, 1000);
+  assert.equal(motionPlan.motionByName.get('probe').poses.find(({ x }) => x === 0).time, 1000);
   assert.equal(motionPlan.events.find(({ name }) => name === 'contact_tone').time, 1000);
   assert.equal(motionPlan.impacts[0].at, 1000);
   const motionStem = motionFiles.get('audio/stems/contact_tone.wav');

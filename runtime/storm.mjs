@@ -284,7 +284,7 @@ function paintImpact(context, strike, age, sparks, color) {
   }
 }
 
-export function drawStorm(canvas, effect, layout, time, { transparent = false } = {}) {
+export function drawStorm(canvas, effect, layout, time, { transparent = false, screenStrength = 1 } = {}) {
   if (!transparent && (!backdrop || backdrop.width !== canvas.width || backdrop.height !== canvas.height)) backdrop = makeSky(canvas);
   const context = canvas.getContext('2d');
   const color = effect.pulse.color;
@@ -292,7 +292,7 @@ export function drawStorm(canvas, effect, layout, time, { transparent = false } 
   const recent = layout.strikes.filter((strike) => time >= strike.time && time - strike.time < 0.52);
   const { shake, sparks } = effect.cinematic;
   const charge = clamp(time / layout.first);
-  const kick = transparent ? 0 : recent.reduce((sum, strike) => sum + (strike.primary ? 1 : 0.13) * Math.exp(-(time - strike.time) * 18), 0) * shake;
+  const kick = transparent ? 0 : recent.reduce((sum, strike) => sum + (strike.primary ? 1 : 0.13) * Math.exp(-(time - strike.time) * 18), 0) * shake * screenStrength;
   const dx = Math.sin(time * 91) * kick;
   const dy = Math.cos(time * 137) * kick * 0.36;
 

@@ -1,0 +1,23 @@
+// Platformer motion study with a marker-bound landing and surface-specific responses.
+gspec 1
+effect landing_profile {
+  timeline length=1620ms seed=2870 visualLimit=72 voiceLimit=8 particleLimit=230
+  marker name=takeoff at=270ms
+  marker name=landing at=980ms
+  motion name=runner target=impact color=#A1DED1 size=30px
+  pose motion=runner at=0ms x=-150px y=0px angle=2deg scale=94%
+  pose motion=runner sync=@takeoff x=-108px y=4px angle=-4deg scale=83% ease=in
+  pose motion=runner sync=@takeoff offset=270ms x=-65px y=-71px angle=-11deg scale=103% ease=out
+  pose motion=runner sync=@landing offset=-190ms x=-25px y=-50px angle=6deg scale=103% ease=linear
+  pose motion=runner sync=@landing x=0px y=0px angle=16deg scale=80% ease=in
+  pose motion=runner sync=@landing offset=125ms x=25px y=-4px angle=-6deg scale=101% ease=out
+  pose motion=runner at=1490ms x=70px y=0px angle=0deg scale=94% ease=smooth
+  cue name=lift at=270ms sync=@takeoff visual=afterimage motion=runner echoCount=4 echoGap=28ms lifetime=475ms opacity=49%
+  cue name=land at=980ms sync=@landing target=impact visual=ring audio=impact color=#C2F0D5 size=30px lifetime=310ms gain=54%
+  cue name=dust at=980ms sync=@landing material=dirt target=impact visual=particles color=#CAA278 size=22px
+    amount=32 gravity=220px/s2 speedMin=40px/s speedMax=140px/s direction=-65deg cone=140deg floor=4px bounce=13% friction=51% lifetime=420ms
+  cue name=splash at=980ms sync=@landing material=water target=impact visual=particles color=#8AE8FC size=18px
+    amount=22 gravity=280px/s2 speedMin=70px/s speedMax=152px/s direction=-90deg cone=112deg floor=4px bounce=30% friction=38% lifetime=475ms
+  cue name=water_tick at=980ms sync=@landing material=water target=impact audio=bell pitch=760Hz gain=27% lifetime=280ms
+  impact at=980ms sync=@landing hold=25ms shake=2px
+}

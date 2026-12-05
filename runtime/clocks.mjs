@@ -25,7 +25,7 @@ export function planClocks(definitions = []) {
         added += (rate - 1) * (end - start) + slope * (end - start) ** 2 / 2;
       }
     }
-    clocks[channel] = { spans, added };
+    clocks[channel] = { spans, added, ...(channel === 'audio' && regions[0].pitchMode === 'keep' && { keepPitch: true }) };
   }
   return clocks;
 }

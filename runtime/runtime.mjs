@@ -1,4 +1,4 @@
-import { planTimeline } from './timeline.mjs';
+import { planTimeline, segmentActive } from './timeline.mjs';
 import { gameParameters, sceneFromGameEvent } from './game-event.mjs';
 import { clockElapsed, wallDuration } from './clocks.mjs';
 
@@ -16,6 +16,8 @@ export function serializeRuntime(effect, { variant = 'base', inputs = {}, scene 
     ...(effect.zones?.length && { zones: effect.zones.map(withoutSourceLine) }),
     ...(effect.clocks?.length && { clocks: effect.clocks.map(withoutSourceLine) }),
     ...(effect.buses?.length && { buses: effect.buses.map(withoutSourceLine) }),
+    ...(effect.cameraKeys?.length && { cameraKeys: effect.cameraKeys.map(withoutSourceLine) }),
+    ...(effect.segments?.length && { segments: effect.segments.map(withoutSourceLine) }),
     ...(effect.machine && { machine: effect.machine, states: effect.states.map(withoutSourceLine), transitions: effect.transitions.map(withoutSourceLine) }),
     ...(spriteClips && Object.keys(spriteClips).length > 0 && { spriteClips }),
     ...(spriteFiles && Object.keys(spriteFiles).length > 0 && { spriteFiles }),
@@ -30,6 +32,7 @@ export function runtimeMarkers(plan, clips = {}) {
     const limit = Math.min(event.visualDuration ?? Infinity, plan.duration - event.time);
     if (clockElapsed(clock, event.time, event.time + limit) <= time) return [];
     const scheduled = clock ? wallDuration(clock, event.time, time, limit) : time;
+    if (!segmentActive(event, scheduled)) return [];
     return [{ name, cue: event.name, event: event.id, timeMs: Math.round((event.time + scheduled) * 1e6) / 1e6 }];
   }));
   return [...(plan.markers ?? []), ...spriteMarkers].sort((a, b) => a.timeMs - b.timeMs);

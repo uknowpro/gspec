@@ -1,0 +1,29 @@
+// A broad pressure warning builds, crosses a station, and leaves four relay banks cooling.
+gspec 1
+effect pressure_front {
+  timeline length=2800ms seed=319 particleLimit=650 visualLimit=160 voiceLimit=12
+  marker name=warning at=320ms
+  marker name=arrival at=990ms
+  marker name=cooldown at=1770ms
+  clock channel=visual at=850ms length=360ms rate=55% ramp=60ms
+  clock channel=audio at=920ms length=420ms rate=68% ramp=70ms pitchMode=keep
+  bus audioGroup=ambience gain=71%
+  camera at=0ms
+  camera sync=@warning x=8px scale=104% ease=smooth
+  camera sync=@arrival x=34px y=-3px scale=118% color=#8CCBE8 opacity=11% ease=out
+  camera sync=@cooldown x=14px scale=105% color=#9EE9D6 opacity=5% ease=smooth
+  camera at=2580ms ease=smooth
+  cue name=warning_sector at=320ms sync=@warning target=sector count=38 direction=0deg cone=76deg spread=192px
+    visual=ring size=16px color=#F3CD84 lifetime=420ms opacity=48% thickness=1.2px every=4ms
+  cue name=arrival_wave at=990ms sync=@arrival target=box count=24 direction=12deg areaWidth=292px areaHeight=62px anchor=bank
+    visual=ring size=20px color=#ADFFE8 lifetime=530ms thickness=2px blend=add opacity=57% every=8ms
+  cue name=ambient_light at=990ms sync=@arrival target=screen visual=light layer=-10 parallax=45% size=142px color=#54CAA9 opacity=42% lifetime=740ms
+  cue name=pressure at=990ms sync=@arrival audio=thunder gain=74% cutoff=1640Hz filter=lowpass lifetime=1080ms pan=-15%
+  cue name=cooling at=1770ms sync=@cooldown target=polygon count=18 anchor=bank outline=-130:-22,130:-22,130:22,0:10,-130:22
+    visual=particles amount=9 size=22px gravity=-22px/s2 speedMin=18px/s speedMax=78px/s color=#9CCFE4 opacity=59% lifetime=630ms
+  cue name=ambient at=1540ms audio=whoosh audioGroup=ambience gain=29% lifetime=960ms
+  impact at=990ms sync=@arrival hold=24ms shake=4px
+  key cue=arrival_wave property=size at=310ms value=58px ease=out
+  variant name=thermal cue=arrival_wave color=#FFB470 opacity=80%
+  variant name=thermal cue=cooling color=#E4B49D gravity=-35px/s2
+}

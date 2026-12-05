@@ -183,17 +183,33 @@ async function verifyMotion(window) {
       if (!get('source').value.includes('marker name=contact at=1000ms')) throw new Error('Marker edit could not be restored.');
       const poses = get('layer-tracks').querySelectorAll('.pose-marker');
       if (![...poses].some((pose) => pose.title.endsWith('1000 ms'))) throw new Error('The contact pose did not move.');
+      const beforeReverse = Number(get('scrub').value);
+      get('reverse-preview').click();
+      get('play').click();
+      await waitFor(() => Number(get('scrub').value) < beforeReverse - 0.01, 'rewind the visual and audio preview');
+      if (get('play').classList.contains('playing')) get('play').click();
+      get('reverse-preview').click();
       const timeEditor = get('edit-cue-time');
       get('timeline-edit').open = true;
       const lanes = get('layer-tracks');
       lanes.querySelector('button[data-cue="0"]').click();
-      lanes.querySelector('button[data-cue="1"]').dispatchEvent(new MouseEvent('click', { shiftKey: true, bubbles: true }));
+      [...lanes.querySelectorAll('.track-label button')].find((button) => button.textContent === 'core')
+        .dispatchEvent(new MouseEvent('click', { shiftKey: true, bubbles: true }));
       if (get('cue-count').value !== '2개 선택') throw new Error('Shift selection did not select both cues.');
       timeEditor.requestSubmit();
       if (!get('source').value.includes('cue name=charge at=340ms')) throw new Error('A rejected batch move partially applied.');
       lanes.querySelector('button[data-cue="0"]').click();
       timeEditor.requestSubmit();
       if (!get('source').value.includes('cue name=charge at=350ms')) throw new Error('The selected cue did not move.');
+      get('timeline-position').value = '500';
+      get('timeline-position').dispatchEvent(new Event('change'));
+      get('split-layer').click();
+      if (!get('source').value.includes('segment cue=charge at=150ms')) throw new Error('The selected cue did not split.');
+      get('audio-buses').open = true;
+      get('edit-bus').elements.gain.value = '64';
+      get('edit-bus').requestSubmit();
+      if (!get('source').value.includes('bus audioGroup=fx gain=64%')) throw new Error('The authored group gain did not update.');
+      if (get('bus-meters').querySelectorAll('meter').length !== 4) throw new Error('Group peak meters are missing.');
       get('export-assets').click();
       const form = get('export-form');
       form.elements.width.value = '120';
@@ -206,7 +222,7 @@ async function verifyMotion(window) {
       await waitFor(() => get('export-status').value.includes('완료'), 'export motion');
       return { motion: get('export-status').value };
     })().catch((error) => ({ error: error.stack || error.message }))
-  `);
+  `, true);
   if (result.error) throw new Error(result.error);
   console.log(JSON.stringify(result));
 }

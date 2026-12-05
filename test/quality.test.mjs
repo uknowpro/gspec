@@ -83,6 +83,10 @@ const cases = [
   ['screen_alert', 'alarm', { event: 'warning', urgency: 95 }],
   ['board_feedback', 'win_line', { event: 'win', board: { origin: { x: 41, y: 77 }, cellSize: 12, winningLine: [[3, 5], [4, 5]] } }],
   ['window_hours', 'right_focus', { event: 'dialogue', sceneId: 'later', speaker: 'right' }],
+  ['signal_relay', 'contact_tone', {}, 'backup'],
+  ['inspection_cycle', 'scan_start', {}],
+  ['pressure_front', 'arrival_wave', {}, 'thermal'],
+  ['landing_profile', 'splash', { material: 'water' }],
 ];
 
 test('every genre fixture produces the expected cue and stays inside declared budgets', async () => {
@@ -98,6 +102,11 @@ test('every genre fixture produces the expected cue and stays inside declared bu
     if (name === 'range_patterns') assert.equal(matching.length, 3);
     if (name === 'board_feedback') assert.deepEqual(matching.map(({ x, y }) => [x, y]), [[77, 137], [89, 137]]);
     if (name === 'window_hours') assert.equal(plan.sceneId, 'later');
+    if (name === 'pressure_front') assert.equal(matching[0].time, 990);
+    if (name === 'landing_profile') {
+      assert.equal(matching[0].time, plan.markers.find(({ name }) => name === 'landing').timeMs);
+      assert.equal(plan.events.some(({ name }) => name === 'dust'), false);
+    }
     for (const now of [examples[name].poster, ...matching.map(({ time }) => time + 12)]) {
       const stats = visibilityAt(plan, now);
       assert.ok(stats.visible.length <= plan.visualLimit, name);

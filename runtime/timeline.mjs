@@ -4,6 +4,8 @@ import { propagationPoints } from './terrain-wave.mjs';
 import { easings, motionPoint, planMotions } from './motion.mjs';
 import { clockElapsed, planClocks, wallDuration } from './clocks.mjs';
 import { planMotionStates } from './motion-state.mjs';
+import { planCamera } from './camera.mjs';
+import { sampleOutline, triangulateOutline } from './area.mjs';
 
 const maxEvents = 10000;
 
@@ -19,7 +21,7 @@ function distance(a, b) {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
-function pointsFor(cue, count, scene, random) {
+function pointsFor(cue, count, scene, random, facing) {
   const { origin, target, impact, terrain, entities, width, height } = scene;
   switch (cue.target) {
     case 'board-line':
@@ -39,6 +41,29 @@ function pointsFor(cue, count, scene, random) {
         const radius = Math.sqrt(random()) * cue.spread;
         return { x: origin.x + Math.cos(angle) * radius, y: origin.y + Math.sin(angle) * radius };
       });
+    case 'sector': {
+      const center = scene.anchors?.[cue.anchor] ?? origin;
+      return Array.from({ length: count }, () => {
+        const angle = (cue.direction + facing + (random() - 0.5) * cue.cone) * Math.PI / 180;
+        const radius = Math.sqrt(random()) * cue.spread;
+        return { x: center.x + Math.cos(angle) * radius, y: center.y + Math.sin(angle) * radius };
+      });
+    }
+    case 'box': {
+      const center = scene.anchors?.[cue.anchor] ?? origin;
+      const angle = (cue.direction + facing) * Math.PI / 180;
+      const cosine = Math.cos(angle);
+      const sine = Math.sin(angle);
+      return Array.from({ length: count }, () => {
+        const x = (random() - 0.5) * (cue.areaWidth ?? 2 * cue.spread);
+        const y = (random() - 0.5) * (cue.areaHeight ?? 2 * cue.spread);
+        return { x: center.x + x * cosine - y * sine, y: center.y + x * sine + y * cosine };
+      });
+    }
+    case 'polygon': {
+      const center = scene.anchors?.[cue.anchor] ?? origin;
+      return sampleOutline(triangulateOutline(cue.outline), count, center, (cue.direction + facing) * Math.PI / 180, random);
+    }
     case 'line':
       return Array.from({ length: count }, (_, index) => ({
         x: origin.x + (count === 1 ? 0 : (index / (count - 1) - 0.5) * cue.spread * 2), y: origin.y,
@@ -68,10 +93,15 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const events = [];
   const { length, loop, visualLimit = 500, voiceLimit = 48, particleLimit, lodNear = 0, lodFar = 0 } = effect.timeline;
   const curvesByCue = new Map();
+  const segmentsByCue = new Map();
   for (const key of effect.keyframes ?? []) {
     if (!curvesByCue.has(key.cue)) curvesByCue.set(key.cue, {});
     const curves = curvesByCue.get(key.cue);
     (curves[key.property] ??= []).push(key);
+  }
+  for (const segment of effect.segments ?? []) {
+    if (!segmentsByCue.has(segment.cue)) segmentsByCue.set(segment.cue, []);
+    segmentsByCue.get(segment.cue).push(segment);
   }
   const visibleToScene = (cue) => (!context.event || !cue.when || cue.when === 'any' || cue.when === context.event)
     && (!context.material || !cue.material || cue.material === 'any' || cue.material === context.material)
@@ -81,8 +111,9 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     && (!Number.isFinite(context.stressRatio) || context.stressRatio * 100 >= (cue.minStress ?? 0));
   const definitions = variantCues(effect, variant).map((cue) => resolveCueValues(cue, inputs));
   const markerTimes = new Map((effect.markers ?? []).map(({ name, at }) => [name, at]));
+  const cameraTrack = planCamera(effect.cameraKeys, markerTimes);
   const clocks = planClocks(effect.clocks);
-  const motions = planMotions(effect, context, markerTimes, clocks.motion);
+  const motions = planMotions(effect, context, markerTimes, clocks.motion, spriteClips);
   const states = planMotionStates(effect.machine, effect.states, effect.transitions, context.motionSignals, length);
   if (states.length) {
     const usedInMachine = new Set(effect.states.map(({ motion }) => motion));
@@ -103,10 +134,11 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     const time = markers?.find((entry) => entry.name === marker)?.time;
     if (!Number.isFinite(time) || time >= source.lifetime) return cue.at;
     const start = source.sync?.startsWith('@') ? markerTimes.get(source.sync.slice(1)) ?? source.at : source.at;
-    if (!clocks.visual) return start + time;
     const limit = Math.max(0, length - start);
-    if (clockElapsed(clocks.visual, start, length) <= time) return cue.at;
-    return Math.round((start + wallDuration(clocks.visual, start, time, limit)) * 1e6) / 1e6;
+    if (clocks.visual && clockElapsed(clocks.visual, start, length) <= time) return cue.at;
+    const elapsed = clocks.visual ? wallDuration(clocks.visual, start, time, limit) : time;
+    if (!segmentActive({ segments: segmentsByCue.get(source.name) }, elapsed)) return cue.at;
+    return clocks.visual ? Math.round((start + elapsed) * 1e6) / 1e6 : start + elapsed;
   };
 
   for (const [cueIndex, cue] of definitions.entries()) {
@@ -123,7 +155,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     const joint = cue.target === 'attached' && joints.get(cue.anchor);
     const scene = joint ? { ...context, anchors: { ...context.anchors,
       [joint.name]: motionPoint(motionByName.get(joint.motion), at, joint) } } : context;
-    const targets = pointsFor(cue, count, scene, random);
+    const targets = pointsFor(cue, count, scene, random, facing);
     const lastByPoint = new Map();
     const firstByPoint = new Map();
     const lifetime = loop ? Math.min(length, cue.lifetime) : cue.lifetime;
@@ -156,6 +188,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
         gain: cue.gain / 100, pitch: cue.pitch, sample, gainScale, pitchOffset,
         opacity: cue.opacity / 100, lifetime, activeFor: lifetime, seed,
       };
+      if (segmentsByCue.has(cue.name)) event.segments = segmentsByCue.get(cue.name);
       events.push(event);
       if (cue.overlap === 'restart' || cue.overlap === 'ignore') {
         lastByPoint.set(pointKey, event);
@@ -179,7 +212,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     .filter(({ at }) => at < length).sort((a, b) => a.at - b.at);
   return { duration: length, loop, width: context.width, height: context.height, events, impacts,
     visualLimit, voiceLimit, visualEvents, visualWindow, particleLimit, lodNear, lodFar, camera: context.camera ?? context.origin,
-    sceneId: context.sceneId, ...(effect.clocks?.length && { clocks }),
+    sceneId: context.sceneId, ...(cameraTrack && { cameraTrack }), ...(effect.clocks?.length && { clocks }),
     ...(effect.buses?.length && { buses: Object.fromEntries(effect.buses.map((bus) => [bus.audioGroup, bus])) }),
     ...(markerTimes.size && { markers: [...markerTimes].map(([name, timeMs]) => ({ name, timeMs })) }),
     ...(states.length && { states }), ...(motions.length && { motions, motionByName, joints,
@@ -238,6 +271,10 @@ function firstAtOrAfter(events, time) {
   return left;
 }
 
+export function segmentActive(event, age) {
+  return !event.segments || event.segments.some(({ at, length, active }) => active && age >= at && age < at + length);
+}
+
 export function visibilityAt(plan, milliseconds, camera = plan.camera) {
   const time = playheadTime(plan, milliseconds);
   const events = plan.visualEvents ?? plan.events;
@@ -248,7 +285,7 @@ export function visibilityAt(plan, milliseconds, camera = plan.camera) {
       const event = events[index];
       const wallAge = at - event.time;
       if (wallAge < 0) break;
-      if (event.visual !== 'none' && wallAge < (event.visualDuration ?? event.activeFor ?? event.lifetime)) {
+      if (event.visual !== 'none' && wallAge < (event.visualDuration ?? event.activeFor ?? event.lifetime) && segmentActive(event, wallAge)) {
         const age = clockElapsed(plan.clocks?.visual, event.time, at, plan.loop ? plan.duration : undefined);
         if (age < (event.activeFor ?? event.lifetime)) result.push({ event, age });
       }
