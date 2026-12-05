@@ -54,9 +54,11 @@ export function plannedTransitionWindows(visits, states = [], transitions = []) 
 }
 
 export function activeMotionTime(motion, time) {
-  if (!motion.intervals) return time;
-  const span = motion.intervals.find(({ start, end }) => time >= start && time < end);
-  return span ? time - span.start : undefined;
+  const span = motion.intervals?.find(({ start, end }) => time >= start && time < end);
+  if (motion.intervals && !span) return undefined;
+  const start = span?.start ?? 0;
+  const hold = motion.holds?.find(({ at, end }) => at >= start && time >= at && time < end);
+  return (hold?.at ?? time) - start;
 }
 
 export function scheduledPoses(motion) {

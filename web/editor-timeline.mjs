@@ -69,6 +69,18 @@ export function drawLayerTracks({ tracks, markers, cues, timeline, duration, sel
     label.textContent = motion.name;
     const track = document.createElement('div');
     track.className = 'track lane-track';
+    for (const { at, end } of motion.holds ?? []) {
+      const hold = document.createElement('button');
+      hold.type = 'button';
+      hold.className = 'lane-region';
+      hold.dataset.kind = 'hold';
+      hold.style.left = `min(${percent(at)}%, calc(100% - 28px))`;
+      hold.style.width = `${percent(end) - percent(at)}%`;
+      hold.title = `${motion.name} 히트스톱 · ${Math.round(at)}–${Math.round(Math.min(end, timeline.duration))} ms`;
+      hold.setAttribute('aria-label', hold.title);
+      hold.addEventListener('click', () => seek(at / 1000, false));
+      track.append(hold);
+    }
     for (const time of scheduledPoses(motion).slice(0, 240)) {
       const key = document.createElement('button');
       key.className = 'lane-marker pose-marker';

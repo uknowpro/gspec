@@ -106,7 +106,7 @@ const parameters = {
   variant: ['name', 'cue', ...cueSettings],
   preset: ['name', 'variant', 'inputs'],
   key: ['cue', 'property', 'at', 'value', 'ease'],
-  impact: ['at', 'hold', 'shake', 'sync', 'onState'],
+  impact: ['at', 'hold', 'shake', 'sync', 'onState', 'motion'],
   marker: ['name', 'at'],
   motion: ['name', 'target', 'anchor', 'sprite', 'size', 'color', 'layer', 'playback', 'flip'],
   pose: ['motion', 'at', 'sync', 'offset', 'x', 'y', 'angle', 'scale', 'frame', 'ease'],
@@ -370,7 +370,7 @@ export function parseSpec(source) {
     }
 
     const resolved = { ...optional[command], ...values };
-    const required = { variant: ['name', 'cue'], timeline: ['length'], pose: ['motion'], camera: [],
+    const required = { variant: ['name', 'cue'], timeline: ['length'], pose: ['motion'], impact: ['at'], camera: [],
       clock: ['channel', 'at', 'length', 'rate'], transition: ['fromState', 'toState', 'when'] }[command] ?? expected;
     const missing = required.filter((key) => !Object.hasOwn(resolved, key));
     if (missing.length) throw new SpecError(line, `${missing.join(', ')} 값을 입력하세요.`);
@@ -622,6 +622,7 @@ export function parseSpec(source) {
     if (impacts.length) {
       for (const impact of impacts) {
         if (impact.at >= effect.timeline.length) throw new SpecError(impact.line, '타격 시점은 타임라인 종료보다 앞서야 합니다.');
+        if (impact.motion && !motions.has(impact.motion)) throw new SpecError(impact.line, `모션을 찾을 수 없습니다: ${impact.motion}`);
       }
       effect.impacts = impacts.sort((a, b) => a.at - b.at);
     }

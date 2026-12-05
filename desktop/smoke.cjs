@@ -231,6 +231,8 @@ async function verifyMotion(window) {
       }
       select('example-picker', 'relay_intercept');
       await waitFor(() => get('filename').textContent === 'relay_intercept.gspec' && !get('export-assets').disabled, 'open the combined relay demo');
+      get('layer-tracks').querySelector('[data-kind="hold"][title^="pulse "]').click();
+      if (Number(get('scrub').value) !== 1.71) throw new Error('The pulse hit stop should be seekable.');
       select('timeline-position', '855');
       const materialFrames = new Set();
       for (const material of ['metal', 'glass', 'water']) {

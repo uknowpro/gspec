@@ -64,7 +64,7 @@ effect relay_intercept {
   cue name=inbound_whine at=1260ms audio=whoosh audioGroup=fx gain=36% pan=49% filter=highpass cutoff=1270Hz lifetime=410ms
   cue name=shield_buildup at=1510ms target=attached anchor=shield visual=arc direction=-52deg color=#ACE7F0
     opacity=79% size=19px trailLength=29px thickness=2px lifetime=360ms blend=add
-  impact at=1710ms sync=@redirect hold=36ms shake=3px
+  impact at=1710ms sync=@redirect hold=36ms motion=pulse shake=3px
   cue name=redirect_flash at=1710ms sync=@redirect target=attached anchor=shield visual=flash color=#E2FAFF
     flashShape=directional facing=relative direction=-47deg size=35px lifetime=185ms blend=add priority=15
   cue name=redirect_snap at=1710ms sync=@redirect audio=impact gain=73% pan=14% filter=lowpass cutoff=2610Hz

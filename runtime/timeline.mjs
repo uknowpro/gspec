@@ -150,6 +150,17 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     return clocks.visual ? Math.round((start + elapsed) * 1e6) / 1e6 : start + elapsed;
   };
 
+  const impacts = (effect.impacts ?? []).flatMap((impact) => spansFor(impact).flatMap((span) => {
+    const at = cueStart(impact, span);
+    return at < span.end ? [{ ...impact, at }] : [];
+  })).sort((a, b) => a.at - b.at);
+  for (const { motion, at, hold } of impacts) {
+    if (motion && hold > 0) {
+      const track = motionByName.get(motion);
+      (track.holds ??= []).push({ at, end: at + hold });
+    }
+  }
+
   for (const [cueIndex, cue] of definitions.entries()) {
     if (cue.visual === 'none' && cue.audio === 'none') continue;
     if (!visibleToScene(cue)) continue;
@@ -226,10 +237,6 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     event.visualDuration = wallDuration(clocks.visual, event.time, event.activeFor, bounded, loop ? length : undefined);
   }
   const visualWindow = visualEvents.reduce((maximum, event) => Math.max(maximum, event.visualDuration ?? event.activeFor), 0);
-  const impacts = (effect.impacts ?? []).flatMap((impact) => spansFor(impact).flatMap((span) => {
-    const at = cueStart(impact, span);
-    return at < span.end ? [{ ...impact, at }] : [];
-  })).sort((a, b) => a.at - b.at);
   return { duration: length, loop, width: context.width, height: context.height, events, impacts,
     visualLimit, voiceLimit, visualEvents, visualWindow, particleLimit, lodNear, lodFar, camera: context.camera ?? context.origin,
     sceneId: context.sceneId, ...(cameraTrack && { cameraTrack }), ...(Object.keys(clocks).length && { clocks }),
@@ -265,7 +272,7 @@ export function impactAt(plan, milliseconds) {
   for (const impact of plan.impacts ?? []) {
     const elapsed = time - impact.at;
     if (elapsed < 0) break;
-    if (elapsed < impact.hold) frozen = Math.min(frozen, impact.at);
+    if (!impact.motion && elapsed < impact.hold) frozen = Math.min(frozen, impact.at);
     const cameraElapsed = clockElapsed(plan.clocks?.camera, impact.at, time);
     const strength = impact.shake * Math.max(0, 1 - cameraElapsed / 220);
     offsetX += Math.sin(cameraElapsed * 0.16) * strength;

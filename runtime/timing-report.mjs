@@ -8,8 +8,8 @@ export function timingReport(plan, { spriteClips = {}, audioAssets = new Map() }
   for (const marker of runtimeMarkers(plan, spriteClips)) {
     rows.push({ type: 'marker', name: marker.name, start: marker.timeMs, end: marker.timeMs, x: '', y: '' });
   }
-  for (const { at, hold } of plan.impacts) {
-    rows.push({ type: 'hold', name: '', start: at, end: Math.min(plan.duration, at + hold), x: '', y: '' });
+  for (const { at, hold, motion } of plan.impacts) {
+    rows.push({ type: 'hold', name: motion ?? '', start: at, end: Math.min(plan.duration, at + hold), x: '', y: '' });
   }
   for (const motion of plan.motions ?? []) {
     for (const time of scheduledPoses(motion)) {

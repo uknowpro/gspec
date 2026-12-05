@@ -21,7 +21,7 @@ effect puzzle_chain {
 | `timeline` | `length` in milliseconds, optional `seed`, `loop`, `visualLimit`, and `voiceLimit`. |
 | `cue` | `at`, optional repeat `count` and `every`, target, visual, audio, and appearance. |
 | `key` | Named `cue`, `property`, cue-relative `at`, `value`, and optional `ease`. |
-| `impact` | Timeline `at`, optional visual `hold` in ms and preview `shake` in px. |
+| `impact` | Timeline `at`, optional visual `hold` in ms, target `motion`, and preview `shake` in px. |
 | `variant` | `name`, named `cue`, and the settings to override. Use another row with the same name for another cue. |
 | `preset` | A `name`, optional `variant`, and optional comma-separated `inputs` as `name:value` pairs. |
 | `marker` | A unique `name` and timeline `at`. Cues and impacts can use `sync=@name`. |
@@ -48,7 +48,7 @@ Numeric cue fields accept a literal with its unit or `$inputName`. Input values 
 | Audio | `audio=impact\|thunder\|bell\|rain\|whoosh\|sample`, `gain=70%`, `pitch=440Hz` for a bell, `delay=15ms`, `attack=4ms`, `release=65ms`, `pan=-40%`, `filter=lowpass\|highpass\|none`, `cutoff=1800Hz`, `mute=true`. |
 | Samples | Use a project-relative mono or stereo 16-bit PCM WAV with `audio=sample sample=audio/hit.wav`. Imported channels are mixed to a mono voice before panning. Use `sampleStart` and `sampleEnd` to trim in source milliseconds, `tune=-3st` to adjust pitch, and `sampleLoop=true` to loop the trimmed region. |
 
-Cue keyframes animate `size`, `opacity`, `bloom`, `direction`, `gain`, and `pitch`. Curves are `linear`, `in`, `out`, `smooth`, or `step`. Properties interpolate from the cue's initial value to the first key. Impact holds affect the visual clock. The audio clock continues through them.
+Cue keyframes animate `size`, `opacity`, `bloom`, `direction`, `gain`, and `pitch`. Curves are `linear`, `in`, `out`, `smooth`, or `step`. Properties interpolate from the cue's initial value to the first key. An impact holds the visual clock by default. Add `motion=pulse` to hold only that motion's poses, cels, and attached points. The target stays at its contact pose until `at + hold` and then resumes at the current playhead. The audio clock continues in both modes. Named holds appear in their motion lanes and in the timing CSV. [Relay Intercept](../examples/relay_intercept.gspec)
 
 `overlap=stack` keeps all repeated instances. At the same target point, `restart` cuts the preceding instance and `ignore` keeps the preceding instance until it expires. The renderer keeps the newest active instances up to `visualLimit` (default 500). The mixer admits earlier starts up to `voiceLimit` (default 48), using conservative 5 ms occupancy windows, and normalizes peaks above 90%.
 

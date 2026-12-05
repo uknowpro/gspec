@@ -320,6 +320,14 @@ test('the relay intercept demo joins braking, surface feedback, reflection, and 
     const pulse = plan.motionByName.get('pulse');
     assert.ok(poseAt(pulse, 1690).x > 0 && poseAt(pulse, 1730).x > 0);
     assert.deepEqual([poseAt(pulse, 1710).x, poseAt(pulse, 1710).y], [0, 0]);
+    assert.deepEqual([1709, 1710, 1745, 1746].map((time) => activeMotionTime(pulse, time)), [1709, 1710, 1710, 1746]);
+    assert.equal(activeMotionTime(drone, 1730), 1730);
+    assert.equal(impactAt(plan, 1730).time, 1730);
+    assert.notEqual(impactAt(plan, 1730).offsetX, 0);
+    const core = plan.joints.get('pulse_core');
+    assert.deepEqual(motionPoint(pulse, 1710, core), motionPoint(pulse, 1745, core));
+    assert.notDeepEqual(motionPoint(pulse, 1710, core), motionPoint(pulse, 1746, core));
+    assert.match(timingCSV(timingReport(plan)), /"hold","pulse","1710","1746"/);
     assert.deepEqual([cue('redirect_flash').x, cue('redirect_flash').y], [cue('rebound_core').x, cue('rebound_core').y]);
     assert.equal(cue('redirect_snap').time, 1710);
     assert.equal(cue('receiver_ping').time, 2220);
@@ -353,6 +361,13 @@ test('the relay intercept demo joins braking, surface feedback, reflection, and 
     return [snap.gain, halo.opacity, flash.size];
   });
   assert.deepEqual(feedback, [[0.35, 0.35, 35], [0.88, 0.88, 35], [0.42, 0.57, 24]]);
+  assert.throws(() => parseSpec(source.replace('hold=36ms motion=pulse', 'hold=36ms motion=missing')), /모션을 찾을 수 없습니다/);
+  const planted = parseSpec(source.replace('  cue name=rebound_wake',
+    '  cue name=contact_linger at=1730ms count=2 every=16ms target=attached anchor=pulse_core follow=false visual=glow\n  cue name=rebound_wake'));
+  const emissions = planTimeline(planted, scene).events.filter(({ name }) => name === 'contact_linger');
+  assert.deepEqual(emissions.map(({ time }) => time), [1730, 1746]);
+  assert.equal(emissions[0].x, normal.motionByName.get('pulse').origin.x);
+  assert.ok(emissions[1].x > emissions[0].x);
   assert.throws(() => parseSpec(source.replace('clock variant=slow channel=motion', 'clock variant=missing channel=motion')), /clock의 변형/);
   const overlap = '  clock channel=visual at=1400ms length=50ms rate=80%\n  motion name=drone';
   assert.throws(() => parseSpec(source.replace('  motion name=drone', overlap)), /겹칠 수 없습니다/);
