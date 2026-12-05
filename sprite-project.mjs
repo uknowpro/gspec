@@ -1,4 +1,5 @@
 import { normalizeSprite } from './sprites.mjs';
+import { isSpriteGenStrip, readSpriteGenStrip } from './sprite-gen.mjs';
 
 const packageSize = 32 * 1024 * 1024;
 const numericOrder = new Intl.Collator('en', { numeric: true });
@@ -46,6 +47,7 @@ export async function importSpriteFiles(files, { name, fps = 24 } = {}) {
     bitmap.close();
     images.push(await readPng(file));
   }
+  if (isSpriteGenStrip(metadata)) return validateSpritePackage({ version: 1, clip: readSpriteGenStrip(metadata, pages, name), images });
   const fallbackFrames = pages.map(({ width, height }, page) => ({ page, x: 0, y: 0, width, height, duration: 1000 / fps }));
   if (metadata?.pages && metadata.pages.some(({ width, height }, i) => width !== pages[i]?.width || height !== pages[i]?.height)) throw new Error('PNG dimensions do not match the descriptor.');
   return validateSpritePackage({ version: 1, clip: { version: 1, frames: fallbackFrames, ...metadata, name, pages }, images });

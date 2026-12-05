@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { normalizeSprite } from '../sprites.mjs';
+import { readSpriteGenStrip } from '../sprite-gen.mjs';
 
 const onePage = { version: 1, name: 'burst', pages: [{ width: 64, height: 16 }], frames: [
   { page: 0, x: 16, y: 0, width: 16, height: 16, duration: 33 },
@@ -14,4 +15,16 @@ test('sprite descriptors keep repeated cells, fractional pivots, and independent
   assert.equal(clip.markers[0].time, 39);
   assert.deepEqual(normalizeSprite(clip), clip);
   assert.throws(() => normalizeSprite({ ...onePage, frames: [{ ...onePage.frames[0], x: 55 }] }), /rectangle/);
+});
+
+test('sprite-gen strip imports the authored pivot, mode, precise FPS and peak marker', () => {
+  const descriptor = { kind: 'lifetime', frames: 6, w: 16, h: 16, delay_ms: 41.67, fps: 24,
+    end_frame: 5, loop: false, hold_last: false, blend: 'add', anchor: [5.5, 11], events: [{ frame: 2, name: 'motion_peak' }] };
+  const clip = readSpriteGenStrip(descriptor, [{ width: 96, height: 16 }], 'spritegen');
+  assert.equal(clip.playback, 'once');
+  assert.equal(clip.blend, 'add');
+  assert.ok(Math.abs(clip.duration - 250) < 1e-9);
+  assert.equal(clip.frames[5].x, 80);
+  assert.deepEqual(clip.frames[2].pivot, [5.5, 11]);
+  assert.equal(clip.markers[0].time, 2000 / 24);
 });
