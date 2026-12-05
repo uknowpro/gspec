@@ -163,6 +163,23 @@ The 883 sound records use five groups. The default group has 510 entries, Ambien
 
 The player time-manipulation check has two direct calls to the basic sound routine. Their first arguments resolve to sound table IDs 269 and 270, which are the engage and disengage cues. The source files are 2,993 ms and 935 ms long, both mono at 44.1 kHz. The clip measurements leave runtime filtering and the relative gain of those cues over music unmeasured.
 
+### Material clatter profiles
+
+The material-bounce routine reads `material` at `0x0050d9c7`, starts with sound table ID 229, and evaluates ordered comparisons for codes 1–6 before calling `play_sound_ext` at `0x0050e3b1`. Each matched branch passes three sound IDs to the selection helper. Two independent comparisons use code 5, and the later wood branch replaces the earlier rock selection for that code. The table records both branches so the stored rock samples remain distinguishable from the effective code-5 sound. The default remains available when none of the comparisons match.
+
+All 22 source WAVs are mono at 44.1 kHz. Length uses the stored PCM sample count. Spectral centroids and the energy fraction at or above 4 kHz use 1,024-sample Hann windows with 50% overlap. Ranges are across the source variants. Playback pitch and gain can change what is heard in a scene.
+
+| Material code | Source family and sound table IDs | Length (ms) | Spectral centroid (Hz) | Energy at or above 4 kHz |
+| --- | --- | ---: | ---: | ---: |
+| Default | Generic · 229 | 104.1 | 4,930 | 74.0% |
+| 1 | Brick · 226–228 | 268.8–477.1 | 508–950 | 2.0–6.4% |
+| 2 | Glass · 230–232 | 90.6–291.7 | 3,571–13,003 | 26.0–99.5% |
+| 3 | Pebble · 233–235 | 57.8–250.0 | 4,064–13,357 | 23.6–94.0% |
+| 4 | Porcelain · 236–238 | 107.3–500.0 | 5,574–6,124 | 43.0–75.8% |
+| 5, earlier comparison | Rock · 239–241 | 125.4–173.9 | 608–1,123 | 0.2–7.2% |
+| 5, later comparison | Wood · 245–247 | 134.9–248.4 | 3,229–4,262 | 28.0–40.7% |
+| 6 | Large wood · 242–244 | 194.8–395.9 | 4,060–4,354 | 29.1–47.9% |
+
 | Static lead | GSpec implementation | Evidence gap |
 | --- | --- | --- |
 | Player dispatch and trails on attack, roll, and air dodge | Speed and event conditions, state locks, replayable input, and pose-driven afterimages | Frame duration, speed, recovery, and actual transitions |
@@ -268,7 +285,7 @@ The corridor retry preserves orientation before the next framing change. Three w
 | 01 | Reference inventory and timing evidence | Package inventory, script IDs, and stored sprite rates recorded alongside the launch trailer's presentation cadence. A published TAS supplies indexed command and movement observations. Physical input latency remains open. |
 | 02–03 | Ground movement, jumps, landing, and dashes | Publisher footage supplies a ground reversal. A public TAS supplies a complete stationary jump and landing with world-coordinate samples and a separate slope passage. The installed code supplies the air-dodge delay, launch speed, and per-substep displacement term. |
 | 04–06 | Contact, defense, recoil, and failure | Room 11 TAS samples show attack travel and recoil. Room 10 roll travel matches the static model. Film establishes the first visible failure distortion. The installed rewind path replays recorded frames before re-entering the room. Internal collision and control-return timing remain open. |
-| 07–10 | Pixel motion, time, camera, and sound review | Sprite contrast, action cue spectra, independent layer motion, and post-retry framing measured. Static analysis establishes directional camera and trail decay, freeze priority, and slowdown-dependent music pitch. The delivered audio mix remains open. |
+| 07–10 | Pixel motion, time, camera, and sound review | Sprite contrast, action cue and material clatter spectra, independent layer motion, and post-retry framing measured. Static analysis establishes directional camera and trail decay, freeze priority, and slowdown-dependent music pitch. The delivered audio mix remains open. |
 | 11 | Motion language | Named motions, poses, contact markers, clip playback modes, and validation implemented. |
 | 12–14 | Transitions, movement paths, and sprite attachments | Speed-qualified and buffered transitions, pose transforms, cel selection, onion skinning, and per-cel attachments are implemented. Tests shift input timing and verify that state-relative effects and zones follow it. |
 | 15–17 | Contact, time, and strike effects | Shared markers, contact-zone points and normals, pose-driven afterimages, separate rate clocks, and reverse preview with audio are implemented. |
@@ -326,7 +343,7 @@ The five columns follow each stage's original item order. **Verified** means the
 | 07 Pixel motion | Verified · Pivot-aligned silhouette dimensions and overlap for 96 cels across 13 movement and recovery clips | Verified · Measured lower landing hold and shorter recovery transition in the public room 11 jump | Verified · Filmed cyan streak and lingering attack fragments, with a separate native trail spawn gate and 0.1 opacity decrement | Partial · Bottom-center origins and texture alignment, runtime jitter open | Verified · Screen-space character accent, flash, and projectile contrast measured against the scene |
 | 08 Time effects | Partial · Time-manipulation routine | Partial · Scaled freeze arguments and one-unit timer decrement, displayed duration open | Partial · Shared `fr` and selected actor, bullet, dust, and spark update terms mapped, relative velocities open | Partial · Separate freeze and camera routines, plus the music pitch branch | Partial · Freeze takes precedence over the slowdown branch in the master step, observed overlap scene open |
 | 09 Camera | Partial · First near-wall shift observed and target smoothing derived, controlled actor-to-camera follow distance open | Verified · Screen margins measured before and after a ground reversal, pointer look-around projection confirmed in the installed code | Verified · Native opposite-direction impulse, two speed decrements, and peak and clearing updates computed for bullet and slash calls | Verified · Separate near and distant motion measured in the same shot and near-wall masking verified against a visible background control | Verified · Wide framing registered before and after the retry and the following tighter view measured across the trailer cut |
-| 10 Sound | Partial · Animation and sound call relationships | Partial · Material dispatch and measured embedded bounce WAVs | Verified · Reflection, evasion, and death cue identities linked to native calls, with measured differences in spectra, duration, and onset within each file | Partial · Slowdown music pitch formula and cue lengths verified, filtering and runtime onset open | Partial · Separate cue playback and slowdown-sensitive soundtrack path verified, relative gain during consecutive effects open |
+| 10 Sound | Partial · Animation and sound call relationships | Verified · Material selector order, fallback, and cue IDs checked against 22 measured source WAVs and their length and spectral ranges | Verified · Reflection, evasion, and death cue identities linked to native calls, with measured differences in spectra, duration, and onset within each file | Partial · Slowdown music pitch formula and cue lengths verified, filtering and runtime onset open | Partial · Separate cue playback and slowdown-sensitive soundtrack path verified, relative gain during consecutive effects open |
 | 11 Motion language | Verified · Named motion and sprite | Verified · Per-cel duration | Verified · Named timeline and sprite markers | Verified · Once, loop, hold, ping-pong | Verified · Every bundled spec parses |
 | 12 State conditions | Verified · States and transitions | Verified · Event and speed thresholds | Verified · Multiple interruption windows with tested opening and closing boundaries | Verified · Buffered signals and seekable timeline windows in Inspection Cycle | Verified · Two actors share the motion graph and use separate anchors and seeds |
 | 13 Motion coordinates | Verified · Moving joints | Verified · In-place versus authored movement in the shared editor and runtime replay | Verified · Position, rotation, and scale | Verified · Joint-following effects | Verified · Mirrored cel and motion with a facing-relative joint offset |
