@@ -4,13 +4,14 @@ import { drawCueEffects } from '../runtime/visuals.mjs';
 import { parseSpec } from '../runtime/spec.mjs';
 import { planTimeline, visibilityAt } from '../runtime/timeline.mjs';
 
-function capture(plan, transparent, flashStrength) {
+function capture(plan, transparent, flashStrength, trace) {
   const calls = [];
   const gradient = { addColorStop() {} };
   const methods = ['save', 'restore', 'setTransform', 'clearRect', 'translate', 'beginPath', 'ellipse', 'stroke', 'fillRect', 'moveTo', 'lineTo', 'rotate', 'quadraticCurveTo', 'createRadialGradient'];
   const context = Object.fromEntries(methods.map((method) => [method, (...args) => {
     assert.ok(args.every((arg) => typeof arg !== 'number' || Number.isFinite(arg)));
     calls.push(method);
+    trace?.push([method, ...args]);
     return gradient;
   }]));
   drawCueEffects({ width: 720, height: 400, getContext: () => context }, plan, 105, { transparent, flashStrength });
@@ -52,6 +53,19 @@ test('isolating a visual admits matching layers before applying the preview budg
   assert.deepEqual(visibilityAt(plan, 105).visible.map(({ event }) => event.name), ['sparks']);
   assert.deepEqual(visibilityAt(plan, 105, undefined, 105, 'flash').visible.map(({ event }) => event.name), ['flash']);
   assert.deepEqual(visibilityAt(plan, 105, undefined, 105, 'none').visible, []);
+});
+
+test('a directional flash points along the contact normal plus its authored angle', () => {
+  const spec = parseSpec(`effect contact_flash {
+    timeline length=500ms
+    cue at=0ms visual=flash flashShape=directional facing=surface direction=15deg
+  }`);
+  const trace = [];
+  capture(planTimeline(spec, { surfaceNormal: { x: 0, y: 1 } }), true, 1, trace);
+  const rotation = trace.find(([method]) => method === 'rotate');
+  assert.ok(Math.abs(rotation[1] - 105 * Math.PI / 180) < 1e-10);
+  const [[, origin], [, tip]] = trace.filter(([method]) => method === 'moveTo' || method === 'lineTo');
+  assert.ok(origin < 0 && tip > Math.abs(origin) * 5);
 });
 import { particleStates } from '../runtime/visuals.mjs';
 

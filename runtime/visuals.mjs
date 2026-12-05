@@ -43,9 +43,16 @@ function ring(context, { size, color, bloom, thickness }, t) {
   context.stroke();
 }
 
-function flash(context, { size, color }, t) {
+function flash(context, { size, color, flashShape, direction }, t) {
   light(context, color, size * (0.65 + t * 0.85), (1 - t) ** 1.8);
   const ray = size * (0.45 + t * 0.95);
+  if (flashShape === 'directional') {
+    if (direction) context.rotate(direction * radians);
+    stroke(context, white, 1.1, [[-ray * 0.18, 0], [ray * 1.4, 0]]);
+    stroke(context, color, 0.9, [[0, -ray * 0.08], [ray * 1.02, -ray * 0.45]]);
+    stroke(context, color, 0.9, [[0, ray * 0.08], [ray * 0.84, ray * 0.42]]);
+    return;
+  }
   stroke(context, white, 0.75, [[-ray, 0], [ray, 0]]);
   stroke(context, color, 0.8, [[0, -ray * 0.62], [0, ray * 0.62]]);
 }

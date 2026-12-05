@@ -310,6 +310,16 @@ test('the relay intercept demo joins braking, surface feedback, reflection, and 
     differentMaterials.add(landing[0].shape);
   }
   assert.equal(differentMaterials.size, 3);
+  const feedback = ['quiet_kit', 'power_kit', 'shield_kit'].map((preset) => {
+    const plan = planRuntime(payload, { preset });
+    const flash = plan.events.find(({ name }) => name === 'redirect_flash');
+    const snap = plan.events.find(({ name }) => name === 'redirect_snap');
+    const halo = plan.events.find(({ name }) => name === 'redirect_halo');
+    assert.deepEqual(plan.motions, normal.motions);
+    assert.equal(flash.flashShape, 'directional');
+    return [snap.gain, halo.opacity, flash.size];
+  });
+  assert.deepEqual(feedback, [[0.35, 0.35, 35], [0.88, 0.88, 35], [0.42, 0.57, 24]]);
   assert.throws(() => parseSpec(source.replace('clock variant=slow channel=motion', 'clock variant=missing channel=motion')), /clock의 변형/);
   const overlap = '  clock channel=visual at=1400ms length=50ms rate=80%\n  motion name=drone';
   assert.throws(() => parseSpec(source.replace('  motion name=drone', overlap)), /겹칠 수 없습니다/);

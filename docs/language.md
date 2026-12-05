@@ -104,6 +104,8 @@ The contrast outline adds a light or dark edge around timeline effects on the tr
 
 Relay Intercept uses a `slow` variant with independent motion, visual, camera, and audio rates around deflection. The same redirect marker schedules the pose, flash, and sound in both versions. Choose metal, glass, or water to hear and see each response at the shared landing. [Relay Intercept](../examples/relay_intercept.gspec)
 
+A `visual=flash` cue can use `flashShape=directional` with `direction` or a relative or surface-facing direction. Relay Intercept's quiet, power, and shield presets vary the deflection feedback while sharing the same poses and contact marker.
+
 Set `layer` to order foreground and background effects. `parallax=0%` keeps a cue in screen space during the authored camera movement, `100%` follows the world, and intermediate values move at a fraction of the camera pan and zoom. Use `visual=light` for a broad light contribution behind other effects.
 
 ## Sprite, audio, and game bindings

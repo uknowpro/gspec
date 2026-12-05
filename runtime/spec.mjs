@@ -88,7 +88,7 @@ const ranges = {
 export const keyProperties = ['size', 'opacity', 'bloom', 'direction', 'gain', 'pitch'];
 
 const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness', 'trailLength', 'bloom',
-  'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape', 'sprite', 'motion', 'echoCount', 'echoGap', 'floor', 'bounce', 'friction', 'layer', 'parallax'];
+  'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape', 'flashShape', 'sprite', 'motion', 'echoCount', 'echoGap', 'floor', 'bounce', 'friction', 'layer', 'parallax'];
 const audioFields = ['audio', 'audioGroup', 'gain', 'gainJitter', 'pitch', 'pitchJitter', 'sample', 'sampleSet', 'sampleStart', 'sampleEnd', 'delay', 'attack', 'release', 'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'mute', 'duck', 'cooldown'];
 const sharedFields = ['at', 'every', 'count', 'target', 'anchor', 'spread', 'areaWidth', 'areaHeight', 'outline', 'lifetime', 'when', 'material', 'contact', 'minImpact', 'minStress',
   'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority', 'throughWalls', 'tileMaterial', 'speaker', 'onState', 'stopWithState', 'follow'];
@@ -149,6 +149,7 @@ const enumValues = {
   audioGroup: ['fx', 'ambience', 'voice', 'ui'],
   blend: ['auto', 'normal', 'add', 'screen', 'multiply'],
   shape: ['streak', 'dot', 'square'],
+  flashShape: ['radial', 'directional'],
   property: keyProperties,
   ease: ['linear', 'in', 'out', 'smooth', 'step'],
 };
@@ -169,7 +170,7 @@ const optional = {
   segment: { active: true },
   cue: { name: '', every: 0, count: 1, target: 'origin', visual: 'none', audio: 'none', color: '#C4ABFF', lifetime: 280,
     size: 16, opacity: 100, spread: 40, areaWidth: null, areaHeight: null, outline: null, gain: 80, pitch: null, sample: null, blend: 'auto', thickness: null, trailLength: null,
-    bloom: null, amount: 17, direction: 0, cone: 360, speedMin: null, speedMax: null, gravity: null, spin: 0, lifeSpread: 0, shape: 'streak',
+    bloom: null, amount: 17, direction: 0, cone: 360, speedMin: null, speedMax: null, gravity: null, spin: 0, lifeSpread: 0, shape: 'streak', flashShape: 'radial',
     delay: 0, attack: 1.67, release: 7.14, filter: 'none', cutoff: 1800, pan: 0, tune: 0, sampleStart: 0, sampleEnd: null, sampleLoop: false, mute: false,
     audioGroup: 'fx', pitchJitter: 0, gainJitter: 0, sampleSet: null, duck: 0, cooldown: 0, priority: 0,
     when: 'any', material: 'any', facing: 'absolute', offsetX: 0, offsetY: 0, overlap: 'stack', sprite: null, sync: null, anchor: null,

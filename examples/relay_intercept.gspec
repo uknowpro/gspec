@@ -66,7 +66,7 @@ effect relay_intercept {
     opacity=79% size=19px trailLength=29px thickness=2px lifetime=360ms blend=add
   impact at=1710ms sync=@redirect hold=36ms shake=3px
   cue name=redirect_flash at=1710ms sync=@redirect target=attached anchor=shield visual=flash color=#E2FAFF
-    size=35px lifetime=185ms blend=add priority=15
+    flashShape=directional facing=relative direction=-47deg size=35px lifetime=185ms blend=add priority=15
   cue name=redirect_snap at=1710ms sync=@redirect audio=impact gain=73% pan=14% filter=lowpass cutoff=2610Hz
     lifetime=155ms duck=48% priority=14
   cue name=redirect_chime at=1710ms sync=@redirect audio=bell pitch=940Hz gain=53% pan=19% delay=26ms lifetime=340ms
@@ -94,7 +94,12 @@ effect relay_intercept {
   key cue=settled property=opacity at=550ms value=0% ease=smooth
   variant name=slow cue=redirect_halo
   variant name=calibrated cue=redirect_halo opacity=$charge
+  variant name=calibrated cue=redirect_snap gain=$charge
   variant name=calibrated cue=node_ping gain=$charge
+  variant name=guarded cue=redirect_flash size=24px opacity=44%
+  variant name=guarded cue=redirect_halo size=24px opacity=57%
+  variant name=guarded cue=redirect_snap gain=42% cutoff=1350Hz
   preset name=quiet_kit variant=calibrated inputs=charge:35
   preset name=power_kit variant=calibrated inputs=charge:88
+  preset name=shield_kit variant=guarded
 }
