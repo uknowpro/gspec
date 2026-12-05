@@ -369,7 +369,19 @@ The KaTas room script links a short public run with a frame counter and a debug 
 | 98 | The character is already in state 8 on frame 97 and is still in state 8 on frame 100. |
 | 149 | The state is 1 at frame 148, 7 at the scheduled frame, and 8 at frame 150. The x increment from frame 149 to 150 is 16.125 world units, followed by 15.625, 15.125, and 14.625 through frame 153. |
 
-The 149–150 pair gives one displayed frame between the scheduled command and the first frame in state 8 for that ground roll. The inputs and movement at the other points have different starting states. Physical button-to-screen delay for the installed build still needs a time-aligned physical input and display record.
+The 149–150 pair gives one displayed frame between the scheduled command and the first frame in state 8 for that ground roll. The inputs and movement at the other points have different starting states.
+
+### Repeated roll and input timing
+
+The frame-mode scheduler writes a one-frame right-trigger command for each `Roll()` call. Three recorded samples use Down and then Roll on consecutive scheduled frames. The first state 8 sample follows a crouch and advances x by 16.125 world units in all three cases, even though the two room 11 crouch samples show different initial horizontal speeds. [Frame scheduler](https://github.com/DevCortez/KaTas/blob/9bd0f3e59e039f2e278b2ffbff0c7f1f3c0c9349/katas.py) · [Room 10 schedule](https://github.com/DevCortez/KaTas/blob/9bd0f3e59e039f2e278b2ffbff0c7f1f3c0c9349/10.py#L55-L57) · [Room 11 schedule](https://github.com/DevCortez/KaTas/blob/9bd0f3e59e039f2e278b2ffbff0c7f1f3c0c9349/11.py#L204-L227)
+
+| Recorded sample | Scheduled Down → Roll | Crouch → first roll in overlay | Scheduled roll to first roll |
+| --- | ---: | ---: | ---: |
+| Room 10 · final sampled roll | 148 → 149 | 149 → 150 | 1 delivered interval |
+| Room 11 · after approach strike | 234 → 235 | 234 → 235 | Same delivered frame |
+| Room 11 · after close strike | 263 → 264 | 263 → 264 | Same delivered frame |
+
+The room 11 close swing also changes from state 8 at 258 to the first broad arc and state 11 on the scheduled X frame 259. These comparisons measure the displayed response at 60 FPS against the supplied TAS input records. A same-frame result bounds the response to that recording interval. Physical button-to-screen latency remains unmeasured. [Room 10 run](https://www.youtube.com/watch?v=OlK5oj9UB4k) · [Room 11 run](https://www.youtube.com/watch?v=8C-fcKC_4yI&t=4s)
 
 ### Published roll recovery poses
 
@@ -462,7 +474,7 @@ The level estimates use the RMS of each aligned fitted component after resamplin
 
 | Stage | Work | Evidence |
 | --- | --- | --- |
-| 01 | Reference inventory and timing evidence | Package inventory, script IDs, and stored sprite rates recorded alongside the launch trailer's presentation cadence. A published TAS supplies indexed command and movement observations. Physical input latency remains open. |
+| 01 | Reference inventory and timing evidence | Package inventory, script IDs, and stored sprite rates recorded alongside the launch trailer's presentation cadence. Published TAS runs supply indexed command-to-state timing and three matching first-roll displacements. Original capture cadence remains open. |
 | 02–03 | Ground movement, jumps, landing, and dashes | Publisher footage supplies the first measurable step after the retry, a ground reversal, and a toe-slide measurement against the registered sidewalk. A public TAS supplies a stationary jump and landing with world-coordinate samples and a slope passage. The installed code supplies the ground entry and release curves, stop pose hold, and air-dodge launch and displacement terms. |
 | 04–06 | Contact, defense, recoil, and failure | Room 11 TAS samples show attack travel and recoil. The installed code gives the ordinary attack buffer window and the rewind path. Room 10 roll travel matches the static model, and the video shows roll entry, jump preparation, and attack transitions. Film establishes the first visible failure distortion. Internal collision and control-return timing remain open. |
 | 07–10 | Pixel motion, time, camera, and sound review | Sprite contrast, cue spectra, layer motion, post-retry framing, and the published failure cue mix measured. Static analysis establishes slowdown and return curves, movement and HUD rates, camera and trail decay, freeze priority, and slowdown-dependent music pitch. |
@@ -514,7 +526,7 @@ The five columns follow each stage's original item order. **Verified** means the
 
 | Stage | Item 1 | Item 2 | Item 3 | Item 4 | Item 5 |
 | --- | --- | --- | --- | --- | --- |
-| 01 Reference method | Verified · Installed build hashes and publisher footage sources with scene timecodes | Partial · Delivered 30 FPS and repeated frames measured, original capture cadence open | Partial · A filmed retry and multiple TAS roll observations, controlled repeated trials open | Partial · Sampled press path and one-frame scheduled roll-to-active interval in a public TAS, physical input latency open | Verified · Static, delivered-video, and unmeasured runtime values labeled |
+| 01 Reference method | Verified · Installed build hashes and publisher footage sources with scene timecodes | Partial · Delivered 30 FPS and repeated frames measured, original capture cadence open | Verified · Compared three recorded crouch-to-roll repetitions with matching first-roll travel | Verified · Aligned frame-indexed recorded commands with displayed roll and strike onset and measured their response intervals | Verified · Static, delivered-video, and unmeasured runtime values labeled |
 | 02 Ground motion | Verified · Derived first displacement within the accepted input update and localized the first measurable forward step after the filmed retry | Verified · Measured increasing forward shifts against the corridor and replayed the installed flat-ground acceleration and release terms as world-coordinate distances | Verified · Derived per-cel hold and completion at standard and steady slowdown rates from the five-cel stop pose and native animation clock | Verified · Right-to-left pose change localized to frames 1431–1432 of the release-date trailer | Verified · Located visual sole contact and measured toe slide after registering the moving sidewalk and curb |
 | 03 Jumps and mobility | Verified · Four grounded preparation frames before takeoff in the public room 11 jump | Verified · Ascent, apex, and descent located in the room 11 jump with world y and vertical speed | Verified · Floor contact, compressed landing pose, and recovery observed in room 11 with separate slope movement sampled | Partial · Ground-roll curve matches four room 10 updates; air-dodge movement and animation terms are derived, full world-coordinate trajectory open | Verified · Traced the air-dodge trail start, spawn spacing at launch speed, rate-dependent gate cadence, and fade lifetime |
 | 04 Attack and chaining | Verified · Located the preceding roll, first arc, contact, and return to crouch and roll after confirmed hits; measured the miss exit separately | Verified · Player displacement, repeated coordinates, and a zero-speed frame measured across three TAS swings | Verified · Measured cyan trail angle and peak screen coverage for one filmed strike | Verified · Compared a swing out of range with two hits and documented their different visual feedback | Verified · Derived the no-hit chain window, queue expiry, and saved direction while tracing separate attack eligibility checks |
