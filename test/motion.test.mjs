@@ -194,6 +194,20 @@ test('motion transitions respect signal speed, state locks, and buffered windows
     assert.ok(Math.abs(other.y - original.y - 23) < 1e-9);
     assert.notEqual(original.seed, other.seed);
   }
+  const stationaryEvent = { ...event, rootMotion: 'inPlace', anchors: { actor: { x: 20, y: 32 } } };
+  const stationary = planRuntime(payload, { event: stationaryEvent });
+  assert.deepEqual(stationary.states, left.states);
+  const movingPose = poseAt(left.motionByName.get('scan_probe'), 150);
+  assert.deepEqual(poseAt(stationary.motionByName.get('scan_probe'), 150), { ...movingPose, x: 0, y: 0 });
+  assert.deepEqual(stationary.events.map(({ name, time, pitch }) => [name, time, pitch]),
+    left.events.map(({ name, time, pitch }) => [name, time, pitch]));
+  const [movingJoint, fixedJoint] = [left, stationary].map((plan) =>
+    motionPoint(plan.motionByName.get('scan_probe'), 890, plan.joints.get('scanner')));
+  assert.ok(Math.abs(movingJoint.x - fixedJoint.x - movingPose.x) < 1e-9);
+  assert.ok(Math.abs(movingJoint.y - fixedJoint.y - movingPose.y) < 1e-9);
+  const baked = serializeRuntime(source, { scene: sceneFromGameEvent(stationaryEvent) });
+  assert.deepEqual(planRuntime(JSON.parse(JSON.stringify(baked))).motions, stationary.motions);
+  assert.throws(() => sceneFromGameEvent({ rootMotion: 'unknown' }), /Invalid root motion mode/);
 });
 
 test('state entries reschedule audiovisual cues, cap their tails, and replay defense, failure, and success', async () => {

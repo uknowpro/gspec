@@ -221,6 +221,14 @@ async function verifyMotion(window) {
       const nextWindow = get('layer-tracks').querySelector('[data-kind="transition"][title$="920–1040 ms"]');
       nextWindow.click();
       if (Math.abs(Number(get('scrub').value) - .92) > .001) throw new Error('The second interruption window should be seekable.');
+      select('timeline-position', '520');
+      const motionSource = get('source').value;
+      get('compare-motion').click();
+      if (get('comparison-label').textContent !== '제자리' || get('primary-variant-label').textContent !== '이동'
+        || get('terrain').toDataURL() === get('comparison-canvas').toDataURL() || get('source').value !== motionSource
+        || Math.abs(Number(get('scrub').value) - .52) > .001) {
+        throw new Error('In-place comparison should preserve the authored document and playhead while moving the alternate root.');
+      }
       select('example-picker', 'relay_intercept');
       await waitFor(() => get('filename').textContent === 'relay_intercept.gspec' && !get('export-assets').disabled, 'open the combined relay demo');
       select('timeline-position', '855');

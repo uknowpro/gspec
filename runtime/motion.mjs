@@ -12,10 +12,11 @@ export const easings = {
 
 export function planMotions(effect, scene, markerTimes, clock, spriteClips) {
   const tracks = new Map();
+  const inPlace = scene.rootMotion === 'inPlace';
   for (const { motion, at, sync, offset, x, y, angle, scale, frame, ease } of effect.poses ?? []) {
     const time = sync ? markerTimes.get(sync.slice(1)) + offset : at;
     if (!tracks.has(motion)) tracks.set(motion, []);
-    tracks.get(motion).push({ time, x, y, angle, scale, frame, ease });
+    tracks.get(motion).push({ time, x: inPlace ? 0 : x, y: inPlace ? 0 : y, angle, scale, frame, ease });
   }
 
   return (effect.motions ?? []).map((motion) => {

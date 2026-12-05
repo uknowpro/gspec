@@ -34,6 +34,10 @@ export function sceneFromGameEvent(event, scene = {}) {
       return { event: signal.event, at: signal.at, ...(signal.speed != null && { speed: signal.speed }) };
     });
   }
+  if (event.rootMotion != null) {
+    if (!['authored', 'inPlace'].includes(event.rootMotion)) throw new TypeError('Invalid root motion mode.');
+    result.rootMotion = event.rootMotion;
+  }
   for (const name of ['event', 'material', 'sourceId', 'speaker', 'sceneId']) {
     if (event[name] == null) continue;
     if (typeof event[name] !== 'string' || !id.test(event[name])) throw new TypeError(`Invalid game event ${name}.`);

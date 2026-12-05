@@ -76,6 +76,7 @@ let storm;
 let timeline;
 let comparisonTimeline;
 let comparing = false;
+let comparingMotion = false;
 let comparisonFocus = 'all';
 let comparisonOffset = 0;
 let previewScene;
@@ -518,16 +519,20 @@ function spriteClipMap(assets) {
 }
 
 function updateComparison() {
-  const variant = activeVariant === 'base' ? alternateVariant ?? effect.variants?.[0]?.name : 'base';
-  comparisonTimeline = comparing && timeline && variant != null
-    ? planTimeline(effect, previewScene, inputValues, { variant, spriteClips: spriteClipMap(spriteAssets) }) : undefined;
+  const motionComparison = comparingMotion && timeline?.motions?.length;
+  const variant = motionComparison ? activeVariant : activeVariant === 'base' ? alternateVariant ?? effect.variants?.[0]?.name : 'base';
+  const stationary = previewScene.rootMotion === 'inPlace';
+  const alternateScene = motionComparison ? { ...previewScene, rootMotion: stationary ? 'authored' : 'inPlace' } : previewScene;
+  comparisonTimeline = timeline && (motionComparison || comparing && variant != null)
+    ? planTimeline(effect, alternateScene, inputValues, { variant, spriteClips: spriteClipMap(spriteAssets) }) : undefined;
   get('flash-effect-field').hidden = ![timeline, comparisonTimeline].some((plan) => plan?.events.some(({ visual }) => visual === 'flash'));
   get('comparison-stage').hidden = !comparisonTimeline;
   get('primary-variant-label').hidden = !comparisonTimeline;
   get('stage-frame').toggleAttribute('data-compare', Boolean(comparisonTimeline));
-  get('compare-variant').setAttribute('aria-pressed', String(Boolean(comparisonTimeline)));
-  get('primary-variant-label').textContent = activeVariant === 'base' ? '기본' : activeVariant;
-  get('comparison-label').textContent = variant === 'base' ? '기본' : variant ?? '';
+  get('compare-variant').setAttribute('aria-pressed', String(Boolean(comparing && comparisonTimeline)));
+  get('compare-motion').setAttribute('aria-pressed', String(Boolean(motionComparison && comparisonTimeline)));
+  get('primary-variant-label').textContent = motionComparison ? (stationary ? '제자리' : '이동') : activeVariant === 'base' ? '기본' : activeVariant;
+  get('comparison-label').textContent = motionComparison ? (stationary ? '이동' : '제자리') : variant === 'base' ? '기본' : variant ?? '';
   const listener = get('compare-audio');
   listener.options[0].textContent = `왼쪽 · ${get('primary-variant-label').textContent}`;
   listener.options[1].textContent = `오른쪽 · ${get('comparison-label').textContent}`;
@@ -719,6 +724,7 @@ function updateControls() {
   get('position-x').disabled = !valid;
   get('position-y').disabled = !valid || !timeline;
   get('show-zones-field').hidden = !timeline?.zones?.length;
+  get('compare-motion').hidden = !valid || !timeline?.motions?.length;
   get('contrast-outline').disabled = !transparent || !timeline;
   get('previous-frame').disabled = !valid;
   get('next-frame').disabled = !valid;
@@ -1021,6 +1027,7 @@ function compile(newDocument = false) {
       previewLoop = undefined;
       reverse = false;
       comparing = false;
+      comparingMotion = false;
       comparisonFocus = 'all';
       get('compare-focus').value = 'all';
       get('compare-audio').value = 'left';
@@ -1193,7 +1200,8 @@ function download(data, type, filename) {
 }
 
 function outputName() {
-  return [effect.name, activeVariant === 'base' ? '' : activeVariant, activePreset, previewMaterial, previewEvent].filter(Boolean).join('--');
+  return [effect.name, activeVariant === 'base' ? '' : activeVariant, activePreset, previewMaterial, previewEvent,
+    ...(previewScene?.rootMotion === 'inPlace' ? ['in-place'] : [])].filter(Boolean).join('--');
 }
 
 function exportLayout() {
@@ -1206,7 +1214,7 @@ function exportLayout() {
     pivot: { x: Math.round(pivot.x / 360 * width), y: Math.round(pivot.y / 200 * height) },
   });
   if (timeline) layout.selection = { variant: activeVariant, material: previewMaterial || null, event: previewEvent || null,
-    ...(activePreset && { preset: activePreset }) };
+    ...(activePreset && { preset: activePreset }), ...(previewScene.rootMotion === 'inPlace' && { rootMotion: 'inPlace' }) };
   return layout;
 }
 
@@ -1597,13 +1605,22 @@ function refreshComparisonAudition() {
   updateControls();
   render();
 }
-get('compare-variant').addEventListener('click', () => {
-  comparing = !comparing;
+function refreshComparison() {
   updateComparison();
   loadSprites(++spriteLoad);
   loadAudioAssets(++audioLoad);
   showVariantDiff();
   refreshComparisonAudition();
+}
+get('compare-variant').addEventListener('click', () => {
+  comparing = !comparing;
+  comparingMotion = false;
+  refreshComparison();
+});
+get('compare-motion').addEventListener('click', () => {
+  comparingMotion = !comparingMotion;
+  comparing = false;
+  refreshComparison();
 });
 get('compare-alignment').addEventListener('change', () => {
   updateComparisonAlignment();
