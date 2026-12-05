@@ -30,6 +30,7 @@ const mute = get('mute');
 const status = get('compile-status');
 const audioStatus = get('audio-status');
 const sampleRate = 44100;
+get('example-picker').append(...Object.entries(examples).map(([name, sample]) => new Option(sample.title, name)));
 
 let example = '';
 let effect;

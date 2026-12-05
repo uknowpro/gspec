@@ -11,6 +11,7 @@ export const examples = {
   projectile_lab: { title: '탄도 실험실', description: '총구에서 충돌과 장전까지. 재질과 변형을 바꿔 빛과 소리를 비교합니다.', scene: 'range', poster: 276, material: 'stone' },
   crowd_pulse: { title: '포위망 파동', description: '밀집한 대상에게 전격과 광역 파편이 겹칩니다.', scene: 'crowd', poster: 960 },
   material_lab: { title: '충돌 재질 실험실', description: '나무, 유리, 물, 돌에서 같은 충돌이 어떻게 달라지는지 확인합니다.', scene: 'surface', poster: 322, material: 'glass' },
+  counter_step: { title: '반격과 연속 타격', description: '대시, 연속 타격, 반사, 마무리 타격의 박자와 정점을 비교합니다.', scene: 'targets', poster: 793 },
 };
 
 export function sampleScene(effect, origin) {

@@ -1,0 +1,17 @@
+gspec 1
+effect counter_step {
+  input name=comboIndex default=4 min=1 max=8
+  timeline length=1490ms seed=177 visualLimit=38 voiceLimit=10
+  cue name=approach at=75ms when=dash visual=trail audio=whoosh color=#75A6EE size=27px trailLength=55px lifetime=240ms gain=40%
+  cue name=feint at=280ms when=combo visual=arc audio=whoosh target=impact color=#A996FD size=37px lifetime=240ms thickness=2px gain=35%
+  cue name=impulse at=425ms when=combo every=90ms count=$comboIndex visual=particles audio=impact target=impact
+    color=#DCA4E5 direction=-30deg cone=58deg amount=14 size=31px lifetime=200ms gain=42% pitchJitter=1st cooldown=65ms
+  cue name=deflect at=663ms when=parry visual=sprite sprite=sprite-samples/steel-burst.sprite.json target=impact size=70px lifetime=430ms
+  cue name=parry_tone at=689ms sync=deflect.motion_peak when=parry audio=bell target=impact pitch=1470Hz gain=65% priority=50 duck=45%
+  cue name=final_arc at=765ms when=finisher visual=arc audio=impact target=impact color=#FFB063 size=60px thickness=4px lifetime=410ms gain=72%
+  cue name=final_dust at=795ms when=finisher visual=particles target=impact color=#FFC9A2 size=49px amount=34 lifeSpread=66% lifetime=490ms
+  impact at=689ms sync=deflect.motion_peak hold=33ms shake=2px
+  key cue=final_arc property=opacity at=300ms value=12% ease=out
+  variant name=frost cue=final_arc color=#84D9FF thickness=2.5px pitchJitter=3st
+  variant name=frost cue=final_dust color=#A4C8F3 shape=square
+}
