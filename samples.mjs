@@ -14,6 +14,7 @@ export const examples = {
   counter_step: { title: '반격과 연속 타격', description: '대시, 연속 타격, 반사, 마무리 타격의 박자와 정점을 비교합니다.', scene: 'targets', poster: 793 },
   range_patterns: { title: '투사체 패턴', description: '단발, 연사, 관통, 범위 충돌을 변형으로 비교합니다.', scene: 'range', poster: 245 },
   mine_resonance: { title: '동굴 채굴과 공명', description: '재질별 채굴 효과와 벽을 돌아가는 타일 파동을 비교합니다.', scene: 'mine', poster: 585, material: 'glass' },
+  load_test: { title: '충돌과 구조물 하중', description: '튕김과 마찰, 하중 경고와 보강재의 파손을 비교합니다.', scene: 'bridge', poster: 1140, material: 'wood' },
 };
 
 const mineTiles = Array.from({ length: 15 * 7 }, (_, index) => {
@@ -37,6 +38,7 @@ export function sampleScene(effect, origin) {
     scene, width: 360, height: 200, entities,
     impact,
     ...(scene === 'mine' && { terrainGraph: mineTiles }),
+    ...(scene === 'bridge' && { surfaceNormal: { x: 0, y: -1 }, impactSpeed: 240, stressRatio: 0.98, anchors: { joint: impact } }),
     origin: scene === 'range' ? { x: 60, y: 103 }
       : scene === 'crowd' ? { x: origin * tile + 6, y: 112 }
       : scene === 'puzzle' ? { x: 180 + (origin - 15) * tile, y: 102 }
@@ -138,7 +140,34 @@ function mineScene(canvas, preview) {
   rectangle(context, '#aab0c2', preview.impact.x - 3, preview.impact.y - 1, 7, 2);
 }
 
+function bridgeScene(canvas, preview) {
+  const context = canvas.getContext('2d');
+  context.setTransform(canvas.width / 360, 0, 0, canvas.height / 200, 0, 0);
+  const sky = context.createLinearGradient(0, 0, 0, 200);
+  sky.addColorStop(0, '#171929');
+  sky.addColorStop(1, '#444343');
+  rectangle(context, sky, 0, 0, 360, 200);
+  rectangle(context, '#29373c', 0, 148, 360, 52);
+  const { x, y } = preview.impact;
+  rectangle(context, '#7D6858', 0, y, 360, 7);
+  context.strokeStyle = '#8D746B';
+  context.lineWidth = 2;
+  context.beginPath();
+  for (const start of [10, 56, 102, 148, 194, 240, 286, 332]) {
+    context.moveTo(start, y + 4);
+    context.lineTo(start + 20, y + 31);
+    context.lineTo(start + 44, y + 4);
+  }
+  context.stroke();
+  rectangle(context, '#B9A591', x - 6, y - 5, 12, 7);
+  rectangle(context, '#3C303A', x - 3, y - 3, 6, 3);
+}
+
 export function drawSampleScene(canvas, preview, origin, time) {
+  if (preview.scene === 'bridge') {
+    bridgeScene(canvas, preview);
+    return;
+  }
   if (preview.scene === 'mine') {
     mineScene(canvas, preview);
     return;
