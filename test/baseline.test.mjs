@@ -6,7 +6,7 @@ import { planStorm, stormOrigin } from '../storm.mjs';
 
 for (const name of ['ground_impact', 'violet_rift', 'thunder_domain']) {
   test(`${name} produces playable PCM audio`, async () => {
-    const source = await readFile(new URL(`../${name}.gspec`, import.meta.url), 'utf8');
+    const source = await readFile(new URL(`../examples/${name}.gspec`, import.meta.url), 'utf8');
     const effect = parseSpec(source);
     assert.equal(effect.name, name);
     const samples = effect.storm
@@ -22,7 +22,7 @@ for (const name of ['ground_impact', 'violet_rift', 'thunder_domain']) {
 }
 
 test('the default storm covers both sides of the terrain', async () => {
-  const source = await readFile(new URL('../thunder_domain.gspec', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../examples/thunder_domain.gspec', import.meta.url), 'utf8');
   const { strikes } = planStorm(parseSpec(source), stormOrigin);
   assert.equal(strikes.length, 9);
   assert.equal(new Set(strikes.map(({ tile }) => tile)).size, 9);

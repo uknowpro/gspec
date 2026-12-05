@@ -144,7 +144,7 @@ test('dense plans bound visible layers and apply per-point retrigger policies', 
 
 test('all bundled examples parse and the projectile and material previews select the intended layers', () => {
   for (const [name, example] of Object.entries(examples)) {
-    const effect = parseSpec(readFileSync(new URL(`../${name}.gspec`, import.meta.url), 'utf8'));
+    const effect = parseSpec(readFileSync(new URL(`../examples/${name}.gspec`, import.meta.url), 'utf8'));
     if (!effect.timeline) continue;
     const scene = { ...sampleScene(effect, 15), material: example.material };
     const plan = planTimeline(effect, scene);

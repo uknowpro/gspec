@@ -10,14 +10,14 @@ async function request(url, options) {
   return response;
 }
 
-export function projectEditor(source, loadSource) {
+export function projectEditor(source, loadSource, defaultSamplePath) {
   const controls = document.getElementById('project-controls');
   const selector = document.getElementById('project-files');
   const status = document.getElementById('project-status');
   const dialog = document.getElementById('project-dialog');
   const field = document.getElementById('project-path');
   let project;
-  let samplePath = '/thunder_domain.gspec';
+  let samplePath = defaultSamplePath;
   let activePath = '';
   let savedSource = '';
   let revision = '';

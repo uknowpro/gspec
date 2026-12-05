@@ -8,7 +8,7 @@ import { parseSpec } from '../spec.mjs';
 import { planTimeline } from '../timeline.mjs';
 
 test('runtime JSON replays the baked selection and accepts fresh scene bindings', () => {
-  const effect = parseSpec(readFileSync(new URL('../projectile_lab.gspec', import.meta.url), 'utf8'));
+  const effect = parseSpec(readFileSync(new URL('../examples/projectile_lab.gspec', import.meta.url), 'utf8'));
   const scene = { ...sampleScene(effect, 15), material: 'metal' };
   const inputs = { strength: 20 };
   const payload = JSON.parse(JSON.stringify(serializeRuntime(effect, { variant: 'steel', scene, inputs })));

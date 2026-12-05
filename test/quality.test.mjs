@@ -11,7 +11,7 @@ import { validateSpritePackage } from '../sprite-project.mjs';
 import { planTimeline, visibilityAt } from '../timeline.mjs';
 
 const read = (filename) => readFile(new URL(`../${filename}`, import.meta.url), 'utf8');
-const loadEffect = async (name) => parseSpec(await read(`${name}.gspec`));
+const loadEffect = async (name) => parseSpec(await read(`examples/${name}.gspec`));
 const clips = new Map();
 
 async function loadClip(path) {

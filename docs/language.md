@@ -39,7 +39,7 @@ Cue keyframes animate `size`, `opacity`, `bloom`, `direction`, `gain`, and `pitc
 
 `overlap=stack` keeps all repeated instances. At the same target point, `restart` cuts the preceding instance and `ignore` keeps the preceding instance until it expires. The renderer keeps the newest active instances up to `visualLimit` (default 500). The mixer admits earlier starts up to `voiceLimit` (default 48), using conservative 5 ms occupancy windows, and normalizes peaks above 90%.
 
-See [Projectile Lab](../projectile_lab.gspec) for a layered effect with keys, impact timing, and saved variants.
+See [Projectile Lab](../examples/projectile_lab.gspec) for a layered effect with keys, impact timing, and saved variants.
 
 ## Sprite, audio, and game bindings
 

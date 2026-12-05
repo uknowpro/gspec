@@ -30,6 +30,8 @@ const mute = get('mute');
 const status = get('compile-status');
 const audioStatus = get('audio-status');
 const sampleRate = 44100;
+const examplePath = (name) => `/examples/${name}.gspec`;
+const defaultExamplePath = examplePath('thunder_domain');
 get('example-picker').append(...Object.entries(examples).map(([name, sample]) => new Option(sample.title, name)));
 
 let example = '';
@@ -76,7 +78,7 @@ let gameEvent;
 const projectFiles = projectEditor(source, (text) => {
   source.value = text;
   compile();
-});
+}, defaultExamplePath);
 const sprites = spriteStore(projectFiles.hasProject);
 const toolForm = get('sprite-tool-form');
 toolForm.addEventListener('submit', async (event) => {
@@ -869,7 +871,7 @@ reset.addEventListener('click', () => {
 get('example-picker').addEventListener('change', async (event) => {
   const name = event.target.value;
   if (!Object.hasOwn(examples, name)) return;
-  if (!await projectFiles.openExample(`/${name}.gspec`)) {
+  if (!await projectFiles.openExample(examplePath(name))) {
     event.target.value = Object.hasOwn(examples, effect?.name) ? effect.name : '';
   }
 });
@@ -960,7 +962,7 @@ saveSpec.disabled = true;
 render();
 
 try {
-  const response = await fetch('/thunder_domain.gspec');
+  const response = await fetch(defaultExamplePath);
   if (!response.ok) throw new Error('예제 파일을 불러올 수 없습니다.');
   example = await response.text();
   source.value = example;

@@ -38,9 +38,11 @@ Packages appear under `desktop/out/`. The app bundles the local host and the sha
 
 ## Cue-based examples
 
-- [Projectile lab](projectile_lab.gspec) layers imported sprite effects, procedural motion, and material audio. [Projectile patterns](range_patterns.gspec) demonstrates burst, piercing, and area variants.
-- [Counter step](counter_step.gspec) uses marker-synced parries and combo timing. [Crowd pulse](crowd_pulse.gspec) budgets overlapping effects and sound.
-- [Mine resonance](mine_resonance.gspec) follows connected terrain. [Load test](load_test.gspec) layers contact, load, and break feedback.
-- [Screen alert](screen_alert.gspec) and [Board feedback](board_feedback.gspec) demonstrate UI and board coordinates. [Window hours](window_hours.gspec) crossfades ambient audio.
+The editor includes the files in [examples/](examples/).
+
+- [Projectile lab](examples/projectile_lab.gspec) layers imported sprite effects, procedural motion, and material audio. [Projectile patterns](examples/range_patterns.gspec) demonstrates burst, piercing, and area variants.
+- [Counter step](examples/counter_step.gspec) uses marker-synced parries and combo timing. [Crowd pulse](examples/crowd_pulse.gspec) budgets overlapping effects and sound.
+- [Mine resonance](examples/mine_resonance.gspec) follows connected terrain. [Load test](examples/load_test.gspec) layers contact, load, and break feedback.
+- [Screen alert](examples/screen_alert.gspec) and [Board feedback](examples/board_feedback.gspec) demonstrate UI and board coordinates. [Window hours](examples/window_hours.gspec) crossfades ambient audio.
 
 See the [language reference](docs/language.md), [engine export and game events](docs/export.md), and [contribution guide](CONTRIBUTING.md).

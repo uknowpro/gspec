@@ -3,8 +3,10 @@ package main
 import (
 	"bytes"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"path"
 	"strings"
 	"testing"
 )
@@ -21,12 +23,10 @@ func TestReleaseVersion(t *testing.T) {
 
 func TestEditorAssets(t *testing.T) {
 	files := map[string]string{
-		"/":                     "text/html",
-		"/styles.css":           "text/css",
-		"/app.mjs":              "text/javascript",
-		"/thunder_domain.gspec": "text/plain",
-		"/ground_impact.gspec":  "text/plain",
-		"/violet_rift.gspec":    "text/plain",
+		"/":                              "text/html",
+		"/styles.css":                    "text/css",
+		"/app.mjs":                       "text/javascript",
+		"/examples/thunder_domain.gspec": "text/plain",
 	}
 	handler := editorHandler()
 
@@ -42,6 +42,28 @@ func TestEditorAssets(t *testing.T) {
 	}
 }
 
+func TestBuiltInExamplesKeepLegacyURLs(t *testing.T) {
+	examples, err := fs.Glob(frontend, "examples/*.gspec")
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := editorHandler()
+	for _, file := range examples {
+		t.Run(path.Base(file), func(t *testing.T) {
+			canonical := httptest.NewRecorder()
+			handler.ServeHTTP(canonical, httptest.NewRequest(http.MethodGet, "/"+file, nil))
+			legacy := httptest.NewRecorder()
+			handler.ServeHTTP(legacy, httptest.NewRequest(http.MethodGet, "/"+path.Base(file), nil))
+			if canonical.Code != http.StatusOK || legacy.Code != http.StatusOK {
+				t.Fatalf("canonical status = %d, legacy status = %d", canonical.Code, legacy.Code)
+			}
+			if !bytes.Equal(canonical.Body.Bytes(), legacy.Body.Bytes()) {
+				t.Error("canonical and legacy URLs returned different content")
+			}
+		})
+	}
+}
+
 func TestEditorRejectsMissingFilesAndWrites(t *testing.T) {
 	handler := editorHandler()
 	for _, request := range []struct {
@@ -50,6 +72,8 @@ func TestEditorRejectsMissingFilesAndWrites(t *testing.T) {
 	}{
 		{http.MethodGet, "/.git/config", http.StatusNotFound},
 		{http.MethodGet, "/server.mjs", http.StatusNotFound},
+		{http.MethodGet, "/missing.gspec", http.StatusNotFound},
+		{http.MethodGet, "/elsewhere/thunder_domain.gspec", http.StatusNotFound},
 		{http.MethodPost, "/", http.StatusMethodNotAllowed},
 	} {
 		response := httptest.NewRecorder()

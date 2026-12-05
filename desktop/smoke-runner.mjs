@@ -35,11 +35,11 @@ function storedFiles(archive) {
 }
 
 try {
-  const fixture = await readFile(resolve(desktop, '..', 'puzzle_chain.gspec'), 'utf8');
+  const fixture = await readFile(resolve(desktop, '..', 'examples', 'puzzle_chain.gspec'), 'utf8');
   await writeFile(join(project, 'crlf.gspec'), fixture.replace(/\r?\n/g, '\r\n'));
   const portable = await startBackend(host);
   try {
-    const paths = ['/', '/runtime.mjs', '/projectile_lab.gspec', '/api/project'];
+    const paths = ['/', '/runtime.mjs', '/examples/projectile_lab.gspec', '/api/project'];
     const [page, runtime, sample, projectStatus] = await Promise.all(paths.map((path) =>
       fetch(portable.origin + path, { signal: AbortSignal.timeout(5000) })));
     assert.match(await page.text(), /id="variant-picker"/);

@@ -8,7 +8,7 @@ import { planTimeline } from '../timeline.mjs';
 
 test('combat, puzzle, and weather use the shared cue runtime', async () => {
   for (const [name, expectedScene] of [['arc_circuit', 'targets'], ['puzzle_chain', 'puzzle'], ['after_the_rain', 'weather']]) {
-    const spec = parseSpec(await readFile(new URL(`../${name}.gspec`, import.meta.url), 'utf8'));
+    const spec = parseSpec(await readFile(new URL(`../examples/${name}.gspec`, import.meta.url), 'utf8'));
     const scene = sampleScene(spec, 15);
     assert.equal(scene.scene, expectedScene);
     assert.ok(examples[name].title);
