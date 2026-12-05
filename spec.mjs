@@ -36,7 +36,10 @@ const ranges = {
   thickness: [0.25, 128, 'px'],
   trailLength: [0, 2048, 'px'],
   bloom: [0, 128, 'px'],
+  hold: [0, 2000, 'ms'],
 };
+
+export const keyProperties = ['size', 'opacity', 'bloom', 'direction', 'gain', 'pitch'];
 
 const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness', 'trailLength', 'bloom',
   'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape'];
@@ -50,10 +53,12 @@ const parameters = {
   input: ['name', 'default', 'min', 'max'],
   timeline: ['length', 'loop', 'seed'],
   cue: ['name', 'at', 'every', 'count', 'target', 'lifetime', 'spread', ...visualFields, ...audioFields],
+  key: ['cue', 'property', 'at', 'value', 'ease'],
+  impact: ['at', 'hold', 'shake'],
 };
 
 const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount']);
-const repeatable = new Set(['input', 'cue']);
+const repeatable = new Set(['input', 'cue', 'key', 'impact']);
 const enumValues = {
   loop: ['true', 'false'],
   target: ['origin', 'line', 'area', 'nearest', 'attached', 'screen', 'terrain'],
@@ -61,9 +66,13 @@ const enumValues = {
   audio: ['none', 'impact', 'thunder', 'bell', 'rain', 'whoosh', 'sample'],
   blend: ['auto', 'normal', 'add', 'screen', 'multiply'],
   shape: ['streak', 'dot', 'square'],
+  property: keyProperties,
+  ease: ['linear', 'in', 'out', 'smooth', 'step'],
 };
 const optional = {
   timeline: { loop: false, seed: 1 },
+  key: { ease: 'linear' },
+  impact: { hold: 0, shake: 0 },
   cue: { name: '', every: 0, count: 1, target: 'origin', visual: 'none', audio: 'none', color: '#C4ABFF', lifetime: 280,
     size: 16, opacity: 100, spread: 40, gain: 80, pitch: null, sample: null, blend: 'auto', thickness: null, trailLength: null,
     bloom: null, amount: 17, direction: 0, cone: 360, speedMin: null, speedMax: null, gravity: null, spin: 0, lifeSpread: 0, shape: 'streak' },
@@ -106,7 +115,8 @@ function parseValue(key, value, line, column, allowReference = false) {
     if (/^[\w./-]+\.wav$/i.test(value) && !value.startsWith('/') && !value.split('/').some((part) => !part || part === '..')) return value;
     throw invalid('sample에는 프로젝트 기준 WAV 경로를 입력하세요.');
   }
-  if (key === 'name') {
+  if (key === 'value') return value;
+  if (key === 'name' || key === 'cue') {
     if (/^[a-z][\w-]*$/i.test(value)) return value;
     throw invalid('name에는 영문으로 시작하는 식별자를 입력하세요.');
   }
@@ -179,9 +189,11 @@ export function parseSpec(source) {
 
   const inputs = {};
   const cues = [];
+  const keys = [];
+  const impacts = [];
   for (const { name: command, line, assignments } of commands) {
-    const keys = Object.hasOwn(parameters, command) ? parameters[command] : undefined;
-    if (!keys) throw new SpecError(line, `지원하는 명령은 ${Object.keys(parameters).join(', ')}입니다. 입력값: ${command}`);
+    const expected = Object.hasOwn(parameters, command) ? parameters[command] : undefined;
+    if (!expected) throw new SpecError(line, `지원하는 명령은 ${Object.keys(parameters).join(', ')}입니다. 입력값: ${command}`);
     if (!repeatable.has(command) && effect[command]) throw new SpecError(line, `${command} 명령은 한 번만 사용할 수 있습니다.`);
 
     const values = {};
@@ -191,13 +203,13 @@ export function parseSpec(source) {
       if (!pair) throw new SpecError(number, '설정은 이름=값 형식으로 입력하세요.', column);
 
       const [, key, value] = pair;
-      if (!keys.includes(key)) throw new SpecError(number, `${command}에 ${key} 설정은 없습니다.`, column);
+      if (!expected.includes(key)) throw new SpecError(number, `${command}에 ${key} 설정은 없습니다.`, column);
       if (Object.hasOwn(values, key)) throw new SpecError(number, `${key}는 한 번만 설정하세요.`, column);
       values[key] = parseValue(key, value, number, column + key.length + 1, command === 'cue');
     }
 
     const resolved = { ...optional[command], ...values };
-    const missing = keys.filter((key) => !Object.hasOwn(resolved, key));
+    const missing = expected.filter((key) => !Object.hasOwn(resolved, key));
     if (missing.length) throw new SpecError(line, `${missing.join(', ')} 값을 입력하세요.`);
 
     if (command === 'input') {
@@ -209,12 +221,16 @@ export function parseSpec(source) {
       if (resolved.visual === 'none' && resolved.audio === 'none') throw new SpecError(line, 'cue에는 시각 효과 또는 소리가 필요합니다.');
       if (resolved.audio === 'sample' && !resolved.sample) throw new SpecError(line, 'audio=sample에는 sample 경로가 필요합니다.');
       cues.push({ ...resolved, line });
+    } else if (command === 'key') {
+      keys.push({ ...resolved, value: parseValue(resolved.property, resolved.value, line, 1), line });
+    } else if (command === 'impact') {
+      impacts.push({ ...resolved, line });
     } else {
       effect[command] = resolved;
     }
   }
 
-  if (cues.length || effect.timeline) {
+  if (cues.length || effect.timeline || keys.length || impacts.length) {
     if (!effect.timeline || !cues.length) throw new SpecError(footer.number, 'timeline과 하나 이상의 cue가 필요합니다.');
     if (effect.pulse || effect.sound || effect.cinematic || effect.storm) {
       throw new SpecError(footer.number, 'timeline에는 cue로 효과를 정의하세요.');
@@ -233,6 +249,20 @@ export function parseSpec(source) {
     }
     effect.inputs = inputs;
     effect.cues = cues;
+    const keyTimes = new Set();
+    for (const key of keys) {
+      if (!names.has(key.cue)) throw new SpecError(key.line, `키프레임 레이어를 찾을 수 없습니다: ${key.cue}`);
+      const id = `${key.cue}:${key.property}:${key.at}`;
+      if (keyTimes.has(id)) throw new SpecError(key.line, '같은 위치에 키프레임이 이미 있습니다.');
+      keyTimes.add(id);
+    }
+    if (impacts.length) {
+      for (const impact of impacts) {
+        if (impact.at >= effect.timeline.length) throw new SpecError(impact.line, '타격 시점은 타임라인 종료보다 앞서야 합니다.');
+      }
+      effect.impacts = impacts.sort((a, b) => a.at - b.at);
+    }
+    if (keys.length) effect.keyframes = keys.sort((a, b) => a.at - b.at);
     return effect;
   }
 

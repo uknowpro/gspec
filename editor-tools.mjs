@@ -1,4 +1,4 @@
-export const statementNames = ['gspec', 'effect', 'pulse', 'sound', 'cinematic', 'storm', 'timeline', 'input', 'cue'];
+export const statementNames = ['gspec', 'effect', 'pulse', 'sound', 'cinematic', 'storm', 'timeline', 'input', 'cue', 'key', 'impact'];
 
 export function offsetAt(text, line, column) {
   const lines = text.split('\n');
@@ -41,6 +41,13 @@ export function writeStatementSetting(source, line, key, value) {
   const trimmed = (comment ? head.slice(0, comment.index) : head).trimEnd();
   lines[start] = `${trimmed} ${key}=${value}${head.slice(trimmed.length)}`;
   return lines.join('\n');
+}
+
+export function insertStatement(source, statement) {
+  const close = /^[ \t]*}/m.exec(source);
+  if (!close || /[\r\n{}]/.test(statement)) return source;
+  const newline = source.includes('\r\n') ? '\r\n' : '\n';
+  return source.slice(0, close.index) + '  ' + statement + newline + source.slice(close.index);
 }
 
 export function stepFrame(seconds, direction, duration, fps = 60) {

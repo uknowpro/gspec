@@ -106,6 +106,15 @@
             <label>속성 <select id="cue-group"><option value="">전체</option><option value="visual">시각</option><option value="audio">사운드</option></select></label>
           </div>
           <div id="cue-properties" class="cue-properties"></div>
+          <div id="keyframes" class="cue-properties"></div>
+          <form id="add-keyframe" class="inspector-settings" hidden>
+            <label>키프레임 <select id="key-property" name="property"></select></label>
+            <label>시간 (ms) <input type="number" name="time" min="0" required value="100"></label>
+            <label>값 <input type="number" name="value" step="any" required></label>
+            <label>곡선 <select name="ease"><option>linear</option><option>in</option><option>out</option><option>smooth</option><option>step</option></select></label>
+            <button class="button outline compact" type="submit">키 추가</button>
+          </form>
+          <button class="button outline compact" id="add-impact" type="button">현재 위치에 타격 추가</button>
         </details>
         <div class="timeline">
           <div class="timeline-heading">
@@ -121,6 +130,7 @@
             <span class="track-label"><i class="sound-dot"></i>효과음</span><div class="track"><canvas id="waveform" width="640" height="36"></canvas></div>
             <div class="impact-marker" id="impact-marker" hidden></div>
             <div class="cue-markers" id="cue-markers"></div>
+            <div class="impact-markers" id="impact-markers" aria-hidden="true"></div>
             <div class="playhead" id="playhead"></div>
           </div>
           <input id="scrub" type="range" min="0" max="0" step="0.001" value="0" aria-label="미리보기 재생 위치" disabled>

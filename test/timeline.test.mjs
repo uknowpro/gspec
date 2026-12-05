@@ -38,3 +38,22 @@ test('nearest selects unique reachable targets in increasing distance order', ()
   });
   assert.deepEqual(plan.events.map(({ entity, time }) => [entity, time]), [['a', 10], ['b', 40]]);
 });
+import { impactAt, valueAt } from '../timeline.mjs';
+
+test('cue-relative keyframes and impact holds use independent clocks', () => {
+  const spec = parseSpec(`effect hit {
+    timeline length=600ms
+    cue name=burst at=100ms visual=ring audio=bell size=10px gain=20%
+    key cue=burst property=size at=100ms value=30px ease=linear
+    key cue=burst property=gain at=80ms value=60% ease=step
+    impact at=140ms hold=35ms shake=3px
+  }`);
+  const plan = planTimeline(spec);
+  assert.equal(valueAt(plan.events[0], 'size', 50), 20);
+  assert.equal(valueAt(plan.events[0], 'gain', 60), 0.2);
+  assert.equal(valueAt(plan.events[0], 'gain', 80), 0.6);
+  assert.equal(impactAt(plan, 158).time, 140);
+  assert.notEqual(impactAt(plan, 158).offsetX, 0);
+  assert.equal(impactAt(plan, 176).time, 176);
+  assert.equal(plan.events[0].time, 100);
+});

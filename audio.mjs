@@ -1,4 +1,4 @@
-import { seededRandom } from './timeline.mjs';
+import { seededRandom, valueAt } from './timeline.mjs';
 
 const tau = Math.PI * 2;
 const voiceLength = { impact: 0.34, thunder: 1.45, bell: 0.43, rain: 2, whoosh: 0.52 };
@@ -11,12 +11,13 @@ function makeVoice(event, rate, source) {
   const seconds = Math.min(event.lifetime / 1000, source ? source.samples.length / source.rate : voiceLength[event.audio] ?? 0);
   const voice = new Float32Array(Math.round(seconds * rate));
   const random = seededRandom(event.seed);
-  const pitch = event.pitch ?? 370 + event.seed % 250;
+  const basePitch = event.pitch ?? 370 + event.seed % 250;
   let filtered = 0;
 
   for (let index = 0; index < voice.length; index++) {
     const time = index / rate;
     const phase = time / seconds;
+    const pitch = valueAt(event, 'pitch', time * 1000, basePitch);
     const noise = random() * 2 - 1;
     filtered += (noise - filtered) * 0.08;
     const fade = Math.min(1, time * 600, (seconds - time) * 140);
@@ -46,7 +47,7 @@ function makeVoice(event, rate, source) {
           value = 0;
       }
     }
-    voice[index] = value * fade * (event.gain ?? 0.8);
+    voice[index] = value * fade * valueAt(event, 'gain', time * 1000, event.gain ?? 0.8);
   }
   return voice;
 }

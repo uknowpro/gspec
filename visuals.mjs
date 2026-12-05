@@ -1,4 +1,4 @@
-import { seededRandom, visibleEvents } from './timeline.mjs';
+import { impactAt, seededRandom, valueAt, visibleEvents } from './timeline.mjs';
 
 const fullCircle = Math.PI * 2;
 const white = '#f7f4ff';
@@ -169,15 +169,19 @@ export function drawCueEffects(canvas, plan, milliseconds, { transparent = false
   context.save();
   context.setTransform(canvas.width / plan.width, 0, 0, canvas.height / plan.height, 0, 0);
   if (transparent) context.clearRect(0, 0, plan.width, plan.height);
-  for (const { event, age } of visibleEvents(plan, milliseconds)) {
+  const impact = impactAt(plan, milliseconds);
+  if (!transparent && (impact.offsetX || impact.offsetY)) context.translate(impact.offsetX, impact.offsetY);
+  for (const { event, age } of visibleEvents(plan, impact.time)) {
     const paint = painters[event.visual];
     if (!paint) continue;
     const t = age / event.lifetime;
     context.save();
     context.translate(event.x, event.y);
     context.globalCompositeOperation = blendModes[event.blend] ?? (transparent ? 'source-over' : 'screen');
-    context.globalAlpha = event.opacity * (1 - t) ** 0.8;
-    paint(context, event, t, plan);
+    const adjusted = event.curves ? { ...event,
+      size: valueAt(event, 'size', age), direction: valueAt(event, 'direction', age), bloom: valueAt(event, 'bloom', age) } : event;
+    context.globalAlpha = event.curves?.opacity ? valueAt(event, 'opacity', age) : event.opacity * (1 - t) ** 0.8;
+    paint(context, adjusted, t, plan);
     context.restore();
   }
   context.restore();

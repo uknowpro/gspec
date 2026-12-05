@@ -6,8 +6,8 @@ import { projectEditor } from './project-ui.mjs';
 import { planTimeline, playheadTime } from './timeline.mjs';
 import { drawCueEffects } from './visuals.mjs';
 import { decodePCM16Wav, mixTimelineAudio } from './audio.mjs';
-import { completionAt, offsetAt, setFirstColor, stepFrame, writeStatementSetting } from './editor-tools.mjs';
-import { cueFields } from './spec.mjs';
+import { completionAt, insertStatement, offsetAt, setFirstColor, statementNames, stepFrame, writeStatementSetting } from './editor-tools.mjs';
+import { cueFields, keyProperties } from './spec.mjs';
 import { exportEffect, layoutFrames } from './export-assets.mjs';
 import { drawSampleScene, examples, sampleScene } from './samples.mjs';
 
@@ -71,7 +71,7 @@ function syncScroll() {
 }
 
 function highlightSource() {
-  const tokenPattern = /\/\/[^\n]*|\b(?:gspec|effect|pulse|sound|cinematic|storm|timeline|input|cue)\b|\b\w+(?==)|#[\da-f]{6}\b|\$[\w-]+|\b\d+(?:\.\d+)?(?:tiles\/s|tiles|ms|Hz|px|%)?|\b(?:sine|triangle)\b/gi;
+  const tokenPattern = new RegExp(`//[^\\n]*|\\b(?:${statementNames.join('|')})\\b|\\b\\w+(?==)|#[\\da-f]{6}\\b|\\$[\\w-]+|\\b\\d+(?:\\.\\d+)?(?:tiles/s|tiles|ms|Hz|px(?:/s2?)?|deg(?:/s)?|%)?|\\b(?:sine|triangle)\\b`, 'gi');
   const fragment = document.createDocumentFragment();
   let previous = 0;
 
@@ -79,7 +79,7 @@ function highlightSource() {
     const value = token[0];
     const span = document.createElement('span');
     if (value.startsWith('//')) span.className = 'syntax-comment';
-    else if (/^(gspec|effect|pulse|sound|cinematic|storm|timeline|input|cue)$/.test(value)) span.className = 'syntax-keyword';
+    else if (statementNames.includes(value)) span.className = 'syntax-keyword';
     else if (source.value[token.index + value.length] === '=') span.className = 'syntax-config';
     else span.className = 'syntax-value';
 
@@ -177,6 +177,12 @@ function updateTimeline() {
     return marker;
   });
   get('cue-markers').replaceChildren(...marks);
+  get('impact-markers').replaceChildren(...(timeline?.impacts ?? []).map((impact) => {
+    const marker = document.createElement('i');
+    marker.style.left = `${impact.at / 10 / duration}%`;
+    marker.style.width = `${impact.hold / 10 / duration}%`;
+    return marker;
+  }));
   drawWaveform();
   render();
 }
@@ -278,6 +284,27 @@ function showCueProperties() {
     return label;
   });
   container.replaceChildren(...fields);
+  showKeyframes(cue);
+}
+
+function showKeyframes(cue) {
+  const container = get('keyframes');
+  const form = get('add-keyframe');
+  form.hidden = !cue.name;
+  const units = Object.fromEntries(cueFields().map(({ key, unit }) => [key, unit ?? '']));
+  const rows = (effect.keyframes ?? []).filter((key) => key.cue === cue.name).map((key) => {
+    const row = document.createElement('label');
+    const field = document.createElement('input');
+    field.type = 'number';
+    field.step = 'any';
+    field.value = key.value;
+    field.addEventListener('change', () => {
+      if (field.value) editCue(key, 'value', field.value + units[key.property]);
+    });
+    row.append(`${key.property} · ${key.at}ms · ${key.ease}`, field);
+    return row;
+  });
+  container.replaceChildren(...rows);
 }
 
 function editCue(cue, key, value) {
@@ -491,6 +518,23 @@ async function runExport(event) {
 source.addEventListener('input', compile);
 get('cue-picker').addEventListener('change', (event) => selectCue(Number(event.target.value), true));
 get('cue-group').addEventListener('change', showCueProperties);
+get('key-property').replaceChildren(...keyProperties.map((name) => new Option(name)));
+get('add-keyframe').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const cue = effect?.cues?.[selectedCue];
+  if (!valid || !cue?.name) return;
+  const values = new FormData(event.target);
+  const property = values.get('property');
+  const unit = cueFields().find(({ key }) => key === property)?.unit ?? '';
+  source.value = insertStatement(source.value, `key cue=${cue.name} property=${property} at=${values.get('time')}ms value=${values.get('value')}${unit} ease=${values.get('ease')}`);
+  source.dispatchEvent(new Event('input'));
+});
+get('add-impact').addEventListener('click', () => {
+  if (!valid || !timeline) return;
+  const at = Math.min(timeline.duration - 1, Math.round(position * 1000));
+  source.value = insertStatement(source.value, `impact at=${at}ms hold=65ms shake=3px`);
+  source.dispatchEvent(new Event('input'));
+});
 source.addEventListener('scroll', syncScroll);
 source.addEventListener('keydown', (event) => {
   if (event.key !== 'Tab' || event.shiftKey || source.selectionStart !== source.selectionEnd) return;

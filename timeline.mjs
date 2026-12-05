@@ -52,6 +52,12 @@ export function planTimeline(effect, scene = {}, values = {}) {
   }));
   const events = [];
   const { length, loop } = effect.timeline;
+  const curvesByCue = new Map();
+  for (const key of effect.keyframes ?? []) {
+    if (!curvesByCue.has(key.cue)) curvesByCue.set(key.cue, {});
+    const curves = curvesByCue.get(key.cue);
+    (curves[key.property] ??= []).push(key);
+  }
 
   for (const [cueIndex, definition] of effect.cues.entries()) {
     const cue = resolveCueValues(definition, inputs);
@@ -63,6 +69,7 @@ export function planTimeline(effect, scene = {}, values = {}) {
       if (events.length >= maxEvents) throw new RangeError('타임라인에 예약된 이벤트가 너무 많습니다.');
       events.push({
         ...cue,
+        curves: curvesByCue.get(cue.name),
         id: `${cueIndex}:${index}`, name: cue.name || null, time,
         x: point.x, y: point.y, entity: point.id ?? null,
         fromX: cue.target === 'nearest' ? (targets[index - 1] ?? context.origin).x : point.x,
@@ -76,7 +83,43 @@ export function planTimeline(effect, scene = {}, values = {}) {
   }
 
   events.sort((left, right) => left.time - right.time);
-  return { duration: length, loop, width: context.width, height: context.height, events };
+  return { duration: length, loop, width: context.width, height: context.height, events, impacts: effect.impacts ?? [] };
+}
+
+const easings = {
+  linear: (t) => t, in: (t) => t * t, out: (t) => 1 - (1 - t) ** 2,
+  smooth: (t) => t * t * (3 - 2 * t), step: () => 0,
+};
+
+export function valueAt(event, property, age, fallback = event[property]) {
+  const keys = event.curves?.[property];
+  if (!keys?.length) return fallback;
+  const units = property === 'opacity' || property === 'gain' ? 0.01 : 1;
+  let previous = { at: 0, value: (fallback ?? keys[0].value * units) / units };
+  for (const key of keys) {
+    if (age < key.at) {
+      const ratio = Math.max(0, (age - previous.at) / (key.at - previous.at));
+      return (previous.value + (key.value - previous.value) * easings[key.ease](ratio)) * units;
+    }
+    previous = key;
+  }
+  return previous.value * units;
+}
+
+export function impactAt(plan, milliseconds) {
+  const time = playheadTime(plan, milliseconds);
+  let frozen = time;
+  let offsetX = 0;
+  let offsetY = 0;
+  for (const impact of plan.impacts ?? []) {
+    const elapsed = time - impact.at;
+    if (elapsed < 0) break;
+    if (elapsed < impact.hold) frozen = Math.min(frozen, impact.at);
+    const strength = impact.shake * Math.max(0, 1 - elapsed / 220);
+    offsetX += Math.sin(elapsed * 0.16) * strength;
+    offsetY += Math.cos(elapsed * 0.23) * strength * 0.45;
+  }
+  return { time: frozen, offsetX, offsetY };
 }
 
 export function playheadTime(plan, milliseconds) {
