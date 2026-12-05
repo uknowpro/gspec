@@ -1,3 +1,5 @@
+import { contactKinds } from './game-event.mjs';
+
 const ranges = {
   speed: [1, 120, 'tiles/s'],
   duration: [10, 3000, 'ms'],
@@ -48,6 +50,8 @@ const ranges = {
   duck: [0, 100, '%'],
   cooldown: [0, 10000, 'ms'],
   priority: [-100, 100, ''],
+  minImpact: [0, 20000, 'px/s'],
+  minStress: [0, 500, '%'],
   offsetX: [-2048, 2048, 'px'],
   offsetY: [-2048, 2048, 'px'],
   visualLimit: [1, 2000, ''],
@@ -59,7 +63,7 @@ export const keyProperties = ['size', 'opacity', 'bloom', 'direction', 'gain', '
 const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness', 'trailLength', 'bloom',
   'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape', 'sprite'];
 const audioFields = ['audio', 'audioGroup', 'gain', 'gainJitter', 'pitch', 'pitchJitter', 'sample', 'sampleSet', 'delay', 'attack', 'release', 'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'mute', 'duck', 'cooldown'];
-const sharedFields = ['at', 'every', 'count', 'target', 'anchor', 'spread', 'lifetime', 'when', 'material', 'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority'];
+const sharedFields = ['at', 'every', 'count', 'target', 'anchor', 'spread', 'lifetime', 'when', 'material', 'contact', 'minImpact', 'minStress', 'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority'];
 const cueSettings = [...sharedFields, ...visualFields, ...audioFields];
 export const materials = ['stone', 'metal', 'wood', 'dirt', 'water', 'glass'];
 
@@ -85,7 +89,8 @@ const enumValues = {
   filter: ['none', 'lowpass', 'highpass'],
   target: ['origin', 'line', 'area', 'nearest', 'attached', 'screen', 'terrain', 'impact'],
   material: ['any', ...materials],
-  facing: ['absolute', 'relative'],
+  facing: ['absolute', 'relative', 'surface'],
+  contact: ['any', ...contactKinds],
   overlap: ['stack', 'restart', 'ignore'],
   visual: ['none', 'ring', 'flash', 'glow', 'particles', 'trail', 'tracer', 'arc', 'bolt', 'rain', 'sprite'],
   audio: ['none', 'impact', 'thunder', 'bell', 'rain', 'whoosh', 'sample'],
@@ -104,7 +109,8 @@ const optional = {
     bloom: null, amount: 17, direction: 0, cone: 360, speedMin: null, speedMax: null, gravity: null, spin: 0, lifeSpread: 0, shape: 'streak',
     delay: 0, attack: 1.67, release: 7.14, filter: 'none', cutoff: 1800, pan: 0, tune: 0, sampleLoop: false, mute: false,
     audioGroup: 'fx', pitchJitter: 0, gainJitter: 0, sampleSet: null, duck: 0, cooldown: 0, priority: 0,
-    when: 'any', material: 'any', facing: 'absolute', offsetX: 0, offsetY: 0, overlap: 'stack', sprite: null, sync: null, anchor: null },
+    when: 'any', material: 'any', facing: 'absolute', offsetX: 0, offsetY: 0, overlap: 'stack', sprite: null, sync: null, anchor: null,
+    contact: 'any', minImpact: 0, minStress: 0 },
 };
 
 export class SpecError extends Error {

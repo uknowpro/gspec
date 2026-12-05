@@ -1,5 +1,5 @@
 import { resolveCueValues, variantCues } from './spec.mjs';
-import { eventSeed } from './game-event.mjs';
+import { eventSeed, gameParameters } from './game-event.mjs';
 
 const maxEvents = 10000;
 
@@ -53,7 +53,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const context = { width: 360, height: 200, origin: { x: 180, y: 122 }, terrain: [], entities: [], ...scene };
   const random = seededRandom(eventSeed(effect.timeline.seed, context.sourceId));
   const inputs = Object.fromEntries(Object.entries(effect.inputs).map(([name, input]) => {
-    const liveValue = name === 'strength' && Number.isFinite(context.strength) ? context.strength : input.default;
+    const liveValue = gameParameters.includes(name) && Number.isFinite(context[name]) ? context[name] : input.default;
     const value = Number.isFinite(values[name]) ? values[name] : liveValue;
     return [name, Math.max(input.min, Math.min(value, input.max))];
   }));
@@ -66,7 +66,10 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     (curves[key.property] ??= []).push(key);
   }
   const visibleToScene = (cue) => (!context.event || !cue.when || cue.when === 'any' || cue.when === context.event)
-    && (!context.material || !cue.material || cue.material === 'any' || cue.material === context.material);
+    && (!context.material || !cue.material || cue.material === 'any' || cue.material === context.material)
+    && (!context.contact || !cue.contact || cue.contact === 'any' || cue.contact === context.contact)
+    && (!Number.isFinite(context.impactSpeed) || context.impactSpeed >= (cue.minImpact ?? 0))
+    && (!Number.isFinite(context.stressRatio) || context.stressRatio * 100 >= (cue.minStress ?? 0));
   const definitions = variantCues(effect, variant).map((cue) => resolveCueValues(cue, inputs));
   const markerSources = new Map(definitions.filter((cue) => cue.visual === 'sprite' && visibleToScene(cue) && cue.count > 0)
     .map((cue) => [cue.name, cue]));
@@ -82,7 +85,9 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   for (const [cueIndex, cue] of definitions.entries()) {
     if (cue.visual === 'none' && cue.audio === 'none') continue;
     if (!visibleToScene(cue)) continue;
-    const facing = cue.facing === 'relative' && Number.isFinite(context.direction) ? context.direction : 0;
+    const normal = context.surfaceNormal;
+    const facing = cue.facing === 'surface' && normal ? Math.atan2(normal.y, normal.x) * 180 / Math.PI
+      : cue.facing === 'relative' && Number.isFinite(context.direction) ? context.direction : 0;
     const radians = facing * Math.PI / 180;
     const offsetX = (cue.offsetX ?? 0) * Math.cos(radians) - (cue.offsetY ?? 0) * Math.sin(radians);
     const offsetY = (cue.offsetX ?? 0) * Math.sin(radians) + (cue.offsetY ?? 0) * Math.cos(radians);

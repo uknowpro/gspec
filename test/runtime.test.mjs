@@ -50,3 +50,17 @@ test('game event input binds source identity, a named anchor, and a relative dir
   assert.deepEqual([mapped.x, mapped.y, mapped.entity, mapped.facingOffset, mapped.sourceId], [17, 24, 'tip', 270, 'robot.7']);
   assert.notEqual(mapped.seed, planRuntime(serializeRuntime(effect), { event: { ...event, sourceId: 'robot.9' } }).events[0].seed);
 });
+
+test('physical contact chooses cues by speed and stress and rotates around the normal', () => {
+  const effect = parseSpec(`effect contact {
+    input name=friction default=0.2 min=0 max=1
+    timeline length=500ms
+    cue name=slam at=10ms audio=impact contact=impact minImpact=300px/s
+    cue name=drag at=10ms contact=slide visual=particles facing=surface offsetX=9px minStress=75% opacity=$friction
+  }`);
+  const payload = serializeRuntime(effect);
+  const event = { contact: 'slide', impactSpeed: 80, stressRatio: 0.9, friction: 0.5, surfaceNormal: { x: 0, y: -2 }, origin: { x: 20, y: 20 } };
+  const [drag] = planRuntime(payload, { event }).events;
+  assert.deepEqual([drag.name, drag.x, drag.y, drag.facingOffset, drag.opacity], ['drag', 20, 11, -90, 0.005]);
+  assert.equal(planRuntime(payload, { event: { ...event, stressRatio: 0.6 } }).events.length, 0);
+});

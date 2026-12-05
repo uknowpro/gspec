@@ -1,5 +1,5 @@
 import { planTimeline } from './timeline.mjs';
-import { sceneFromGameEvent } from './game-event.mjs';
+import { gameParameters, sceneFromGameEvent } from './game-event.mjs';
 
 const withoutSourceLine = ({ line, ...item }) => item;
 
@@ -22,6 +22,8 @@ export function planRuntime(payload, { scene, event, inputs = {}, variant = payl
   }
   const values = { ...payload.selection?.inputs, ...inputs };
   const context = sceneFromGameEvent(event, scene ?? payload.selection?.scene);
-  if (Number.isFinite(event?.strength ?? scene?.strength) && !Object.hasOwn(inputs, 'strength')) delete values.strength;
+  for (const name of gameParameters) {
+    if (Number.isFinite(event?.[name] ?? scene?.[name]) && !Object.hasOwn(inputs, name)) delete values[name];
+  }
   return planTimeline({ ...payload, inputs: payload.inputs ?? {} }, context, values, { variant, spriteClips: payload.spriteClips });
 }
