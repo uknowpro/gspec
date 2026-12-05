@@ -89,6 +89,7 @@ try {
   const plan = planRuntime(payload);
   assert.equal(plan.events.find((event) => event.name === 'muzzle').color, '#00e1ff');
   assert.ok(plan.events.some((event) => event.name === 'metal_chime'));
+  assert.ok(plan.events.some((event) => event.sprite === 'sprite-samples/ember-burst.sprite.json'));
   assert.ok(!plan.events.some((event) => event.name === 'stone_crack'));
   assert.equal(wave.readUInt16LE(22), 2);
   const mix = mixTimelineChannels(plan);

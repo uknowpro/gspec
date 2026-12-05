@@ -7,11 +7,14 @@ effect projectile_lab {
   cue name=pressure at=103ms when=fire visual=glow color=#FF7B3E size=41px lifetime=170ms opacity=66%
   cue name=report at=101ms when=fire audio=impact gain=82% pan=-38% attack=0ms release=75ms cutoff=2420Hz filter=lowpass
   cue name=flight at=110ms when=fire target=impact visual=tracer color=#FFD27D trailLength=76px thickness=3px bloom=12px lifetime=120ms blend=add
+  cue name=sprite_burst at=202ms when=hit target=impact visual=sprite sprite=sprite-samples/ember-burst.sprite.json size=88px lifetime=490ms
   cue name=tip at=226ms when=hit target=impact visual=flash color=#FFCE8B size=19px lifetime=165ms
   cue name=shock at=226ms when=hit target=impact visual=ring color=#FED5AD size=26px lifetime=320ms thickness=1.3px bloom=6px
   cue name=fragments at=228ms when=hit target=impact visual=particles amount=$strength color=#F5AF69 size=29px lifetime=455ms
     direction=-138deg cone=78deg speedMin=42px/s speedMax=252px/s gravity=290px/s2 spin=420deg/s shape=square lifeSpread=68%
   cue name=surface_dust at=260ms when=hit material=stone target=impact visual=glow color=#D59366 size=31px lifetime=580ms opacity=42%
+  cue name=airborne_dust at=239ms when=hit material=stone target=impact visual=sprite sprite=sprite-samples/dust-plume.sprite.json
+    size=83px opacity=76% lifetime=620ms
   cue name=surface_ring at=235ms when=hit material=metal target=impact visual=ring color=#8CE9FF size=30px lifetime=340ms opacity=74%
   cue name=stone_crack at=229ms when=hit material=stone target=impact audio=impact gain=70% pan=30% filter=lowpass cutoff=930Hz
   cue name=metal_chime at=229ms when=hit material=metal target=impact audio=bell pitch=940Hz gain=64% pan=30% filter=highpass cutoff=260Hz
@@ -28,6 +31,7 @@ effect projectile_lab {
   variant name=steel cue=flight color=#8FF4FF thickness=4px
   variant name=steel cue=tip color=#D4F6FF
   variant name=steel cue=shock color=#6CCBFF
+  variant name=steel cue=sprite_burst sprite=sprite-samples/steel-burst.sprite.json size=96px
   variant name=steel cue=fragments color=#78D3F3 shape=streak speedMax=355px/s
   variant name=steel cue=report gain=61% cutoff=4600Hz
   variant name=steel cue=metal_chime pitch=1250Hz

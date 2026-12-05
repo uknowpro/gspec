@@ -56,6 +56,7 @@ async function verifyEditor(window) {
       await waitFor(() => get('filename').textContent === 'projectile_lab.gspec' && !get('project-files').disabled, 'reopening the saved variant');
       select('variant-picker', 'review');
       select('preview-material', 'metal');
+      await waitFor(() => !get('export-assets').disabled, 'loading the bundled sprite pages');
       if (get('variant-picker').value !== 'review') throw new Error('Saved variant is missing.');
       get('previous-frame').click();
       get('export-assets').click();
