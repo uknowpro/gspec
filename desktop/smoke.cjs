@@ -38,6 +38,22 @@ async function verifyEditor(window) {
         || !resetLanes.some((lane) => lane.title.includes('효과음 · 747'))) throw new Error('A delayed mixed cue needs separate visual and sound tracks.');
       resetLanes.find((lane) => lane.dataset.kind === 'audio').click();
       if (Math.abs(Number(get('scrub').value) - .747) > .001) throw new Error('Sound seek did not use the delayed start.');
+      select('preset-picker', 'reinforced');
+      if (get('variant-picker').value !== 'steel' || get('preview-inputs').querySelector('input').value !== '64') {
+        throw new Error('The equipment preset did not apply its paired variant and strength.');
+      }
+      get('preset-editor').open = true;
+      get('create-preset').elements.name.value = 'yard_kit';
+      get('create-preset').requestSubmit();
+      if (get('preset-picker').value !== 'yard_kit' || !get('source').value.includes('preset name=yard_kit variant=steel inputs=strength:64')) {
+        throw new Error('Saving the equipment preset did not write reusable source settings.');
+      }
+      get('undo-source').click();
+      if (get('source').value.includes('preset name=yard_kit')) throw new Error('Saving a preset could not be undone.');
+      select('variant-picker', 'base');
+      const strength = get('preview-inputs').querySelector('input');
+      strength.value = '34';
+      strength.dispatchEvent(new Event('change'));
       const collision = [...get('layer-list').querySelectorAll('button')].find((button) => button.textContent === 'stone_crack');
       collision.click();
       if (get('layer-tracks').querySelector('[aria-pressed="true"]').dataset.cue !== collision.dataset.cue) throw new Error('Layer selection did not reach the timeline.');
@@ -163,6 +179,10 @@ async function verifyMotion(window) {
   const result = await window.webContents.executeJavaScript(String.raw`
     (async () => {
       const get = (id) => document.getElementById(id);
+      const select = (id, value) => {
+        get(id).value = value;
+        get(id).dispatchEvent(new Event('change'));
+      };
       const waitFor = async (predicate, name) => {
         const deadline = performance.now() + 7000;
         while (!predicate()) {
@@ -174,6 +194,13 @@ async function verifyMotion(window) {
       picker.value = 'pressure_front';
       picker.dispatchEvent(new Event('change'));
       await waitFor(() => get('filename').textContent === 'pressure_front.gspec' && !get('export-assets').disabled, 'open the camera sample');
+      get('compare-variant').click();
+      const broadView = get('terrain').toDataURL();
+      select('compare-focus', 'camera');
+      if (get('terrain').toDataURL() === broadView || !get('effect-metrics').value.includes('시각 0/0')) {
+        throw new Error('The camera comparison should isolate the camera view.');
+      }
+      get('compare-variant').click();
       const cameraKey = get('layer-tracks').querySelector('.camera-marker[title$="990 ms"]');
       cameraKey.click();
       if (get('camera-key-name').value !== '키 3 · @arrival') throw new Error('The camera track did not select the authored key.');
@@ -193,6 +220,18 @@ async function verifyMotion(window) {
       picker.value = 'signal_relay';
       picker.dispatchEvent(new Event('change'));
       await waitFor(() => get('filename').textContent === 'signal_relay.gspec' && !get('export-assets').disabled, 'open the original sample');
+      const authored = get('source').value;
+      get('compare-variant').click();
+      select('compare-focus', 'flash');
+      const flashView = get('terrain').toDataURL();
+      select('compare-focus', 'afterimage');
+      if (get('terrain').toDataURL() === flashView || !get('compare-audio-field').hidden) throw new Error('Flash and afterimage isolation should select different layers.');
+      select('compare-focus', 'audio');
+      select('compare-audio', 'left');
+      const baseWaveform = get('waveform').toDataURL();
+      select('compare-audio', 'right');
+      if (get('waveform').toDataURL() === baseWaveform || get('source').value !== authored) throw new Error('Changing the comparison audio should audition the other version without editing the spec.');
+      get('compare-variant').click();
       const marker = get('marker-track').querySelector('[title^="contact"]');
       marker.click();
       const time = get('motion-marker-time');

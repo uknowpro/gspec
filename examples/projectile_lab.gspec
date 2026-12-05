@@ -38,4 +38,6 @@ effect projectile_lab {
   variant name=ember cue=flight color=#FF783E thickness=4.5px
   variant name=ember cue=tip color=#FFA64F size=25px
   variant name=ember cue=fragments color=#F77A43 lifeSpread=25%
+  preset name=training inputs=strength:18
+  preset name=reinforced variant=steel inputs=strength:64
 }

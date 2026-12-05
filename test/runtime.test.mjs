@@ -40,6 +40,26 @@ test('version 1 runtime payloads still compile', () => {
   assert.deepEqual([event.time, event.x, event.y, event.visual], [10, 180, 122, 'ring']);
 });
 
+test('equipment presets carry their variant and inputs through portable runtime JSON', () => {
+  const text = readFileSync(new URL('../examples/projectile_lab.gspec', import.meta.url), 'utf8');
+  const effect = parseSpec(text);
+  const scene = { event: 'hit', material: 'metal', impact: { x: 37, y: 81 } };
+  const payload = JSON.parse(JSON.stringify(serializeRuntime(effect, { preset: 'reinforced', scene })));
+  const fragments = (options) => {
+    const { amount, color, x, y } = planRuntime(payload, options).events.find(({ name }) => name === 'fragments');
+    return [amount, color, x, y];
+  };
+  assert.equal(payload.selection.preset, 'reinforced');
+  assert.deepEqual(fragments(), [64, '#78D3F3', 37, 81]);
+  assert.deepEqual(fragments({ preset: 'training', event: { strength: 50 } }), [18, '#F5AF69', 37, 81]);
+  assert.deepEqual(fragments({ preset: 'training', inputs: { strength: 27 }, variant: 'ember' }), [27, '#F77A43', 37, 81]);
+  assert.throws(() => planRuntime(payload, { preset: 'unknown' }), /Unknown GSpec preset/);
+  assert.throws(() => parseSpec(text.replace('variant=steel inputs=', 'variant=missing inputs=')), /프리셋의 변형/);
+  assert.throws(() => parseSpec(text.replace('inputs=strength:64', 'inputs=other:64')), /프리셋의 입력/);
+  assert.throws(() => parseSpec(text.replace('inputs=strength:64', 'inputs=strength:81,strength:20')), /한 번만 입력/);
+  assert.throws(() => parseSpec(text.replace('inputs=strength:64', 'inputs=strength:90')), /6–84 범위/);
+});
+
 test('game event input binds source identity, a named anchor, and a relative direction', () => {
   const effect = parseSpec(`effect attach {
     timeline length=600ms

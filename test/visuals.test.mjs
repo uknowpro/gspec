@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { drawCueEffects } from '../runtime/visuals.mjs';
 import { parseSpec } from '../runtime/spec.mjs';
-import { planTimeline } from '../runtime/timeline.mjs';
+import { planTimeline, visibilityAt } from '../runtime/timeline.mjs';
 
 function capture(plan, transparent, flashStrength) {
   const calls = [];
@@ -41,6 +41,17 @@ test('the preview flash control can hide a flash while retaining other layers', 
   assert.ok(!reduced.includes('createRadialGradient'));
   assert.ok(reduced.includes('ellipse'));
   assert.ok(capture(plan, true, 0.5).includes('createRadialGradient'));
+});
+
+test('isolating a visual admits matching layers before applying the preview budget', () => {
+  const plan = planTimeline(parseSpec(`effect comparison {
+    timeline length=1000ms visualLimit=1
+    cue name=flash at=0ms visual=flash
+    cue name=sparks at=5ms visual=particles
+  }`));
+  assert.deepEqual(visibilityAt(plan, 105).visible.map(({ event }) => event.name), ['sparks']);
+  assert.deepEqual(visibilityAt(plan, 105, undefined, 105, 'flash').visible.map(({ event }) => event.name), ['flash']);
+  assert.deepEqual(visibilityAt(plan, 105, undefined, 105, 'none').visible, []);
 });
 import { particleStates } from '../runtime/visuals.mjs';
 

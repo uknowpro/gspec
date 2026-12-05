@@ -9,7 +9,7 @@ import { decodePCM16Wav, mixTimelineChannels } from '../runtime/audio.mjs';
 import { completionAt, insertStatement, offsetAt, setFirstColor, snapPlayhead, statementNames, stepFrame, writeStatementSetting } from './editor-tools.mjs';
 import { cueFields, keyProperties, materials, variantCues } from '../runtime/spec.mjs';
 import { exportEffect, layoutFrames } from './export-assets.mjs';
-import { runtimeMarkers, serializeRuntime } from '../runtime/runtime.mjs';
+import { namedPreset, runtimeMarkers, serializeRuntime } from '../runtime/runtime.mjs';
 import { drawSampleScene, examples, sampleScene } from './samples.mjs';
 import { decodeSpritePages, importSpriteFiles, readPng, replaceSpriteSource, spritePath, spriteStore } from './sprite-project.mjs';
 import { spriteGenStates } from './sprite-gen.mjs';
@@ -24,6 +24,7 @@ import { timingCSV, timingReport } from '../runtime/timing-report.mjs';
 import { cameraAt } from '../runtime/camera.mjs';
 import { referenceVideo } from './reference-video.mjs';
 import { busMeters } from './bus-meters.mjs';
+import { alignComparisonAudio } from './comparison.mjs';
 
 const get = (id) => document.getElementById(id);
 const batchMode = new URLSearchParams(window.location.search).get('batch') === '1';
@@ -75,6 +76,7 @@ let storm;
 let timeline;
 let comparisonTimeline;
 let comparing = false;
+let comparisonFocus = 'all';
 let comparisonOffset = 0;
 let previewScene;
 let samples;
@@ -108,6 +110,7 @@ let loadedSprite;
 const spriteAssets = new Map();
 const retiredSprites = [];
 let sampleNotice = '';
+let comparisonNotice = '';
 let transparent = false;
 let startAtBeginning = false;
 let diagnostic;
@@ -117,6 +120,7 @@ let exportPreviewVersion = 0;
 let selectedCue = 0;
 const cueSelection = new Set([0]);
 let activeVariant = 'base';
+let activePreset;
 let alternateVariant;
 let previewMaterial = '';
 let previewEvent = '';
@@ -336,21 +340,22 @@ function screenEffectStrength() {
   return reducedMotion.matches ? 0 : Number(get('screen-effect-level').value) / 100;
 }
 
-function previewCamera(plan, time = position) {
-  const strength = screenEffectStrength();
+function previewCamera(plan, time = position, enabled = true) {
+  const strength = enabled ? screenEffectStrength() : 0;
   const key = !transparent && strength ? cameraAt(plan, time * 1000) : undefined;
   return { strength, key, scale: key ? 1 + (key.scale / 100 - 1) * strength : 1 };
 }
 
-function drawPreview(canvas, plan, time = position) {
-  const camera = previewCamera(plan, time);
+function drawPreview(canvas, plan, time = position, focus = 'all') {
+  const camera = previewCamera(plan, time, focus === 'all' || focus === 'camera');
   const target = camera.key ? cameraBuffer : canvas;
   if (target !== canvas) {
     if (target.width !== canvas.width) target.width = canvas.width;
     if (target.height !== canvas.height) target.height = canvas.height;
   }
   const view = camera.key ? { x: camera.key.x * camera.strength, y: camera.key.y * camera.strength, scale: camera.scale } : undefined;
-  const stats = drawPreviewScene(target, plan, camera.strength, time, view);
+  const onlyVisual = { camera: 'none', audio: 'none', afterimage: 'afterimage', flash: 'flash' }[focus];
+  const stats = drawPreviewScene(target, plan, camera.strength, time, view, onlyVisual);
   if (camera.key) {
     const context = canvas.getContext('2d');
     const { width, height } = canvas;
@@ -371,10 +376,10 @@ function drawPreview(canvas, plan, time = position) {
   return stats;
 }
 
-function drawPreviewScene(canvas, plan, screenStrength, time, view) {
+function drawPreviewScene(canvas, plan, screenStrength, time, view, onlyVisual) {
   if (!transparent) drawSampleScene(canvas, previewScene, origin, time);
   const stats = drawCueEffects(canvas, plan, time * 1000, { transparent, sprites: spriteAssets,
-    shake: screenStrength, flashStrength: Number(get('flash-effect-level').value) / 100, showZones: get('show-zones').checked, view });
+    shake: screenStrength, flashStrength: Number(get('flash-effect-level').value) / 100, showZones: get('show-zones').checked, view, onlyVisual });
   if (get('show-origin').checked) {
     const context = canvas.getContext('2d');
     const sprite = plan.events.find((event) => event.id.startsWith(`${selectedCue}:`) && event.visual === 'sprite'
@@ -419,9 +424,10 @@ function render() {
   const metrics = get('effect-metrics');
   get('audio-diagnostics').hidden = !timeline;
   if (timeline) {
-    const { active, total, particles, omittedParticles } = drawPreview(terrain, timeline);
+    const focus = comparisonTimeline ? comparisonFocus : 'all';
+    const { active, total, particles, omittedParticles } = drawPreview(terrain, timeline, position, focus);
     if (comparisonTimeline) drawPreview(get('comparison-canvas'), comparisonTimeline,
-      Math.max(0, Math.min(comparisonTimeline.duration / 1000, position + comparisonOffset)));
+      Math.max(0, Math.min(comparisonTimeline.duration / 1000, position + comparisonOffset)), focus);
     const particleMetric = particles == null ? '' : ` · 파편 ${particles}/${particles + omittedParticles}`;
     const stats = `시각 ${active}/${total}${particleMetric} · 최대 동시 발음 ${audition.voices}/${timeline.voiceLimit} · 생략 ${audition.dropped} · 합친 반복음 ${audition.merged ?? 0} · 보정 전 피크 ${Math.round(audition.peak * 100)}%`;
     if (metrics.value !== stats) metrics.value = stats;
@@ -447,7 +453,7 @@ function render() {
   if (document.activeElement !== get('timeline-position')) get('timeline-position').value = Math.round(position * 1000);
   get('tracks').style.setProperty('--progress', duration ? `${100 * position / duration}%` : '0%');
   updatePeak();
-  if (get('audio-buses').open) groupMeters.update(position);
+  if (get('audio-buses').open) groupMeters.update(auditionPosition());
   reference.sync(position, playing && !reverse);
 }
 
@@ -511,6 +517,10 @@ function updateComparison() {
   get('compare-variant').setAttribute('aria-pressed', String(Boolean(comparisonTimeline)));
   get('primary-variant-label').textContent = activeVariant === 'base' ? '기본' : activeVariant;
   get('comparison-label').textContent = variant === 'base' ? '기본' : variant ?? '';
+  const listener = get('compare-audio');
+  listener.options[0].textContent = `왼쪽 · ${get('primary-variant-label').textContent}`;
+  listener.options[1].textContent = `오른쪽 · ${get('comparison-label').textContent}`;
+  updateComparisonFocus();
   updateComparisonAlignment();
   updatePreviewZoom();
 }
@@ -539,9 +549,39 @@ function updateComparisonAlignment() {
   get('compare-alignment-field').hidden = !offsets.size;
 }
 
+function updateComparisonFocus() {
+  get('compare-focus-field').hidden = !comparisonTimeline;
+  get('compare-audio-field').hidden = !comparisonTimeline || !['all', 'audio'].includes(comparisonFocus);
+}
+
+function auditionPlan() {
+  if (!comparisonTimeline) return timeline;
+  if (!['all', 'audio'].includes(comparisonFocus)) return undefined;
+  return get('compare-audio').value === 'right' ? comparisonTimeline : timeline;
+}
+
+function auditionPosition() {
+  return comparisonTimeline && auditionPlan() === comparisonTimeline ? position + comparisonOffset : position;
+}
+
 function updateAudition() {
-  audition = timeline && (soloCue !== undefined || soloGroup !== undefined)
-    ? mixTimelineChannels(timeline, sampleRate, audioAssets, { solo: soloCue, group: soloGroup }) : mixStats;
+  const plan = auditionPlan();
+  if (timeline && !plan) {
+    audition = { left: new Float32Array(0), right: null, voices: 0, dropped: 0, peak: 0 };
+  } else if (plan === comparisonTimeline && plan) {
+    const mix = mixTimelineChannels(plan, sampleRate, audioAssets, { solo: soloCue, group: soloGroup });
+    audition = alignComparisonAudio(mix, comparisonOffset, timeline.duration / 1000, sampleRate);
+  } else {
+    audition = timeline && (soloCue !== undefined || soloGroup !== undefined)
+      ? mixTimelineChannels(timeline, sampleRate, audioAssets, { solo: soloCue, group: soloGroup }) : mixStats;
+  }
+}
+
+function showAuditionNotice() {
+  const plan = auditionPlan();
+  const notice = plan && plan === comparisonTimeline ? comparisonNotice : sampleNotice;
+  audioStatus.textContent = notice;
+  audioStatus.hidden = !notice;
 }
 
 function prepareScene(draft = effect, nextOrigin = origin, fetchSprites = true) {
@@ -608,11 +648,15 @@ async function loadSprites(generation) {
 }
 
 async function loadAudioAssets(generation) {
-  const paths = [...new Set((timeline?.events ?? [])
-    .map(({ sample }) => sample).filter((path) => path && !audioAssets.has(path)))];
+  const samplePaths = (plan) => new Set((plan?.events ?? []).filter(({ audio, sample }) => audio === 'sample' && sample)
+    .map(({ sample }) => sample));
+  const primary = samplePaths(timeline);
+  const secondary = samplePaths(comparisonTimeline);
+  const paths = [...new Set([...primary, ...secondary])].filter((path) => !audioAssets.has(path));
   preparingAudio = paths.length > 0;
   sampleNotice = '';
-  audioStatus.hidden = true;
+  comparisonNotice = '';
+  showAuditionNotice();
   if (!preparingAudio) return;
   const results = await Promise.allSettled(paths.map(async (path) => {
     const response = await fetch(`/api/project/audio?path=${encodeURIComponent(path)}`);
@@ -621,9 +665,11 @@ async function loadAudioAssets(generation) {
   }));
   if (generation !== audioLoad) return;
   const missing = paths.filter((_, index) => results[index].status === 'rejected');
-  sampleNotice = missing.length ? `WAV 파일을 열 수 없습니다 · ${missing.join(', ')}` : '';
-  audioStatus.textContent = sampleNotice;
-  audioStatus.hidden = !sampleNotice;
+  const unavailable = (set) => missing.some((path) => set.has(path))
+    ? `WAV 파일을 열 수 없습니다 · ${missing.filter((path) => set.has(path)).join(', ')}` : '';
+  sampleNotice = unavailable(primary);
+  comparisonNotice = unavailable(secondary);
+  showAuditionNotice();
   preparingAudio = false;
   mixStats = mixTimelineChannels(timeline, sampleRate, audioAssets);
   ({ left: samples, right: rightSamples } = mixStats);
@@ -827,11 +873,22 @@ function editVariantCue(cue, key, value) {
   }
 }
 
-function selectVariant(name) {
+function selectVariant(name, preset) {
   activeVariant = name;
+  activePreset = preset;
   if (name !== 'base') alternateVariant = name;
   refreshPreview();
   showCueProperties();
+  showPresets();
+}
+
+function showPresets() {
+  get('preset-editor').hidden = !valid || !timeline;
+  const list = get('preset-picker');
+  const presets = effect?.presets ?? [];
+  list.replaceChildren(new Option('선택', ''), ...presets.map(({ name }) => new Option(name)));
+  list.value = activePreset ?? '';
+  list.disabled = !presets.length;
 }
 
 function showKeyframes(cue) {
@@ -905,6 +962,8 @@ function showInputs() {
     slider.addEventListener('change', () => {
       if (!valid) return;
       inputValues[name] = Number(slider.value);
+      activePreset = undefined;
+      get('preset-picker').value = '';
       refreshPreview();
     });
     slider.addEventListener('input', () => { value.value = slider.value; });
@@ -945,8 +1004,12 @@ function compile(newDocument = false) {
       previewLoop = undefined;
       reverse = false;
       comparing = false;
+      comparisonFocus = 'all';
+      get('compare-focus').value = 'all';
+      get('compare-audio').value = 'left';
       previewPlacement = undefined;
       activeVariant = 'base';
+      activePreset = undefined;
       alternateVariant = undefined;
       previewMaterial = examples[parsed.name]?.material ?? '';
       previewEvent = '';
@@ -955,6 +1018,10 @@ function compile(newDocument = false) {
     }
     if (!parsed.variants?.some(({ name }) => name === activeVariant)) activeVariant = 'base';
     if (!parsed.variants?.some(({ name }) => name === alternateVariant)) alternateVariant = undefined;
+    const preset = parsed.presets?.find(({ name }) => name === activePreset);
+    if (!preset || preset.variant !== activeVariant || Object.entries(preset.inputs).some(([name, value]) => inputValues[name] !== value)) {
+      activePreset = undefined;
+    }
     prepareScene(parsed, nextOrigin);
     valid = true;
     diagnostic = undefined;
@@ -977,6 +1044,7 @@ function compile(newDocument = false) {
   showCueProperties();
   setCueSelection(get('layer-tracks'), cueSelection);
   showMotionMarkers();
+  showPresets();
   showMixer();
   updateControls();
 }
@@ -1011,7 +1079,8 @@ function showMixer() {
 
 function scheduleBusMeters() {
   const open = get('audio-buses').open;
-  groupMeters.plan(open ? timeline : undefined, sampleRate, audioAssets, () => position);
+  const plan = open ? auditionPlan() : undefined;
+  groupMeters.plan(plan, sampleRate, audioAssets, auditionPosition);
 }
 
 function loopEnabled() {
@@ -1047,8 +1116,7 @@ async function togglePlayback() {
   playing = true;
   const currentRun = ++run;
   updateControls();
-  audioStatus.textContent = sampleNotice;
-  audioStatus.hidden = !sampleNotice;
+  showAuditionNotice();
 
   if (audition.left.length) try {
     if (!audioContext) {
@@ -1108,7 +1176,7 @@ function download(data, type, filename) {
 }
 
 function outputName() {
-  return [effect.name, activeVariant === 'base' ? '' : activeVariant, previewMaterial, previewEvent].filter(Boolean).join('--');
+  return [effect.name, activeVariant === 'base' ? '' : activeVariant, activePreset, previewMaterial, previewEvent].filter(Boolean).join('--');
 }
 
 function exportLayout() {
@@ -1120,7 +1188,8 @@ function exportLayout() {
     name: outputName(), width, height, duration, fps: Number(values.get('fps')), mode: values.get('mode'),
     pivot: { x: Math.round(pivot.x / 360 * width), y: Math.round(pivot.y / 200 * height) },
   });
-  if (timeline) layout.selection = { variant: activeVariant, material: previewMaterial || null, event: previewEvent || null };
+  if (timeline) layout.selection = { variant: activeVariant, material: previewMaterial || null, event: previewEvent || null,
+    ...(activePreset && { preset: activePreset }) };
   return layout;
 }
 
@@ -1147,6 +1216,7 @@ async function describeExport() {
     const destination = projectFiles.outputPath(archive) ?? `브라우저 다운로드 · ${archive}`;
     summary.value = [`${layout.frames.length}프레임 · PNG ${layout.pages.length}개 · 투명 배경`,
       ...(selection ? [`변형 ${selection.variant === 'base' ? '기본' : selection.variant} · 재질 ${selection.material ?? '전체'} · 이벤트 ${selection.event ?? '전체'}`] : []),
+      ...(selection?.preset ? [`프리셋 ${selection.preset}`] : []),
       `피벗 ${layout.pivot.x}, ${layout.pivot.y}px · 전체 WAV ${samples?.length ? '포함' : '없음'} · 레이어 WAV ${stemNames.length}개 · 그룹 WAV ${groupStemNames.length}개`, destination].join('\n');
     if (timeline) {
       const media = mediaReferences(effect);
@@ -1220,7 +1290,7 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
   const output = get('export-status');
   const button = get('export-run');
   const current = { effect, origin, samples, rightSamples, storm, timeline, sprites: new Map(spriteAssets),
-    variant: activeVariant, inputs: { ...inputValues }, scene: previewScene, audioAssets: new Map(audioAssets) };
+    variant: activeVariant, preset: activePreset, inputs: { ...inputValues }, scene: previewScene, audioAssets: new Map(audioAssets) };
   const options = { transparent: true };
   const draw = (canvas, time) => {
     if (current.timeline) drawCueEffects(canvas, current.timeline, time * 1000, { ...options, sprites: current.sprites });
@@ -1280,13 +1350,15 @@ if (batchMode) window.gspecExportJob = async (job) => {
   try {
     if (!job?.file || !await projectFiles.openProjectFile(job.file)) throw new Error('Project file not found.');
     if (!valid) throw new Error(get('status-text').textContent);
-    const variant = job.variant ?? 'base';
+    const preset = job.preset === undefined ? undefined : namedPreset(effect, job.preset);
+    const variant = job.variant ?? preset?.variant ?? 'base';
     if (variant !== 'base' && !effect.variants?.some(({ name }) => name === variant)) throw new Error(`Unknown variant: ${variant}`);
     const material = job.material ?? '';
     if (material && !materials.includes(material)) throw new Error(`Unknown material: ${material}`);
     previewMaterial = material;
     previewEvent = job.trigger ?? '';
-    selectVariant(variant);
+    inputValues = { ...preset?.inputs };
+    selectVariant(variant, preset?.name);
     if (job.trigger && previewEvent !== job.trigger) throw new Error(`Unknown trigger: ${job.trigger}`);
     const deadline = performance.now() + 20000;
     while ((preparingSprites || preparingAudio) && performance.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
@@ -1471,15 +1543,61 @@ for (const [id, setValue] of [['preview-material', (value) => { previewMaterial 
 get('cue-picker').addEventListener('change', (event) => selectCue(Number(event.target.value), true));
 get('cue-group').addEventListener('change', showCueProperties);
 get('variant-picker').addEventListener('change', (event) => selectVariant(event.target.value));
+get('preset-picker').addEventListener('change', (event) => {
+  if (!valid || !event.target.value) return;
+  const preset = namedPreset(effect, event.target.value);
+  inputValues = { ...preset.inputs };
+  selectVariant(preset.variant, preset.name);
+  showInputs();
+  get('preset-status').value = `${preset.name} 적용`;
+});
+get('create-preset').addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (!valid || !timeline) return;
+  const name = event.currentTarget.elements.name.value;
+  const values = Object.entries(inputValues).filter(([key]) => Object.hasOwn(effect.inputs ?? {}, key))
+    .map(([key, value]) => `${key}:${value}`).join(',');
+  const settings = [`preset name=${name}`, `variant=${activeVariant}`, ...(values ? [`inputs=${values}`] : [])];
+  const updated = insertStatement(source.value, settings.join(' '));
+  const status = get('preset-status');
+  try {
+    parseSpec(updated);
+    activePreset = name;
+    source.value = updated;
+    source.dispatchEvent(new Event('input'));
+    event.currentTarget.reset();
+    status.value = `${name} 저장`;
+  } catch (error) {
+    status.value = error.message;
+  }
+});
+function refreshComparisonAudition() {
+  stopPlayback();
+  updateAudition();
+  showAuditionNotice();
+  scheduleBusMeters();
+  drawWaveform();
+  updateControls();
+  render();
+}
 get('compare-variant').addEventListener('click', () => {
   comparing = !comparing;
   updateComparison();
   loadSprites(++spriteLoad);
+  loadAudioAssets(++audioLoad);
   showVariantDiff();
-  updateControls();
-  render();
+  refreshComparisonAudition();
 });
-get('compare-alignment').addEventListener('change', () => { updateComparisonAlignment(); render(); });
+get('compare-alignment').addEventListener('change', () => {
+  updateComparisonAlignment();
+  refreshComparisonAudition();
+});
+get('compare-focus').addEventListener('change', (event) => {
+  comparisonFocus = event.target.value;
+  updateComparisonFocus();
+  refreshComparisonAudition();
+});
+get('compare-audio').addEventListener('change', refreshComparisonAudition);
 get('create-variant').addEventListener('submit', (event) => {
   event.preventDefault();
   const name = new FormData(event.target).get('name');

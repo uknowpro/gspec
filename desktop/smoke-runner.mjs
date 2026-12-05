@@ -150,10 +150,11 @@ try {
   console.log('Editing a shared contact marker moved the pose, impact and WAV onset in the exported archive.');
 
   const motionSource = await readFile(resolve(desktop, '..', 'examples', 'signal_relay.gspec'), 'utf8');
-  await writeFile(join(project, 'signal_relay.gspec'), motionSource);
+  await writeFile(join(project, 'signal_relay.gspec'), motionSource.replace(/^}/m, '  preset name=field_kit variant=backup\n}'));
   const jobFile = join(project, 'gspec-jobs.json');
   const exportJob = { file: 'signal_relay.gspec', width: 120, height: 70, fps: 10 };
-  await writeFile(jobFile, JSON.stringify({ project: '.', jobs: [exportJob, { ...exportJob, variant: 'backup', stems: true, groupStems: true }] }));
+  await writeFile(jobFile, JSON.stringify({ project: '.', jobs: [exportJob,
+    { ...exportJob, variant: 'backup', stems: true, groupStems: true }, { ...exportJob, preset: 'field_kit' }] }));
   const batchExit = await new Promise((resolve, reject) => {
     const child = spawn(executable, ['--batch-export', jobFile], { windowsHide: true, stdio: 'inherit' });
     const timeout = setTimeout(() => child.kill(), 40000);
@@ -166,7 +167,11 @@ try {
   assert.equal(JSON.parse(backup.get('signal_relay--backup.frames.json')).selection.variant, 'backup');
   assert.equal(backup.get('audio/stems/contact_tone.wav').toString('ascii', 0, 4), 'RIFF');
   assert.equal(backup.get('audio/groups/fx.wav').toString('ascii', 0, 4), 'RIFF');
-  console.log('Batch export protected the existing ZIP and rendered the next variant.');
+  const fieldKit = storedFiles(await readFile(join(project, 'gspec-output', 'signal_relay--backup--field_kit.zip')));
+  const fieldKitPayload = JSON.parse(fieldKit.get('signal_relay--backup--field_kit.vfx.json'));
+  assert.equal(fieldKitPayload.selection.preset, 'field_kit');
+  assert.equal(planRuntime(fieldKitPayload).events.find(({ name }) => name === 'contact_tone').pitch, 860);
+  console.log('Batch export protected the existing ZIP and rendered the next variant and named preset.');
 } finally {
   if (dirname(project) !== cache || !basename(project).startsWith('desktop-smoke-')) throw new Error('Unexpected smoke project path.');
   await rm(project, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });

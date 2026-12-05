@@ -4,12 +4,15 @@ import { clockElapsed, wallDuration } from './clocks.mjs';
 
 const withoutSourceLine = ({ line, ...item }) => item;
 
-export function serializeRuntime(effect, { variant = 'base', inputs = {}, scene = {}, spriteClips, spriteFiles, audioFiles } = {}) {
+export function serializeRuntime(effect, { variant, preset, inputs = {}, scene = {}, spriteClips, spriteFiles, audioFiles } = {}) {
+  const equipment = preset === undefined ? undefined : namedPreset(effect, preset);
   return {
     version: 2, name: effect.name, timeline: effect.timeline, inputs: effect.inputs,
     cues: effect.cues.map(withoutSourceLine), keyframes: (effect.keyframes ?? []).map(withoutSourceLine),
     impacts: (effect.impacts ?? []).map(withoutSourceLine), variants: (effect.variants ?? []).map(withoutSourceLine),
-    selection: { variant, inputs, scene },
+    selection: { variant: variant === undefined ? equipment?.variant ?? 'base' : variant, inputs: { ...equipment?.inputs, ...inputs },
+      scene, ...(preset && { preset }) },
+    ...(effect.presets?.length && { presets: effect.presets.map(withoutSourceLine) }),
     ...(effect.markers?.length && { markers: effect.markers.map(withoutSourceLine) }),
     ...(effect.motions?.length && { motions: effect.motions.map(withoutSourceLine), poses: effect.poses.map(withoutSourceLine) }),
     ...(effect.joints?.length && { joints: effect.joints.map(withoutSourceLine) }),
@@ -38,17 +41,26 @@ export function runtimeMarkers(plan, clips = {}) {
   return [...(plan.markers ?? []), ...spriteMarkers].sort((a, b) => a.timeMs - b.timeMs);
 }
 
-export function planRuntime(payload, { scene, event, inputs = {}, variant = payload.selection?.variant ?? 'base' } = {}) {
+export function namedPreset(effect, name) {
+  const preset = effect.presets?.find((entry) => entry.name === name);
+  if (!preset) throw new RangeError(`Unknown GSpec preset: ${name}`);
+  return preset;
+}
+
+export function planRuntime(payload, { scene, event, inputs = {}, variant, preset } = {}) {
   if (![1, 2].includes(payload.version) || !payload.timeline || !Array.isArray(payload.cues)) {
     throw new TypeError('Unsupported GSpec runtime payload.');
   }
-  if (variant !== 'base' && !payload.variants?.some(({ name }) => name === variant)) {
-    throw new RangeError(`Unknown GSpec variant: ${variant}`);
+  const equipment = preset === undefined ? undefined : namedPreset(payload, preset);
+  const selected = variant === undefined ? equipment?.variant ?? payload.selection?.variant ?? 'base' : variant;
+  if (selected !== 'base' && !payload.variants?.some(({ name }) => name === selected)) {
+    throw new RangeError(`Unknown GSpec variant: ${selected}`);
   }
-  const values = { ...payload.selection?.inputs, ...inputs };
+  const values = { ...(equipment ? equipment.inputs : payload.selection?.inputs), ...inputs };
   const context = sceneFromGameEvent(event, scene ?? payload.selection?.scene);
   for (const name of gameParameters) {
-    if (Number.isFinite(event?.[name] ?? scene?.[name]) && !Object.hasOwn(inputs, name)) delete values[name];
+    if (Number.isFinite(event?.[name] ?? scene?.[name]) && !Object.hasOwn(inputs, name)
+      && !Object.hasOwn(equipment?.inputs ?? {}, name)) delete values[name];
   }
-  return planTimeline({ ...payload, inputs: payload.inputs ?? {} }, context, values, { variant, spriteClips: payload.spriteClips });
+  return planTimeline({ ...payload, inputs: payload.inputs ?? {} }, context, values, { variant: selected, spriteClips: payload.spriteClips });
 }

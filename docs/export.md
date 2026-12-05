@@ -16,7 +16,7 @@
 
 Each sheet is limited to 4096 pixels per side. For a single-sheet import, choose a smaller cell or lower FPS when multiple pages are generated. Camera shake and preview scenery stay out of the materialized images.
 
-The file stem includes any selected variant, material, and event. The manifest records that selection and a pixel pivot at the preview origin. Each frame can include `motionPivots` keyed by motion name and `attachments` keyed by joint name. Positions use cell-local pixels from the top-left corner and follow the exported pose, including during a hit stop. Cue audio solo affects preview playback. WAV exports contain the full mix for the selected variant.
+The file stem includes any selected variant, preset, material, and event. The manifest records that selection and a pixel pivot at the preview origin. Each frame can include `motionPivots` keyed by motion name and `attachments` keyed by joint name. Positions use cell-local pixels from the top-left corner and follow the exported pose, including during a hit stop. Cue audio solo affects preview playback. WAV exports contain the full mix for the selected variant.
 
 ## Batch export
 
@@ -33,6 +33,8 @@ Run `GSpec --batch-export jobs.json` with the desktop executable. On macOS, use 
 ```
 
 Jobs can also specify `material` and `trigger`. Existing ZIPs are preserved. The command reports each output or error as JSON and exits with status 1 if any job failed.
+
+Set `"preset": "reinforced"` on a job for a spec that defines the named preset. An explicit job `variant` overrides the preset's variant while keeping its input settings.
 
 ## Runtime events
 
@@ -54,6 +56,8 @@ const plan = planRuntime(payload, {
 ```
 
 Scene angles are clockwise in screen coordinates. Pass optional `terrain` points for terrain cues. A cue with `target=attached` exposes its target ID and initial anchor. The Canvas renderer accepts updated positions in its `anchors` option. For other engines, use PNG and WAV directly or map the scheduled events to the engine's own effects and audio APIs.
+
+Call `planRuntime(payload, { preset: 'reinforced', event })` to select a reusable setup. An explicit `variant` or named `inputs` override the corresponding preset setting. Other values can still come from the scene or game event.
 
 For a motion graph, pass `event.motionSignals` as a list of `{ at, event, speed? }` records to `planRuntime`. State-relative cues, impacts, and zones follow the supplied entries. Each event from a state-relative cue carries `stateStart`. A cue with `stopWithState=true` also carries the wall-clock cutoff `stateEnd`. Baked PNG and WAV assets use the signals from the exported selection.
 

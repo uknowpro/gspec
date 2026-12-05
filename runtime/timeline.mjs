@@ -295,7 +295,7 @@ export function segmentActive(event, age) {
   return !event.segments || event.segments.some(({ at, length, active }) => active && age >= at && age < at + length);
 }
 
-export function visibilityAt(plan, milliseconds, camera = plan.camera, stateTime = milliseconds) {
+export function visibilityAt(plan, milliseconds, camera = plan.camera, stateTime = milliseconds, onlyVisual) {
   const time = playheadTime(plan, milliseconds);
   const freeze = playheadTime(plan, stateTime) - time;
   const events = plan.visualEvents ?? plan.events;
@@ -306,6 +306,7 @@ export function visibilityAt(plan, milliseconds, camera = plan.camera, stateTime
       const event = events[index];
       const wallAge = at - event.time;
       if (wallAge < 0) break;
+      if (onlyVisual && event.visual !== onlyVisual) continue;
       if (event.stateEnd !== undefined && at + freeze >= event.stateEnd) continue;
       if (event.visual !== 'none' && wallAge < (event.visualDuration ?? event.activeFor ?? event.lifetime) && segmentActive(event, wallAge)) {
         const age = clockElapsed(plan.clocks?.visual, event.time, at, plan.loop ? plan.duration : undefined);

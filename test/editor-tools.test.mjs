@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { completionAt, offsetAt, setFirstColor, snapPlayhead, stepFrame } from '../web/editor-tools.mjs';
+import { alignComparisonAudio } from '../web/comparison.mjs';
 
 test('locates diagnostic columns and completes command positions', () => {
   assert.equal(offsetAt('effect x {\n  cue at=0ms\n}', 2, 7), 17);
@@ -21,6 +22,18 @@ test('a nearby marker takes precedence over the frame grid while distant seeks u
   assert.equal(snapPlayhead(0.74, 2, { frame: true, markerTimes: [0.99] }), 44 / 60);
   assert.equal(snapPlayhead(0.74, 2, { markerTimes: [0.99] }), 0.74);
   assert.equal(snapPlayhead(2.03, 2), 2);
+});
+
+test('comparison audio aligns both channels to the primary playhead and pads the overlap with silence', () => {
+  const mix = { left: Float32Array.of(1, 2, 3, 4), right: Float32Array.of(5, 6, 7, 8), voices: 2 };
+  const earlier = alignComparisonAudio(mix, .1, .4, 10);
+  const later = alignComparisonAudio(mix, -.2, .4, 10);
+  assert.deepEqual([...earlier.left], [2, 3, 4, 0]);
+  assert.deepEqual([...earlier.right], [6, 7, 8, 0]);
+  assert.deepEqual([...later.left], [0, 0, 1, 2]);
+  assert.equal(later.voices, 2);
+  assert.deepEqual([...mix.left], [1, 2, 3, 4]);
+  assert.equal(alignComparisonAudio(mix, 0, .4, 10), mix);
 });
 import { writeStatementSetting } from '../web/editor-tools.mjs';
 

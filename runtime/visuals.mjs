@@ -259,14 +259,14 @@ function drawMotion(context, motion, time, anchors, sprites) {
 }
 
 export function drawCueEffects(canvas, plan, milliseconds, {
-  transparent = false, anchors, sprites, camera, shake = true, flashStrength = 1, showZones = false, view,
+  transparent = false, anchors, sprites, camera, shake = true, flashStrength = 1, showZones = false, view, onlyVisual,
 } = {}) {
   const context = canvas.getContext('2d');
   context.save();
   context.setTransform(canvas.width / plan.width, 0, 0, canvas.height / plan.height, 0, 0);
   if (transparent) context.clearRect(0, 0, plan.width, plan.height);
   const impact = impactAt(plan, milliseconds);
-  const stats = visibilityAt(plan, impact.time, camera, milliseconds);
+  const stats = visibilityAt(plan, impact.time, camera, milliseconds, onlyVisual);
   if (shake && !transparent && (impact.offsetX || impact.offsetY)) context.translate(impact.offsetX * shake, impact.offsetY * shake);
   const drawables = [...(plan.motions ?? []).map((motion) => ({ motion, layer: motion.layer ?? 0 })),
     ...stats.visible.map((item) => ({ ...item, layer: item.event.layer ?? 0 }))];

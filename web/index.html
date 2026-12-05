@@ -314,6 +314,11 @@
             <label>변형 <select id="variant-picker"></select></label>
             <button class="button subtle compact" id="compare-variant" type="button" aria-pressed="false">기본과 나란히 비교</button>
             <label id="compare-alignment-field" hidden>비교 기준 <select id="compare-alignment"></select></label>
+            <label id="compare-focus-field" hidden>비교 항목 <select id="compare-focus">
+              <option value="all">전체</option><option value="afterimage">잔상</option><option value="flash">섬광</option>
+              <option value="camera">카메라</option><option value="audio">효과음</option>
+            </select></label>
+            <label id="compare-audio-field" hidden>들을 화면 <select id="compare-audio"><option value="left">왼쪽</option><option value="right">오른쪽</option></select></label>
           </div>
           <div id="cue-properties" class="cue-properties"></div>
           <details id="advanced-fields" class="advanced-fields"><summary>고급 속성</summary><div id="cue-advanced" class="cue-properties"></div></details>
@@ -336,6 +341,17 @@
           </form>
           </details>
           <button class="button outline compact" id="add-impact" type="button">현재 위치에 타격 추가</button>
+        </details>
+        <details class="effect-inspector" id="preset-editor" hidden>
+          <summary>장비·캐릭터 프리셋</summary>
+          <div class="inspector-settings">
+            <label>프리셋 적용 <select id="preset-picker"></select></label>
+          </div>
+          <form id="create-preset" class="inspector-settings">
+            <label>프리셋 이름 <input name="name" pattern="[A-Za-z][A-Za-z0-9_\-]*" required></label>
+            <button class="button outline compact" type="submit">현재 설정 저장</button>
+            <output id="preset-status" role="status"></output>
+          </form>
         </details>
         </div>
       </aside>

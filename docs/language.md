@@ -23,6 +23,7 @@ effect puzzle_chain {
 | `key` | Named `cue`, `property`, cue-relative `at`, `value`, and optional `ease`. |
 | `impact` | Timeline `at`, optional visual `hold` in ms and preview `shake` in px. |
 | `variant` | `name`, named `cue`, and the settings to override. Use another row with the same name for another cue. |
+| `preset` | A `name`, optional `variant`, and optional comma-separated `inputs` as `name:value` pairs. |
 | `marker` | A unique `name` and timeline `at`. Cues and impacts can use `sync=@name`. |
 | `motion` | A named motion layer with an optional `sprite` path, `target`, `anchor`, `size`, `color`, `layer`, `flip`, and `playback`. |
 | `pose` | A `motion` name and either an absolute `at` or `sync=@marker` with a signed `offset`. Set `x`, `y`, `angle`, `scale`, `ease`, and an optional 1-based sprite `frame`. |
@@ -52,6 +53,8 @@ Cue keyframes animate `size`, `opacity`, `bloom`, `direction`, `gain`, and `pitc
 `overlap=stack` keeps all repeated instances. At the same target point, `restart` cuts the preceding instance and `ignore` keeps the preceding instance until it expires. The renderer keeps the newest active instances up to `visualLimit` (default 500). The mixer admits earlier starts up to `voiceLimit` (default 48), using conservative 5 ms occupancy windows, and normalizes peaks above 90%.
 
 See [Projectile Lab](../examples/projectile_lab.gspec) for a layered effect with keys, impact timing, and saved variants.
+
+Save a named combination with `preset name=reinforced variant=steel inputs=strength:64`. Applying it fills the declared inputs and selects the variant. Inputs omitted from a preset use the effect defaults. The editor can write the current variant and input values as a preset. Runtime JSON and batch export also accept the preset name.
 
 ## Motion and contact markers
 
@@ -92,6 +95,8 @@ Set `onState=scan` on a cue, variant cue, zone, or impact to schedule its `at` f
 Wide cues can target a `sector`, `box`, or `polygon`. A sector uses `spread`, `direction`, and `cone`. A box uses `areaWidth`, `areaHeight`, and `direction`. A polygon uses `outline=0:0,40:0,40:10,10:10,10:40,0:40` with local pixel coordinates in perimeter order, and can rotate with `direction`. All three shapes can use a named scene `anchor`. Camera keys move the preview and are available in runtime JSON. The editor respects the system motion preference for camera effects. Its independent flash slider changes how `visual=flash` cues appear in preview. [Pressure Front](../examples/pressure_front.gspec)
 
 The editor shows motion, camera, visual, and sound tracks. A mixed cue uses separate visual and sound tracks so its audio delay is visible. Choose a camera key on its track to edit its time. Moving a marker-bound camera key adjusts its offset from the marker. When marker snapping is enabled, seeking within 20 ms of a marker lands on that marker before applying frame snapping.
+
+In side-by-side comparison, choose the full preview, afterimages, flashes, camera, or audio. Listen to either side while keeping the same playhead and marker alignment. These controls affect preview playback. Export uses the selected variant, inputs, and full mix.
 
 Set `layer` to order foreground and background effects. `parallax=0%` keeps a cue in screen space during the authored camera movement, `100%` follows the world, and intermediate values move at a fraction of the camera pan and zoom. Use `visual=light` for a broad light contribution behind other effects.
 
