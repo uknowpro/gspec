@@ -9,7 +9,7 @@ export const examples = {
   puzzle_chain: { title: '연쇄 점등', description: '퍼즐 조각이 차례로 점등되고 성공음이 같은 박자로 이어집니다.', scene: 'puzzle', poster: 775 },
   after_the_rain: { title: '비가 그친 뒤', description: '빗소리와 물결이 잦아들고 따뜻한 빛이 장면에 번집니다.', scene: 'weather', poster: 940 },
   projectile_lab: { title: '탄도 실험실', description: '총구에서 충돌과 장전까지. 재질과 변형을 바꿔 빛과 소리를 비교합니다.', scene: 'range', poster: 276, material: 'stone' },
-  crowd_pulse: { title: '포위망 파동', description: '밀집한 대상에게 전격과 광역 파편이 겹칩니다.', scene: 'crowd', poster: 960 },
+  crowd_pulse: { title: '포위망 파동', description: '경고 신호, 광역 공격, 획득 효과를 파편과 동시 발음 한도 안에서 재생합니다.', scene: 'crowd', poster: 1044 },
   material_lab: { title: '충돌 재질 실험실', description: '나무, 유리, 물, 돌에서 같은 충돌이 어떻게 달라지는지 확인합니다.', scene: 'surface', poster: 322, material: 'glass' },
   counter_step: { title: '반격과 연속 타격', description: '대시, 연속 타격, 반사, 마무리 타격의 박자와 정점을 비교합니다.', scene: 'targets', poster: 793 },
   range_patterns: { title: '투사체 패턴', description: '단발, 연사, 관통, 범위 충돌을 변형으로 비교합니다.', scene: 'range', poster: 245 },
