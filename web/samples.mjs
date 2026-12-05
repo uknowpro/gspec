@@ -69,7 +69,8 @@ export function sampleScene(effect, origin) {
       { event: 'brace', at: 2160 }, { event: 'transfer', at: 2400 }, { event: 'reset', at: 2920 },
     ] }),
     ...(scene === 'mine' && { terrainGraph: mineTiles }),
-    ...(scene === 'bridge' && { surfaceNormal: { x: 0, y: -1 }, impactSpeed: 240, stressRatio: 0.98, anchors: { joint: impact } }),
+    ...(scene === 'bridge' && { surfaceNormal: { x: 0, y: -1 }, impactSpeed: 240, stressRatio: 0.98, anchors: { joint: impact },
+      occluders: [{ x: impact.x - 36, y: impact.y, width: 72, height: 7, layer: 1 }] }),
     ...(scene === 'board' && { boardLine, anchors: { cell: boardCell } }),
     ...(scene === 'dialogue' && { sceneId: 'window_room', anchors: { left: { x: 87, y: 101 }, right: { x: 273, y: 101 } } }),
     origin: intercept ? { x: 266, y: 55 } : scene === 'relay' ? { x: 66, y: 111 } : scene === 'range' ? { x: 60, y: 103 }

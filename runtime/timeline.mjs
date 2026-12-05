@@ -247,6 +247,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const visualWindow = visualEvents.reduce((maximum, event) => Math.max(maximum, event.visualDuration ?? event.activeFor), 0);
   return { duration: length, loop, width: context.width, height: context.height, events, impacts,
     visualLimit, voiceLimit, visualEvents, visualWindow, particleLimit, lodNear, lodFar, camera: context.camera ?? context.origin,
+    ...(context.occluders?.length && { occluders: context.occluders }),
     sceneId: context.sceneId, ...(cameraTrack && { cameraTrack }), ...(Object.keys(clocks).length && { clocks }),
     ...(effect.buses?.length && { buses: Object.fromEntries(effect.buses.map((bus) => [bus.audioGroup, bus])) }),
     ...(markerTimes.size && { markers: [...markerTimes].map(([name, timeMs]) => ({ name, timeMs })) }),

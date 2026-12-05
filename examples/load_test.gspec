@@ -11,7 +11,7 @@ effect load_test {
   cue name=stress at=515ms when=load minStress=70% target=attached anchor=joint visual=ring audio=bell
     color=#FFB660 size=18px lifetime=515ms pitch=240Hz gain=34%
   cue name=crack at=1040ms when=collapse contact=break minStress=90% minImpact=80px/s target=attached anchor=joint visual=sprite
-    sprite=sprite-samples/ember-burst.sprite.json size=56px lifetime=500ms
+    sprite=sprite-samples/ember-burst.sprite.json size=56px lifetime=500ms layer=1
   cue name=timber at=1066ms sync=crack.motion_peak when=collapse contact=break minStress=90% minImpact=80px/s target=attached anchor=joint
     visual=particles audio=impact color=#C7875B shape=square size=36px direction=-95deg cone=152deg amount=31
     gravity=360px/s2 speedMin=35px/s speedMax=166px/s lifetime=640ms gain=71% priority=35

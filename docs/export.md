@@ -67,6 +67,8 @@ Pass `event.listener: { x, y }` to set the listening position for cues with `aud
 
 For terrain propagation, pass `terrainGraph` with tile IDs, positions, and optional `col`, `row`, `level`, `material`, and `blocked` values. `terrainLevel` selects the starting level and defaults to zero. Grid neighbors share a level. Use `links` on a tile to add directed neighbors, such as a stairway. A link that crosses levels requires `throughLevels=true` on the cue. A tile can still override its grid neighbors with `neighbors`. `throughWalls` controls blocked tiles, and `tileMaterial` selects where the wave emits.
 
+Set `event.occluders` to rectangles with `x`, `y`, `width`, `height`, and optional `layer` and `parallax`. Coordinates use the top-left corner. The default depth is layer 1 at 100% parallax. The renderer clips lower layers and bakes the same mask into transparent PNG frames. The scene or engine draws the foreground artwork.
+
 ## Engine import
 
 - **Unity** — Copy [GSpecFramesImporter.cs](../integrations/unity/GSpecFramesImporter.cs) into `Assets/Editor` and the unpacked export into `Assets`. Select the `.frames.json` file and choose **Assets → GSpec → Import Frame Manifest**. The generated animation uses the imported atlas sprites and pivot on a `SpriteRenderer`. The clip uses Unity's export-FPS grid, so read `durationMs` from the manifest when a shortened final frame needs subframe precision. Import the WAV as a separate audio clip. [Unity Sprite API](https://docs.unity3d.com/ScriptReference/Sprite.Create.html)

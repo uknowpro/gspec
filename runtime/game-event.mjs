@@ -44,6 +44,18 @@ export function sceneFromGameEvent(event, scene = {}) {
     result[name] = event[name];
   }
   for (const name of ['origin', 'impact', 'target', 'camera', 'listener']) if (event[name] != null) result[name] = eventPoint(event[name], name);
+  if (event.occluders != null) {
+    if (!Array.isArray(event.occluders) || event.occluders.length > 128) throw new TypeError('Invalid scene occluder list.');
+    result.occluders = event.occluders.map((entry) => {
+      const { x, y } = eventPoint(entry, 'occluder');
+      const { width, height, layer = 1, parallax = 100 } = entry;
+      if (![width, height].every((value) => Number.isFinite(value) && value > 0 && value <= 1e6)
+        || !Number.isInteger(layer) || Math.abs(layer) > 100 || !Number.isFinite(parallax) || parallax < 0 || parallax > 200) {
+        throw new TypeError('Invalid scene occluder bounds, layer, or parallax.');
+      }
+      return { x, y, width, height, layer, parallax };
+    });
+  }
   for (const name of ['direction', ...gameParameters]) {
     if (event[name] == null) continue;
     if (!Number.isFinite(event[name])) throw new TypeError(`Invalid game event ${name}.`);

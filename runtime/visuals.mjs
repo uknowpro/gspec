@@ -227,6 +227,30 @@ function drawMotion(context, motion, time, anchors, sprites) {
   context.restore();
 }
 
+function parallaxOffset(plan, view, parallax) {
+  const depth = parallax / 100;
+  const scale = Math.max(0.05, 1 + (view.scale - 1) * depth) / view.scale;
+  return { scale, x: plan.width / 2 * (1 - scale) + view.x * (1 - scale * depth),
+    y: plan.height / 2 * (1 - scale) + view.y * (1 - scale * depth) };
+}
+
+function clipForeground(context, plan, layer, view) {
+  for (const { x, y, width, height, layer: depth = 1, parallax = 100 } of plan.occluders ?? []) {
+    if (depth <= layer) continue;
+    const offset = view && parallax !== 100 ? parallaxOffset(plan, view, parallax) : { x: 0, y: 0, scale: 1 };
+    // Clamp the hole to the enclosing viewport before taking the even-odd difference.
+    const left = Math.max(0, offset.x + x * offset.scale);
+    const top = Math.max(0, offset.y + y * offset.scale);
+    const right = Math.min(plan.width, offset.x + (x + width) * offset.scale);
+    const bottom = Math.min(plan.height, offset.y + (y + height) * offset.scale);
+    if (left >= right || top >= bottom) continue;
+    context.beginPath();
+    context.rect(0, 0, plan.width, plan.height);
+    context.rect(left, top, right - left, bottom - top);
+    context.clip('evenodd');
+  }
+}
+
 export function drawCueEffects(canvas, plan, milliseconds, {
   transparent = false, anchors, sprites, camera, shake = true, flashStrength = 1, showZones = false, view, onlyVisual,
 } = {}) {
@@ -240,12 +264,19 @@ export function drawCueEffects(canvas, plan, milliseconds, {
   const drawables = [...(plan.motions ?? []).map((motion) => ({ motion, layer: motion.layer ?? 0 })),
     ...stats.visible.map((item) => ({ ...item, layer: item.event.layer ?? 0 }))];
   if (drawables.some(({ layer }) => layer !== 0)) drawables.sort((a, b) => a.layer - b.layer);
-  for (const { motion, event, age, particlePoints } of drawables) {
-    if (motion) { drawMotion(context, motion, impact.time, anchors, sprites); continue; }
+  for (const { motion, event, age, layer, particlePoints } of drawables) {
+    if (motion) {
+      context.save();
+      clipForeground(context, plan, layer, view);
+      drawMotion(context, motion, impact.time, anchors, sprites);
+      context.restore();
+      continue;
+    }
     if (event.visual === 'afterimage') {
       const motion = plan.motionByName.get(event.motion);
       const opacity = valueAt(event, 'opacity', age, event.opacity);
       context.save();
+      clipForeground(context, plan, layer, view);
       context.globalCompositeOperation = blendModes[event.blend] ?? 'source-over';
       for (let i = event.echoCount; i > 0; i--) {
         const time = impact.time - event.echoGap * i;
@@ -262,11 +293,10 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     if (event.visual === 'flash' && !flashStrength) continue;
     const t = age / event.lifetime;
     context.save();
+    clipForeground(context, plan, layer, view);
     if (view && event.parallax != null && event.parallax !== 100) {
-      const depth = event.parallax / 100;
-      const scale = Math.max(0.05, 1 + (view.scale - 1) * depth) / view.scale;
-      context.translate(plan.width / 2 * (1 - scale) + view.x * (1 - scale * depth),
-        plan.height / 2 * (1 - scale) + view.y * (1 - scale * depth));
+      const { x, y, scale } = parallaxOffset(plan, view, event.parallax);
+      context.translate(x, y);
       context.scale(scale, scale);
     }
     const joint = event.follows && plan.joints?.get(event.entity);

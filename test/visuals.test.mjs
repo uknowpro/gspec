@@ -2,19 +2,20 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { drawCueEffects } from '../runtime/visuals.mjs';
 import { parseSpec } from '../runtime/spec.mjs';
+import { planRuntime, serializeRuntime } from '../runtime/runtime.mjs';
 import { planTimeline, visibilityAt } from '../runtime/timeline.mjs';
 
-function capture(plan, transparent, flashStrength, trace) {
+function capture(plan, transparent, flashStrength, trace, view) {
   const calls = [];
   const gradient = { addColorStop() {} };
-  const methods = ['save', 'restore', 'setTransform', 'clearRect', 'translate', 'beginPath', 'ellipse', 'stroke', 'fillRect', 'moveTo', 'lineTo', 'rotate', 'quadraticCurveTo', 'createRadialGradient'];
+  const methods = ['save', 'restore', 'setTransform', 'clearRect', 'translate', 'beginPath', 'rect', 'clip', 'ellipse', 'stroke', 'fillRect', 'moveTo', 'lineTo', 'rotate', 'quadraticCurveTo', 'createRadialGradient'];
   const context = Object.fromEntries(methods.map((method) => [method, (...args) => {
     assert.ok(args.every((arg) => typeof arg !== 'number' || Number.isFinite(arg)));
     calls.push(method);
     trace?.push([method, ...args]);
     return gradient;
   }]));
-  drawCueEffects({ width: 720, height: 400, getContext: () => context }, plan, 105, { transparent, flashStrength });
+  drawCueEffects({ width: 720, height: 400, getContext: () => context }, plan, 105, { transparent, flashStrength, view });
   return calls;
 }
 
@@ -28,6 +29,29 @@ test('each effect primitive draws without painting a background', () => {
     assert.equal(calls.filter((call) => call === 'save').length, calls.filter((call) => call === 'restore').length);
     assert.ok(!capture(plan, false).includes('clearRect'));
   }
+});
+
+test('foreground masks clip only lower layers and follow their own parallax', () => {
+  const source = `effect foreground {
+    timeline length=1000ms
+    cue name=behind at=0ms visual=ring layer=-1 target=origin
+    cue name=in_front at=0ms visual=ring layer=1 target=impact
+  }`;
+  const scene = { width: 360, height: 200, origin: { x: 20, y: 35 }, impact: { x: 90, y: 84 } };
+  const event = { occluders: [{ x: 12, y: 20, width: 25, height: 36, parallax: 0 }] };
+  const effect = parseSpec(source);
+  const payload = serializeRuntime(effect, { scene });
+  const plan = planRuntime(payload, { event });
+  const trace = [];
+  capture(plan, false, 1, trace, { x: 30, y: 0, scale: 1 });
+  assert.deepEqual(trace.filter(([name]) => ['clip', 'rect', 'translate'].includes(name)), [
+    ['rect', 0, 0, 360, 200], ['rect', 42, 20, 25, 36], ['clip', 'evenodd'], ['translate', 20, 35], ['translate', 90, 84],
+  ]);
+  const baked = [];
+  const saved = JSON.parse(JSON.stringify(serializeRuntime(effect, { scene: { ...scene, occluders: plan.occluders } })));
+  capture(planRuntime(saved), true, 1, baked);
+  assert.deepEqual(baked.filter(([name]) => name === 'rect'), [['rect', 0, 0, 360, 200], ['rect', 12, 20, 25, 36]]);
+  assert.throws(() => planRuntime(payload, { event: { occluders: [{ ...event.occluders[0], width: -2 }] } }), /occluder/);
 });
 
 test('the preview flash control can hide a flash while retaining other layers', () => {

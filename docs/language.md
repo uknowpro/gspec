@@ -114,6 +114,8 @@ A `visual=flash` cue can use `flashShape=directional` with `direction` or a rela
 
 Set `layer` to order foreground and background effects. `parallax=0%` keeps a cue in screen space during the authored camera movement, `100%` follows the world, and intermediate values move at a fraction of the camera pan and zoom. Use `visual=light` for a broad light contribution behind other effects.
 
+The scene can supply foreground rectangles with their own `layer` and `parallax`. A rectangle masks motion and effects on lower layers. Composite the exported PNG over your foreground artwork to see the same relationship in the game. [Load Test](../examples/load_test.gspec)
+
 ## Sprite, audio, and game bindings
 
 | Controls | Examples |

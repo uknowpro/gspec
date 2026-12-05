@@ -214,6 +214,19 @@ async function verifyMotion(window) {
         }
       };
       const picker = get('example-picker');
+      const { parseSpec } = await import('/runtime/spec.mjs');
+      const { planTimeline } = await import('/runtime/timeline.mjs');
+      const { drawCueEffects } = await import('/runtime/visuals.mjs');
+      const maskSpec = parseSpec('effect cover {\ntimeline length=200ms\ncue at=0ms visual=veil layer=0\ncue at=80ms visual=veil layer=1\n}');
+      const maskPlan = planTimeline(maskSpec, { width: 40, height: 20, occluders: [
+        { x: 8, y: 0, width: 14, height: 20 }, { x: 17, y: 0, width: 9, height: 20 },
+      ] });
+      const maskCanvas = new OffscreenCanvas(40, 20);
+      const alphaAt = (x) => maskCanvas.getContext('2d').getImageData(x, 10, 1, 1).data[3];
+      drawCueEffects(maskCanvas, maskPlan, 20, { transparent: true });
+      if (!alphaAt(4) || alphaAt(19) || !alphaAt(30)) throw new Error('Overlapping rectangles should mask the lower layer.');
+      drawCueEffects(maskCanvas, maskPlan, 100, { transparent: true });
+      if (!alphaAt(19)) throw new Error('The layer in front of the mask should stay visible.');
       select('example-picker', 'inspection_cycle');
       await waitFor(() => get('filename').textContent === 'inspection_cycle.gspec' && !get('export-assets').disabled, 'open the inspection motion graph');
       get('game-event-input').value = JSON.stringify({ motionSignals: [{ at: 300, event: 'approach', speed: 60 }] });
