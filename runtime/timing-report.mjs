@@ -18,6 +18,9 @@ export function timingReport(plan, { spriteClips = {}, audioAssets = new Map() }
     }
   }
   for (const { state, start, end } of plan.states ?? []) rows.push({ type: 'state', name: state, start, end, x: '', y: '' });
+  for (const { sourceIndex, time, x, y } of plan.cameraTrack ?? []) {
+    if (sourceIndex !== undefined) rows.push({ type: 'camera', name: String(sourceIndex + 1), start: time, end: time, x, y });
+  }
   for (const event of plan.events) {
     const { name, id, time, x, y } = event;
     if (event.visual !== 'none') rows.push({ type: 'visual', name: name ?? id, start: time,

@@ -32,6 +32,12 @@ async function verifyEditor(window) {
       if (get('timeline-panel').getBoundingClientRect().bottom > innerHeight || !get('layer-panel').open) {
         throw new Error('Timeline should remain reachable with the inspector open.');
       }
+      const reset = get('layer-tracks').querySelector('button[data-cue][title^="reset"]');
+      const resetLanes = [...get('layer-tracks').querySelectorAll('.lane-region[data-cue="' + reset.dataset.cue + '"]')];
+      if (resetLanes.length !== 2 || !resetLanes.some((lane) => lane.title.includes('시각 · 735'))
+        || !resetLanes.some((lane) => lane.title.includes('효과음 · 747'))) throw new Error('A delayed mixed cue needs separate visual and sound tracks.');
+      resetLanes.find((lane) => lane.dataset.kind === 'audio').click();
+      if (Math.abs(Number(get('scrub').value) - .747) > .001) throw new Error('Sound seek did not use the delayed start.');
       const collision = [...get('layer-list').querySelectorAll('button')].find((button) => button.textContent === 'stone_crack');
       collision.click();
       if (get('layer-tracks').querySelector('[aria-pressed="true"]').dataset.cue !== collision.dataset.cue) throw new Error('Layer selection did not reach the timeline.');
@@ -165,6 +171,25 @@ async function verifyMotion(window) {
         }
       };
       const picker = get('example-picker');
+      picker.value = 'pressure_front';
+      picker.dispatchEvent(new Event('change'));
+      await waitFor(() => get('filename').textContent === 'pressure_front.gspec' && !get('export-assets').disabled, 'open the camera sample');
+      const cameraKey = get('layer-tracks').querySelector('.camera-marker[title$="990 ms"]');
+      cameraKey.click();
+      if (get('camera-key-name').value !== '키 3 · @arrival') throw new Error('The camera track did not select the authored key.');
+      const cameraForm = get('edit-camera-time');
+      cameraForm.elements.time.value = '1010';
+      cameraForm.requestSubmit();
+      if (!get('source').value.match(/camera sync=@arrival [^\n]*offset=20ms/) || Number(get('scrub').value) !== 1.01) {
+        throw new Error('Moving a camera key should preserve its marker binding.');
+      }
+      get('undo-source').click();
+      if (!get('layer-tracks').querySelector('.camera-marker[title$="990 ms"]')) throw new Error('Camera time edit could not be undone.');
+      get('timeline-marker-snap').checked = true;
+      get('timeline-position').value = '1004';
+      get('timeline-position').dispatchEvent(new Event('change'));
+      if (Number(get('scrub').value) !== .99) throw new Error('The playhead did not snap to the arrival marker.');
+      get('timeline-marker-snap').checked = false;
       picker.value = 'signal_relay';
       picker.dispatchEvent(new Event('change'));
       await waitFor(() => get('filename').textContent === 'signal_relay.gspec' && !get('export-assets').disabled, 'open the original sample');

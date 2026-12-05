@@ -54,3 +54,17 @@ export function stepFrame(seconds, direction, duration, fps = 60) {
   const frame = Math.round(seconds * fps) + direction;
   return Math.min(duration, Math.max(0, frame / fps));
 }
+
+export function snapPlayhead(seconds, duration, { frame = false, markerTimes = [] } = {}) {
+  let nearest;
+  let distance = 0.02;
+  for (const time of markerTimes) {
+    const difference = Math.abs(time - seconds);
+    if (difference < distance) {
+      nearest = time;
+      distance = difference;
+    }
+  }
+  const position = nearest ?? (frame ? Math.round(seconds * 60) / 60 : seconds);
+  return Math.min(duration, Math.max(0, position));
+}

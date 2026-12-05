@@ -5,8 +5,8 @@ const neutral = { time: 0, x: 0, y: 0, scale: 100, color: '#FFFFFF', opacity: 0,
 
 export function planCamera(keys, markers) {
   if (!keys?.length) return undefined;
-  const planned = keys.map(({ at, sync, offset, x, y, scale, color, opacity, ease }) => ({
-    time: sync ? markers.get(sync.slice(1)) + offset : at, x, y, scale, color, opacity, ease,
+  const planned = keys.map(({ at, sync, offset, x, y, scale, color, opacity, ease }, sourceIndex) => ({
+    sourceIndex, time: sync ? markers.get(sync.slice(1)) + offset : at, x, y, scale, color, opacity, ease,
   })).sort((a, b) => a.time - b.time);
   return planned[0].time ? [neutral, ...planned] : planned;
 }

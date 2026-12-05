@@ -91,6 +91,8 @@ Set `onState=scan` on a cue, variant cue, zone, or impact to schedule its `at` f
 
 Wide cues can target a `sector`, `box`, or `polygon`. A sector uses `spread`, `direction`, and `cone`. A box uses `areaWidth`, `areaHeight`, and `direction`. A polygon uses `outline=0:0,40:0,40:10,10:10,10:40,0:40` with local pixel coordinates in perimeter order, and can rotate with `direction`. All three shapes can use a named scene `anchor`. Camera keys move the preview and are available in runtime JSON. The editor respects the system motion preference for camera effects. Its independent flash slider changes how `visual=flash` cues appear in preview. [Pressure Front](../examples/pressure_front.gspec)
 
+The editor shows motion, camera, visual, and sound tracks. A mixed cue uses separate visual and sound tracks so its audio delay is visible. Choose a camera key on its track to edit its time. Moving a marker-bound camera key adjusts its offset from the marker. When marker snapping is enabled, seeking within 20 ms of a marker lands on that marker before applying frame snapping.
+
 Set `layer` to order foreground and background effects. `parallax=0%` keeps a cue in screen space during the authored camera movement, `100%` follows the world, and intermediate values move at a fraction of the camera pan and zoom. Use `visual=light` for a broad light contribution behind other effects.
 
 ## Sprite, audio, and game bindings

@@ -191,15 +191,15 @@ summary { min-height: 27px; align-content: center; }
 .lane-region, .lane-marker { position: absolute; top: 0; bottom: 0; min-width: 28px; height: 100%; padding: 0; border: 0; border-radius: 3px; background: transparent; }
 .lane-region::after, .lane-marker::after { content: ''; position: absolute; inset: 5px 0; border-left: 2px solid #d6c3ff; border-radius: 3px; background: #7656aa9e; }
 .lane-region[data-kind="audio"]::after { border-color: #a0e6cb; background: #387d65a0; }
-.lane-region[data-kind="mixed"]::after { background: linear-gradient(#7656aabf 49%, #387d65bd 50%); }
 .lane-marker::after { inset: 6px auto 6px 12px; border-color: #ffba80; background: #9c694a9c; }
 .pose-marker::after { inset: 9px auto 9px 10px; width: 8px; border: 0; background: #86ded1; transform: rotate(45deg); }
+.camera-marker::after { inset: 8px auto 8px 9px; width: 10px; border: 0; background: #92b8fa; }
 .lane-region[aria-pressed="true"]::after, .lane-marker:hover::after { border-color: #ffe1a8; box-shadow: inset 0 0 0 1px #ffe1a8; }
 .lane-region:focus-visible, .lane-marker:focus-visible { outline-offset: -2px; }
 .lane-track[data-inactive] { opacity: .55; }
 .lane-segment { position: absolute; inset-block: 5px; border-inline-start: 1px solid #d7d0ec; pointer-events: none; }
 .lane-segment.inactive { background: repeating-linear-gradient(135deg, #171723c0 0 4px, #6c657d90 4px 6px); }
-.track-label i { height: 5px; width: 5px; border-radius: 50%; }
+.track-label i { height: 5px; flex: 0 0 5px; border-radius: 50%; }
 .effect-dot { background: #bc9afa; }
 .sound-dot { background: #83d9b4; }
 .marker-dot { background: #ffba80; }

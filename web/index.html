@@ -269,6 +269,15 @@
             <output id="motion-marker-status" role="status"></output>
           </form>
         </details>
+        <details class="effect-inspector" id="camera-editor" hidden>
+          <summary>카메라 키</summary>
+          <form id="edit-camera-time" class="inspector-settings">
+            <output id="camera-key-name"></output>
+            <label>시간 (ms) <input name="time" type="number" min="0" step="any" required></label>
+            <button class="button outline compact" type="submit">시간 적용</button>
+            <output id="camera-time-status" role="status"></output>
+          </form>
+        </details>
         <details class="effect-inspector" id="audio-buses" hidden>
           <summary>오디오 그룹 믹스</summary>
           <p class="effect-metrics">그룹별 단독 피크</p>
@@ -340,6 +349,7 @@
               <label>시간 (ms) <input id="timeline-position" type="number" min="0" value="0" disabled></label>
               <label>확대 <select id="timeline-zoom"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
               <label><input id="timeline-snap" type="checkbox"> 프레임 스냅</label>
+              <label><input id="timeline-marker-snap" type="checkbox"> 마커 스냅</label>
             </div>
           </div>
           <div class="timeline-scroll" id="timeline-scroll" tabindex="0" aria-label="타임라인 트랙">

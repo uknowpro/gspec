@@ -18,27 +18,29 @@ export function setCueSelection(container, index) {
   }
 }
 
-export function drawLayerTracks({ tracks, markers, cues, timeline, duration, selection, sprites, audioAssets, onCue, seek, onMarker }) {
+export function drawLayerTracks({ tracks, markers, cues, timeline, duration, selection, sprites, audioAssets, onCue, seek, onMarker, onCamera }) {
   tracks.replaceChildren();
   markers.replaceChildren();
-  if (!timeline || !duration) return;
+  if (!timeline || !duration) return [];
   const percent = (milliseconds) => Math.min(100, Math.max(0, milliseconds / 10 / duration));
   const layers = new Map();
   for (const event of timeline.events) {
     const index = Number(event.id.split(':', 1)[0]);
     const sound = eventAudioDuration(event, audioAssets, timeline);
     const visual = event.visual === 'none' ? 0 : event.visualDuration ?? event.activeFor;
-    if (!sound && !visual) continue;
-    const delay = sound ? event.delay ?? 0 : 0;
-    const start = event.time + (visual ? 0 : delay);
-    const end = event.time + Math.max(visual, sound + delay);
-    if (!layers.has(index)) layers.set(index, new Map());
-    const visits = layers.get(index);
-    const lane = visits.get(event.stateStart);
-    if (lane) {
-      lane.start = Math.min(start, lane.start);
-      lane.end = Math.max(end, lane.end);
-    } else visits.set(event.stateStart, { start, end, time: event.time, segments: event.segments });
+    for (const [kind, length, delay] of [['visual', visual, 0], ['audio', sound, event.delay ?? 0]]) {
+      if (!length) continue;
+      const start = event.time + delay;
+      const end = start + length;
+      const id = `${index}:${kind}`;
+      if (!layers.has(id)) layers.set(id, new Map());
+      const visits = layers.get(id);
+      const lane = visits.get(event.stateStart);
+      if (lane) {
+        lane.start = Math.min(start, lane.start);
+        lane.end = Math.max(end, lane.end);
+      } else visits.set(event.stateStart, { start, end, time: event.time, segments: event.segments });
+    }
   }
   const rows = document.createDocumentFragment();
   for (const motion of timeline.motions ?? []) {
@@ -59,53 +61,88 @@ export function drawLayerTracks({ tracks, markers, cues, timeline, duration, sel
     }
     rows.append(label, track);
   }
-  for (const [index, cue] of cues.entries()) {
-    const name = cueName(cue, index);
-    const visits = layers.get(index);
+  if (timeline.cameraTrack?.length) {
     const label = document.createElement('span');
     label.className = 'track-label';
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'button subtle compact';
-    button.dataset.cue = index;
-    button.textContent = name;
-    button.title = visits ? name : `${name} · 현재 입력에서 실행되지 않음`;
-    button.addEventListener('click', (event) => onCue(index, !event.shiftKey, event.shiftKey));
-    label.append(button);
+    label.textContent = '카메라';
     const track = document.createElement('div');
     track.className = 'track lane-track';
-    track.toggleAttribute('data-inactive', !visits);
-    for (const [stateStart, lane] of visits ?? []) {
-      if (lane.start >= duration * 1000) continue;
-      const region = document.createElement('button');
-      region.type = 'button';
-      region.className = 'lane-region';
-      region.dataset.cue = index;
-      region.dataset.kind = cueKind(cue);
-      region.style.left = `min(${percent(lane.start)}%, calc(100% - 28px))`;
-      region.style.width = `${percent(lane.end) - percent(lane.start)}%`;
-      const end = Math.min(duration * 1000, lane.end);
-      const range = `${Math.round(lane.start)}–${Math.round(end)} ms`;
-      region.title = `${name} · ${range}`;
-      region.setAttribute('aria-label', region.title);
-      region.addEventListener('click', (event) => {
-        onCue(index, stateStart === undefined && !event.shiftKey, event.shiftKey);
-        if (stateStart !== undefined && !event.shiftKey) seek(lane.time / 1000, false);
-      });
-      track.append(region);
-      for (const { at, length, active } of lane.segments ?? []) {
-        const rangeStart = lane.time + at;
-        if (rangeStart >= lane.end) continue;
-        const segment = document.createElement('span');
-        segment.className = 'lane-segment';
-        segment.classList.toggle('inactive', !active);
-        segment.style.left = `${percent(rangeStart)}%`;
-        segment.style.width = `${percent(Math.min(lane.end, rangeStart + length)) - percent(rangeStart)}%`;
-        segment.setAttribute('aria-hidden', 'true');
-        track.append(segment);
-      }
+    for (const { sourceIndex, time } of timeline.cameraTrack) {
+      if (sourceIndex === undefined) continue;
+      const key = document.createElement('button');
+      key.className = 'lane-marker camera-marker';
+      key.type = 'button';
+      key.style.left = `clamp(0px, calc(${percent(time)}% - 14px), calc(100% - 28px))`;
+      key.title = `카메라 키 ${sourceIndex + 1} · ${Math.round(time)} ms`;
+      key.setAttribute('aria-label', key.title);
+      key.addEventListener('click', () => onCamera(sourceIndex, time / 1000));
+      track.append(key);
     }
     rows.append(label, track);
+  }
+  for (const [index, cue] of cues.entries()) {
+    const name = cueName(cue, index);
+    const kind = cueKind(cue);
+    for (const channel of kind === 'mixed' ? ['visual', 'audio'] : [kind]) {
+      const visits = layers.get(`${index}:${channel}`);
+      const label = document.createElement('span');
+      label.className = 'track-label';
+      const channelName = channel === 'visual' ? '시각' : channel === 'audio' ? '효과음' : '';
+      if (channelName) {
+        const dot = document.createElement('i');
+        dot.className = channel === 'visual' ? 'effect-dot' : 'sound-dot';
+        dot.setAttribute('aria-hidden', 'true');
+        label.append(dot);
+      }
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'button subtle compact';
+      button.dataset.cue = index;
+      button.textContent = name;
+      const title = channelName ? `${name} · ${channelName}` : name;
+      button.title = visits ? title : `${title} · 현재 입력에서 실행되지 않음`;
+      button.setAttribute('aria-label', button.title);
+      button.addEventListener('click', (event) => {
+        onCue(index, false, event.shiftKey);
+        const first = visits?.values().next().value;
+        if (!event.shiftKey && first) seek(first.start / 1000, false);
+      });
+      label.append(button);
+      const track = document.createElement('div');
+      track.className = 'track lane-track';
+      track.toggleAttribute('data-inactive', !visits);
+      for (const lane of visits?.values() ?? []) {
+        if (lane.start >= duration * 1000) continue;
+        const region = document.createElement('button');
+        region.type = 'button';
+        region.className = 'lane-region';
+        region.dataset.cue = index;
+        region.dataset.kind = channel;
+        region.style.left = `min(${percent(lane.start)}%, calc(100% - 28px))`;
+        region.style.width = `${percent(lane.end) - percent(lane.start)}%`;
+        const end = Math.min(duration * 1000, lane.end);
+        region.title = `${title} · ${Math.round(lane.start)}–${Math.round(end)} ms`;
+        region.setAttribute('aria-label', region.title);
+        region.addEventListener('click', (event) => {
+          onCue(index, false, event.shiftKey);
+          if (!event.shiftKey) seek(lane.start / 1000, false);
+        });
+        track.append(region);
+        for (const { at, length, active } of lane.segments ?? []) {
+          const start = Math.max(lane.start, lane.time + at);
+          const end = Math.min(lane.end, lane.time + at + length);
+          if (start >= end) continue;
+          const segment = document.createElement('span');
+          segment.className = 'lane-segment';
+          segment.classList.toggle('inactive', !active);
+          segment.style.left = `${percent(start)}%`;
+          segment.style.width = `${percent(end) - percent(start)}%`;
+          segment.setAttribute('aria-hidden', 'true');
+          track.append(segment);
+        }
+      }
+      rows.append(label, track);
+    }
   }
   tracks.append(rows);
   setCueSelection(tracks, selection);
@@ -124,4 +161,5 @@ export function drawLayerTracks({ tracks, markers, cues, timeline, duration, sel
     });
     markers.append(marker);
   }
+  return events.map(({ timeMs }) => timeMs / 1000);
 }

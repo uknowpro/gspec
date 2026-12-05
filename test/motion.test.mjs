@@ -261,6 +261,9 @@ test('wide-area samples stay within their oriented shapes and camera keys align 
   assert.equal(cameraAt(plan, 990).scale, 118);
   assert.equal(cameraAt(plan, 990).x, 34);
   assert.equal(cameraAt(plan, 2800).opacity, 0);
+  const shifted = parseSpec((await readFile(file, 'utf8')).replace('marker name=arrival at=990ms', 'marker name=arrival at=1010ms'));
+  const row = timingReport(planRuntime(serializeRuntime(shifted))).find(({ type, name }) => type === 'camera' && name === '3');
+  assert.deepEqual(row, { type: 'camera', name: '3', start: 1010, end: 1010, x: 34, y: -3 });
 });
 
 test('concave emission outlines exclude their notch and reject crossing edges', () => {

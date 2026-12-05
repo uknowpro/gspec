@@ -6,7 +6,7 @@ import { projectEditor } from './project-ui.mjs';
 import { planTimeline } from '../runtime/timeline.mjs';
 import { drawCueEffects } from '../runtime/visuals.mjs';
 import { decodePCM16Wav, mixTimelineChannels } from '../runtime/audio.mjs';
-import { completionAt, insertStatement, offsetAt, setFirstColor, statementNames, stepFrame, writeStatementSetting } from './editor-tools.mjs';
+import { completionAt, insertStatement, offsetAt, setFirstColor, snapPlayhead, statementNames, stepFrame, writeStatementSetting } from './editor-tools.mjs';
 import { cueFields, keyProperties, materials, variantCues } from '../runtime/spec.mjs';
 import { exportEffect, layoutFrames } from './export-assets.mjs';
 import { runtimeMarkers, serializeRuntime } from '../runtime/runtime.mjs';
@@ -89,6 +89,8 @@ let valid = false;
 let origin = defaultOrigin;
 let position = 0;
 let duration = 0;
+let markerSnapTimes = [];
+let selectedCameraIndex;
 let playing = false;
 let run = 0;
 let animation;
@@ -473,7 +475,7 @@ function updateTimeline() {
     return marker;
   });
   get('cue-markers').replaceChildren(...marks);
-  drawLayerTracks({ tracks: get('layer-tracks'), markers: get('marker-track'), cues: effect ? variantCues(effect, activeVariant) : [],
+  markerSnapTimes = drawLayerTracks({ tracks: get('layer-tracks'), markers: get('marker-track'), cues: effect ? variantCues(effect, activeVariant) : [],
     timeline, duration, selection: cueSelection, sprites: spriteClipMap(spriteAssets), audioAssets, onCue: selectCue, seek: seekTime,
     onMarker(name, time) {
       get('motion-markers').open = true;
@@ -481,7 +483,15 @@ function updateTimeline() {
       showMarkerTime();
       seekTime(time, false);
     },
+    onCamera(index, time) {
+      selectedCameraIndex = index;
+      get('camera-editor').open = true;
+      get('camera-time-status').value = '';
+      showCameraTime();
+      seekTime(time, false);
+    },
   });
+  showCameraTime();
   drawWaveform();
   render();
 }
@@ -642,6 +652,7 @@ function updateControls() {
   get('redo-source').disabled = !editHistory.canRedo();
   get('save-timing').hidden = !timeline;
   get('save-timing').disabled = !valid || preparingAudio || preparingSprites;
+  get('camera-editor').hidden = !valid || !effect?.cameraKeys?.[selectedCameraIndex];
   get('timeline-edit').hidden = !valid || !effect?.cues?.length || activeVariant !== 'base';
   get('cue-count').value = `${cueSelection.size}개 선택`;
   get('loop-preview').disabled = !valid;
@@ -926,6 +937,7 @@ function compile(newDocument = false) {
     if (changed) {
       inputValues = {};
       selectedCue = 0;
+      selectedCameraIndex = undefined;
       cueSelection.clear();
       cueSelection.add(0);
       soloCue = undefined;
@@ -1006,11 +1018,14 @@ function loopEnabled() {
   return previewLoop ?? Boolean(timeline?.loop);
 }
 
-function seekTime(seconds, snap = get('timeline-snap').checked) {
+function seekTime(seconds, snap = true) {
   if (!valid || !Number.isFinite(seconds)) return;
   stopPlayback();
   startAtBeginning = false;
-  position = Math.max(0, Math.min(duration, snap ? Math.round(seconds * 60) / 60 : seconds));
+  position = snapPlayhead(seconds, duration, {
+    frame: snap && get('timeline-snap').checked,
+    markerTimes: snap && get('timeline-marker-snap').checked ? markerSnapTimes : [],
+  });
   updateControls();
   render();
 }
@@ -1316,6 +1331,35 @@ get('edit-motion-marker').addEventListener('submit', (event) => {
     get('motion-marker-status').value = `${marker.name} · ${time}ms 적용`;
   } catch (error) {
     get('motion-marker-status').value = error.message;
+  }
+});
+function showCameraTime() {
+  const key = timeline?.cameraTrack?.find(({ sourceIndex }) => sourceIndex !== undefined && sourceIndex === selectedCameraIndex);
+  if (!key) return;
+  const authored = effect.cameraKeys[selectedCameraIndex];
+  const label = `키 ${selectedCameraIndex + 1}`;
+  get('camera-key-name').value = authored.sync ? `${label} · ${authored.sync}` : label;
+  const input = get('edit-camera-time').elements.time;
+  input.max = String(timeline.duration);
+  input.value = key.time;
+}
+get('edit-camera-time').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const key = effect?.cameraKeys?.[selectedCameraIndex];
+  const time = event.currentTarget.elements.time.valueAsNumber;
+  if (!valid || !key || !Number.isFinite(time)) return;
+  const marker = key.sync && effect.markers.find(({ name }) => name === key.sync.slice(1));
+  const value = marker ? Math.round((time - marker.at) * 1e6) / 1e6 : time;
+  const next = writeStatementSetting(source.value, key.line, marker ? 'offset' : 'at', `${value}ms`);
+  const status = get('camera-time-status');
+  try {
+    parseSpec(next);
+    source.value = next;
+    source.dispatchEvent(new Event('input'));
+    seekTime(time / 1000, false);
+    status.value = `${time}ms 적용`;
+  } catch (error) {
+    status.value = error.message;
   }
 });
 get('edit-cue-time').addEventListener('submit', (event) => {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { completionAt, offsetAt, setFirstColor, stepFrame } from '../web/editor-tools.mjs';
+import { completionAt, offsetAt, setFirstColor, snapPlayhead, stepFrame } from '../web/editor-tools.mjs';
 
 test('locates diagnostic columns and completes command positions', () => {
   assert.equal(offsetAt('effect x {\n  cue at=0ms\n}', 2, 7), 17);
@@ -14,6 +14,13 @@ test('keeps comments and unrelated colors when editing the first effect color', 
   assert.equal(stepFrame(0, -1, 1), 0);
   assert.equal(stepFrame(0.2, 1, 1), 13 / 60);
   assert.equal(stepFrame(1, 1, 1), 1);
+});
+
+test('a nearby marker takes precedence over the frame grid while distant seeks use the enabled grid', () => {
+  assert.equal(snapPlayhead(0.972, 2, { frame: true, markerTimes: [0.95, 0.99] }), 0.99);
+  assert.equal(snapPlayhead(0.74, 2, { frame: true, markerTimes: [0.99] }), 44 / 60);
+  assert.equal(snapPlayhead(0.74, 2, { markerTimes: [0.99] }), 0.74);
+  assert.equal(snapPlayhead(2.03, 2), 2);
 });
 import { writeStatementSetting } from '../web/editor-tools.mjs';
 
