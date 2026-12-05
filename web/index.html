@@ -205,16 +205,17 @@
           <summary>참고 영상</summary>
           <div class="reference-controls">
             <label>로컬 동영상 <input type="file" accept="video/*" data-reference-file></label>
+            <label>프레임 시간 JSON <input type="file" accept="application/json,.json" data-reference-frame-file disabled></label>
             <video data-reference-video controls muted playsinline hidden></video>
             <div class="inspector-settings">
               <label>소스 FPS <input type="number" min="1" max="240" step="any" value="60" data-reference-fps required></label>
-              <label>시간 (ms) <input type="number" min="0" step="1" data-reference-position></label>
+              <label>시간 (ms) <input type="number" min="0" step="any" data-reference-position></label>
               <button class="button subtle compact" type="button" data-reference-previous>이전 프레임</button>
               <button class="button subtle compact" type="button" data-reference-next>다음 프레임</button>
               <label><input type="checkbox" data-reference-follow> GSpec과 재생</label>
               <label>동기 오프셋 (ms) <input type="number" value="0" data-reference-offset></label>
               <label>메모 <input type="text" maxlength="160" data-reference-note></label>
-              <label>끝 시간 (ms) <input type="number" min="0" step="1" data-reference-end></label>
+              <label>끝 시간 (ms) <input type="number" min="0" step="any" data-reference-end></label>
               <label>X (px) <input type="number" min="0" step="any" data-reference-x></label>
               <label>Y (px) <input type="number" min="0" step="any" data-reference-y></label>
               <label>근거 <select data-reference-evidence><option value="observed">관찰</option><option value="estimated">추정</option></select></label>

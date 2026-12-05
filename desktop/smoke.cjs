@@ -217,6 +217,38 @@ async function verifyMotion(window) {
         }
       };
       const picker = get('example-picker');
+      const { referenceVideo } = await import('/web/reference-video.mjs');
+      const referencePanel = document.querySelector('[data-reference-video]').closest('details').cloneNode(true);
+      const ref = (key) => referencePanel.querySelector('[data-reference-' + key + ']');
+      const video = ref('video');
+      Object.defineProperties(video, { currentTime: { value: 0, writable: true }, readyState: { value: 2 }, duration: { value: .4 } });
+      let notesCSV;
+      referenceVideo(referencePanel, (value) => { notesCSV = value; });
+      const loadReferenceFile = (control, file) => {
+        const transfer = new DataTransfer();
+        transfer.items.add(file);
+        control.files = transfer.files;
+        control.dispatchEvent(new Event('change'));
+      };
+      loadReferenceFile(ref('file'), new File([''], 'timing-fixture.webm', { type: 'video/webm' }));
+      video.dispatchEvent(new Event('loadedmetadata'));
+      loadReferenceFile(ref('frame-file'), new File([JSON.stringify({ source: 'timing-fixture.webm', frameTimesMs: [0, 20.5, 166.7, 181] })],
+        'timing-fixture.frames.json', { type: 'application/json' }));
+      await waitFor(() => ref('fps').disabled, 'loading irregular reference frame times');
+      ref('next').click();
+      if (ref('position').valueAsNumber !== 20.5) throw new Error('Reference should step to the first irregular frame.');
+      ref('next').click();
+      if (ref('position').valueAsNumber !== 166.7) throw new Error('Reference should skip the variable interval in one step.');
+      ref('previous').click();
+      if (ref('position').valueAsNumber !== 20.5) throw new Error('Reference should step to the same frame in reverse.');
+      ref('note').value = 'Irregular frame';
+      ref('mark').click();
+      ref('export').click();
+      if (!notesCSV.includes('evidence,note,frame') || !notesCSV.includes('"20.5"') || !notesCSV.includes('"Irregular frame","2"')) {
+        throw new Error('The reference note must retain its indexed frame and fractional time.');
+      }
+      ref('file').value = '';
+      ref('file').dispatchEvent(new Event('change'));
       const { parseSpec } = await import('/runtime/spec.mjs');
       const { planTimeline } = await import('/runtime/timeline.mjs');
       const { drawCueEffects } = await import('/runtime/visuals.mjs');
