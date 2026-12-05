@@ -1,6 +1,6 @@
 # Motion authoring roadmap
 
-Katana ZERO motivates the timing questions. GSpec verifies its own answers with an original maintenance-drone scene and reusable authoring features. The code-first review uses the installed package, public developer descriptions, and reproducible GSpec tests.
+Katana ZERO motivates the timing questions. GSpec verifies its own answers with an original maintenance-drone scene and reusable authoring features. The review uses the installed package, publisher footage, and reproducible GSpec tests.
 
 ## Reference evidence
 
@@ -77,11 +77,32 @@ The player time-manipulation check has two direct calls to the basic sound routi
 
 Askiisoft describes close, fast action and acrobatic combat. Devolver identifies dashing, dodging, deflection, and time manipulation. Both are evidence of supported interactions. Windup, recovery, input delay, hit window, time scale, camera latency, and audio offsets remain unmeasured for this build. The demo timings are GSpec test parameters. [Askiisoft](https://askiisoft.com/games/) · [Devolver Digital](https://www.devolverdigital.com/games/katana-zero)
 
+## Published video observations
+
+The publisher's 2019 launch trailer supplies edited footage with its own presentation timeline. The Steam H.264 rendition has 2,584 frames at 640 × 360, spaced at 1/30 second from 0 to 86.100 seconds. Decoding and comparing adjacent frames after downsampling to 160 × 90 found 92 pixel-identical pairs across the whole trailer, including title cards. The original capture rate, game input, and exact game build used in the trailer remain unknown. Frame numbers below are zero-based. [Devolver launch trailer](https://www.youtube.com/watch?v=-MvvmPKGEHA) · [Steam rendition manifest](https://video.fastly.steamstatic.com/store_trailers/460950/218947/bba8c4e016866bae99d0059e424a63997092ec6d/1750533916/dash_h264.mpd)
+
+| Shot | Timecode and frames | Observed in the delivered video |
+| --- | --- | --- |
+| Street run | 11.100–12.767 s, 333–383 | Registering the upper façade gives a 3 px rightward shift per frame. The runner's yellow accent stays between x=297.8 and 313.5 on the 640 px frame. This records one steady tracking span. |
+| Diagonal attack | 15.733–16.133 s, 472–484 | The first cyan cluster appears at frame 473 with an 86 × 45 px bounding box and a principal axis angled 24.6° above horizontal. The selection peaks at 1,059 pixels on frame 475, about 0.46% of the picture. By frame 484 the cluster has cleared. |
+| Corridor projectile | 31.867–32.033 s, 956–961 | The first visible muzzle flash and yellow streak share frame 956. The streak spans 46, 59, 77, 66, and 69 px over frames 956–960. The flash near the runner is visible at frame 961, five presentation frame intervals after the muzzle flash. |
+
+The tracked runner's yellow accent has a median contrast of 1.90:1 across the 51 street frames. The background estimate averages samples 36 pixels to the left and right at the same height. The diagonal measurement selects bright cyan pixels in the attack region and uses the preceding frame at the same coordinates to estimate background luminance. The median ratio at onset is 6.71:1. The projectile measurement follows the longest predominantly yellow horizontal run in the firing lane, allowing gaps of two pixels. Its median contrast against the rows three pixels above and below ranges from 2.14:1 to 2.93:1 in frames 956–960. These are measurements of the compressed trailer image. The edited footage establishes visible intervals and screen-space composition. Input response, hitbox timing, and game-world speeds require separate evidence.
+
+The separate Steam release-date trailer has 1,861 frames at 640 × 360 and 30 FPS. Its corridor sequence shows a first approach, rewind distortion, and a second approach through the same room. The distortion starts at frame 750 (25.000 s), and the room is visibly clear again by frame 785 (26.167 s), 35 presentation frame intervals later. The clip shows the visual reset and another attempt. The time at which player control returns and the repeatability of that interval remain open. [Release-date trailer rendition](https://video.fastly.steamstatic.com/store_trailers/460950/89164/9027144027cd307c0a2d80be7dc4951a71300fb0/1750533833/dash_h264.mpd)
+
+The concatenated video streams, each built from H.264 initialization and media segments for representation 3 in segment order, have these SHA-256 digests.
+
+| Steam trailer | Stream SHA-256 |
+| --- | --- |
+| Launch trailer, 218947 | `f79897fc0c87b766fdda56f73cbb9aebbd8266f0ae0e2b094536477f2a8046` |
+| Release-date trailer, 89164 | `409f16e63cad95429ae807914c6ce9bab8f51de3a96c67c861f81a0cd4d35265` |
+
 ## Verification ledger
 
 | Stage | Work | Evidence |
 | --- | --- | --- |
-| 01 | Reference inventory and timing evidence | Package inventory, script IDs, code pointers, and stored sprite counts and rates recorded. Runtime timing remains open. |
+| 01 | Reference inventory and timing evidence | Package inventory, script IDs, and stored sprite rates recorded alongside the launch trailer's presentation timecodes and frame cadence. Input timing remains open. |
 | 02–03 | Ground movement, jumps, landing, and dashes | Static entry, loop, exit, roll, and jump assets identified. Actual state durations and displacement remain open. |
 | 04–06 | Contact, defense, recoil, and failure | Signal Relay couples contact timing to pose, visuals, sound, and hit stop. Recovery Drill tests repeated defense, recoil, power loss, reset, and success with state-relative cues. Reference timing remains open. |
 | 07–10 | Pixel motion, time, camera, and sound review | Existing sprite, hit stop, camera, and audio code inspected. Reference timing pending. |
@@ -133,15 +154,15 @@ The five columns follow each stage's original item order. **Verified** means the
 
 | Stage | Item 1 | Item 2 | Item 3 | Item 4 | Item 5 |
 | --- | --- | --- | --- | --- | --- |
-| 01 Reference method | Partial · Build and hashes recorded, scene timecodes open | Partial · Asset frame rates recorded, capture cadence open | Open · Repeated trials | Open · Input latency | Verified · Static values and unmeasured runtime values labeled |
+| 01 Reference method | Verified · Installed build hashes and publisher footage sources with scene timecodes | Partial · Delivered 30 FPS and repeated frames measured, original capture cadence open | Partial · A filmed retry in the same room, controlled repeated trials open | Open · Input latency | Verified · Static, delivered-video, and unmeasured runtime values labeled |
 | 02 Ground motion | Partial · Run entry clip and frame count | Open · Acceleration and braking displacement | Partial · Run exit clip and rate | Open · Left/right turn timing | Partial · Pivot-aligned contact row measured, world foot placement open |
 | 03 Jumps and mobility | Partial · Jump clip and input dispatch | Open · Ascent, apex, and descent timings | Partial · Floor and slope checks | Open · Dash displacement curve | Partial · Ground, airborne, and dodge trail paths plus trail lifecycle events |
-| 04 Attack and chaining | Partial · Slash effect has five stored cels, action phases open | Partial · Momentum call | Partial · Separate art and mask dimensions, angle and screen coverage open | Partial · Attack and contact routines mapped | Partial · Queued attack cue in the executable |
-| 05 Evasion and projectiles | Partial · Separate roll and dodge routines and clip timings | Open · Threat warning onset | Partial · Default projectile and mask dimensions plus procedural line drawing found | Partial · Public deflection description | Open · Near/far warning readability |
-| 06 Recoil and failure | Open · Contact-to-reaction delay | Partial · Hurt and ragdoll routines | Partial · Collision checks in player ragdoll | Partial · Death handler and its visual/audio calls | Open · Restart and control-return timing |
-| 07 Pixel motion | Verified · Pivot-aligned silhouette dimensions and overlap for 96 cels across 13 movement and recovery clips | Partial · Frame counts and stored rates | Partial · Trail calls identified | Partial · Bottom-center origins and texture alignment, runtime jitter open | Open · Character, effect, and background contrast |
+| 04 Attack and chaining | Partial · Slash cels and visible effect boundaries, input windup and recovery open | Partial · Momentum call | Partial · Measured cyan trail angle and coverage for one filmed strike plus asset bounds | Partial · Attack and contact routines mapped | Partial · Queued attack cue in the executable |
+| 05 Evasion and projectiles | Partial · Separate roll and dodge routines and clip timings | Partial · Visible muzzle flash timestamped in trailer, pre-fire warning unverified | Verified · Measured screen-space streak across five decoded frames, with separate sprite and mask dimensions | Partial · Public deflection description | Partial · Streak contrast sampled across travel, visual recognition across distances untested |
+| 06 Recoil and failure | Open · Contact-to-reaction delay | Partial · Hurt and ragdoll routines | Partial · Collision checks in player ragdoll | Partial · Death handler plus first visible rewind distortion in the trailer | Partial · Filmed reset clears within 35 video intervals, controller response open |
+| 07 Pixel motion | Verified · Pivot-aligned silhouette dimensions and overlap for 96 cels across 13 movement and recovery clips | Partial · Frame counts and stored rates | Partial · Trail calls plus filmed cyan trail visibility interval | Partial · Bottom-center origins and texture alignment, runtime jitter open | Verified · Screen-space character accent, flash, and projectile contrast measured against the scene |
 | 08 Time effects | Partial · Time-manipulation routine | Partial · Screen-freeze call arguments | Open · Relative rates by layer | Partial · Separate freeze and camera routines | Open · Hit stop overlapping slowdown |
-| 09 Camera | Partial · View borders and camera object measured, player follow threshold open | Open · Look-ahead | Partial · Directional shake call | Partial · Authored foreground depths and layer speeds measured, runtime parallax open | Partial · Cutscene camera and transition instance creation, before and after framing open |
+| 09 Camera | Partial · View borders and camera object measured, player follow threshold open | Partial · Screen offset measured in one steady tracking shot, directional rule open | Partial · Directional shake call | Partial · Authored foreground depths and layer speeds measured, runtime parallax open | Partial · Cutscene camera and transition instance creation, before and after framing open |
 | 10 Sound | Partial · Animation and sound call relationships | Partial · Material dispatch and measured embedded bounce WAVs | Partial · Distinct sound calls and roll asset lengths | Partial · Engage and release calls and asset lengths measured, pitch and filtering open | Open · Overlap with music |
 | 11 Motion language | Verified · Named motion and sprite | Verified · Per-cel duration | Verified · Named timeline and sprite markers | Verified · Once, loop, hold, ping-pong | Verified · Every bundled spec parses |
 | 12 State conditions | Verified · States and transitions | Verified · Event and speed thresholds | Verified · Multiple interruption windows with tested opening and closing boundaries | Verified · Buffered signals and seekable timeline windows in Inspection Cycle | Verified · Two actors share the motion graph and use separate anchors and seeds |
