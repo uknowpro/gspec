@@ -11,6 +11,7 @@ import { cueFields, keyProperties, materials, variantCues } from './spec.mjs';
 import { exportEffect, layoutFrames } from './export-assets.mjs';
 import { serializeRuntime } from './runtime.mjs';
 import { drawSampleScene, examples, sampleScene } from './samples.mjs';
+import { importSpriteFiles, spritePath, spriteStore } from './sprite-project.mjs';
 
 const get = (id) => document.getElementById(id);
 const source = get('source');
@@ -64,6 +65,28 @@ let previewEvent = '';
 const projectFiles = projectEditor(source, (text) => {
   source.value = text;
   compile();
+});
+const sprites = spriteStore(projectFiles.hasProject);
+
+get('sprite-import').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const output = get('sprite-status');
+  const submit = form.querySelector('button[type=submit]');
+  if (submit.disabled) return;
+  submit.disabled = true;
+  try {
+    const name = form.elements.name.value.trim();
+    const path = spritePath(name);
+    const data = await importSpriteFiles([...form.elements.files.files], { name, fps: Number(form.elements.fps.value) });
+    await sprites.save(path, data);
+    if (!projectFiles.hasProject()) download(JSON.stringify(data), 'application/json', path.split('/').at(-1));
+    output.value = `${path} · ${data.clip.frames.length}프레임`;
+  } catch (error) {
+    output.value = error.message;
+  } finally {
+    submit.disabled = false;
+  }
 });
 
 function setStatus(state, message) {

@@ -126,6 +126,9 @@ export function projectEditor(source, loadSource) {
   });
 
   return {
+    hasProject() {
+      return Boolean(project);
+    },
     async connect() {
       savedSource = source.value;
       markDirty();

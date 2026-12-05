@@ -54,6 +54,16 @@
           <button id="project-save-as" class="button subtle compact" type="button">복사본 저장</button>
           <output id="project-status" role="status"></output>
         </div>
+        <details class="effect-inspector" id="sprite-panel">
+          <summary>스프라이트 가져오기</summary>
+          <form id="sprite-import" class="inspector-settings">
+            <label>이름 <input name="name" maxlength="64" placeholder="blast" required></label>
+            <label>PNG·JSON 파일 <input name="files" type="file" accept=".png,.json" multiple required></label>
+            <label>FPS <input name="fps" type="number" min="1" max="120" value="24" required></label>
+            <button class="button outline compact" type="submit">가져오기</button>
+          </form>
+          <output id="sprite-status" role="status"></output>
+        </details>
         <div class="file-tab"><span class="file-icon" aria-hidden="true"></span><span id="filename">thunder_domain.gspec</span></div>
         <div class="editor">
           <pre class="gutter" id="gutter" aria-hidden="true"></pre>

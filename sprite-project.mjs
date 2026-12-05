@@ -1,0 +1,80 @@
+import { normalizeSprite } from './sprites.mjs';
+
+const packageSize = 32 * 1024 * 1024;
+const numericOrder = new Intl.Collator('en', { numeric: true });
+
+export function spritePath(name) {
+  if (!/^[a-z][\w-]{0,63}$/i.test(name)) throw new Error('Use a sprite name beginning with a letter, with up to 64 letters, digits, hyphens or underscores.');
+  return `sprites/${name}.sprite.json`;
+}
+
+export function validateSpritePackage(data) {
+  if (data?.version !== 1 || !Array.isArray(data.images)) throw new Error('Invalid sprite package version.');
+  const clip = normalizeSprite(data.clip);
+  if (data.images.length !== clip.pages.length || !data.images.every((image) => typeof image === 'string'
+    && image.startsWith('iVBORw0KGgo') && /^[A-Za-z0-9+/]+=*$/.test(image))) throw new Error('Expected a PNG image for every sprite page.');
+  if (clip.pages.reduce((area, page) => area + page.width * page.height, 0) > 32_000_000
+    || data.images.reduce((size, image) => size + image.length, 0) > packageSize) throw new Error('Sprite package is too large.');
+  return { version: 1, clip, images: [...data.images] };
+}
+
+function readPng(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(reader.error);
+    reader.onload = () => resolve(reader.result.slice(reader.result.indexOf(',') + 1));
+    reader.readAsDataURL(file);
+  });
+}
+
+export async function importSpriteFiles(files, { name, fps = 24 } = {}) {
+  spritePath(name);
+  if (!files.length || files.reduce((size, file) => size + file.size, 0) > 23 * 1024 * 1024) throw new Error('Select files under 23 MiB in total.');
+  const manifests = files.filter(({ name }) => /\.json$/i.test(name));
+  if (manifests.length > 1) throw new Error('Select one JSON descriptor at a time.');
+  const metadata = manifests[0] ? JSON.parse(await manifests[0].text()) : null;
+  if (metadata?.clip && metadata?.images) return validateSpritePackage({ ...metadata, clip: { ...metadata.clip, name } });
+  const pngs = files.filter(({ name }) => /\.png$/i.test(name)).sort((a, b) => numericOrder.compare(a.name, b.name));
+  if (!pngs.length || pngs.length > 64 || !Number.isFinite(fps) || fps < 1 || fps > 120) throw new Error('Select up to 64 PNGs at 1–120 FPS.');
+  const matchingFiles = metadata?.pages?.every((page) => page.file) ? metadata.pages.map(({ file }) => pngs.find(({ name }) => name === file)) : pngs;
+  if (matchingFiles.some((file) => !file)) throw new Error('A PNG named by the descriptor is missing.');
+  const pages = [];
+  const images = [];
+  for (const file of matchingFiles) {
+    const bitmap = await createImageBitmap(file);
+    pages.push({ width: bitmap.width, height: bitmap.height });
+    bitmap.close();
+    images.push(await readPng(file));
+  }
+  const fallbackFrames = pages.map(({ width, height }, page) => ({ page, x: 0, y: 0, width, height, duration: 1000 / fps }));
+  if (metadata?.pages && metadata.pages.some(({ width, height }, i) => width !== pages[i]?.width || height !== pages[i]?.height)) throw new Error('PNG dimensions do not match the descriptor.');
+  return validateSpritePackage({ version: 1, clip: { version: 1, frames: fallbackFrames, ...metadata, name, pages }, images });
+}
+
+export function spriteStore(hasProject) {
+  const cache = new Map();
+  const endpoint = (path) => `/api/project/sprite?path=${encodeURIComponent(path)}`;
+  return {
+    async save(path, value, etag) {
+      const data = validateSpritePackage(value);
+      const body = JSON.stringify(data);
+      let revision;
+      if (hasProject()) {
+        const headers = etag ? { 'If-Match': etag } : { 'If-None-Match': '*' };
+        const response = await fetch(endpoint(path), { method: 'PUT', headers, body });
+        if (!response.ok) throw new Error((await response.text()).trim());
+        revision = response.headers.get('ETag');
+      }
+      cache.set(path, { data, revision });
+      return cache.get(path);
+    },
+    async load(path, { refresh = false } = {}) {
+      if (!refresh && cache.has(path)) return cache.get(path);
+      const response = await fetch(endpoint(path));
+      if (!response.ok) throw new Error(`Could not open ${path}.`);
+      const record = { data: validateSpritePackage(await response.json()), revision: response.headers.get('ETag') };
+      cache.set(path, record);
+      return record;
+    },
+  };
+}
