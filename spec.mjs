@@ -56,6 +56,9 @@ const ranges = {
   offsetY: [-2048, 2048, 'px'],
   visualLimit: [1, 2000, ''],
   voiceLimit: [1, 128, ''],
+  particleLimit: [1, 40000, ''],
+  lodNear: [0, 4096, 'px'],
+  lodFar: [0, 4096, 'px'],
 };
 
 export const keyProperties = ['size', 'opacity', 'bloom', 'direction', 'gain', 'pitch'];
@@ -74,14 +77,14 @@ const parameters = {
   cinematic: ['windup', 'hitstop', 'shake', 'sparks', 'afterglow'],
   storm: ['bolts', 'reach', 'stagger', 'forks'],
   input: ['name', 'default', 'min', 'max'],
-  timeline: ['length', 'loop', 'seed', 'visualLimit', 'voiceLimit'],
+  timeline: ['length', 'loop', 'seed', 'visualLimit', 'voiceLimit', 'particleLimit', 'lodNear', 'lodFar'],
   cue: ['name', ...cueSettings],
   variant: ['name', 'cue', ...cueSettings],
   key: ['cue', 'property', 'at', 'value', 'ease'],
   impact: ['at', 'hold', 'shake', 'sync'],
 };
 
-const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'priority']);
+const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'priority']);
 const repeatable = new Set(['input', 'cue', 'variant', 'key', 'impact']);
 const enumValues = {
   loop: ['true', 'false'],
@@ -295,6 +298,9 @@ export function parseSpec(source) {
 
   if (cues.length || effect.timeline || keys.length || impacts.length || variants.length) {
     if (!effect.timeline || !cues.length) throw new SpecError(footer.number, 'timeline과 하나 이상의 cue가 필요합니다.');
+    if ((effect.timeline.lodFar ?? 0) > 0 && (effect.timeline.lodNear ?? 0) >= effect.timeline.lodFar) {
+      throw new SpecError(commands.find(({ name }) => name === 'timeline').line, 'lodNear는 lodFar보다 가까워야 합니다.');
+    }
     if (effect.pulse || effect.sound || effect.cinematic || effect.storm) {
       throw new SpecError(footer.number, 'timeline에는 cue로 효과를 정의하세요.');
     }

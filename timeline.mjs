@@ -61,7 +61,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     return [name, Math.max(input.min, Math.min(value, input.max))];
   }));
   const events = [];
-  const { length, loop, visualLimit = 500, voiceLimit = 48 } = effect.timeline;
+  const { length, loop, visualLimit = 500, voiceLimit = 48, particleLimit, lodNear = 0, lodFar = 0 } = effect.timeline;
   const curvesByCue = new Map();
   for (const key of effect.keyframes ?? []) {
     if (!curvesByCue.has(key.cue)) curvesByCue.set(key.cue, {});
@@ -147,7 +147,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const impacts = (effect.impacts ?? []).map((impact) => ({ ...impact, at: cueStart(impact) }))
     .filter(({ at }) => at < length).sort((a, b) => a.at - b.at);
   return { duration: length, loop, width: context.width, height: context.height, events, impacts,
-    visualLimit, voiceLimit, visualEvents, visualWindow };
+    visualLimit, voiceLimit, visualEvents, visualWindow, particleLimit, lodNear, lodFar, camera: context.camera ?? context.origin };
 }
 
 const easings = {
@@ -206,7 +206,7 @@ function firstAtOrAfter(events, time) {
   return left;
 }
 
-export function visibilityAt(plan, milliseconds) {
+export function visibilityAt(plan, milliseconds, camera = plan.camera) {
   const time = playheadTime(plan, milliseconds);
   const events = plan.visualEvents ?? plan.events;
   const window = plan.visualWindow ?? plan.duration;
@@ -222,5 +222,26 @@ export function visibilityAt(plan, milliseconds) {
   if (plan.loop && time < window) collect(time + plan.duration);
   collect(time);
   const total = result.length;
-  return { total, visible: total > plan.visualLimit ? result.slice(-plan.visualLimit) : result };
+  if (!plan.particleLimit && !plan.lodFar && (total <= (plan.visualLimit ?? total) || !result.some(({ event }) => event.priority))) {
+    return { total, visible: total > plan.visualLimit ? result.slice(-plan.visualLimit) : result };
+  }
+  const ranked = result.map(({ event, age }, order) => ({ event, age, order, distance: camera ? distance(camera, event) : 0 }));
+  ranked.sort((a, b) => (b.event.priority ?? 0) - (a.event.priority ?? 0)
+    || (plan.lodFar ? a.distance - b.distance : 0) || b.order - a.order);
+  let remaining = plan.particleLimit ?? Infinity;
+  let particles = 0;
+  let omittedParticles = 0;
+  const selected = ranked.slice(0, plan.visualLimit);
+  for (const item of selected) {
+    const event = item.event;
+    if (event.visual !== 'particles') continue;
+    const amount = event.amount ?? 17;
+    const falloff = plan.lodFar > plan.lodNear ? Math.min(1, Math.max(0.2, (plan.lodFar - item.distance) / (plan.lodFar - plan.lodNear))) : 1;
+    const budgeted = Math.min(remaining, Math.floor(amount * falloff));
+    remaining -= budgeted;
+    particles += budgeted;
+    omittedParticles += amount - budgeted;
+    if (amount !== budgeted) item.event = { ...event, amount: budgeted };
+  }
+  return { total, particles, omittedParticles, visible: selected.sort((a, b) => a.order - b.order).map(({ event, age }) => ({ event, age })) };
 }

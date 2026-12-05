@@ -54,6 +54,20 @@ test('terrain waves traverse adjacent cells in hop order, stopping at walls', ()
   assert.deepEqual([event.time, event.x, event.fromX], [115, 80, 60]);
 });
 
+test('dense frames preserve priority, then allocate nearby particles within budget', () => {
+  const spec = parseSpec(`effect density {
+    timeline length=500ms visualLimit=3 particleLimit=9 lodNear=10px lodFar=100px
+    cue name=warning at=5ms visual=ring priority=90
+    cue name=far at=10ms visual=particles target=impact amount=30
+    cue name=close at=10ms visual=particles amount=8 priority=10
+    cue name=decoration at=11ms visual=flash offsetX=200px priority=-5
+  }`);
+  const stats = visibilityAt(planTimeline(spec, { origin: { x: 0, y: 0 }, impact: { x: 90, y: 0 } }), 20);
+  assert.deepEqual(stats.visible.map(({ event }) => [event.name, event.amount]), [['warning', 17], ['far', 1], ['close', 8]]);
+  assert.equal(stats.total, 4);
+  assert.equal(stats.particles, 9);
+});
+
 test('cue-relative keyframes and impact holds use independent clocks', () => {
   const spec = parseSpec(`effect hit {
     timeline length=600ms

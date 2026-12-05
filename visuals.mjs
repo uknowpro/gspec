@@ -192,13 +192,13 @@ function drawSprite(context, asset, event, age) {
   context.drawImage(asset.images[page], x, y, width, height, -pivot[0] * scale, -pivot[1] * scale, width * scale, height * scale);
 }
 
-export function drawCueEffects(canvas, plan, milliseconds, { transparent = false, anchors, sprites } = {}) {
+export function drawCueEffects(canvas, plan, milliseconds, { transparent = false, anchors, sprites, camera } = {}) {
   const context = canvas.getContext('2d');
   context.save();
   context.setTransform(canvas.width / plan.width, 0, 0, canvas.height / plan.height, 0, 0);
   if (transparent) context.clearRect(0, 0, plan.width, plan.height);
   const impact = impactAt(plan, milliseconds);
-  const stats = visibilityAt(plan, impact.time);
+  const stats = visibilityAt(plan, impact.time, camera);
   if (!transparent && (impact.offsetX || impact.offsetY)) context.translate(impact.offsetX, impact.offsetY);
   for (const { event, age } of stats.visible) {
     const paint = painters[event.visual];
@@ -220,5 +220,5 @@ export function drawCueEffects(canvas, plan, milliseconds, { transparent = false
     context.restore();
   }
   context.restore();
-  return { active: stats.visible.length, total: stats.total };
+  return { active: stats.visible.length, total: stats.total, particles: stats.particles, omittedParticles: stats.omittedParticles };
 }
