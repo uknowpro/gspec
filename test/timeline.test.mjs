@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { examples, sampleScene } from '../samples.mjs';
+import { propagationPoints } from '../terrain-wave.mjs';
 import { parseSpec } from '../spec.mjs';
 import { planTimeline, playheadTime, visibleEvents } from '../timeline.mjs';
 
@@ -41,6 +42,17 @@ test('nearest selects unique reachable targets in increasing distance order', ()
   assert.deepEqual(plan.events.map(({ entity, time }) => [entity, time]), [['a', 10], ['b', 40]]);
 });
 import { impactAt, valueAt, visibilityAt } from '../timeline.mjs';
+
+test('terrain waves traverse adjacent cells in hop order, stopping at walls', () => {
+  const terrain = Array.from({ length: 5 }, (_, i) => ({ id: i, col: i, row: 0, x: i * 20, y: 0, blocked: i === 2, material: i === 4 ? 'water' : 'stone' }));
+  assert.deepEqual(propagationPoints(terrain, { x: 0, y: 0 }, { count: 5, spread: 120 }).map(({ id }) => id), [0, 1]);
+  const spec = parseSpec(`effect wave {
+    timeline length=500ms
+    cue at=15ms every=25ms count=4 target=propagate spread=100px visual=bolt throughWalls=true tileMaterial=water
+  }`);
+  const [event] = planTimeline(spec, { impact: { x: 0, y: 0 }, terrainGraph: terrain }).events;
+  assert.deepEqual([event.time, event.x, event.fromX], [115, 80, 60]);
+});
 
 test('cue-relative keyframes and impact holds use independent clocks', () => {
   const spec = parseSpec(`effect hit {

@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-//go:embed index.html styles.css app.mjs project-ui.mjs editor-tools.mjs effect.mjs spec.mjs timeline.mjs visuals.mjs audio.mjs export-assets.mjs runtime.mjs game-event.mjs samples.mjs terrain.mjs cinematic.mjs storm.mjs sprites.mjs sprite-project.mjs sprite-gen.mjs sprite-editor.mjs sprite-samples/*.sprite.json *.gspec
+//go:embed index.html styles.css app.mjs project-ui.mjs editor-tools.mjs effect.mjs spec.mjs timeline.mjs visuals.mjs audio.mjs export-assets.mjs runtime.mjs game-event.mjs terrain-wave.mjs samples.mjs terrain.mjs cinematic.mjs storm.mjs sprites.mjs sprite-project.mjs sprite-gen.mjs sprite-editor.mjs sprite-samples/*.sprite.json *.gspec
 var frontend embed.FS
 
 //go:embed VERSION

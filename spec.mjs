@@ -63,7 +63,8 @@ export const keyProperties = ['size', 'opacity', 'bloom', 'direction', 'gain', '
 const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness', 'trailLength', 'bloom',
   'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape', 'sprite'];
 const audioFields = ['audio', 'audioGroup', 'gain', 'gainJitter', 'pitch', 'pitchJitter', 'sample', 'sampleSet', 'delay', 'attack', 'release', 'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'mute', 'duck', 'cooldown'];
-const sharedFields = ['at', 'every', 'count', 'target', 'anchor', 'spread', 'lifetime', 'when', 'material', 'contact', 'minImpact', 'minStress', 'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority'];
+const sharedFields = ['at', 'every', 'count', 'target', 'anchor', 'spread', 'lifetime', 'when', 'material', 'contact', 'minImpact', 'minStress',
+  'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority', 'throughWalls', 'tileMaterial'];
 const cueSettings = [...sharedFields, ...visualFields, ...audioFields];
 export const materials = ['stone', 'metal', 'wood', 'dirt', 'water', 'glass'];
 
@@ -87,8 +88,10 @@ const enumValues = {
   sampleLoop: ['true', 'false'],
   mute: ['true', 'false'],
   filter: ['none', 'lowpass', 'highpass'],
-  target: ['origin', 'line', 'area', 'nearest', 'attached', 'screen', 'terrain', 'impact'],
+  target: ['origin', 'line', 'area', 'nearest', 'attached', 'screen', 'terrain', 'impact', 'propagate'],
   material: ['any', ...materials],
+  tileMaterial: ['any', ...materials],
+  throughWalls: ['true', 'false'],
   facing: ['absolute', 'relative', 'surface'],
   contact: ['any', ...contactKinds],
   overlap: ['stack', 'restart', 'ignore'],
@@ -110,7 +113,7 @@ const optional = {
     delay: 0, attack: 1.67, release: 7.14, filter: 'none', cutoff: 1800, pan: 0, tune: 0, sampleLoop: false, mute: false,
     audioGroup: 'fx', pitchJitter: 0, gainJitter: 0, sampleSet: null, duck: 0, cooldown: 0, priority: 0,
     when: 'any', material: 'any', facing: 'absolute', offsetX: 0, offsetY: 0, overlap: 'stack', sprite: null, sync: null, anchor: null,
-    contact: 'any', minImpact: 0, minStress: 0 },
+    contact: 'any', minImpact: 0, minStress: 0, throughWalls: false, tileMaterial: 'any' },
 };
 
 export class SpecError extends Error {
@@ -177,7 +180,7 @@ function parseValue(key, value, line, column, allowReference = false) {
 
   if (enumValues[key]) {
     if (!enumValues[key].includes(value)) throw invalid(`${key}: ${enumValues[key].join(', ')}`);
-    return ['loop', 'sampleLoop', 'mute'].includes(key) ? value === 'true' : value;
+    return ['loop', 'sampleLoop', 'mute', 'throughWalls'].includes(key) ? value === 'true' : value;
   }
 
   if (allowReference && Object.hasOwn(ranges, key) && reference.test(value)) return value;

@@ -1,5 +1,6 @@
 import { resolveCueValues, variantCues } from './spec.mjs';
 import { eventSeed, gameParameters } from './game-event.mjs';
+import { propagationPoints } from './terrain-wave.mjs';
 
 const maxEvents = 10000;
 
@@ -18,6 +19,8 @@ function distance(a, b) {
 function pointsFor(cue, count, scene, random) {
   const { origin, target, impact, terrain, entities, width, height } = scene;
   switch (cue.target) {
+    case 'propagate':
+      return propagationPoints(scene.terrainGraph, impact ?? origin, { ...cue, count });
     case 'nearest':
       return entities.filter((entity) => entity.active !== false && distance(origin, entity) <= cue.spread)
         .sort((left, right) => distance(origin, left) - distance(origin, right) || (left.id < right.id ? -1 : Number(left.id > right.id)))
@@ -98,7 +101,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     const lifetime = loop ? Math.min(length, cue.lifetime) : cue.lifetime;
     const at = cueStart(cue);
     for (const [index, point] of targets.entries()) {
-      const time = at + index * cue.every;
+      const time = at + (point.hop ?? index) * cue.every;
       if (time >= length) break;
       if (events.length >= maxEvents) throw new RangeError('타임라인에 예약된 이벤트가 너무 많습니다.');
       const seed = Math.floor(random() * 4294967296);
@@ -113,7 +116,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
         previous.activeFor = time - previous.time;
       }
       const from = cue.target === 'nearest' ? targets[index - 1] ?? context.origin
-        : cue.visual === 'tracer' ? context.origin : point;
+        : point.parent ?? (cue.visual === 'tracer' ? context.origin : point);
       const event = {
         ...cue,
         curves: curvesByCue.get(cue.name),

@@ -38,6 +38,10 @@ export function sceneFromGameEvent(event, scene = {}) {
     if (entries.length > 128 || entries.some(([name]) => !id.test(name))) throw new TypeError('Invalid game event anchors.');
     result.anchors = Object.fromEntries(entries.map(([name, point]) => [name, { ...eventPoint(point, `anchor ${name}`), id: name }]));
   }
+  if (event.terrainGraph != null) {
+    if (!Array.isArray(event.terrainGraph) || event.terrainGraph.length > 16384) throw new TypeError('Invalid game event terrain tiles.');
+    result.terrainGraph = event.terrainGraph;
+  }
   return result;
 }
 
