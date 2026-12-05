@@ -1,0 +1,40 @@
+name: Cross-platform checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      GOTELEMETRY: 'off'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: go test ./...
+      - run: node --test
+      - run: npm --prefix desktop ci
+      - run: npm --prefix desktop run package
+      - if: runner.os != 'Linux'
+        run: npm --prefix desktop run smoke
+      - if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum npm --prefix desktop run smoke

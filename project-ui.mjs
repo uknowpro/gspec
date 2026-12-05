@@ -38,6 +38,10 @@ export function projectEditor(source, loadSource) {
     return source.value !== savedSource;
   }
 
+  function markDirty() {
+    document.body.dataset.unsaved = String(dirty());
+  }
+
   async function load(path, sample = samplePath) {
     if (busy || (dirty() && !window.confirm('저장하지 않은 변경을 닫을까요?'))) {
       selector.value = activePath;
@@ -55,6 +59,7 @@ export function projectEditor(source, loadSource) {
       revision = response.headers.get('ETag') ?? '';
       if (!path) samplePath = sample;
       loadSource(text);
+      markDirty();
       announce(path || project?.name || '');
       return true;
     } catch (error) {
@@ -79,6 +84,7 @@ export function projectEditor(source, loadSource) {
       const response = await request(endpoint('file', path), { method: 'PUT', headers, body: text });
       activePath = path;
       savedSource = text;
+      markDirty();
       revision = response.headers.get('ETag') ?? '';
       if (!project.files.includes(path)) {
         project.files.push(path);
@@ -103,6 +109,7 @@ export function projectEditor(source, loadSource) {
 
   selector.addEventListener('change', () => load(selector.value));
   source.addEventListener('input', () => {
+    markDirty();
     if (project) announce(dirty() ? '저장하지 않은 변경' : (activePath || project.name));
   });
   document.getElementById('project-save-as').addEventListener('click', () => openSaveAs(activePath || 'effect.gspec'));
@@ -121,6 +128,7 @@ export function projectEditor(source, loadSource) {
   return {
     async connect() {
       savedSource = source.value;
+      markDirty();
       const response = await fetch('/api/project');
       if (response.status === 404) return;
       if (!response.ok) throw new Error(await response.text());

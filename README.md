@@ -14,6 +14,18 @@ Use `go test ./...` and `node --test` to run the server and effect tests.
 
 Run `gspec serve --project /path/to/game` to open and save project-relative `.gspec` files directly. The project output folder defaults to `gspec-output/`; set `{"output":"assets/generated"}` in the project root's `gspec.json` to change it.
 
+## Desktop
+
+With Go and Node.js 24 installed, run:
+
+```sh
+npm --prefix desktop ci
+npm --prefix desktop run package
+npm --prefix desktop run smoke
+```
+
+Packages appear under `desktop/out/`. The app bundles the local host and the shared editor. Use **File → Open Project** to work directly in a game directory.
+
 ## Format
 
 | Command | Purpose |

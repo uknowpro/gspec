@@ -44,6 +44,7 @@ func run(args []string, output, diagnostics io.Writer) error {
 	port := flags.Int("port", 4173, "local port, or 0 for an available port")
 	noOpen := flags.Bool("no-open", false, "leave opening the editor to the caller")
 	projectPath := flags.String("project", "", "game project folder")
+	watchStdin := flags.Bool("watch-stdin", false, "stop when the launching process closes stdin")
 	if err := flags.Parse(args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -77,6 +78,12 @@ func run(args []string, output, diagnostics io.Writer) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if *watchStdin {
+		go func() {
+			io.Copy(io.Discard, os.Stdin)
+			stop()
+		}()
+	}
 
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(listener) }()
