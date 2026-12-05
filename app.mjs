@@ -6,6 +6,7 @@ import { projectEditor } from './project-ui.mjs';
 import { planTimeline, playheadTime } from './timeline.mjs';
 import { drawCueEffects } from './visuals.mjs';
 import { decodePCM16Wav, mixTimelineAudio } from './audio.mjs';
+import { completionAt, offsetAt, setFirstColor, stepFrame } from './editor-tools.mjs';
 
 const get = (id) => document.getElementById(id);
 const source = get('source');
@@ -35,6 +36,7 @@ let run = 0;
 let animation;
 let audioContext;
 let volume;
+let previewVolume = 0.75;
 let player;
 let muted = false;
 const audioAssets = new Map();
@@ -43,6 +45,8 @@ let preparingAudio = false;
 let sampleNotice = '';
 let transparent = false;
 let startAtBeginning = false;
+let diagnostic;
+let inputValues = {};
 const projectFiles = projectEditor(source, (text) => {
   source.value = text;
   compile();
@@ -51,6 +55,7 @@ const projectFiles = projectEditor(source, (text) => {
 function setStatus(state, message) {
   status.dataset.state = state;
   get('status-text').textContent = message;
+  get('go-to-error').hidden = !diagnostic;
 }
 
 function syncScroll() {
@@ -151,19 +156,31 @@ function updateTimeline() {
     tracks.style.setProperty('--impact', `${100 * cinematic.windup / 1000 / duration}%`);
     tracks.style.setProperty('--charge', `${100 * cinematic.windup / 1000 / visualDuration}%`);
   }
+  const times = timeline?.events.map(({ time }) => time / 1000) ?? storm?.strikes.map(({ time }) => time) ?? [];
+  const marks = [...new Set(times)].slice(0, 160).map((time) => {
+    const mark = document.createElement('i');
+    mark.style.left = `${100 * time / duration}%`;
+    return mark;
+  });
+  get('cue-markers').replaceChildren(...marks);
   drawWaveform();
   render();
 }
 
-function prepareScene() {
-  storm = effect.storm ? planStorm(effect, origin) : undefined;
-  timeline = effect.timeline ? planTimeline(effect, {
-    origin: { x: origin * tile + 6, y: ground[origin] - 2 },
+function prepareScene(draft = effect, nextOrigin = origin) {
+  const nextStorm = draft.storm ? planStorm(draft, nextOrigin) : undefined;
+  const nextTimeline = draft.timeline ? planTimeline(draft, {
+    origin: { x: nextOrigin * tile + 6, y: ground[nextOrigin] - 2 },
     terrain: ground.map((y, index) => ({ x: index * tile + 6, y })),
     entities: [4, 9, 17, 23, 27].map((index) => ({ id: `target-${index}`, x: index * tile + 6, y: ground[index] - 12 })),
-  }) : undefined;
-  samples = timeline ? mixTimelineAudio(timeline, sampleRate, audioAssets)
-    : storm ? synthesizeStorm(effect, storm.strikes, sampleRate) : synthesizeEffect(effect, sampleRate);
+  }, inputValues) : undefined;
+  const nextSamples = nextTimeline ? mixTimelineAudio(nextTimeline, sampleRate, audioAssets)
+    : nextStorm ? synthesizeStorm(draft, nextStorm.strikes, sampleRate) : synthesizeEffect(draft, sampleRate);
+  effect = draft;
+  origin = nextOrigin;
+  storm = nextStorm;
+  timeline = nextTimeline;
+  samples = nextSamples;
   loadAudioAssets(++audioLoad);
 }
 
@@ -203,8 +220,42 @@ function updateControls() {
   play.disabled = !valid || preparingAudio;
   saveAudio.disabled = !valid || preparingAudio || !samples?.length;
   scrub.disabled = !valid;
+  get('previous-frame').disabled = !valid;
+  get('next-frame').disabled = !valid;
+  get('effect-color').disabled = !valid || !explicitColor();
   play.classList.toggle('playing', playing);
   get('play-label').textContent = playing ? '일시정지' : startAtBeginning ? '처음부터 재생' : '재생';
+}
+
+function explicitColor() {
+  return /^[ \t]*[^/\n]*?\bcolor=(#[\da-f]{6})\b/im.exec(source.value)?.[1];
+}
+
+function showInputs() {
+  const fields = Object.entries(effect.inputs ?? {}).map(([name, input]) => {
+    const label = document.createElement('label');
+    const slider = document.createElement('input');
+    slider.type = 'range';
+    slider.min = String(input.min);
+    slider.max = String(input.max);
+    slider.step = Number.isInteger(input.min) && Number.isInteger(input.max) ? '1' : 'any';
+    slider.value = String(inputValues[name] ?? input.default);
+    const value = document.createElement('output');
+    value.value = slider.value;
+    slider.addEventListener('change', () => {
+      if (!valid) return;
+      inputValues[name] = Number(slider.value);
+      stopPlayback();
+      prepareScene();
+      showPreviewFrame();
+    });
+    slider.addEventListener('input', () => { value.value = slider.value; });
+    label.append(name, slider, value);
+    return label;
+  });
+  get('preview-inputs').replaceChildren(...fields);
+  const color = explicitColor();
+  if (color) get('effect-color').value = color;
 }
 
 function stopPlayback() {
@@ -222,15 +273,18 @@ function compile() {
 
   try {
     const parsed = parseSpec(source.value);
-    if (Boolean(parsed.storm) !== Boolean(effect?.storm)) origin = parsed.storm ? stormOrigin : defaultOrigin;
-    effect = parsed;
-    prepareScene();
+    const nextOrigin = Boolean(parsed.storm) !== Boolean(effect?.storm) ? parsed.storm ? stormOrigin : defaultOrigin : origin;
+    if (parsed.name !== effect?.name) inputValues = {};
+    prepareScene(parsed, nextOrigin);
     valid = true;
+    diagnostic = undefined;
     get('filename').textContent = `${effect.name}.gspec`;
     setStatus('ready', '컴파일 완료');
+    showInputs();
     showPreviewFrame();
   } catch (error) {
     valid = false;
+    diagnostic = error instanceof SpecError ? error : undefined;
     setStatus('error', error instanceof SpecError ? `${error.line}:${error.column} · ${error.message}` : error.message);
   }
 
@@ -256,7 +310,7 @@ async function togglePlayback() {
     if (!audioContext) {
       audioContext = new AudioContext();
       volume = audioContext.createGain();
-      volume.gain.value = muted ? 0 : 0.75;
+      volume.gain.value = muted ? 0 : previewVolume;
       volume.connect(audioContext.destination);
     }
 
@@ -300,6 +354,20 @@ function download(data, type, filename) {
 
 source.addEventListener('input', compile);
 source.addEventListener('scroll', syncScroll);
+source.addEventListener('keydown', (event) => {
+  if (event.key !== 'Tab' || event.shiftKey || source.selectionStart !== source.selectionEnd) return;
+  const completion = completionAt(source.value, source.selectionStart);
+  if (!completion) return;
+  event.preventDefault();
+  source.setRangeText(completion.value, completion.start, completion.end, 'end');
+  source.dispatchEvent(new Event('input'));
+});
+get('go-to-error').addEventListener('click', () => {
+  if (!diagnostic) return;
+  const offset = offsetAt(source.value, diagnostic.line, diagnostic.column);
+  source.focus();
+  source.setSelectionRange(offset, offset);
+});
 play.addEventListener('click', togglePlayback);
 reset.addEventListener('click', () => {
   source.value = example;
@@ -313,6 +381,7 @@ scrub.addEventListener('input', () => {
   render();
 });
 get('stage').addEventListener('click', (event) => {
+  if (!valid) return;
   const bounds = terrain.getBoundingClientRect();
   origin = event.detail === 0 ? (storm ? stormOrigin : defaultOrigin) : tileAt((event.clientX - bounds.left) / bounds.width);
   stopPlayback();
@@ -321,16 +390,37 @@ get('stage').addEventListener('click', (event) => {
 });
 mute.addEventListener('click', () => {
   muted = !muted;
-  if (volume) volume.gain.value = muted ? 0 : 0.75;
+  if (volume) volume.gain.value = muted ? 0 : previewVolume;
   mute.textContent = muted ? '소리 켜기' : '음소거';
   mute.setAttribute('aria-pressed', String(muted));
 });
-get('transparent-preview').addEventListener('click', (event) => {
-  transparent = !transparent;
-  event.currentTarget.setAttribute('aria-pressed', String(transparent));
+function setBackground(background) {
+  transparent = background !== 'scene';
+  get('preview-background').value = background;
+  get('transparent-preview').setAttribute('aria-pressed', String(transparent));
   get('stage-frame').toggleAttribute('data-transparent', transparent);
+  get('stage-frame').dataset.background = background;
   render();
+}
+get('transparent-preview').addEventListener('click', () => setBackground(transparent ? 'scene' : 'checker'));
+get('preview-background').addEventListener('change', (event) => setBackground(event.target.value));
+get('effect-volume').addEventListener('input', (event) => {
+  previewVolume = Number(event.target.value) / 100;
+  if (volume && !muted) volume.gain.value = previewVolume;
 });
+get('effect-color').addEventListener('change', (event) => {
+  source.value = setFirstColor(source.value, event.target.value);
+  source.dispatchEvent(new Event('input'));
+});
+for (const [button, direction] of [['previous-frame', -1], ['next-frame', 1]]) {
+  get(button).addEventListener('click', () => {
+    stopPlayback();
+    startAtBeginning = false;
+    position = stepFrame(position, direction, duration);
+    updateControls();
+    render();
+  });
+}
 saveSpec.addEventListener('click', () => {
   const filename = get('filename').textContent;
   if (!projectFiles.saveCode(filename)) download(source.value, 'text/plain', filename);
