@@ -129,7 +129,7 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), {
   const right = audible.some((event) => event.pan) ? new Float32Array(output.length) : null;
   const width = Math.max(1, Math.round(rate * 0.005));
   const occupancy = new Uint8Array(Math.ceil(output.length / width));
-  const ducking = new Float32Array(occupancy.length);
+  const duckingByGroup = new Map();
   const limit = plan.voiceLimit ?? 48;
   const clock = plan.clocks?.audio;
   const loopLength = plan.loop ? plan.duration : undefined;
@@ -184,7 +184,11 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), {
       for (let block = from; block < to; block++) voices = Math.max(voices, ++occupancy[block]);
     }
     accepted.push({ event, spans, count, start, source, seconds });
-    if (event.duck && event.audioGroup !== 'ambience') {
+    if (!event.duck) continue;
+    for (const target of event.duckGroups ?? ['ambience']) {
+      if (target === audioGroupName(event)) continue;
+      if (!duckingByGroup.has(target)) duckingByGroup.set(target, new Float32Array(occupancy.length));
+      const ducking = duckingByGroup.get(target);
       for (const [from, to] of spans) {
         const first = Math.floor((start + from) % output.length / width);
         const countBlocks = Math.max(1, Math.ceil((to - from) / width));
@@ -209,7 +213,9 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), {
   const stemTracks = [...(stems?.values() ?? []), ...(groupStems?.values() ?? [])];
   for (const { event, spans, count, start, source, seconds } of accepted) {
     const voice = makeVoice(event, rate, source, seconds);
-    const tracks = [stems?.get(stemName(event)), groupStems?.get(audioGroupName(event))].filter(Boolean);
+    const groupName = audioGroupName(event);
+    const tracks = [stems?.get(stemName(event)), groupStems?.get(groupName)].filter(Boolean);
+    const ducking = duckingByGroup.get(groupName);
     const pan = (event.pan ?? 0) / 100;
     const leftGain = 1 - Math.max(0, pan);
     const rightGain = 1 + Math.min(0, pan);
@@ -226,7 +232,7 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), {
         const blend = offset - base;
         sample = (voice[base] ?? 0) * (1 - blend) + (voice[base + 1] ?? 0) * blend;
       }
-      if (event.audioGroup === 'ambience') {
+      if (ducking) {
         const block = Math.floor(frame / width);
         const current = ducking[block];
         const following = ducking[block + 1] ?? (plan.loop ? ducking[0] : current);

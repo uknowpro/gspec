@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { decodePCM16Wav, mixTimelineAudio, mixTimelineChannels } from '../runtime/audio.mjs';
 import { encodeWav } from '../runtime/effect.mjs';
+import { planRuntime, serializeRuntime } from '../runtime/runtime.mjs';
 import { parseSpec } from '../runtime/spec.mjs';
 import { planTimeline } from '../runtime/timeline.mjs';
 
@@ -55,6 +56,37 @@ test('exported stems use the same attenuation and timing as the full stereo mix'
     }
     assert.deepEqual(groupStems.get('ambience')[channel], stems.get('bed')[channel]);
   }
+});
+
+test('a looped cue ducks only selected other groups through the seam and runtime export', () => {
+  const source = `effect directions {
+    timeline length=500ms loop=true
+    cue name=field at=0ms audio=sample sample=audio/test.wav audioGroup=ambience gain=40% lifetime=500ms
+    cue name=machine at=0ms audio=sample sample=audio/test.wav audioGroup=fx gain=40% lifetime=500ms
+    cue name=speech at=0ms audio=sample sample=audio/test.wav audioGroup=voice gain=40% lifetime=500ms
+    cue name=prompt at=400ms audio=sample sample=audio/test.wav audioGroup=ui gain=40% lifetime=155ms
+    variant name=focused cue=prompt duck=75% duckGroups=ambience,fx,ui
+  }`;
+  const rate = 1000;
+  const assets = new Map([['audio/test.wav', { rate, samples: new Float32Array(rate).fill(.25) }]]);
+  const payload = JSON.parse(JSON.stringify(serializeRuntime(parseSpec(source))));
+  const render = (variant, options = {}) => mixTimelineChannels(planRuntime(payload, { variant }), rate, assets,
+    { includeGroupStems: true, ...options });
+  const full = render('base');
+  const focused = render('focused');
+  for (const group of ['ambience', 'fx']) {
+    const dry = full.groupStems.get(group).left;
+    const wet = focused.groupStems.get(group).left;
+    assert.equal(wet[250], dry[250]);
+    assert.equal(wet[20], dry[20] * .25);
+    assert.equal(wet[440], dry[440] * .25);
+  }
+  for (const group of ['voice', 'ui']) assert.deepEqual(focused.groupStems.get(group), full.groupStems.get(group));
+  assert.deepEqual(render('focused', { group: 'fx' }).left, full.groupStems.get('fx').left);
+  const tracks = [...focused.groupStems.values()];
+  assert.ok(focused.left.every((sample, i) => Math.abs(sample - tracks.reduce((sum, stem) => sum + stem.left[i], 0)) < 1e-6));
+  assert.throws(() => parseSpec(source.replace('ambience,fx,ui', 'ambience,missing')), /audioGroup/);
+  assert.throws(() => parseSpec(source.replace('ambience,fx,ui', 'fx,fx')), /duckGroups/);
 });
 
 test('cue audio starts at its timeline offset and uses a bounded mix', () => {

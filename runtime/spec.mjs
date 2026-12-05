@@ -89,7 +89,7 @@ export const keyProperties = ['size', 'opacity', 'bloom', 'direction', 'gain', '
 
 const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness', 'trailLength', 'bloom',
   'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape', 'flashShape', 'sprite', 'motion', 'echoCount', 'echoGap', 'floor', 'bounce', 'friction', 'layer', 'parallax'];
-const audioFields = ['audio', 'audioGroup', 'gain', 'gainJitter', 'pitch', 'pitchJitter', 'sample', 'sampleSet', 'sampleStart', 'sampleEnd', 'delay', 'attack', 'release', 'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'mute', 'duck', 'cooldown'];
+const audioFields = ['audio', 'audioGroup', 'gain', 'gainJitter', 'pitch', 'pitchJitter', 'sample', 'sampleSet', 'sampleStart', 'sampleEnd', 'delay', 'attack', 'release', 'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'mute', 'duck', 'duckGroups', 'cooldown'];
 const sharedFields = ['at', 'every', 'count', 'target', 'anchor', 'spread', 'areaWidth', 'areaHeight', 'outline', 'lifetime', 'when', 'material', 'contact', 'minImpact', 'minStress',
   'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority', 'throughWalls', 'tileMaterial', 'speaker', 'onState', 'stopWithState', 'follow'];
 const cueSettings = [...sharedFields, ...visualFields, ...audioFields];
@@ -254,6 +254,11 @@ function parseValue(key, value, line, column, allowReference = false) {
     if (list.length > 16) throw invalid('sampleSet에는 최대 16개의 WAV 경로를 입력하세요.');
     return list.map((item) => parseValue('sample', item, line, column));
   }
+  if (key === 'duckGroups') {
+    const groups = value.split(',');
+    if (new Set(groups).size !== groups.length) throw invalid('duckGroups의 그룹은 한 번만 입력하세요.');
+    return groups.map((group) => parseValue('audioGroup', group, line, column));
+  }
   if (key === 'sample') {
     if (/^[\w./-]+\.wav$/i.test(value) && !value.startsWith('/') && !value.split('/').some((part) => !part || part === '..')) return value;
     throw invalid('sample에는 프로젝트 기준 WAV 경로를 입력하세요.');
@@ -370,7 +375,7 @@ export function parseSpec(source) {
     }
 
     const resolved = { ...optional[command], ...values };
-    const required = { variant: ['name', 'cue'], timeline: ['length'], pose: ['motion'], impact: ['at'], camera: [],
+    const required = { cue: ['at'], variant: ['name', 'cue'], timeline: ['length'], pose: ['motion'], impact: ['at'], camera: [],
       clock: ['channel', 'at', 'length', 'rate'], transition: ['fromState', 'toState', 'when'] }[command] ?? expected;
     const missing = required.filter((key) => !Object.hasOwn(resolved, key));
     if (missing.length) throw new SpecError(line, `${missing.join(', ')} 값을 입력하세요.`);
