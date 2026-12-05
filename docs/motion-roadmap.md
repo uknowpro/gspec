@@ -44,7 +44,26 @@ The object table also separates projectile and contact artwork from their defaul
 
 The air-dodge sprite has five 46 × 40 cels at one frame per game step. The unarmed hurt assets separate flight entry, flight loop, ground contact, and recovery into 2, 4, 6, and 9 cels at the same stored rate. The bottom edges of their texture rectangles align to their pivots. The base recovery sprite also has nine cels and uses a stored rate of half a frame per step. Those records give the possible poses and nominal asset lengths. Input recovery and the direction and distance of displacement remain runtime questions.
 
+A silhouette pass measured 96 cels across 13 movement and recovery clips. It aligned each atlas rectangle to its sprite pivot and counted pixels with alpha of at least 128 out of 255. Adjacent overlap is the intersection of two masks divided by their union. The bottom row is the last visible row relative to the pivot. These are asset measurements. Ground contact and foot sliding require the actor's world transform. [Atlas rectangles and offsets](https://github.com/UnderminersTeam/UndertaleModTool/blob/master/UndertaleModLib/Models/UndertaleTexturePageItem.cs#L97)
+
+| Clip | Cels | Visible width × height ranges (px) | Adjacent overlap | Bottom row (px) |
+| --- | ---: | --- | --- | --- |
+| Unarmed idle | 11 | 31–32 × 33–35 | 87–99% | −1 |
+| Unarmed run entry | 4 | 24–35 × 28–32 | 49–57% | −2 to −1 |
+| Unarmed run loop | 10 | 36–39 × 27–32 | 48–65% | −5 to −1 |
+| Unarmed run exit | 5 | 22–34 × 28–35 | 58–82% | −1 |
+| Unarmed roll | 7 | 31–43 × 21–26 | 37–50% | −1 |
+| Unarmed jump | 4 | 25 × 42 | 78–83% | −1 |
+| Air dodge | 5 | 29–41 × 29–35 | 45–100% | −6 to −4 |
+| Unarmed hurt recovery | 9 | 34–49 × 22–46 | 21–64% | −15 to −1 |
+
+Of 193 rooms, 177 have an enabled view. In 168 of those, the view follows `obj_camera`. The stored horizontal and vertical follow borders are 640 × 360 pixels in 156 of those views and 639 × 360 in the other 12. The camera step has direct calls to controller and ground checks. A separate cutscene camera routine creates an instance, and the room transition routine creates a separate transition instance. These records identify the configured view and the code that can move it. The player's follow threshold and the framing before and after transitions remain unmeasured. [Room view fields](https://github.com/UnderminersTeam/UndertaleModTool/blob/master/UndertaleModLib/Models/UndertaleRoom.cs#L866)
+
+The room files store 2,057 layers. A case-insensitive search for `foreground` or an `fg` prefix found 81 visible layers in 79 rooms. The stored depth is 200 for 74 of those layers, and all 2,057 stored horizontal and vertical layer speeds are zero. The scan records authored layer settings. Runtime occlusion and parallax can depend on drawing code. [Room layer fields](https://github.com/UnderminersTeam/UndertaleModTool/blob/master/UndertaleModLib/Models/UndertaleRoom.cs#L1409)
+
 The 883 sound records use five groups. The default group has 510 entries, Ambience 44, Bosses 144, NPC 165, and Bikes 20. The two player-roll assets are 1,108 ms and 550 ms long at 44.1 kHz stereo. The rubble and glass bounce entries resolve to byte-identical 191 ms mono WAVs at 44.1 kHz. Their measured power-weighted spectral centroid is 3,380 Hz, using 1,024-sample Hann windows with 50% overlap. These figures describe embedded files. Event onset, runtime pitch, and mixing remain unmeasured. [Sound fields](https://github.com/UnderminersTeam/UndertaleModTool/blob/master/UndertaleModLib/Models/UndertaleSound.cs#L174)
+
+The player time-manipulation check has two direct calls to the basic sound routine. Their first arguments resolve to sound table IDs 269 and 270, which are the engage and disengage cues. The source files are 2,993 ms and 935 ms long, both mono at 44.1 kHz. The check confirms separate authored sounds. It leaves runtime filtering, pitch, and music overlap unmeasured.
 
 | Static lead | GSpec implementation | Evidence gap |
 | --- | --- | --- |
@@ -109,15 +128,15 @@ The five columns follow each stage's original item order. **Verified** means the
 | Stage | Item 1 | Item 2 | Item 3 | Item 4 | Item 5 |
 | --- | --- | --- | --- | --- | --- |
 | 01 Reference method | Partial · Build and hashes recorded, scene timecodes open | Partial · Asset frame rates recorded, capture cadence open | Open · Repeated trials | Open · Input latency | Verified · Static values and unmeasured runtime values labeled |
-| 02 Ground motion | Partial · Run entry clip and frame count | Open · Acceleration and braking displacement | Partial · Run exit clip and rate | Open · Left/right turn timing | Open · Foot planting and sliding |
+| 02 Ground motion | Partial · Run entry clip and frame count | Open · Acceleration and braking displacement | Partial · Run exit clip and rate | Open · Left/right turn timing | Partial · Pivot-aligned contact row measured, world foot placement open |
 | 03 Jumps and mobility | Partial · Jump clip and input dispatch | Open · Ascent, apex, and descent timings | Partial · Floor and slope checks | Open · Dash displacement curve | Partial · Roll and air dodge trail call sites |
 | 04 Attack and chaining | Partial · Slash effect has five stored cels, action phases open | Partial · Momentum call | Partial · Separate art and mask dimensions, angle and screen coverage open | Partial · Attack and contact routines mapped | Partial · Queued attack cue in the executable |
 | 05 Evasion and projectiles | Partial · Separate roll and dodge routines and clip timings | Open · Threat warning onset | Partial · Default projectile sprite and mask dimensions measured | Partial · Public deflection description | Open · Near/far warning readability |
 | 06 Recoil and failure | Open · Contact-to-reaction delay | Partial · Hurt and ragdoll routines | Partial · Collision checks in player ragdoll | Partial · Death handler and its visual/audio calls | Open · Restart and control-return timing |
-| 07 Pixel motion | Open · Pose silhouettes | Partial · Frame counts and stored rates | Partial · Trail calls identified | Partial · Bottom-center origins and texture alignment, runtime jitter open | Open · Character, effect, and background contrast |
+| 07 Pixel motion | Verified · Pivot-aligned silhouette dimensions and overlap for 96 cels across 13 movement and recovery clips | Partial · Frame counts and stored rates | Partial · Trail calls identified | Partial · Bottom-center origins and texture alignment, runtime jitter open | Open · Character, effect, and background contrast |
 | 08 Time effects | Partial · Time-manipulation routine | Partial · Screen-freeze call arguments | Open · Relative rates by layer | Partial · Separate freeze and camera routines | Open · Hit stop overlapping slowdown |
-| 09 Camera | Open · Follow threshold | Open · Look-ahead | Partial · Directional shake call | Open · Parallax and foreground occlusion | Open · Transition framing |
-| 10 Sound | Partial · Animation and sound call relationships | Partial · Material dispatch and measured embedded bounce WAVs | Partial · Distinct sound calls and roll asset lengths | Open · Pitch and filtering during time manipulation | Open · Overlap with music |
+| 09 Camera | Partial · View borders and camera object measured, player follow threshold open | Open · Look-ahead | Partial · Directional shake call | Partial · Authored foreground depths and layer speeds measured, runtime parallax open | Partial · Cutscene camera and transition instance creation, before and after framing open |
+| 10 Sound | Partial · Animation and sound call relationships | Partial · Material dispatch and measured embedded bounce WAVs | Partial · Distinct sound calls and roll asset lengths | Partial · Engage and release calls and asset lengths measured, pitch and filtering open | Open · Overlap with music |
 | 11 Motion language | Verified · Named motion and sprite | Verified · Per-cel duration | Verified · Named timeline and sprite markers | Verified · Once, loop, hold, ping-pong | Verified · Every bundled spec parses |
 | 12 State conditions | Verified · States and transitions | Verified · Event and speed thresholds | Verified · Multiple interruption windows with tested opening and closing boundaries | Verified · Buffered signals and seekable timeline windows in Inspection Cycle | Verified · Two actors share the motion graph and use separate anchors and seeds |
 | 13 Motion coordinates | Verified · Moving joints | Verified · In-place versus authored movement in the shared editor and runtime replay | Verified · Position, rotation, and scale | Verified · Joint-following effects | Verified · Mirrored cel and motion with a facing-relative joint offset |
