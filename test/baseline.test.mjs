@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { encodeWav, parseSpec, synthesizeEffect, synthesizeStorm } from '../effect.mjs';
-import { planStorm, stormOrigin } from '../storm.mjs';
+import { encodeWav, parseSpec, synthesizeEffect, synthesizeStorm } from '../runtime/effect.mjs';
+import { planStorm, stormOrigin } from '../runtime/storm.mjs';
 
 for (const name of ['ground_impact', 'violet_rift', 'thunder_domain']) {
   test(`${name} produces playable PCM audio`, async () => {

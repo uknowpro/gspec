@@ -1,4 +1,4 @@
-import { inspectSpritePixels, resolveSpriteEdit, spriteEditFor, spriteFrameAt, spriteLimits } from './sprites.mjs';
+import { inspectSpritePixels, resolveSpriteEdit, spriteEditFor, spriteFrameAt, spriteLimits } from '../runtime/sprites.mjs';
 import { decodeSpritePages } from './sprite-project.mjs';
 
 export function spriteEditor({ element, store, onChange, onSave }) {

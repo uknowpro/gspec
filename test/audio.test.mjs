@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { decodePCM16Wav, mixTimelineAudio, mixTimelineChannels } from '../audio.mjs';
-import { encodeWav } from '../effect.mjs';
-import { parseSpec } from '../spec.mjs';
-import { planTimeline } from '../timeline.mjs';
+import { decodePCM16Wav, mixTimelineAudio, mixTimelineChannels } from '../runtime/audio.mjs';
+import { encodeWav } from '../runtime/effect.mjs';
+import { parseSpec } from '../runtime/spec.mjs';
+import { planTimeline } from '../runtime/timeline.mjs';
 
 test('a material audio layer chooses samples and gain and pitch variation reproducibly', () => {
   const effect = parseSpec(`effect takes {

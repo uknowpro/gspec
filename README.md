@@ -45,4 +45,6 @@ The editor includes the files in [examples/](examples/).
 - [Mine resonance](examples/mine_resonance.gspec) follows connected terrain. [Load test](examples/load_test.gspec) layers contact, load, and break feedback.
 - [Screen alert](examples/screen_alert.gspec) and [Board feedback](examples/board_feedback.gspec) demonstrate UI and board coordinates. [Window hours](examples/window_hours.gspec) crossfades ambient audio.
 
+The shared editor lives in [web/](web/). The reusable JavaScript modules live in [runtime/](runtime/).
+
 See the [language reference](docs/language.md), [engine export and game events](docs/export.md), and [contribution guide](CONTRIBUTING.md).

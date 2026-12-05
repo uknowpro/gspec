@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { cueFields, parseSpec, resolveCueValues } from '../spec.mjs';
+import { cueFields, parseSpec, resolveCueValues } from '../runtime/spec.mjs';
 
 const composed = `gspec 1
 effect puzzle {

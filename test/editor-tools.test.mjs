@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { completionAt, offsetAt, setFirstColor, stepFrame } from '../editor-tools.mjs';
+import { completionAt, offsetAt, setFirstColor, stepFrame } from '../web/editor-tools.mjs';
 
 test('locates diagnostic columns and completes command positions', () => {
   assert.equal(offsetAt('effect x {\n  cue at=0ms\n}', 2, 7), 17);
@@ -15,7 +15,7 @@ test('keeps comments and unrelated colors when editing the first effect color', 
   assert.equal(stepFrame(0.2, 1, 1), 13 / 60);
   assert.equal(stepFrame(1, 1, 1), 1);
 });
-import { writeStatementSetting } from '../editor-tools.mjs';
+import { writeStatementSetting } from '../web/editor-tools.mjs';
 
 test('edits only the selected cue and keeps comments and line endings', () => {
   const source = '  cue name=first at=10ms color=#000000\r\n  cue name=two at=15ms // keep\r\n    color=#FFFFFF\r\n}';

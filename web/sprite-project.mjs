@@ -1,4 +1,4 @@
-import { normalizeSprite, resolveSpriteEdit } from './sprites.mjs';
+import { normalizeSprite, resolveSpriteEdit } from '../runtime/sprites.mjs';
 import { isSpriteGenStrip, readSpriteGenAtlas, readSpriteGenStrip, spriteGenStates } from './sprite-gen.mjs';
 
 const packageSize = 32 * 1024 * 1024;

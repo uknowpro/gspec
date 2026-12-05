@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { mixTimelineAudio } from '../audio.mjs';
-import { examples, sampleScene } from '../samples.mjs';
-import { parseSpec } from '../spec.mjs';
-import { planTimeline } from '../timeline.mjs';
+import { mixTimelineAudio } from '../runtime/audio.mjs';
+import { examples, sampleScene } from '../web/samples.mjs';
+import { parseSpec } from '../runtime/spec.mjs';
+import { planTimeline } from '../runtime/timeline.mjs';
 
 test('combat, puzzle, and weather use the shared cue runtime', async () => {
   for (const [name, expectedScene] of [['arc_circuit', 'targets'], ['puzzle_chain', 'puzzle'], ['after_the_rain', 'weather']]) {

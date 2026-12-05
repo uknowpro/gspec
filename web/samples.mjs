@@ -1,6 +1,6 @@
-import { buildBackdrop } from './cinematic.mjs';
-import { drawTerrain, ground, tile } from './terrain.mjs';
-import { boardPositions } from './game-event.mjs';
+import { buildBackdrop } from '../runtime/cinematic.mjs';
+import { drawTerrain, ground, tile } from '../runtime/terrain.mjs';
+import { boardPositions } from '../runtime/game-event.mjs';
 
 export const examples = {
   thunder_domain: { title: '천뢰 폭풍', description: '먹구름에 전하가 모이면 번개가 지형을 연달아 강타합니다.' },

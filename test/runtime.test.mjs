@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { mixTimelineChannels } from '../audio.mjs';
-import { planRuntime, serializeRuntime } from '../runtime.mjs';
-import { sampleScene } from '../samples.mjs';
-import { parseSpec } from '../spec.mjs';
-import { planTimeline } from '../timeline.mjs';
+import { mixTimelineChannels } from '../runtime/audio.mjs';
+import { planRuntime, serializeRuntime } from '../runtime/runtime.mjs';
+import { sampleScene } from '../web/samples.mjs';
+import { parseSpec } from '../runtime/spec.mjs';
+import { planTimeline } from '../runtime/timeline.mjs';
 
 test('runtime JSON replays the baked selection and accepts fresh scene bindings', () => {
   const effect = parseSpec(readFileSync(new URL('../examples/projectile_lab.gspec', import.meta.url), 'utf8'));

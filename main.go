@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-//go:embed index.html styles.css app.mjs project-ui.mjs editor-tools.mjs effect.mjs spec.mjs timeline.mjs visuals.mjs audio.mjs export-assets.mjs runtime.mjs game-event.mjs terrain-wave.mjs samples.mjs terrain.mjs cinematic.mjs storm.mjs sprites.mjs sprite-project.mjs sprite-gen.mjs sprite-editor.mjs sprite-samples/*.sprite.json examples/*.gspec
+//go:embed web/index.html web/styles.css web/*.mjs runtime/*.mjs sprite-samples/*.sprite.json examples/*.gspec
 var frontend embed.FS
 
 //go:embed VERSION
@@ -137,13 +137,24 @@ func editorHandler() http.Handler {
 		}
 
 		name := strings.TrimPrefix(r.URL.Path, "/")
-		if name == "" {
-			name = "index.html"
-		} else if strings.HasSuffix(name, ".gspec") && !strings.Contains(name, "/") {
+		legacyModule := strings.HasSuffix(name, ".mjs") && !strings.Contains(name, "/")
+		switch {
+		case name == "" || name == "index.html":
+			name = "web/index.html"
+		case name == "styles.css":
+			name = "web/styles.css"
+		case strings.HasSuffix(name, ".gspec") && !strings.Contains(name, "/"):
 			// Preserve the original public URLs for built-in examples.
 			name = "examples/" + name
+		case legacyModule:
+			name = "runtime/" + name
 		}
 		contents, err := frontend.ReadFile(name)
+		if err != nil && legacyModule {
+			// The original URLs also exposed the editor's modules.
+			name = "web/" + strings.TrimPrefix(name, "runtime/")
+			contents, err = frontend.ReadFile(name)
+		}
 		if err != nil {
 			http.NotFound(w, r)
 			return

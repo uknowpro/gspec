@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { normalizeSprite, resolveSpriteEdit, spriteFrameAt } from '../sprites.mjs';
-import { readSpriteGenAtlas, readSpriteGenStrip, spriteGenStates } from '../sprite-gen.mjs';
-import { parseSpec } from '../spec.mjs';
-import { planRuntime, serializeRuntime } from '../runtime.mjs';
-import { replaceSpriteSource } from '../sprite-project.mjs';
+import { normalizeSprite, resolveSpriteEdit, spriteFrameAt } from '../runtime/sprites.mjs';
+import { readSpriteGenAtlas, readSpriteGenStrip, spriteGenStates } from '../web/sprite-gen.mjs';
+import { parseSpec } from '../runtime/spec.mjs';
+import { planRuntime, serializeRuntime } from '../runtime/runtime.mjs';
+import { replaceSpriteSource } from '../web/sprite-project.mjs';
 
 const onePage = { version: 1, name: 'burst', pages: [{ width: 64, height: 16 }], frames: [
   { page: 0, x: 16, y: 0, width: 16, height: 16, duration: 33 },

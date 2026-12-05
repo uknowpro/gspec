@@ -4,9 +4,9 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { startBackend } from './backend.cjs';
-import { planRuntime } from '../runtime.mjs';
-import { mixTimelineChannels } from '../audio.mjs';
-import { encodeWav } from '../effect.mjs';
+import { planRuntime } from '../runtime/runtime.mjs';
+import { mixTimelineChannels } from '../runtime/audio.mjs';
+import { encodeWav } from '../runtime/effect.mjs';
 
 const desktop = dirname(fileURLToPath(import.meta.url));
 const cache = resolve(desktop, '..', '.cache');
@@ -39,7 +39,7 @@ try {
   await writeFile(join(project, 'crlf.gspec'), fixture.replace(/\r?\n/g, '\r\n'));
   const portable = await startBackend(host);
   try {
-    const paths = ['/', '/runtime.mjs', '/examples/projectile_lab.gspec', '/api/project'];
+    const paths = ['/', '/runtime/runtime.mjs', '/examples/projectile_lab.gspec', '/api/project'];
     const [page, runtime, sample, projectStatus] = await Promise.all(paths.map((path) =>
       fetch(portable.origin + path, { signal: AbortSignal.timeout(5000) })));
     assert.match(await page.text(), /id="variant-picker"/);

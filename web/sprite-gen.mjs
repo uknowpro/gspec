@@ -1,4 +1,4 @@
-import { normalizeSprite, spriteLimits } from './sprites.mjs';
+import { normalizeSprite, spriteLimits } from '../runtime/sprites.mjs';
 
 export function isSpriteGenStrip(value) {
   return Number.isInteger(value?.strip?.frames ?? value?.frames) && value?.version !== 1;

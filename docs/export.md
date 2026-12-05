@@ -19,10 +19,10 @@ The file stem includes any selected variant, material, and event. The manifest r
 
 ## Runtime events
 
-Use [runtime.mjs](../runtime.mjs) with its adjacent modules in a JavaScript game. The planner also reads version 1 runtime files. It returns scheduled events in milliseconds and logical scene pixels. The default call reproduces the selection baked into the archive. A game can provide a fresh scene and choose a different variant. Read `spriteClips` for frame data and `spriteFiles` and `audioFiles` for bundled media paths.
+Use [runtime.mjs](../runtime/runtime.mjs) with the other modules in [runtime/](../runtime/) in a JavaScript game. The Go host serves the module at `/runtime/runtime.mjs` and preserves the original `/runtime.mjs` URL. The planner also reads version 1 runtime files. It returns scheduled events in milliseconds and logical scene pixels. The default call reproduces the selection baked into the archive. A game can provide a fresh scene and choose a different variant. Read `spriteClips` for frame data and `spriteFiles` and `audioFiles` for bundled media paths.
 
 ```js
-import { planRuntime } from './runtime.mjs';
+import { planRuntime } from './runtime/runtime.mjs';
 
 const plan = planRuntime(payload, {
   variant: 'steel',

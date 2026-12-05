@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { examples, sampleScene } from '../samples.mjs';
-import { propagationPoints } from '../terrain-wave.mjs';
-import { parseSpec } from '../spec.mjs';
-import { planTimeline, playheadTime, visibleEvents } from '../timeline.mjs';
+import { examples, sampleScene } from '../web/samples.mjs';
+import { propagationPoints } from '../runtime/terrain-wave.mjs';
+import { parseSpec } from '../runtime/spec.mjs';
+import { planTimeline, playheadTime, visibleEvents } from '../runtime/timeline.mjs';
 
 const fixture = `effect chain {
   input name=combo default=3 min=1 max=4
@@ -41,7 +41,7 @@ test('nearest selects unique reachable targets in increasing distance order', ()
   });
   assert.deepEqual(plan.events.map(({ entity, time }) => [entity, time]), [['a', 10], ['b', 40]]);
 });
-import { impactAt, valueAt, visibilityAt } from '../timeline.mjs';
+import { impactAt, valueAt, visibilityAt } from '../runtime/timeline.mjs';
 
 test('terrain waves traverse adjacent cells in hop order, stopping at walls', () => {
   const terrain = Array.from({ length: 5 }, (_, i) => ({ id: i, col: i, row: 0, x: i * 20, y: 0, blocked: i === 2, material: i === 4 ? 'water' : 'stone' }));

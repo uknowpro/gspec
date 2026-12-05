@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { layoutFrames, zipFiles } from '../export-assets.mjs';
+import { layoutFrames, zipFiles } from '../web/export-assets.mjs';
 
 test('modes preserve frame timing and keep pages within texture limits', () => {
   const settings = { name: 'impact', width: 512, height: 224, fps: 12, duration: 1.1, pivot: { x: 80, y: 60 } };

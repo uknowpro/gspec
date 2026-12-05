@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { drawCueEffects } from '../visuals.mjs';
-import { parseSpec } from '../spec.mjs';
-import { planTimeline } from '../timeline.mjs';
+import { drawCueEffects } from '../runtime/visuals.mjs';
+import { parseSpec } from '../runtime/spec.mjs';
+import { planTimeline } from '../runtime/timeline.mjs';
 
 function capture(plan, transparent) {
   const calls = [];
@@ -28,7 +28,7 @@ test('each effect primitive draws without painting a background', () => {
     assert.ok(!capture(plan, false).includes('clearRect'));
   }
 });
-import { particleStates } from '../visuals.mjs';
+import { particleStates } from '../runtime/visuals.mjs';
 
 test('particle controls are deterministic and affect speed, gravity and rotation', () => {
   const cue = planTimeline(parseSpec(`effect plume {
