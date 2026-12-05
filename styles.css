@@ -52,6 +52,7 @@ h1 { font-size: clamp(28px, 3vw, 40px); line-height: 1.21; font-weight: 750; let
 .preview-icon { width: 14px; height: 11px; border: 1px solid var(--violet); border-radius: 3px; position: relative; }
 .preview-icon::after { content: ''; position: absolute; left: 5px; top: 2px; width: 4px; height: 5px; background: var(--violet); clip-path: polygon(0 0, 100% 50%, 0 100%); }
 .header-actions { display: flex; gap: 5px; }
+.sample-picker { min-width: 0; color: inherit; font-size: 11px; padding: 0 5px; border: 1px solid var(--line); border-radius: 5px; background: #181824; }
 
 .source-panel { display: flex; flex-direction: column; }
 .project-controls:not([hidden]) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 11px; }

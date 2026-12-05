@@ -1,0 +1,15 @@
+// Puzzle combo with synchronized light and pitch.
+gspec 1
+effect puzzle_chain {
+  input name=combo default=5 min=1 max=5
+  timeline length=1450ms seed=17
+  cue name=activation at=140ms every=145ms
+    count=$combo target=line visual=ring
+    audio=bell color=#79F4C9 spread=104px
+    size=22px lifetime=410ms pitch=510Hz
+    gain=54%
+  cue name=burst at=723ms visual=particles color=#FFD18B
+    size=35px lifetime=560ms opacity=85%
+  cue name=finish at=870ms target=screen visual=glow audio=bell
+    color=#A78DFA size=64px lifetime=460ms pitch=780Hz gain=41%
+}

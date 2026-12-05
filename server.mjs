@@ -13,12 +13,16 @@ const files = new Map([
   ['/visuals.mjs', ['visuals.mjs', 'text/javascript']],
   ['/audio.mjs', ['audio.mjs', 'text/javascript']],
   ['/export-assets.mjs', ['export-assets.mjs', 'text/javascript']],
+  ['/samples.mjs', ['samples.mjs', 'text/javascript']],
   ['/terrain.mjs', ['terrain.mjs', 'text/javascript']],
   ['/cinematic.mjs', ['cinematic.mjs', 'text/javascript']],
   ['/storm.mjs', ['storm.mjs', 'text/javascript']],
   ['/ground_impact.gspec', ['ground_impact.gspec', 'text/plain']],
   ['/violet_rift.gspec', ['violet_rift.gspec', 'text/plain']],
   ['/thunder_domain.gspec', ['thunder_domain.gspec', 'text/plain']],
+  ['/arc_circuit.gspec', ['arc_circuit.gspec', 'text/plain']],
+  ['/puzzle_chain.gspec', ['puzzle_chain.gspec', 'text/plain']],
+  ['/after_the_rain.gspec', ['after_the_rain.gspec', 'text/plain']],
 ]);
 
 const server = createServer(async (request, response) => {

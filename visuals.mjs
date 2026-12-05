@@ -114,7 +114,21 @@ function bolt(context, { size, color, seed, fromX, fromY, x, y }, t) {
   }
 }
 
-const painters = { ring, flash, glow, particles, trail, arc, bolt };
+function rain(context, { color, size, seed }, t, plan) {
+  const random = seededRandom(seed);
+  context.lineCap = 'round';
+  const strength = context.globalAlpha;
+  for (let index = 0; index < 115; index++) {
+    const drift = 40 + random() * 170;
+    const x = (random() * (plan.width + 34) + drift * (1 - t)) % (plan.width + 12) - plan.width / 2;
+    const y = (random() * (plan.height + 18) + t * drift * 3) % (plan.height + 18) - plan.height / 2;
+    const length = size * (0.22 + random() * 0.65);
+    context.globalAlpha = strength * (0.12 + random() * 0.8);
+    stroke(context, color, index % 7 ? 0.55 : 0.85, [[x, y], [x - length * 0.24, y + length]]);
+  }
+}
+
+const painters = { ring, flash, glow, particles, trail, arc, bolt, rain };
 
 export function drawCueEffects(canvas, plan, milliseconds, { transparent = false } = {}) {
   const context = canvas.getContext('2d');
@@ -129,7 +143,7 @@ export function drawCueEffects(canvas, plan, milliseconds, { transparent = false
     context.translate(event.x, event.y);
     context.globalCompositeOperation = transparent ? 'source-over' : 'screen';
     context.globalAlpha = event.opacity * (1 - t) ** 0.8;
-    paint(context, event, t);
+    paint(context, event, t, plan);
     context.restore();
   }
   context.restore();

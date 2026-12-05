@@ -8,6 +8,7 @@ import { drawCueEffects } from './visuals.mjs';
 import { decodePCM16Wav, mixTimelineAudio } from './audio.mjs';
 import { completionAt, offsetAt, setFirstColor, stepFrame } from './editor-tools.mjs';
 import { exportEffect, layoutFrames } from './export-assets.mjs';
+import { drawSampleScene, examples, sampleScene } from './samples.mjs';
 
 const get = (id) => document.getElementById(id);
 const source = get('source');
@@ -27,6 +28,7 @@ let example = '';
 let effect;
 let storm;
 let timeline;
+let previewScene;
 let samples;
 let valid = false;
 let origin = defaultOrigin;
@@ -119,7 +121,7 @@ function drawWaveform() {
 function render() {
   let phase = '지형 미리보기';
   if (timeline) {
-    if (!transparent) drawTerrain(terrain, undefined, 0, origin);
+    if (!transparent) drawSampleScene(terrain, previewScene, origin, position);
     drawCueEffects(terrain, timeline, position * 1000, { transparent });
     phase = timeline.loop ? '반복 타임라인' : '이펙트 타임라인';
   } else if (storm) {
@@ -171,17 +173,15 @@ function updateTimeline() {
 
 function prepareScene(draft = effect, nextOrigin = origin) {
   const nextStorm = draft.storm ? planStorm(draft, nextOrigin) : undefined;
-  const nextTimeline = draft.timeline ? planTimeline(draft, {
-    origin: { x: nextOrigin * tile + 6, y: ground[nextOrigin] - 2 },
-    terrain: ground.map((y, index) => ({ x: index * tile + 6, y })),
-    entities: [4, 9, 17, 23, 27].map((index) => ({ id: `target-${index}`, x: index * tile + 6, y: ground[index] - 12 })),
-  }, inputValues) : undefined;
+  const nextPreview = sampleScene(draft, nextOrigin);
+  const nextTimeline = draft.timeline ? planTimeline(draft, nextPreview, inputValues) : undefined;
   const nextSamples = nextTimeline ? mixTimelineAudio(nextTimeline, sampleRate, audioAssets)
     : nextStorm ? synthesizeStorm(draft, nextStorm.strikes, sampleRate) : synthesizeEffect(draft, sampleRate);
   effect = draft;
   origin = nextOrigin;
   storm = nextStorm;
   timeline = nextTimeline;
+  previewScene = nextPreview;
   samples = nextSamples;
   loadAudioAssets(++audioLoad);
 }
@@ -212,7 +212,7 @@ async function loadAudioAssets(generation) {
 function showPreviewFrame() {
   const cinematic = effect?.cinematic;
   startAtBeginning = Boolean(cinematic || timeline);
-  position = timeline ? Math.min(timeline.duration - 1, (timeline.events[0]?.time ?? 0) + 75) / 1000
+  position = timeline ? Math.min(timeline.duration - 1, examples[effect.name]?.poster ?? (timeline.events[0]?.time ?? 0) + 75) / 1000
     : storm?.poster ?? (cinematic ? (cinematic.windup + cinematic.hitstop) / 1000 + 0.115 : 0);
   updateTimeline();
   updateControls();
@@ -276,12 +276,16 @@ function compile() {
 
   try {
     const parsed = parseSpec(source.value);
-    const nextOrigin = Boolean(parsed.storm) !== Boolean(effect?.storm) ? parsed.storm ? stormOrigin : defaultOrigin : origin;
+    const changed = parsed.name !== effect?.name;
+    const nextOrigin = changed ? (parsed.storm || parsed.timeline ? stormOrigin : defaultOrigin) : origin;
     if (parsed.name !== effect?.name) inputValues = {};
     prepareScene(parsed, nextOrigin);
     valid = true;
     diagnostic = undefined;
     get('filename').textContent = `${effect.name}.gspec`;
+    get('effect-title').textContent = examples[effect.name]?.title ?? effect.name;
+    get('effect-description').textContent = examples[effect.name]?.description ?? '이펙트와 소리를 코드로 정의하고 타임라인에서 확인합니다.';
+    get('example-picker').value = Object.hasOwn(examples, effect.name) ? effect.name : '';
     setStatus('ready', '컴파일 완료');
     showInputs();
     showPreviewFrame();
@@ -433,9 +437,16 @@ get('go-to-error').addEventListener('click', () => {
 });
 play.addEventListener('click', togglePlayback);
 reset.addEventListener('click', () => {
-  source.value = example;
+  source.value = projectFiles.resetText() || example;
   compile();
   source.focus();
+});
+get('example-picker').addEventListener('change', async (event) => {
+  const name = event.target.value;
+  if (!Object.hasOwn(examples, name)) return;
+  if (!await projectFiles.openExample(`/${name}.gspec`)) {
+    event.target.value = Object.hasOwn(examples, effect?.name) ? effect.name : '';
+  }
 });
 scrub.addEventListener('input', () => {
   startAtBeginning = false;

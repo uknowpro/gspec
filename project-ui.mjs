@@ -17,6 +17,7 @@ export function projectEditor(source, loadSource) {
   const dialog = document.getElementById('project-dialog');
   const field = document.getElementById('project-path');
   let project;
+  let samplePath = '/thunder_domain.gspec';
   let activePath = '';
   let savedSource = '';
   let revision = '';
@@ -37,25 +38,28 @@ export function projectEditor(source, loadSource) {
     return source.value !== savedSource;
   }
 
-  async function load(path) {
+  async function load(path, sample = samplePath) {
     if (busy || (dirty() && !window.confirm('저장하지 않은 변경을 닫을까요?'))) {
       selector.value = activePath;
-      return;
+      return false;
     }
     busy = true;
     selector.disabled = true;
     const wasDisabled = source.disabled;
     source.disabled = true;
     try {
-      const response = await request(path ? endpoint('file', path) : '/thunder_domain.gspec');
+      const response = await request(path ? endpoint('file', path) : sample);
       const text = await response.text();
       activePath = path;
       savedSource = text;
       revision = response.headers.get('ETag') ?? '';
+      if (!path) samplePath = sample;
       loadSource(text);
-      announce(path || project.name);
+      announce(path || project?.name || '');
+      return true;
     } catch (error) {
       announce(error.message, true);
+      return false;
     } finally {
       busy = false;
       selector.disabled = false;
@@ -116,14 +120,20 @@ export function projectEditor(source, loadSource) {
 
   return {
     async connect() {
+      savedSource = source.value;
       const response = await fetch('/api/project');
       if (response.status === 404) return;
       if (!response.ok) throw new Error(await response.text());
       project = await response.json();
-      savedSource = source.value;
       controls.hidden = false;
       updateList();
       announce(project.name);
+    },
+    openExample(path) {
+      return load('', path);
+    },
+    resetText() {
+      return savedSource;
     },
     saveCode(filename) {
       if (!project) return false;

@@ -42,7 +42,7 @@ const repeatable = new Set(['input', 'cue']);
 const enumValues = {
   loop: ['true', 'false'],
   target: ['origin', 'line', 'area', 'nearest', 'attached', 'screen', 'terrain'],
-  visual: ['none', 'ring', 'flash', 'glow', 'particles', 'trail', 'arc', 'bolt'],
+  visual: ['none', 'ring', 'flash', 'glow', 'particles', 'trail', 'arc', 'bolt', 'rain'],
   audio: ['none', 'impact', 'thunder', 'bell', 'rain', 'whoosh', 'sample'],
 };
 const optional = {

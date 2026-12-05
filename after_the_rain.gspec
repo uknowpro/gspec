@@ -1,0 +1,13 @@
+// A weather transition which shares one timeline for light, rain and atmosphere.
+gspec 1
+effect after_the_rain {
+  timeline length=4400ms seed=36
+  cue name=rainfall at=0ms target=screen visual=rain audio=rain
+    color=#ABE0F4 size=23px lifetime=3200ms opacity=70% gain=42%
+  cue name=drips at=160ms every=110ms count=18 target=terrain
+    visual=ring color=#83C4E7 size=6px lifetime=440ms opacity=64% spread=182px
+  cue name=clearing at=1900ms target=screen visual=glow
+    color=#FBC88C size=165px lifetime=2450ms opacity=62%
+  cue name=puddles at=2350ms every=175ms count=8 target=line
+    visual=glow color=#FADAA6 size=8px lifetime=650ms opacity=56% spread=140px
+}

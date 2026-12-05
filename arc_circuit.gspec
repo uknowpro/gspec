@@ -1,0 +1,15 @@
+// Chain lightning built from ordinary cues and reachable scene targets.
+gspec 1
+effect arc_circuit {
+  input name=links default=4 min=1 max=5
+  timeline length=1750ms seed=62
+  cue name=charge at=60ms visual=glow audio=whoosh
+    color=#99A9FF size=39px lifetime=480ms gain=38%
+  cue name=chain at=460ms every=112ms count=$links target=nearest
+    visual=bolt audio=thunder color=#A8DFFF
+    spread=180px size=28px lifetime=390ms gain=48%
+  cue name=impact at=460ms every=112ms count=$links target=nearest
+    visual=particles color=#C9B5FF spread=180px size=18px lifetime=610ms
+  cue name=residue at=480ms every=112ms count=$links target=nearest
+    visual=ring color=#7BDDE9 spread=180px size=18px lifetime=500ms opacity=68%
+}
