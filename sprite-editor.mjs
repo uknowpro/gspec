@@ -74,6 +74,8 @@ export function spriteEditor({ element, store, onChange, onSave }) {
     find('[data-loop-range]').hidden = clip.playback !== 'staged';
     find('[data-loop-start]').value = (clip.loopRange?.from ?? 1) + 1;
     find('[data-loop-end]').value = (clip.loopRange?.to ?? Math.max(1, clip.frames.length - 2)) + 1;
+    find('[data-marker-list]').replaceChildren(...clip.markers.filter(({ frame }) => frame === selected)
+      .map(({ name, offset }) => new Option(`${name} · ${offset}ms`, name)));
     drawPreview(clip.frames[selected], clip.blend);
     find('[data-move-up]').disabled = selected === 0;
     find('[data-move-down]').disabled = selected + 1 === clip.frames.length;
@@ -157,6 +159,18 @@ export function spriteEditor({ element, store, onChange, onSave }) {
   }));
   find('[data-apply-loop]').addEventListener('click', () => change((next) => {
     next.loopRange = { from: Number(find('[data-loop-start]').value) - 1, to: Number(find('[data-loop-end]').value) - 1 };
+  }));
+  find('[data-add-marker]').addEventListener('click', () => change((next) => {
+    const row = next.frames[selected];
+    const name = find('[data-marker-name]').value.trim();
+    const offset = Number(find('[data-marker-offset]').value);
+    row.markers = [...(row.markers ?? []).filter((marker) => marker.name !== name), { name, offset }];
+  }));
+  find('[data-remove-marker]').addEventListener('click', () => change((next) => {
+    const name = find('[data-marker-list]').value;
+    const row = next.frames[selected];
+    row.markers = (row.markers ?? []).filter((marker) => marker.name !== name);
+    row.hiddenMarkers = [...new Set([...(row.hiddenMarkers ?? []), name])].filter(Boolean);
   }));
   find('[data-play-sprite]').addEventListener('click', () => {
     cancelAnimationFrame(previewAnimation);

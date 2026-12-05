@@ -2,12 +2,13 @@ import { planTimeline } from './timeline.mjs';
 
 const withoutSourceLine = ({ line, ...item }) => item;
 
-export function serializeRuntime(effect, { variant = 'base', inputs = {}, scene = {} } = {}) {
+export function serializeRuntime(effect, { variant = 'base', inputs = {}, scene = {}, spriteClips } = {}) {
   return {
     version: 2, name: effect.name, timeline: effect.timeline, inputs: effect.inputs,
     cues: effect.cues.map(withoutSourceLine), keyframes: (effect.keyframes ?? []).map(withoutSourceLine),
     impacts: (effect.impacts ?? []).map(withoutSourceLine), variants: (effect.variants ?? []).map(withoutSourceLine),
     selection: { variant, inputs, scene },
+    ...(spriteClips && Object.keys(spriteClips).length > 0 && { spriteClips }),
   };
 }
 
@@ -20,5 +21,5 @@ export function planRuntime(payload, { scene, inputs = {}, variant = payload.sel
   }
   const values = { ...payload.selection?.inputs, ...inputs };
   if (Number.isFinite(scene?.strength) && !Object.hasOwn(inputs, 'strength')) delete values.strength;
-  return planTimeline({ ...payload, inputs: payload.inputs ?? {} }, scene ?? payload.selection?.scene, values, { variant });
+  return planTimeline({ ...payload, inputs: payload.inputs ?? {} }, scene ?? payload.selection?.scene, values, { variant, spriteClips: payload.spriteClips });
 }

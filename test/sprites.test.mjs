@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { normalizeSprite, resolveSpriteEdit, spriteFrameAt } from '../sprites.mjs';
 import { readSpriteGenAtlas, readSpriteGenStrip, spriteGenStates } from '../sprite-gen.mjs';
+import { parseSpec } from '../spec.mjs';
+import { planRuntime, serializeRuntime } from '../runtime.mjs';
 
 const onePage = { version: 1, name: 'burst', pages: [{ width: 64, height: 16 }], frames: [
   { page: 0, x: 16, y: 0, width: 16, height: 16, duration: 33 },
@@ -67,4 +69,20 @@ test('staged playback runs an intro, loops the middle, then releases in time for
   const clip = normalizeSprite({ ...onePage, playback: 'staged', loopRange: { from: 1, to: 2 }, frames: [0, 1, 2, 3]
     .map((i) => ({ ...onePage.frames[0], x: i * 16, duration: 50 })) });
   assert.deepEqual([0, 50, 100, 150, 190, 249, 250, 299].map((time) => spriteFrameAt(clip, time, 300).x), [0, 16, 32, 16, 16, 32, 48, 48]);
+});
+
+test('sprite markers schedule audio, visuals, and impact holds in exported runtimes', () => {
+  const path = 'sprites/burst.sprite.json';
+  const clip = resolveSpriteEdit(normalizeSprite(onePage), { frames: [{ source: 1, markers: [{ name: 'contact', offset: 8 }] }, { source: 0 }] });
+  const effect = parseSpec(`effect linked {
+    timeline length=880ms
+    cue name=burst at=20ms visual=sprite sprite=${path}
+    cue at=80ms sync=burst.contact audio=bell visual=ring
+    impact at=80ms sync=burst.contact hold=12ms
+  }`);
+  const packageData = serializeRuntime(effect, { spriteClips: { [path]: clip } });
+  const plan = planRuntime(JSON.parse(JSON.stringify(packageData)));
+  assert.equal(plan.events[1].time, 28);
+  assert.equal(plan.impacts[0].at, 28);
+  assert.equal(planRuntime(serializeRuntime(effect)).events[1].time, 80);
 });

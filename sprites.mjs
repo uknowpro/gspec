@@ -100,8 +100,11 @@ export function resolveSpriteEdit(clip, edit) {
     return { ...original, x: x + left, y: y + top, width: cropWidth, height: cropHeight,
       pivot: [pivot[0] - left, pivot[1] - top], flipX: row.flipX ?? original.flipX, duration: row.duration ?? original.duration };
   });
-  const markers = edit.frames.flatMap(({ source }, frame) => clip.markers.filter((marker) => marker.frame === source)
-    .map((marker) => ({ ...marker, frame, offset: Math.min(marker.offset, frames[frame].duration - 1) })));
+  const markers = edit.frames.flatMap(({ source, markers: authored = [], hiddenMarkers = [] }, frame) => [
+    ...clip.markers.filter((marker) => marker.frame === source && !authored.some(({ name }) => name === marker.name) && !hiddenMarkers.includes(marker.name))
+      .map((marker) => ({ ...marker, offset: Math.min(marker.offset, frames[frame].duration - 1) })),
+    ...authored,
+  ].map((marker) => ({ ...marker, frame })));
   return normalizeSprite({ ...clip, frames, markers, blend: edit.blend ?? clip.blend,
     playback: edit.playback ?? clip.playback, loopRange: edit.loopRange ?? clip.loopRange });
 }

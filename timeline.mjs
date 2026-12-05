@@ -45,7 +45,7 @@ function pointsFor(cue, count, scene, random) {
   }
 }
 
-export function planTimeline(effect, scene = {}, values = {}, { variant } = {}) {
+export function planTimeline(effect, scene = {}, values = {}, { variant, spriteClips } = {}) {
   const context = { width: 360, height: 200, origin: { x: 180, y: 122 }, terrain: [], entities: [], ...scene };
   const random = seededRandom(effect.timeline.seed);
   const inputs = Object.fromEntries(Object.entries(effect.inputs).map(([name, input]) => {
@@ -61,12 +61,23 @@ export function planTimeline(effect, scene = {}, values = {}, { variant } = {}) 
     const curves = curvesByCue.get(key.cue);
     (curves[key.property] ??= []).push(key);
   }
+  const visibleToScene = (cue) => (!context.event || !cue.when || cue.when === 'any' || cue.when === context.event)
+    && (!context.material || !cue.material || cue.material === 'any' || cue.material === context.material);
+  const definitions = variantCues(effect, variant).map((cue) => resolveCueValues(cue, inputs));
+  const markerSources = new Map(definitions.filter((cue) => cue.visual === 'sprite' && visibleToScene(cue) && cue.count > 0)
+    .map((cue) => [cue.name, cue]));
+  const cueStart = (cue) => {
+    if (!cue.sync) return cue.at;
+    const [name, marker] = cue.sync.split('.');
+    const source = markerSources.get(name);
+    const markers = source && spriteClips?.[source.sprite]?.markers;
+    const time = markers?.find((entry) => entry.name === marker)?.time;
+    return Number.isFinite(time) && time < source.lifetime ? source.at + time : cue.at;
+  };
 
-  for (const [cueIndex, definition] of variantCues(effect, variant).entries()) {
-    const cue = resolveCueValues(definition, inputs);
+  for (const [cueIndex, cue] of definitions.entries()) {
     if (cue.visual === 'none' && cue.audio === 'none') continue;
-    if (context.event && cue.when && cue.when !== 'any' && cue.when !== context.event) continue;
-    if (context.material && cue.material && cue.material !== 'any' && cue.material !== context.material) continue;
+    if (!visibleToScene(cue)) continue;
     const facing = cue.facing === 'relative' && Number.isFinite(context.direction) ? context.direction : 0;
     const radians = facing * Math.PI / 180;
     const offsetX = (cue.offsetX ?? 0) * Math.cos(radians) - (cue.offsetY ?? 0) * Math.sin(radians);
@@ -76,8 +87,9 @@ export function planTimeline(effect, scene = {}, values = {}, { variant } = {}) 
     const lastByPoint = new Map();
     const firstByPoint = new Map();
     const lifetime = loop ? Math.min(length, cue.lifetime) : cue.lifetime;
+    const at = cueStart(cue);
     for (const [index, point] of targets.entries()) {
-      const time = cue.at + index * cue.every;
+      const time = at + index * cue.every;
       if (time >= length) break;
       if (events.length >= maxEvents) throw new RangeError('타임라인에 예약된 이벤트가 너무 많습니다.');
       const seed = Math.floor(random() * 4294967296);
@@ -116,7 +128,9 @@ export function planTimeline(effect, scene = {}, values = {}, { variant } = {}) 
   events.sort((left, right) => left.time - right.time);
   const visualEvents = events.filter((event) => event.visual !== 'none' && event.activeFor > 0);
   const visualWindow = visualEvents.reduce((maximum, event) => Math.max(maximum, event.activeFor), 0);
-  return { duration: length, loop, width: context.width, height: context.height, events, impacts: effect.impacts ?? [],
+  const impacts = (effect.impacts ?? []).map((impact) => ({ ...impact, at: cueStart(impact) }))
+    .filter(({ at }) => at < length).sort((a, b) => a.at - b.at);
+  return { duration: length, loop, width: context.width, height: context.height, events, impacts,
     visualLimit, voiceLimit, visualEvents, visualWindow };
 }
 

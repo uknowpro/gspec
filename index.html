@@ -93,6 +93,13 @@
                 <button data-apply-loop class="button subtle compact" type="button">반복 구간 적용</button>
               </div>
               <div class="inspector-settings">
+                <label>프레임 마커 <select data-marker-list></select></label>
+                <label>마커 이름 <input data-marker-name placeholder="contact"></label>
+                <label>오프셋 (ms) <input data-marker-offset type="number" step="any" min="0" value="0"></label>
+                <button data-add-marker class="button subtle compact" type="button">마커 추가·변경</button>
+                <button data-remove-marker class="button subtle compact" type="button">마커 제외</button>
+              </div>
+              <div class="inspector-settings">
                 <label>기준점 <select data-pivot-preset><option value="">직접 입력</option><option value="center">중심</option><option value="ground">바닥</option><option value="original">원본</option></select></label>
                 <label>기준 X <input data-pivot-x type="number" step="any"></label>
                 <label>기준 Y <input data-pivot-y type="number" step="any"></label>

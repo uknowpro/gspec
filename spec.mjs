@@ -54,7 +54,7 @@ export const keyProperties = ['size', 'opacity', 'bloom', 'direction', 'gain', '
 const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness', 'trailLength', 'bloom',
   'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape', 'sprite'];
 const audioFields = ['audio', 'gain', 'pitch', 'sample', 'delay', 'attack', 'release', 'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'mute'];
-const sharedFields = ['at', 'every', 'count', 'target', 'spread', 'lifetime', 'when', 'material', 'facing', 'offsetX', 'offsetY', 'overlap'];
+const sharedFields = ['at', 'every', 'count', 'target', 'spread', 'lifetime', 'when', 'material', 'facing', 'offsetX', 'offsetY', 'overlap', 'sync'];
 const cueSettings = [...sharedFields, ...visualFields, ...audioFields];
 export const materials = ['stone', 'metal', 'wood', 'dirt', 'water', 'glass'];
 
@@ -68,7 +68,7 @@ const parameters = {
   cue: ['name', ...cueSettings],
   variant: ['name', 'cue', ...cueSettings],
   key: ['cue', 'property', 'at', 'value', 'ease'],
-  impact: ['at', 'hold', 'shake'],
+  impact: ['at', 'hold', 'shake', 'sync'],
 };
 
 const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit']);
@@ -92,12 +92,12 @@ const enumValues = {
 const optional = {
   timeline: { loop: false, seed: 1 },
   key: { ease: 'linear' },
-  impact: { hold: 0, shake: 0 },
+  impact: { hold: 0, shake: 0, sync: null },
   cue: { name: '', every: 0, count: 1, target: 'origin', visual: 'none', audio: 'none', color: '#C4ABFF', lifetime: 280,
     size: 16, opacity: 100, spread: 40, gain: 80, pitch: null, sample: null, blend: 'auto', thickness: null, trailLength: null,
     bloom: null, amount: 17, direction: 0, cone: 360, speedMin: null, speedMax: null, gravity: null, spin: 0, lifeSpread: 0, shape: 'streak',
     delay: 0, attack: 1.67, release: 7.14, filter: 'none', cutoff: 1800, pan: 0, tune: 0, sampleLoop: false, mute: false,
-    when: 'any', material: 'any', facing: 'absolute', offsetX: 0, offsetY: 0, overlap: 'stack', sprite: null },
+    when: 'any', material: 'any', facing: 'absolute', offsetX: 0, offsetY: 0, overlap: 'stack', sprite: null, sync: null },
 };
 
 export class SpecError extends Error {
@@ -142,6 +142,10 @@ function parseValue(key, value, line, column, allowReference = false) {
   if (key === 'sprite') {
     if (/^(sprites|sprite-samples)\/[a-z][\w-]{0,63}\.sprite\.json$/i.test(value)) return value;
     throw invalid('sprite에는 sprites/<이름>.sprite.json을 입력하세요.');
+  }
+  if (key === 'sync') {
+    if (/^[a-z][\w-]*\.[a-z][\w-]*$/i.test(value)) return value;
+    throw invalid('sync에는 cue.marker를 입력하세요.');
   }
   if (key === 'sample') {
     if (/^[\w./-]+\.wav$/i.test(value) && !value.startsWith('/') && !value.split('/').some((part) => !part || part === '..')) return value;
@@ -300,6 +304,12 @@ export function parseSpec(source) {
       variantTargets.add(id);
     }
     if (variants.length) effect.variants = variants;
+    for (const item of [...cues, ...variants.map(({ overrides, line }) => ({ ...overrides, line })), ...impacts]) {
+      const sourceName = item.sync?.split('.')[0];
+      if (sourceName && (!namedCues.has(sourceName) || sourceName === item.name)) {
+        throw new SpecError(item.line, `동기화에 사용할 레이어를 찾을 수 없습니다: ${sourceName}`);
+      }
+    }
     effect.inputs = inputs;
     effect.cues = cues;
     const keyTimes = new Set();

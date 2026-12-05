@@ -16,8 +16,8 @@ effect projectile_lab {
   cue name=airborne_dust at=239ms when=hit material=stone target=impact visual=sprite sprite=sprite-samples/dust-plume.sprite.json
     size=83px opacity=76% lifetime=620ms
   cue name=surface_ring at=235ms when=hit material=metal target=impact visual=ring color=#8CE9FF size=30px lifetime=340ms opacity=74%
-  cue name=stone_crack at=229ms when=hit material=stone target=impact audio=impact gain=70% pan=30% filter=lowpass cutoff=930Hz
-  cue name=metal_chime at=229ms when=hit material=metal target=impact audio=bell pitch=940Hz gain=64% pan=30% filter=highpass cutoff=260Hz
+  cue name=stone_crack at=228ms sync=sprite_burst.motion_peak when=hit material=stone target=impact audio=impact gain=70% pan=30% filter=lowpass cutoff=930Hz
+  cue name=metal_chime at=228ms sync=sprite_burst.motion_peak when=hit material=metal target=impact audio=bell pitch=940Hz gain=64% pan=30% filter=highpass cutoff=260Hz
   cue name=reset at=735ms when=reload visual=particles audio=whoosh color=#B0BBCA size=15px lifetime=205ms gain=24%
     delay=12ms amount=7 direction=-100deg cone=42deg speedMin=18px/s speedMax=88px/s gravity=320px/s2 shape=dot
   cue name=lock at=890ms when=reload audio=bell pitch=690Hz gain=22% filter=highpass cutoff=660Hz pan=-36% lifetime=130ms

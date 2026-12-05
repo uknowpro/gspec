@@ -78,7 +78,12 @@ const sequenceEditor = spriteEditor({
   element: get('sprite-editor'), store: sprites,
   onChange(path, data) {
     const visible = spriteAssets.get(path);
-    if (visible) spriteAssets.set(path, { ...visible, clip: resolveSpriteEdit(data.clip, data.edit) });
+    if (visible) {
+      spriteAssets.set(path, { ...visible, clip: resolveSpriteEdit(data.clip, data.edit) });
+      stopPlayback();
+      prepareScene(effect, origin, false);
+      updateTimeline();
+    }
     render();
   },
   onSave(path, data) {
@@ -267,7 +272,11 @@ function updateTimeline() {
   render();
 }
 
-function prepareScene(draft = effect, nextOrigin = origin) {
+function spriteClipMap(assets) {
+  return Object.fromEntries([...assets].map(([path, { clip }]) => [path, clip]));
+}
+
+function prepareScene(draft = effect, nextOrigin = origin, fetchSprites = true) {
   const nextStorm = draft.storm ? planStorm(draft, nextOrigin) : undefined;
   const cues = variantCues(draft, activeVariant);
   const triggers = [...new Set((cues ?? []).map(({ when }) => when).filter((name) => name !== 'any'))];
@@ -279,7 +288,7 @@ function prepareScene(draft = effect, nextOrigin = origin) {
   get('preview-material').disabled = !cues?.some(({ material }) => material !== 'any');
   get('preview-material').value = previewMaterial;
   const nextPreview = { ...sampleScene(draft, nextOrigin), event: previewEvent, material: previewMaterial };
-  const nextTimeline = draft.timeline ? planTimeline(draft, nextPreview, inputValues, { variant: activeVariant }) : undefined;
+  const nextTimeline = draft.timeline ? planTimeline(draft, nextPreview, inputValues, { variant: activeVariant, spriteClips: spriteClipMap(spriteAssets) }) : undefined;
   const mix = nextTimeline ? mixTimelineChannels(nextTimeline, sampleRate, audioAssets) : {
     left: nextStorm ? synthesizeStorm(draft, nextStorm.strikes, sampleRate) : synthesizeEffect(draft, sampleRate),
   };
@@ -291,7 +300,7 @@ function prepareScene(draft = effect, nextOrigin = origin) {
   ({ left: samples, right: rightSamples } = mix);
   mixStats = mix;
   loadAudioAssets(++audioLoad);
-  loadSprites(++spriteLoad);
+  if (fetchSprites) loadSprites(++spriteLoad);
 }
 
 async function loadSprites(generation) {
@@ -310,7 +319,8 @@ async function loadSprites(generation) {
   preparingSprites = false;
   const unavailable = missing.filter((_, i) => results[i].status === 'rejected');
   if (unavailable.length) get('sprite-errors').value = `스프라이트를 열 수 없습니다 · ${unavailable.join(', ')}`;
-  render();
+  if (results.some(({ status }) => status === 'fulfilled')) prepareScene(effect, origin, false);
+  updateTimeline();
   updateControls();
 }
 
@@ -659,7 +669,7 @@ async function runExport(event) {
     exportJob = controller;
     button.disabled = true;
     const runtime = current.timeline ? serializeRuntime(current.effect, {
-      variant: activeVariant, inputs: inputValues, scene: previewScene,
+      variant: activeVariant, inputs: inputValues, scene: previewScene, spriteClips: spriteClipMap(current.sprites),
     }) : undefined;
     const archive = await exportEffect(layout, draw, {
       audio: current.samples?.length ? encodeWav(current.samples, sampleRate, current.rightSamples) : undefined,
