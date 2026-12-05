@@ -21,8 +21,8 @@ effect inspection_cycle {
   transition fromState=approach toState=scan when=scan buffer=230ms
   transition fromState=scan toState=idle when=reset
   joint name=scanner motion=scan_probe x=11px y=0px
-  zone name=scan_surface motion=scan_probe x=11px radius=16px role=sensor at=740ms lifetime=420ms
-  cue name=scan_start at=740ms target=attached anchor=scanner visual=ring color=#9DE8FA size=31px
+  zone name=scan_surface motion=scan_probe x=11px radius=16px role=sensor onState=scan at=0ms lifetime=420ms
+  cue name=scan_start onState=scan stopWithState=true at=0ms target=attached anchor=scanner visual=ring color=#9DE8FA size=31px
     audio=bell pitch=1040Hz gain=40% lifetime=350ms blend=add
-  cue name=scan_trace at=770ms target=attached anchor=scanner visual=glow color=#84D8E3 size=22px lifetime=400ms blend=add
+  cue name=scan_trace onState=scan stopWithState=true at=30ms target=attached anchor=scanner visual=glow color=#84D8E3 size=22px lifetime=400ms blend=add
 }

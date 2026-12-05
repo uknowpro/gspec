@@ -54,6 +54,8 @@ const plan = planRuntime(payload, {
 
 Scene angles are clockwise in screen coordinates. Pass optional `terrain` points for terrain cues. A cue with `target=attached` exposes its target ID and initial anchor. The Canvas renderer accepts updated positions in its `anchors` option. For other engines, use PNG and WAV directly or map the scheduled events to the engine's own effects and audio APIs.
 
+For a motion graph, pass `event.motionSignals` as a list of `{ at, event, speed? }` records to `planRuntime`. State-relative cues, impacts, and zones follow the supplied entries. Each event from a state-relative cue carries `stateStart`. A cue with `stopWithState=true` also carries the wall-clock cutoff `stateEnd`. Baked PNG and WAV assets use the signals from the exported selection.
+
 ## Engine import
 
 - **Unity** — Copy [GSpecFramesImporter.cs](../integrations/unity/GSpecFramesImporter.cs) into `Assets/Editor` and the unpacked export into `Assets`. Select the `.frames.json` file and choose **Assets → GSpec → Import Frame Manifest**. The generated animation uses the imported atlas sprites and pivot on a `SpriteRenderer`. The clip uses Unity's export-FPS grid, so read `durationMs` from the manifest when a shortened final frame needs subframe precision. Import the WAV as a separate audio clip. [Unity Sprite API](https://docs.unity3d.com/ScriptReference/Sprite.Create.html)

@@ -11,10 +11,11 @@ import { activeMotionTime, scheduledPoses } from '../runtime/motion-state.mjs';
 import { planRuntime, runtimeMarkers, serializeRuntime } from '../runtime/runtime.mjs';
 import { parseSpec } from '../runtime/spec.mjs';
 import { normalizeSprite, resolveSpriteEdit, spriteFrameAt } from '../runtime/sprites.mjs';
-import { impactAt, planTimeline, seededRandom, visibleEvents } from '../runtime/timeline.mjs';
+import { impactAt, planTimeline, seededRandom, visibilityAt, visibleEvents } from '../runtime/timeline.mjs';
 import { particleStates } from '../runtime/visuals.mjs';
 import { timingCSV, timingReport } from '../runtime/timing-report.mjs';
 import { writeStatementSetting } from '../web/editor-tools.mjs';
+import { sampleScene } from '../web/samples.mjs';
 import { sourceHistory } from '../web/source-history.mjs';
 
 const demo = await readFile(new URL('../examples/signal_relay.gspec', import.meta.url), 'utf8');
@@ -163,8 +164,80 @@ test('motion transitions respect signal speed, state locks, and buffered windows
   assert.deepEqual(scheduledPoses(scan), [740, 890, 1260]);
   assert.equal(motionZonesAt(plan, 739).length, 0);
   assert.equal(motionZonesAt(plan, 740)[0].role, 'sensor');
+  assert.deepEqual(plan.events.map(({ name, time }) => [name, time]), [['scan_start', 740], ['scan_trace', 770]]);
   assert.throws(() => sceneFromGameEvent({ motionSignals: [{ at: -1, event: 'scan' }] }), /Invalid motion signal/);
-  assert.equal(planRuntime(serializeRuntime(source), { event: { motionSignals: event.motionSignals.slice(0, 3) } }).states.at(-1).state, 'approach');
+  const noScan = planRuntime(serializeRuntime(source), { event: { motionSignals: event.motionSignals.slice(0, 3) } });
+  assert.equal(noScan.states.at(-1).state, 'approach');
+  assert.equal(noScan.events.length, 0);
+  const shifted = planRuntime(serializeRuntime(source), {
+    event: { motionSignals: event.motionSignals.map((signal) => ({ ...signal, at: signal.at + 100 })) },
+  });
+  assert.deepEqual(shifted.events.map(({ time }) => time), [840, 870]);
+  assert.equal(motionZonesAt(shifted, 839).length, 0);
+  assert.equal(motionZonesAt(shifted, 840)[0].role, 'sensor');
+});
+
+test('state entries reschedule audiovisual cues, cap their tails, and replay defense, failure, and success', async () => {
+  const effect = parseSpec(await readFile(new URL('../examples/recovery_drill.gspec', import.meta.url), 'utf8'));
+  const scene = sampleScene(effect, 15);
+  const plan = planTimeline(effect, scene);
+  const replay = planRuntime(JSON.parse(JSON.stringify(serializeRuntime(effect, { scene }))));
+  assert.deepEqual(portable(plan), portable(replay));
+  assert.deepEqual(plan.states.map(({ state, start }) => [state, start]),
+    [['idle', 0], ['guard', 370], ['recoil', 650], ['idle', 1080], ['failure', 1370], ['idle', 1880], ['guard', 2160], ['success', 2400], ['idle', 2920]]);
+  assert.deepEqual(plan.impacts.map(({ at, hold }) => [at, hold]), [[650, 42]]);
+  const shields = plan.events.filter(({ name }) => name === 'shield');
+  assert.notEqual(shields[0].id, shields[1].id);
+  assert.deepEqual(shields.map(({ time, stateEnd }) => [time, stateEnd]), [[390, 650], [2180, 2400]]);
+  const { stems } = mixTimelineChannels(plan, 10000, new Map(), { includeStems: true });
+  for (const [name, start, end] of [['shield', 390, 650], ['shield', 2180, 2400], ['power_loss', 1370, 1880]]) {
+    const isVisible = (time) => visibleEvents(plan, time).some(({ event }) => event.name === name);
+    const stem = stems.get(name).left;
+    assert.equal(isVisible(start - 1), false);
+    assert.equal(isVisible(end - 1), true);
+    assert.equal(isVisible(end), false);
+    assert.equal(stem[start * 10 - 1], 0);
+    assert.ok(stem.subarray(end * 10 - 20, end * 10).some((sample) => sample !== 0));
+    assert.ok(stem.subarray(end * 10, end * 10 + 20).every((sample) => sample === 0));
+  }
+  assert.equal(motionZonesAt(plan, 649)[0].name, 'guard_field');
+  assert.equal(motionZonesAt(plan, 650).length, 0);
+  assert.equal(plan.events.find(({ name }) => name === 'restored').time, 2500);
+  assert.equal(visibilityAt(plan, 640, undefined, 655).visible.some(({ event }) => event.name === 'shield'), false);
+  assert.deepEqual(timingReport(plan).filter(({ name, type }) => name === 'shield' && type === 'audio')
+    .map(({ start, end }) => [start, Math.round(end)]), [[390, 650], [2180, 2400]]);
+  assert.equal(planRuntime(serializeRuntime(effect)).events.length, 0);
+});
+
+test('state-local sprite markers repeat on entry and safely fall back when a state exits early', () => {
+  const source = `gspec 1
+effect state_marker {
+  timeline length=700ms
+  motion name=probe
+  pose motion=probe at=0ms
+  machine initial=idle
+  state name=idle motion=probe
+  state name=scan motion=probe
+  transition fromState=idle toState=scan when=start
+  transition fromState=scan toState=idle when=reset
+  cue name=clip onState=scan stopWithState=true at=10ms visual=sprite sprite=sprites/probe.sprite.json
+  cue name=ping onState=scan at=20ms sync=clip.peak audio=bell
+  cue name=delayed onState=scan stopWithState=true at=0ms audio=bell delay=100ms
+}`;
+  const effect = parseSpec(source);
+  const scene = { motionSignals: [
+    { at: 100, event: 'start' }, { at: 140, event: 'reset' }, { at: 280, event: 'start' }, { at: 540, event: 'reset' },
+  ] };
+  const clips = { 'sprites/probe.sprite.json': { markers: [{ name: 'peak', time: 45 }] } };
+  const plan = planTimeline(effect, scene, {}, { spriteClips: clips });
+  assert.deepEqual(plan.events.filter(({ name }) => name === 'ping').map(({ time }) => time), [120, 335]);
+  assert.deepEqual(runtimeMarkers(plan, clips).map(({ timeMs }) => timeMs), [335]);
+  assert.deepEqual(timingReport(plan).filter(({ name }) => name === 'delayed').map(({ start }) => start), [380]);
+  assert.throws(() => parseSpec(source.replace('name=ping onState=scan', 'name=ping onState=idle')), /같은 상태/);
+  assert.throws(() => parseSpec(source.replace('name=clip onState=scan ', 'name=clip ')), /stopWithState에는 onState/);
+  assert.throws(() => parseSpec(source.replace('name=clip onState=scan', 'name=clip onState=missing')), /상태를 찾을 수 없습니다/);
+  assert.throws(() => parseSpec(source.replace('sync=clip.peak', 'sync=@global')), /전역 마커/);
+  assert.throws(() => parseSpec(source.replace('  cue name=delayed', '  variant name=other cue=clip onState=idle\n  cue name=delayed')), /같은 상태/);
 });
 
 test('wide-area samples stay within their oriented shapes and camera keys align to the shared arrival marker', async () => {

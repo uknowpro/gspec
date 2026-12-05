@@ -85,6 +85,7 @@ const cases = [
   ['window_hours', 'right_focus', { event: 'dialogue', sceneId: 'later', speaker: 'right' }],
   ['signal_relay', 'contact_tone', {}, 'backup'],
   ['inspection_cycle', 'scan_start', {}],
+  ['recovery_drill', 'recoil_glint', {}],
   ['pressure_front', 'arrival_wave', {}, 'thermal'],
   ['landing_profile', 'splash', { material: 'water' }],
 ];

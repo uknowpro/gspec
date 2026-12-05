@@ -15,11 +15,13 @@ function sampleWindow(event, source) {
   return { start, end, length: end - start };
 }
 
-function voiceSeconds(event, source) {
+function voiceSeconds(event, source, clock, start) {
   const speed = 2 ** (((event.tune ?? 0) + (event.pitchOffset ?? 0)) / 12);
   const length = source ? sampleWindow(event, source).length : 0;
   const sourceDuration = source ? length / source.rate / speed : voiceLength[event.audio] ?? 0;
-  const maximum = Math.max(0, ((event.activeFor ?? event.lifetime) - (event.delay ?? 0)) / 1000);
+  const remaining = (event.activeFor ?? event.lifetime) - (event.delay ?? 0);
+  const stateTime = event.stateEnd === undefined ? Infinity : clockElapsed(clock, start, event.stateEnd);
+  const maximum = Math.max(0, Math.min(remaining, stateTime) / 1000);
   return source && event.sampleLoop && length ? maximum : Math.min(maximum, sourceDuration);
 }
 
@@ -90,11 +92,17 @@ export function eventAudioDuration(event, assets, plan) {
   if (event.audio === 'none' || event.mute || bus?.mute || bus?.gain === 0) return 0;
   const source = event.audio === 'sample' ? assets.get(event.sample) : undefined;
   if (event.audio === 'sample' && !source?.samples.length) return 0;
-  const duration = voiceSeconds(event, source) * 1000;
-  if (!plan?.clocks?.audio) return duration;
   const start = event.time + (event.delay ?? 0);
-  return wallDuration(plan.clocks.audio, start, duration, plan.loop ? plan.duration : Math.max(0, plan.duration - start),
-    plan.loop ? plan.duration : undefined);
+  const clock = plan?.clocks?.audio;
+  const duration = voiceSeconds(event, source, clock, start) * 1000;
+  return audioWallDuration(event, clock, start, duration, plan);
+}
+
+function audioWallDuration(event, clock, start, duration, plan) {
+  if (!clock) return duration;
+  const length = plan.loop ? plan.duration : undefined;
+  const end = Math.min(event.stateEnd ?? Infinity, length ? start + length : plan.duration);
+  return wallDuration(clock, start, duration, Math.max(0, end - start), length);
 }
 
 function stemName(event) {
@@ -126,6 +134,7 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), { so
     .sort((a, b) => a.start - b.start);
   const lastByCue = new Map();
   const candidates = scheduled.filter(({ event, start }) => {
+    if (event.stateEnd !== undefined && start >= Math.round(event.stateEnd * rate / 1000)) return false;
     if (!event.cooldown) return true;
     const key = `${event.sourceId ?? ''}:${event.name ?? event.id.split(':')[0]}`;
     if (start - lastByCue.get(key) < event.cooldown * rate / 1000) { merged++; return false; }
@@ -136,11 +145,10 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), { so
   for (const { event, start } of candidates) {
     const source = event.audio === 'sample' ? assets.get(event.sample) : undefined;
     if (event.audio === 'sample' && !source?.samples.length) continue;
-    const seconds = voiceSeconds(event, source);
     const startMs = start * 1000 / rate;
-    const duration = clock ? wallDuration(clock, startMs, seconds * 1000,
-      loopLength ?? Math.max(0, plan.duration - startMs), loopLength) : seconds * 1000;
-    const length = clock ? Math.round(duration * rate / 1000) : Math.round(seconds * rate);
+    const seconds = voiceSeconds(event, source, clock, startMs);
+    const duration = audioWallDuration(event, clock, startMs, seconds * 1000, plan);
+    const length = Math.round(duration * rate / 1000);
     const count = plan.loop ? length : Math.min(length, output.length - start);
     if (count <= 0 || !output.length) continue;
     const local = (time) => Math.max(0, Math.min(count, Math.ceil((event.time + time) * rate / 1000 - start - 1e-8)));

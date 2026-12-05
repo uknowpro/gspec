@@ -115,6 +115,13 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const clocks = planClocks(effect.clocks);
   const motions = planMotions(effect, context, markerTimes, clocks.motion, spriteClips);
   const states = planMotionStates(effect.machine, effect.states, effect.transitions, context.motionSignals, length);
+  const byState = new Map();
+  for (const span of states) {
+    if (!byState.has(span.state)) byState.set(span.state, []);
+    byState.get(span.state).push(span);
+  }
+  const fullTimeline = [{ start: 0, end: length }];
+  const spansFor = ({ onState }) => onState ? byState.get(onState) ?? [] : fullTimeline;
   if (states.length) {
     const usedInMachine = new Set(effect.states.map(({ motion }) => motion));
     for (const motion of motions) if (usedInMachine.has(motion.name)) {
@@ -125,19 +132,20 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const joints = new Map((effect.joints ?? []).map((joint) => [joint.name, joint]));
   const markerSources = new Map(definitions.filter((cue) => cue.visual === 'sprite' && visibleToScene(cue) && cue.count > 0)
     .map((cue) => [cue.name, cue]));
-  const cueStart = (cue) => {
-    if (!cue.sync) return cue.at;
-    if (cue.sync.startsWith('@')) return markerTimes.get(cue.sync.slice(1)) ?? cue.at;
+  const cueStart = (cue, { start: base, end }) => {
+    const fallback = base + cue.at;
+    if (!cue.sync) return fallback;
+    if (cue.sync.startsWith('@')) return markerTimes.get(cue.sync.slice(1)) ?? fallback;
     const [name, marker] = cue.sync.split('.');
     const source = markerSources.get(name);
     const markers = source && spriteClips?.[source.sprite]?.markers;
     const time = markers?.find((entry) => entry.name === marker)?.time;
-    if (!Number.isFinite(time) || time >= source.lifetime) return cue.at;
-    const start = source.sync?.startsWith('@') ? markerTimes.get(source.sync.slice(1)) ?? source.at : source.at;
-    const limit = Math.max(0, length - start);
-    if (clocks.visual && clockElapsed(clocks.visual, start, length) <= time) return cue.at;
+    if (!Number.isFinite(time) || time >= source.lifetime) return fallback;
+    const start = source.sync?.startsWith('@') ? markerTimes.get(source.sync.slice(1)) ?? base + source.at : base + source.at;
+    const limit = Math.max(0, end - start);
+    if (clocks.visual && clockElapsed(clocks.visual, start, end) <= time) return fallback;
     const elapsed = clocks.visual ? wallDuration(clocks.visual, start, time, limit) : time;
-    if (!segmentActive({ segments: segmentsByCue.get(source.name) }, elapsed)) return cue.at;
+    if ((cue.onState && start + elapsed >= end) || !segmentActive({ segments: segmentsByCue.get(source.name) }, elapsed)) return fallback;
     return clocks.visual ? Math.round((start + elapsed) * 1e6) / 1e6 : start + elapsed;
   };
 
@@ -151,48 +159,53 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     const offsetX = (cue.offsetX ?? 0) * Math.cos(radians) - (cue.offsetY ?? 0) * Math.sin(radians);
     const offsetY = (cue.offsetX ?? 0) * Math.sin(radians) + (cue.offsetY ?? 0) * Math.cos(radians);
     const count = cue.count;
-    const at = cueStart(cue);
     const joint = cue.target === 'attached' && joints.get(cue.anchor);
-    const scene = joint ? { ...context, anchors: { ...context.anchors,
-      [joint.name]: motionPoint(motionByName.get(joint.motion), at, joint) } } : context;
-    const targets = pointsFor(cue, count, scene, random, facing);
     const lastByPoint = new Map();
     const firstByPoint = new Map();
     const lifetime = loop ? Math.min(length, cue.lifetime) : cue.lifetime;
-    for (const [index, point] of targets.entries()) {
-      const time = at + (point.hop ?? index) * cue.every;
-      if (time >= length) break;
-      if (events.length >= maxEvents) throw new RangeError('타임라인에 예약된 이벤트가 너무 많습니다.');
-      const seed = Math.floor(random() * 4294967296);
-      const audioRandom = seededRandom(seed ^ 0x6a09e667);
-      const sample = cue.sampleSet?.[Math.floor(audioRandom() * cue.sampleSet.length)] ?? cue.sample;
-      const gainScale = 1 + (audioRandom() * 2 - 1) * (cue.gainJitter ?? 0) / 100;
-      const pitchOffset = (audioRandom() * 2 - 1) * (cue.pitchJitter ?? 0);
-      const pointKey = point.id ?? `${point.x}:${point.y}`;
-      const previous = lastByPoint.get(pointKey);
-      if (previous && time < previous.time + previous.lifetime && cue.overlap === 'ignore') continue;
-      if (previous && time < previous.time + previous.lifetime && cue.overlap === 'restart') {
-        previous.activeFor = time - previous.time;
-      }
-      const from = cue.target === 'nearest' ? targets[index - 1] ?? context.origin
-        : point.parent ?? (cue.visual === 'tracer' ? context.origin : point);
-      const event = {
-        ...cue,
-        curves: curvesByCue.get(cue.name),
-        id: `${cueIndex}:${index}`, name: cue.name || null, time,
-        x: point.x + offsetX, y: point.y + offsetY, entity: point.id ?? null,
-        anchorX: point.x, anchorY: point.y, follows: cue.target === 'attached', facingOffset: facing, sourceId: context.sourceId,
-        fromX: from.x + offsetX,
-        fromY: from.y + offsetY,
-        visual: cue.visual, audio: cue.audio, size: cue.size, color: cue.color,
-        gain: cue.gain / 100, pitch: cue.pitch, sample, gainScale, pitchOffset,
-        opacity: cue.opacity / 100, lifetime, activeFor: lifetime, seed,
-      };
-      if (segmentsByCue.has(cue.name)) event.segments = segmentsByCue.get(cue.name);
-      events.push(event);
-      if (cue.overlap === 'restart' || cue.overlap === 'ignore') {
-        lastByPoint.set(pointKey, event);
-        if (!firstByPoint.has(pointKey)) firstByPoint.set(pointKey, event);
+    for (const [occurrence, span] of spansFor(cue).entries()) {
+      const at = cueStart(cue, span);
+      if (at >= span.end) continue;
+      const scene = joint ? { ...context, anchors: { ...context.anchors,
+        [joint.name]: motionPoint(motionByName.get(joint.motion), at, joint) } } : context;
+      const targets = pointsFor(cue, count, scene, random, facing);
+      for (const [index, point] of targets.entries()) {
+        const time = at + (point.hop ?? index) * cue.every;
+        if (time >= span.end) break;
+        if (events.length >= maxEvents) throw new RangeError('타임라인에 예약된 이벤트가 너무 많습니다.');
+        const seed = Math.floor(random() * 4294967296);
+        const audioRandom = seededRandom(seed ^ 0x6a09e667);
+        const sample = cue.sampleSet?.[Math.floor(audioRandom() * cue.sampleSet.length)] ?? cue.sample;
+        const gainScale = 1 + (audioRandom() * 2 - 1) * (cue.gainJitter ?? 0) / 100;
+        const pitchOffset = (audioRandom() * 2 - 1) * (cue.pitchJitter ?? 0);
+        const pointKey = point.id ?? `${point.x}:${point.y}`;
+        const previous = lastByPoint.get(pointKey);
+        if (previous && time < Math.min(previous.time + previous.lifetime, previous.stateEnd ?? Infinity)) {
+          if (cue.overlap === 'ignore') continue;
+          if (cue.overlap === 'restart') previous.activeFor = time - previous.time;
+        }
+        const from = cue.target === 'nearest' ? targets[index - 1] ?? context.origin
+          : point.parent ?? (cue.visual === 'tracer' ? context.origin : point);
+        const event = {
+          ...cue,
+          curves: curvesByCue.get(cue.name),
+          id: `${cueIndex}:${occurrence * count + index}`, name: cue.name || null, time,
+          x: point.x + offsetX, y: point.y + offsetY, entity: point.id ?? null,
+          anchorX: point.x, anchorY: point.y, follows: cue.target === 'attached', facingOffset: facing, sourceId: context.sourceId,
+          fromX: from.x + offsetX,
+          fromY: from.y + offsetY,
+          visual: cue.visual, audio: cue.audio, size: cue.size, color: cue.color,
+          gain: cue.gain / 100, pitch: cue.pitch, sample, gainScale, pitchOffset,
+          opacity: cue.opacity / 100, lifetime, activeFor: lifetime, seed,
+          ...(cue.onState && { stateStart: span.start }),
+          ...(cue.stopWithState && { stateEnd: span.end }),
+        };
+        if (segmentsByCue.has(cue.name)) event.segments = segmentsByCue.get(cue.name);
+        events.push(event);
+        if (cue.overlap === 'restart' || cue.overlap === 'ignore') {
+          lastByPoint.set(pointKey, event);
+          if (!firstByPoint.has(pointKey)) firstByPoint.set(pointKey, event);
+        }
       }
     }
     if (loop) for (const [point, last] of lastByPoint) {
@@ -203,20 +216,27 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
 
   events.sort((left, right) => left.time - right.time);
   const visualEvents = events.filter((event) => event.visual !== 'none' && event.activeFor > 0);
-  if (clocks.visual) for (const event of visualEvents) {
+  for (const event of visualEvents) {
+    if (!clocks.visual && event.stateEnd === undefined) continue;
     const limit = event.activeFor < event.lifetime ? event.activeFor : loop ? length : length - event.time;
-    event.visualDuration = wallDuration(clocks.visual, event.time, event.activeFor, limit, loop ? length : undefined);
+    const bounded = Math.min(limit, (event.stateEnd ?? Infinity) - event.time);
+    event.visualDuration = wallDuration(clocks.visual, event.time, event.activeFor, bounded, loop ? length : undefined);
   }
   const visualWindow = visualEvents.reduce((maximum, event) => Math.max(maximum, event.visualDuration ?? event.activeFor), 0);
-  const impacts = (effect.impacts ?? []).map((impact) => ({ ...impact, at: cueStart(impact) }))
-    .filter(({ at }) => at < length).sort((a, b) => a.at - b.at);
+  const impacts = (effect.impacts ?? []).flatMap((impact) => spansFor(impact).flatMap((span) => {
+    const at = cueStart(impact, span);
+    return at < span.end ? [{ ...impact, at }] : [];
+  })).sort((a, b) => a.at - b.at);
   return { duration: length, loop, width: context.width, height: context.height, events, impacts,
     visualLimit, voiceLimit, visualEvents, visualWindow, particleLimit, lodNear, lodFar, camera: context.camera ?? context.origin,
     sceneId: context.sceneId, ...(cameraTrack && { cameraTrack }), ...(effect.clocks?.length && { clocks }),
     ...(effect.buses?.length && { buses: Object.fromEntries(effect.buses.map((bus) => [bus.audioGroup, bus])) }),
     ...(markerTimes.size && { markers: [...markerTimes].map(([name, timeMs]) => ({ name, timeMs })) }),
     ...(states.length && { states }), ...(motions.length && { motions, motionByName, joints,
-      zones: (effect.zones ?? []).map((zone) => ({ ...zone, at: cueStart(zone) })) }) };
+      zones: (effect.zones ?? []).flatMap((zone) => spansFor(zone).flatMap((span) => {
+        const at = cueStart(zone, span);
+        return at < span.end ? [{ ...zone, at, lifetime: zone.onState ? Math.min(zone.lifetime, span.end - at) : zone.lifetime }] : [];
+      })) }) };
 }
 
 export function valueAt(event, property, age, fallback = event[property]) {
@@ -275,8 +295,9 @@ export function segmentActive(event, age) {
   return !event.segments || event.segments.some(({ at, length, active }) => active && age >= at && age < at + length);
 }
 
-export function visibilityAt(plan, milliseconds, camera = plan.camera) {
+export function visibilityAt(plan, milliseconds, camera = plan.camera, stateTime = milliseconds) {
   const time = playheadTime(plan, milliseconds);
+  const freeze = playheadTime(plan, stateTime) - time;
   const events = plan.visualEvents ?? plan.events;
   const window = plan.visualWindow ?? plan.duration;
   const result = [];
@@ -285,6 +306,7 @@ export function visibilityAt(plan, milliseconds, camera = plan.camera) {
       const event = events[index];
       const wallAge = at - event.time;
       if (wallAge < 0) break;
+      if (event.stateEnd !== undefined && at + freeze >= event.stateEnd) continue;
       if (event.visual !== 'none' && wallAge < (event.visualDuration ?? event.activeFor ?? event.lifetime) && segmentActive(event, wallAge)) {
         const age = clockElapsed(plan.clocks?.visual, event.time, at, plan.loop ? plan.duration : undefined);
         if (age < (event.activeFor ?? event.lifetime)) result.push({ event, age });

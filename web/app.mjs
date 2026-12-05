@@ -55,7 +55,7 @@ const sampleGroups = {
   environment: ['환경', ['after_the_rain', 'load_test', 'window_hours']],
   interface: ['UI 피드백', ['puzzle_chain', 'screen_alert', 'board_feedback', 'window_hours']],
   audio: ['효과음', ['projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
-  motion: ['모션', ['signal_relay', 'inspection_cycle', 'landing_profile', 'counter_step', 'range_patterns']],
+  motion: ['모션', ['signal_relay', 'inspection_cycle', 'recovery_drill', 'landing_profile', 'counter_step', 'range_patterns']],
 };
 get('example-category').replaceChildren(new Option('전체', ''), ...Object.entries(sampleGroups).map(([key, [label]]) => new Option(label, key)));
 
@@ -376,7 +376,7 @@ function drawPreviewScene(canvas, plan, screenStrength, time, view) {
   if (get('show-origin').checked) {
     const context = canvas.getContext('2d');
     const sprite = plan.events.find((event) => event.id.startsWith(`${selectedCue}:`) && event.visual === 'sprite'
-      && event.time <= time * 1000 && event.time + event.activeFor > time * 1000);
+      && event.time <= time * 1000 && event.time + (event.visualDuration ?? event.activeFor) > time * 1000);
     context.save();
     context.setTransform(canvas.width / plan.width, 0, 0, canvas.height / plan.height, 0, 0);
     for (const [label, point, color] of [['원점', previewScene.origin, '#ffffff'], ['발생 위치', previewScene.impact, '#ffe09f'],
@@ -668,7 +668,7 @@ function explicitColor() {
 const basicFields = ['at', 'target', 'offsetX', 'offsetY', 'visual', 'audio', 'size', 'color', 'gain'];
 const visualFields = ['visual', 'sprite', 'size', 'color', 'opacity', 'blend', 'count', 'lifetime'];
 const audioFields = ['audio', 'sample', 'gain', 'pitch', 'pan', 'audioGroup', 'mute'];
-const timingFields = ['at', 'lifetime', 'every', 'sync', 'delay', 'attack', 'release', 'cooldown'];
+const timingFields = ['at', 'lifetime', 'every', 'onState', 'stopWithState', 'sync', 'delay', 'attack', 'release', 'cooldown'];
 
 function showLayerList(cues) {
   const list = get('layer-list');
@@ -731,7 +731,8 @@ function showCueProperties() {
     && !(['size', 'color'].includes(key) && kind === 'audio'));
   const common = { visual: visualFields, audio: audioFields, timing: timingFields }[group] ?? basic;
   const focused = document.activeElement?.dataset.field;
-  const fields = new Map(cueFields(group).map((field) => {
+  const scoped = effect.states?.length ? cueFields(group) : cueFields(group).filter(({ key }) => key !== 'onState' && key !== 'stopWithState');
+  const fields = new Map(scoped.map((field) => {
     const label = document.createElement('label');
     const control = document.createElement(field.choices ? 'select' : 'input');
     if (field.choices) {
@@ -1331,7 +1332,11 @@ get('edit-cue-time').addEventListener('submit', (event) => {
 });
 get('split-layer').addEventListener('click', () => {
   const selected = effect?.cues?.[selectedCue];
-  const event = timeline?.events.find(({ id }) => id.startsWith(`${selectedCue}:`));
+  const cursor = position * 1000;
+  const belongsToCue = ({ id }) => id.startsWith(`${selectedCue}:`);
+  const event = selected?.onState
+    ? timeline?.events.findLast((item) => belongsToCue(item) && item.time <= cursor && cursor < (item.stateEnd ?? Infinity))
+    : timeline?.events.find(belongsToCue);
   if (!valid || !selected?.name || !event || cueSelection.size !== 1 || activeVariant !== 'base') return;
   const time = Math.round((position * 1000 - event.time) * 1000) / 1000;
   const segments = (effect.segments ?? []).filter(({ cue }) => cue === selected.name);

@@ -91,7 +91,7 @@ const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness'
   'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape', 'sprite', 'motion', 'echoCount', 'echoGap', 'floor', 'bounce', 'friction', 'layer', 'parallax'];
 const audioFields = ['audio', 'audioGroup', 'gain', 'gainJitter', 'pitch', 'pitchJitter', 'sample', 'sampleSet', 'sampleStart', 'sampleEnd', 'delay', 'attack', 'release', 'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'mute', 'duck', 'cooldown'];
 const sharedFields = ['at', 'every', 'count', 'target', 'anchor', 'spread', 'areaWidth', 'areaHeight', 'outline', 'lifetime', 'when', 'material', 'contact', 'minImpact', 'minStress',
-  'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority', 'throughWalls', 'tileMaterial', 'speaker'];
+  'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority', 'throughWalls', 'tileMaterial', 'speaker', 'onState', 'stopWithState'];
 const cueSettings = [...sharedFields, ...visualFields, ...audioFields];
 export const materials = ['stone', 'metal', 'wood', 'dirt', 'water', 'glass'];
 
@@ -105,12 +105,12 @@ const parameters = {
   cue: ['name', ...cueSettings],
   variant: ['name', 'cue', ...cueSettings],
   key: ['cue', 'property', 'at', 'value', 'ease'],
-  impact: ['at', 'hold', 'shake', 'sync'],
+  impact: ['at', 'hold', 'shake', 'sync', 'onState'],
   marker: ['name', 'at'],
   motion: ['name', 'target', 'anchor', 'sprite', 'size', 'color', 'layer', 'playback', 'flip'],
   pose: ['motion', 'at', 'sync', 'offset', 'x', 'y', 'angle', 'scale', 'frame', 'ease'],
   joint: ['name', 'motion', 'x', 'y', 'anchor'],
-  zone: ['name', 'motion', 'x', 'y', 'radius', 'at', 'sync', 'lifetime', 'role'],
+  zone: ['name', 'motion', 'x', 'y', 'radius', 'at', 'sync', 'lifetime', 'role', 'onState'],
   clock: ['channel', 'at', 'length', 'rate', 'ramp', 'pitchMode'],
   bus: ['audioGroup', 'gain', 'mute'],
   machine: ['initial'],
@@ -122,7 +122,7 @@ const parameters = {
 
 const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'priority', 'frame', 'layer', 'echoCount']);
 const repeatable = new Set(['input', 'cue', 'variant', 'key', 'impact', 'marker', 'motion', 'pose', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'segment']);
-const booleanSettings = new Set(['loop', 'sampleLoop', 'mute', 'throughWalls', 'flip', 'active']);
+const booleanSettings = new Set(['loop', 'sampleLoop', 'mute', 'throughWalls', 'flip', 'active', 'stopWithState']);
 const enumValues = {
   loop: ['true', 'false'],
   sampleLoop: ['true', 'false'],
@@ -134,6 +134,7 @@ const enumValues = {
   throughWalls: ['true', 'false'],
   flip: ['true', 'false'],
   active: ['true', 'false'],
+  stopWithState: ['true', 'false'],
   playback: ['inherit', 'once', 'hold', 'loop', 'pingpong'],
   role: ['contact', 'receiver', 'sensor'],
   channel: ['motion', 'visual', 'camera', 'audio'],
@@ -152,11 +153,11 @@ const enumValues = {
 const optional = {
   timeline: { loop: false, seed: 1 },
   key: { ease: 'linear' },
-  impact: { hold: 0, shake: 0, sync: null },
+  impact: { hold: 0, shake: 0, sync: null, onState: null },
   motion: { target: 'origin', anchor: null, sprite: null, size: 28, color: '#82DED1', layer: 0, playback: 'inherit', flip: false },
   pose: { sync: null, offset: 0, x: 0, y: 0, angle: 0, scale: 100, frame: null, ease: 'linear' },
   joint: { x: 0, y: 0, anchor: null },
-  zone: { x: 0, y: 0, radius: 10, at: 0, sync: null, lifetime: 100, role: 'contact' },
+  zone: { x: 0, y: 0, radius: 10, at: 0, sync: null, lifetime: 100, role: 'contact', onState: null },
   clock: { ramp: 0, pitchMode: 'follow' },
   bus: { gain: 100, mute: false },
   state: { lock: 0 },
@@ -170,7 +171,7 @@ const optional = {
     audioGroup: 'fx', pitchJitter: 0, gainJitter: 0, sampleSet: null, duck: 0, cooldown: 0, priority: 0,
     when: 'any', material: 'any', facing: 'absolute', offsetX: 0, offsetY: 0, overlap: 'stack', sprite: null, sync: null, anchor: null,
     contact: 'any', minImpact: 0, minStress: 0, throughWalls: false, tileMaterial: 'any', speaker: 'any', motion: null, echoCount: 4, echoGap: 32,
-    floor: null, bounce: 0, friction: 0, layer: 0, parallax: 100 },
+    floor: null, bounce: 0, friction: 0, layer: 0, parallax: 100, onState: null, stopWithState: false },
 };
 
 export class SpecError extends Error {
@@ -235,7 +236,7 @@ function parseValue(key, value, line, column, allowReference = false) {
     catch (error) { throw invalid(error.message); }
     return value;
   }
-  if (['name', 'cue', 'when', 'anchor', 'speaker', 'motion', 'initial', 'fromState', 'toState'].includes(key)) {
+  if (['name', 'cue', 'when', 'anchor', 'speaker', 'motion', 'initial', 'fromState', 'toState', 'onState'].includes(key)) {
     if (/^[a-z][\w-]*$/i.test(value)) return value;
     throw invalid('name에는 영문으로 시작하는 식별자를 입력하세요.');
   }
@@ -394,7 +395,13 @@ export function parseSpec(source) {
     }
     const namedCues = new Map();
     const defaults = Object.fromEntries(Object.entries(inputs).map(([key, input]) => [key, input.default]));
+    function validateScope(item) {
+      if (item.onState && !states.has(item.onState)) throw new SpecError(item.line, `레이어에 사용할 상태를 찾을 수 없습니다: ${item.onState}`);
+      if (item.onState && item.sync?.startsWith('@')) throw new SpecError(item.line, '상태 기준에서는 전역 마커를 사용할 수 없습니다.');
+      if (item.stopWithState && !item.onState) throw new SpecError(item.line, 'stopWithState에는 onState가 필요합니다.');
+    }
     function validateCue(cue) {
+      validateScope(cue);
       for (const value of Object.values(cue)) {
         if (typeof value === 'string' && reference.test(value) && !Object.hasOwn(inputs, value.slice(1))) {
           throw new SpecError(cue.line, `정의되지 않은 입력입니다: ${value}`);
@@ -426,14 +433,32 @@ export function parseSpec(source) {
       variantTargets.add(id);
     }
     if (variants.length) effect.variants = variants;
-    for (const item of [...cues, ...variants.map(({ overrides, line }) => ({ ...overrides, line })), ...impacts]) {
+    function validateSync(item, getSource) {
       if (item.sync?.startsWith('@')) {
         if (!markers.has(item.sync.slice(1))) throw new SpecError(item.line, `마커를 찾을 수 없습니다: ${item.sync}`);
-        continue;
+        return;
       }
       const sourceName = item.sync?.split('.')[0];
-      if (sourceName && (!namedCues.has(sourceName) || sourceName === item.name)) {
+      if (!sourceName) return;
+      const source = getSource(sourceName);
+      if (!source || sourceName === item.name) {
         throw new SpecError(item.line, `동기화에 사용할 레이어를 찾을 수 없습니다: ${sourceName}`);
+      }
+      if ((item.onState ?? null) !== (source.onState ?? null)) throw new SpecError(item.line, '스프라이트 마커와 참조 레이어는 같은 상태에 있어야 합니다.');
+    }
+    for (const impact of impacts) validateScope(impact);
+    for (const item of [...cues, ...impacts]) validateSync(item, (name) => namedCues.get(name));
+    const variantsByName = new Map();
+    for (const { name, cue, overrides, line } of variants) {
+      if (!variantsByName.has(name)) variantsByName.set(name, new Map());
+      variantsByName.get(name).set(cue, { ...namedCues.get(cue), ...overrides, line });
+    }
+    const synced = [...cues, ...impacts].filter(({ sync }) => sync);
+    for (const overrides of variantsByName.values()) {
+      const getSource = (name) => overrides.get(name) ?? namedCues.get(name);
+      for (const item of overrides.values()) validateSync(item, getSource);
+      if ([...overrides.values()].some((item) => item.onState !== namedCues.get(item.name).onState)) {
+        for (const item of synced) if (!overrides.has(item.name)) validateSync(item, getSource);
       }
     }
     effect.inputs = inputs;
@@ -463,6 +488,7 @@ export function parseSpec(source) {
       if (!motions.has(item.motion)) throw new SpecError(item.line, `모션을 찾을 수 없습니다: ${item.motion}`);
     }
     for (const zone of zones.values()) {
+      validateScope(zone);
       const marker = zone.sync && markers.get(zone.sync.slice(1));
       if (zone.sync && (!zone.sync.startsWith('@') || !marker)) throw new SpecError(zone.line, 'zone의 sync에는 등록된 @marker가 필요합니다.');
       if ((marker?.at ?? zone.at) >= effect.timeline.length) throw new SpecError(zone.line, 'zone은 타임라인 종료보다 앞서야 합니다.');

@@ -32,11 +32,13 @@ export function drawLayerTracks({ tracks, markers, cues, timeline, duration, sel
     const delay = sound ? event.delay ?? 0 : 0;
     const start = event.time + (visual ? 0 : delay);
     const end = event.time + Math.max(visual, sound + delay);
-    const lane = layers.get(index);
+    if (!layers.has(index)) layers.set(index, new Map());
+    const visits = layers.get(index);
+    const lane = visits.get(event.stateStart);
     if (lane) {
       lane.start = Math.min(start, lane.start);
       lane.end = Math.max(end, lane.end);
-    } else layers.set(index, { start, end, time: event.time, segments: event.segments });
+    } else visits.set(event.stateStart, { start, end, time: event.time, segments: event.segments });
   }
   const rows = document.createDocumentFragment();
   for (const motion of timeline.motions ?? []) {
@@ -59,7 +61,7 @@ export function drawLayerTracks({ tracks, markers, cues, timeline, duration, sel
   }
   for (const [index, cue] of cues.entries()) {
     const name = cueName(cue, index);
-    const lane = layers.get(index);
+    const visits = layers.get(index);
     const label = document.createElement('span');
     label.className = 'track-label';
     const button = document.createElement('button');
@@ -67,13 +69,14 @@ export function drawLayerTracks({ tracks, markers, cues, timeline, duration, sel
     button.className = 'button subtle compact';
     button.dataset.cue = index;
     button.textContent = name;
-    button.title = lane ? name : `${name} · 현재 입력에서 실행되지 않음`;
+    button.title = visits ? name : `${name} · 현재 입력에서 실행되지 않음`;
     button.addEventListener('click', (event) => onCue(index, !event.shiftKey, event.shiftKey));
     label.append(button);
     const track = document.createElement('div');
     track.className = 'track lane-track';
-    track.toggleAttribute('data-inactive', !lane);
-    if (lane && lane.start < duration * 1000) {
+    track.toggleAttribute('data-inactive', !visits);
+    for (const [stateStart, lane] of visits ?? []) {
+      if (lane.start >= duration * 1000) continue;
       const region = document.createElement('button');
       region.type = 'button';
       region.className = 'lane-region';
@@ -85,7 +88,10 @@ export function drawLayerTracks({ tracks, markers, cues, timeline, duration, sel
       const range = `${Math.round(lane.start)}–${Math.round(end)} ms`;
       region.title = `${name} · ${range}`;
       region.setAttribute('aria-label', region.title);
-      region.addEventListener('click', (event) => onCue(index, !event.shiftKey, event.shiftKey));
+      region.addEventListener('click', (event) => {
+        onCue(index, stateStart === undefined && !event.shiftKey, event.shiftKey);
+        if (stateStart !== undefined && !event.shiftKey) seek(lane.time / 1000, false);
+      });
       track.append(region);
       for (const { at, length, active } of lane.segments ?? []) {
         const rangeStart = lane.time + at;

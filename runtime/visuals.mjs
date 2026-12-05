@@ -264,7 +264,7 @@ export function drawCueEffects(canvas, plan, milliseconds, { transparent = false
   context.setTransform(canvas.width / plan.width, 0, 0, canvas.height / plan.height, 0, 0);
   if (transparent) context.clearRect(0, 0, plan.width, plan.height);
   const impact = impactAt(plan, milliseconds);
-  const stats = visibilityAt(plan, impact.time, camera);
+  const stats = visibilityAt(plan, impact.time, camera, milliseconds);
   if (shake && !transparent && (impact.offsetX || impact.offsetY)) context.translate(impact.offsetX * shake, impact.offsetY * shake);
   const drawables = [...(plan.motions ?? []).map((motion) => ({ motion, layer: motion.layer ?? 0 })),
     ...stats.visible.map((item) => ({ ...item, layer: item.event.layer ?? 0 }))];
