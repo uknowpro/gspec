@@ -2,6 +2,7 @@ import { resolveCueValues, variantCues } from './spec.mjs';
 import { eventSeed, gameParameters } from './game-event.mjs';
 import { propagationPoints } from './terrain-wave.mjs';
 import { easings, motionPoint, planMotions } from './motion.mjs';
+import { clockElapsed, planClocks, wallDuration } from './clocks.mjs';
 
 const maxEvents = 10000;
 
@@ -79,7 +80,8 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     && (!Number.isFinite(context.stressRatio) || context.stressRatio * 100 >= (cue.minStress ?? 0));
   const definitions = variantCues(effect, variant).map((cue) => resolveCueValues(cue, inputs));
   const markerTimes = new Map((effect.markers ?? []).map(({ name, at }) => [name, at]));
-  const motions = planMotions(effect, context, markerTimes);
+  const clocks = planClocks(effect.clocks);
+  const motions = planMotions(effect, context, markerTimes, clocks.motion);
   const motionByName = new Map(motions.map((motion) => [motion.name, motion]));
   const joints = new Map((effect.joints ?? []).map((joint) => [joint.name, joint]));
   const markerSources = new Map(definitions.filter((cue) => cue.visual === 'sprite' && visibleToScene(cue) && cue.count > 0)
@@ -91,7 +93,12 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     const source = markerSources.get(name);
     const markers = source && spriteClips?.[source.sprite]?.markers;
     const time = markers?.find((entry) => entry.name === marker)?.time;
-    return Number.isFinite(time) && time < source.lifetime ? source.at + time : cue.at;
+    if (!Number.isFinite(time) || time >= source.lifetime) return cue.at;
+    const start = source.sync?.startsWith('@') ? markerTimes.get(source.sync.slice(1)) ?? source.at : source.at;
+    if (!clocks.visual) return start + time;
+    const limit = Math.max(0, length - start);
+    if (clockElapsed(clocks.visual, start, length) <= time) return cue.at;
+    return Math.round((start + wallDuration(clocks.visual, start, time, limit)) * 1e6) / 1e6;
   };
 
   for (const [cueIndex, cue] of definitions.entries()) {
@@ -155,12 +162,17 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
 
   events.sort((left, right) => left.time - right.time);
   const visualEvents = events.filter((event) => event.visual !== 'none' && event.activeFor > 0);
-  const visualWindow = visualEvents.reduce((maximum, event) => Math.max(maximum, event.activeFor), 0);
+  if (clocks.visual) for (const event of visualEvents) {
+    const limit = event.activeFor < event.lifetime ? event.activeFor : loop ? length : length - event.time;
+    event.visualDuration = wallDuration(clocks.visual, event.time, event.activeFor, limit, loop ? length : undefined);
+  }
+  const visualWindow = visualEvents.reduce((maximum, event) => Math.max(maximum, event.visualDuration ?? event.activeFor), 0);
   const impacts = (effect.impacts ?? []).map((impact) => ({ ...impact, at: cueStart(impact) }))
     .filter(({ at }) => at < length).sort((a, b) => a.at - b.at);
   return { duration: length, loop, width: context.width, height: context.height, events, impacts,
     visualLimit, voiceLimit, visualEvents, visualWindow, particleLimit, lodNear, lodFar, camera: context.camera ?? context.origin,
-    sceneId: context.sceneId, ...(markerTimes.size && { markers: [...markerTimes].map(([name, timeMs]) => ({ name, timeMs })) }),
+    sceneId: context.sceneId, ...(effect.clocks?.length && { clocks }),
+    ...(markerTimes.size && { markers: [...markerTimes].map(([name, timeMs]) => ({ name, timeMs })) }),
     ...(motions.length && { motions, motionByName, joints,
       zones: (effect.zones ?? []).map((zone) => ({ ...zone, at: cueStart(zone) })) }) };
 }
@@ -189,9 +201,10 @@ export function impactAt(plan, milliseconds) {
     const elapsed = time - impact.at;
     if (elapsed < 0) break;
     if (elapsed < impact.hold) frozen = Math.min(frozen, impact.at);
-    const strength = impact.shake * Math.max(0, 1 - elapsed / 220);
-    offsetX += Math.sin(elapsed * 0.16) * strength;
-    offsetY += Math.cos(elapsed * 0.23) * strength * 0.45;
+    const cameraElapsed = clockElapsed(plan.clocks?.camera, impact.at, time);
+    const strength = impact.shake * Math.max(0, 1 - cameraElapsed / 220);
+    offsetX += Math.sin(cameraElapsed * 0.16) * strength;
+    offsetY += Math.cos(cameraElapsed * 0.23) * strength * 0.45;
   }
   return { time: frozen, offsetX, offsetY };
 }
@@ -224,9 +237,12 @@ export function visibilityAt(plan, milliseconds, camera = plan.camera) {
   function collect(at) {
     for (let index = firstAtOrAfter(events, at - window); index < events.length; index++) {
       const event = events[index];
-      const age = at - event.time;
-      if (age < 0) break;
-      if (event.visual !== 'none' && age < (event.activeFor ?? event.lifetime)) result.push({ event, age });
+      const wallAge = at - event.time;
+      if (wallAge < 0) break;
+      if (event.visual !== 'none' && wallAge < (event.visualDuration ?? event.activeFor ?? event.lifetime)) {
+        const age = clockElapsed(plan.clocks?.visual, event.time, at, plan.loop ? plan.duration : undefined);
+        if (age < (event.activeFor ?? event.lifetime)) result.push({ event, age });
+      }
     }
   }
   if (plan.loop && time < window) collect(time + plan.duration);

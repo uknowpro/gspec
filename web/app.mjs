@@ -19,9 +19,12 @@ import { sceneFromGameEvent } from '../runtime/game-event.mjs';
 import { cueKind, cueName, drawLayerTracks, setCueSelection } from './editor-timeline.mjs';
 import { editorPreferences, readPreference, writePreference } from './editor-preferences.mjs';
 import { drawImportPreview } from './sprite-import-preview.mjs';
+import { sourceHistory } from './source-history.mjs';
+import { timingCSV, timingReport } from '../runtime/timing-report.mjs';
 
 const get = (id) => document.getElementById(id);
 const source = get('source');
+const editHistory = sourceHistory();
 const terrain = get('terrain');
 const waveform = get('waveform');
 const scrub = get('scrub');
@@ -97,6 +100,7 @@ let inputValues = {};
 let exportJob;
 let exportPreviewVersion = 0;
 let selectedCue = 0;
+const cueSelection = new Set([0]);
 let activeVariant = 'base';
 let alternateVariant;
 let previewMaterial = '';
@@ -108,6 +112,7 @@ let preferenceKey;
 let preferenceTimer;
 const projectFiles = projectEditor(source, (text) => {
   source.value = text;
+  editHistory.reset(text);
   compile(true);
   restoreDocumentPreferences();
 }, defaultExamplePath);
@@ -414,7 +419,7 @@ function updateTimeline() {
   });
   get('cue-markers').replaceChildren(...marks);
   drawLayerTracks({ tracks: get('layer-tracks'), markers: get('marker-track'), cues: effect ? variantCues(effect, activeVariant) : [],
-    timeline, duration, selection: selectedCue, sprites: spriteClipMap(spriteAssets), audioAssets, onCue: selectCue, seek: seekTime,
+    timeline, duration, selection: cueSelection, sprites: spriteClipMap(spriteAssets), audioAssets, onCue: selectCue, seek: seekTime,
     onMarker(name, time) {
       get('motion-markers').open = true;
       get('motion-marker-name').value = name;
@@ -549,6 +554,12 @@ function updateControls() {
   saveAudio.disabled = !valid || preparingAudio || !samples?.length;
   scrub.disabled = !valid;
   get('timeline-position').disabled = !valid;
+  get('undo-source').disabled = !editHistory.canUndo();
+  get('redo-source').disabled = !editHistory.canRedo();
+  get('save-timing').hidden = !timeline;
+  get('save-timing').disabled = !valid || preparingAudio || preparingSprites;
+  get('timeline-edit').hidden = !valid || !effect?.cues?.length || activeVariant !== 'base';
+  get('cue-count').value = `${cueSelection.size}개 선택`;
   get('loop-preview').disabled = !valid;
   get('loop-preview').setAttribute('aria-pressed', String(loopEnabled()));
   get('position-x').disabled = !valid;
@@ -588,11 +599,11 @@ function showLayerList(cues) {
     dot.className = `layer-kind ${kind === 'audio' ? 'sound-dot' : kind === 'visual' ? 'effect-dot' : kind}`;
     dot.setAttribute('aria-hidden', 'true');
     button.append(dot, cueName(cue, index));
-    button.addEventListener('click', () => selectCue(index, true));
+    button.addEventListener('click', (event) => selectCue(index, !event.shiftKey, event.shiftKey));
     item.append(button);
     return item;
   }));
-  setCueSelection(list, selectedCue);
+  setCueSelection(list, cueSelection);
   if (focused !== false) list.querySelector(`[data-cue="${focused}"]`)?.focus({ preventScroll: true });
 }
 
@@ -609,6 +620,8 @@ function showCueProperties() {
     return;
   }
   selectedCue = Math.min(selectedCue, cues.length - 1);
+  for (const index of cueSelection) if (index >= cues.length) cueSelection.delete(index);
+  if (!cueSelection.size) cueSelection.add(selectedCue);
   showLayerList(cues);
   selector.replaceChildren(...cues.map((cue, index) => new Option(cueName(cue, index), index)));
   selector.value = String(selectedCue);
@@ -731,16 +744,20 @@ function editCue(cue, key, value) {
   source.dispatchEvent(new Event('input'));
 }
 
-function selectCue(index, seek) {
-  selectedCue = index;
+function selectCue(index, seek, extend = false) {
+  if (!extend) cueSelection.clear();
+  if (extend && cueSelection.has(index) && cueSelection.size > 1) cueSelection.delete(index);
+  else cueSelection.add(index);
+  selectedCue = cueSelection.has(index) ? index : [...cueSelection].at(-1);
   get('layer-panel').open = true;
   showCueProperties();
-  setCueSelection(get('layer-tracks'), selectedCue);
+  setCueSelection(get('layer-tracks'), cueSelection);
   if (seek && timeline) {
     const event = timeline.events.find(({ id }) => id.startsWith(`${index}:`));
     if (event) seekTime(event.time / 1000, false);
   }
   render();
+  updateControls();
   rememberDocument();
 }
 
@@ -804,6 +821,8 @@ function compile(newDocument = false) {
     if (changed) {
       inputValues = {};
       selectedCue = 0;
+      cueSelection.clear();
+      cueSelection.add(0);
       soloCue = undefined;
       previewLoop = undefined;
       comparing = false;
@@ -837,6 +856,7 @@ function compile(newDocument = false) {
   }
 
   showCueProperties();
+  setCueSelection(get('layer-tracks'), cueSelection);
   showMotionMarkers();
   updateControls();
 }
@@ -1087,7 +1107,20 @@ async function runExport(event) {
   }
 }
 
-source.addEventListener('input', compile);
+source.addEventListener('input', () => {
+  editHistory.record(source.value);
+  compile();
+});
+for (const [id, action] of [['undo-source', 'undo'], ['redo-source', 'redo']]) {
+  get(id).addEventListener('click', () => {
+    const text = editHistory[action]();
+    if (text === undefined) return;
+    const caret = source.selectionStart;
+    source.value = text;
+    source.setSelectionRange(Math.min(caret, text.length), Math.min(caret, text.length));
+    source.dispatchEvent(new Event('input'));
+  });
+}
 get('motion-marker-name').addEventListener('change', showMarkerTime);
 get('edit-motion-marker').addEventListener('submit', (event) => {
   event.preventDefault();
@@ -1103,6 +1136,29 @@ get('edit-motion-marker').addEventListener('submit', (event) => {
     get('motion-marker-status').value = `${marker.name} · ${time}ms 적용`;
   } catch (error) {
     get('motion-marker-status').value = error.message;
+  }
+});
+get('edit-cue-time').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const { action, delta } = event.currentTarget.elements;
+  if (!valid || activeVariant !== 'base' || !Number.isFinite(delta.valueAsNumber)) return;
+  const key = action.value;
+  const cues = [...cueSelection].map((index) => effect.cues[index]);
+  const result = get('cue-time-status');
+  try {
+    let text = source.value;
+    for (const cue of cues) {
+      if (!Number.isFinite(cue[key])) throw new RangeError('입력에 연결된 값은 코드에서 편집하세요.');
+      if (key === 'at' && cue.sync) throw new RangeError('마커에 연결된 시작점은 해당 마커에서 편집하세요.');
+      const adjusted = Math.round((cue[key] + delta.valueAsNumber) * 1e6) / 1e6;
+      text = writeStatementSetting(text, cue.line, key, `${adjusted}ms`);
+    }
+    parseSpec(text);
+    source.value = text;
+    source.dispatchEvent(new Event('input'));
+    result.value = `${cues.length}개 큐에 적용`;
+  } catch (error) {
+    result.value = error.message;
   }
 });
 get('game-event-form').addEventListener('submit', (event) => {
@@ -1221,7 +1277,7 @@ source.addEventListener('keyup', (event) => {
 play.addEventListener('click', togglePlayback);
 reset.addEventListener('click', () => {
   source.value = projectFiles.resetText() || example;
-  compile();
+  source.dispatchEvent(new Event('input'));
   source.focus();
 });
 get('example-category').addEventListener('change', updateExamples);
@@ -1345,6 +1401,10 @@ saveAudio.addEventListener('click', () => {
   const filename = `${outputName()}.wav`;
   if (!projectFiles.saveOutput(filename, data, 'audio/wav')) download(data, 'audio/wav', filename);
 });
+get('save-timing').addEventListener('click', () => {
+  const report = timingReport(timeline, { spriteClips: spriteClipMap(spriteAssets), audioAssets });
+  download(timingCSV(report), 'text/csv', `${outputName()}.timing.csv`);
+});
 const commandLabel = /Mac/i.test(navigator.platform) ? '⌘' : 'Ctrl';
 for (const [button, key, title] of [[saveSpec, 'S', '코드 저장'], [play, 'Enter', '재생/일시정지'],
   [get('previous-frame'), 'ArrowLeft', '이전 프레임'], [get('next-frame'), 'ArrowRight', '다음 프레임']]) {
@@ -1354,6 +1414,14 @@ for (const [button, key, title] of [[saveSpec, 'S', '코드 저장'], [play, 'En
 }
 window.addEventListener('keydown', (event) => {
   if (document.querySelector('dialog[open]') || event.isComposing) return;
+  if ((event.ctrlKey || event.metaKey) && ['z', 'y'].includes(event.key.toLowerCase())
+    && (event.target === source || !event.target.closest?.('input, textarea, select, [contenteditable]'))) {
+    const redo = event.shiftKey || event.key.toLowerCase() === 'y';
+    const button = get(redo ? 'redo-source' : 'undo-source');
+    event.preventDefault();
+    if (!button.disabled) button.click();
+    return;
+  }
   if (event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey && !event.target.closest?.('input, textarea, select, [contenteditable]')
     && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
     if (!valid) return;
@@ -1466,6 +1534,7 @@ try {
   if (!response.ok) throw new Error('예제 파일을 불러올 수 없습니다.');
   example = await response.text();
   source.value = example;
+  editHistory.reset(example);
   reset.disabled = false;
   compile(true);
   await projectFiles.connect();

@@ -143,7 +143,11 @@
       <section class="source-panel" id="source-panel" aria-labelledby="source-title" hidden>
         <header class="panel-header">
           <h2 id="source-title"><span class="code-icon" aria-hidden="true">&lt;/&gt;</span> 코드</h2>
-          <button class="button subtle compact" id="reset" type="button">원본 복원</button>
+          <div class="header-actions">
+            <button class="button subtle compact" id="undo-source" type="button" disabled>되돌리기</button>
+            <button class="button subtle compact" id="redo-source" type="button" disabled>다시 실행</button>
+            <button class="button subtle compact" id="reset" type="button">원본 복원</button>
+          </div>
         </header>
         <div class="editor">
           <pre class="gutter" id="gutter" aria-hidden="true"></pre>
@@ -286,6 +290,17 @@
           </div>
           </div>
           <input id="scrub" type="range" min="0" max="0" step="0.001" value="0" aria-label="미리보기 재생 위치" disabled>
+          <details id="timeline-edit" class="audio-diagnostics" hidden>
+            <summary>선택 큐 시간 편집</summary>
+            <form id="edit-cue-time" class="timeline-tools">
+              <output id="cue-count"></output>
+              <label>변경 <select name="action"><option value="at">시작 이동</option><option value="lifetime">길이 조절</option></select></label>
+              <label>차이 (ms) <input type="number" name="delta" value="10" step="any" required></label>
+              <button class="button outline compact" type="submit">적용</button>
+              <output id="cue-time-status" role="status"></output>
+            </form>
+          </details>
+          <button class="button subtle compact" id="save-timing" type="button" hidden>타이밍 CSV 저장</button>
           <details id="audio-diagnostics" class="audio-diagnostics" hidden><summary>렌더링 및 오디오 진단</summary><output id="effect-metrics" class="effect-metrics" aria-live="off"></output></details>
         </section>
     </div>

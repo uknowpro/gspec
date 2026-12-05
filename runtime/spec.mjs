@@ -62,6 +62,8 @@ const ranges = {
   frame: [1, 4096, ''],
   layer: [-100, 100, ''],
   radius: [1, 1024, 'px'],
+  rate: [5, 400, '%'],
+  ramp: [0, 60000, 'ms'],
   visualLimit: [1, 2000, ''],
   voiceLimit: [1, 128, ''],
   particleLimit: [1, 40000, ''],
@@ -95,10 +97,11 @@ const parameters = {
   pose: ['motion', 'at', 'sync', 'offset', 'x', 'y', 'angle', 'scale', 'frame', 'ease'],
   joint: ['name', 'motion', 'x', 'y'],
   zone: ['name', 'motion', 'x', 'y', 'radius', 'at', 'sync', 'lifetime', 'role'],
+  clock: ['channel', 'at', 'length', 'rate', 'ramp'],
 };
 
 const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'priority', 'frame', 'layer']);
-const repeatable = new Set(['input', 'cue', 'variant', 'key', 'impact', 'marker', 'motion', 'pose', 'joint', 'zone']);
+const repeatable = new Set(['input', 'cue', 'variant', 'key', 'impact', 'marker', 'motion', 'pose', 'joint', 'zone', 'clock']);
 const booleanSettings = new Set(['loop', 'sampleLoop', 'mute', 'throughWalls', 'flip']);
 const enumValues = {
   loop: ['true', 'false'],
@@ -112,6 +115,7 @@ const enumValues = {
   flip: ['true', 'false'],
   playback: ['inherit', 'once', 'hold', 'loop', 'pingpong'],
   role: ['contact', 'receiver', 'sensor'],
+  channel: ['motion', 'visual', 'camera', 'audio'],
   facing: ['absolute', 'relative', 'surface'],
   contact: ['any', ...contactKinds],
   overlap: ['stack', 'restart', 'ignore'],
@@ -131,6 +135,7 @@ const optional = {
   pose: { sync: null, offset: 0, x: 0, y: 0, angle: 0, scale: 100, frame: null, ease: 'linear' },
   joint: { x: 0, y: 0 },
   zone: { x: 0, y: 0, radius: 10, at: 0, sync: null, lifetime: 100, role: 'contact' },
+  clock: { ramp: 0 },
   cue: { name: '', every: 0, count: 1, target: 'origin', visual: 'none', audio: 'none', color: '#C4ABFF', lifetime: 280,
     size: 16, opacity: 100, spread: 40, gain: 80, pitch: null, sample: null, blend: 'auto', thickness: null, trailLength: null,
     bloom: null, amount: 17, direction: 0, cone: 360, speedMin: null, speedMax: null, gravity: null, spin: 0, lifeSpread: 0, shape: 'streak',
@@ -278,6 +283,7 @@ export function parseSpec(source) {
   const poses = [];
   const joints = new Map();
   const zones = new Map();
+  const clocks = [];
   for (const { name: command, line, assignments } of commands) {
     const expected = Object.hasOwn(parameters, command) ? parameters[command] : undefined;
     if (!expected) throw new SpecError(line, `지원하는 명령은 ${Object.keys(parameters).join(', ')}입니다. 입력값: ${command}`);
@@ -317,6 +323,8 @@ export function parseSpec(source) {
       keys.push({ ...resolved, value: parseValue(resolved.property, resolved.value, line, 1), line });
     } else if (command === 'impact') {
       impacts.push({ ...resolved, line });
+    } else if (command === 'clock') {
+      clocks.push({ ...resolved, line });
     } else if (['marker', 'motion', 'joint', 'zone'].includes(command)) {
       const definitions = { marker: markers, motion: motions, joint: joints, zone: zones }[command];
       if (definitions.has(resolved.name)) throw new SpecError(line, `이미 정의된 ${command}입니다: ${resolved.name}`);
@@ -331,7 +339,7 @@ export function parseSpec(source) {
     }
   }
 
-  if (cues.length || effect.timeline || keys.length || impacts.length || variants.length || markers.size || motions.size || poses.length || joints.size || zones.size) {
+  if (cues.length || effect.timeline || keys.length || impacts.length || variants.length || markers.size || motions.size || poses.length || joints.size || zones.size || clocks.length) {
     if (!effect.timeline || !(cues.length || motions.size)) throw new SpecError(footer.number, 'timeline과 하나 이상의 cue 또는 motion이 필요합니다.');
     if ((effect.timeline.lodFar ?? 0) > 0 && (effect.timeline.lodNear ?? 0) >= effect.timeline.lodFar) {
       throw new SpecError(commands.find(({ name }) => name === 'timeline').line, 'lodNear는 lodFar보다 가까워야 합니다.');
@@ -414,6 +422,16 @@ export function parseSpec(source) {
     }
     if (joints.size) effect.joints = [...joints.values()];
     if (zones.size) effect.zones = [...zones.values()];
+    const clockEnds = new Map();
+    if (clocks.length > 64) throw new SpecError(clocks[64].line, '타임라인에는 최대 64개의 clock 구간을 입력하세요.');
+    for (const clock of clocks.sort((a, b) => a.at - b.at)) {
+      if (clock.at + clock.length > effect.timeline.length || clock.ramp * 2 > clock.length) {
+        throw new SpecError(clock.line, 'clock 시간 또는 진입·복귀 길이가 범위를 벗어났습니다.');
+      }
+      if (clock.at < (clockEnds.get(clock.channel) ?? 0)) throw new SpecError(clock.line, '같은 채널의 clock 구간은 겹칠 수 없습니다.');
+      clockEnds.set(clock.channel, clock.at + clock.length);
+    }
+    if (clocks.length) effect.clocks = clocks;
     const keyTimes = new Set();
     for (const key of keys) {
       if (!namedCues.has(key.cue)) throw new SpecError(key.line, `키프레임 레이어를 찾을 수 없습니다: ${key.cue}`);

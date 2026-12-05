@@ -177,8 +177,23 @@ async function verifyMotion(window) {
       if (!get('source').value.includes('marker name=contact at=1000ms') || get('scrub').value !== '1') {
         throw new Error('The marker edit did not update the source and seek the preview.');
       }
+      get('undo-source').click();
+      if (!get('source').value.includes('marker name=contact at=920ms')) throw new Error('Marker edit could not be undone.');
+      get('redo-source').click();
+      if (!get('source').value.includes('marker name=contact at=1000ms')) throw new Error('Marker edit could not be restored.');
       const poses = get('layer-tracks').querySelectorAll('.pose-marker');
       if (![...poses].some((pose) => pose.title.endsWith('1000 ms'))) throw new Error('The contact pose did not move.');
+      const timeEditor = get('edit-cue-time');
+      get('timeline-edit').open = true;
+      const lanes = get('layer-tracks');
+      lanes.querySelector('button[data-cue="0"]').click();
+      lanes.querySelector('button[data-cue="1"]').dispatchEvent(new MouseEvent('click', { shiftKey: true, bubbles: true }));
+      if (get('cue-count').value !== '2개 선택') throw new Error('Shift selection did not select both cues.');
+      timeEditor.requestSubmit();
+      if (!get('source').value.includes('cue name=charge at=340ms')) throw new Error('A rejected batch move partially applied.');
+      lanes.querySelector('button[data-cue="0"]').click();
+      timeEditor.requestSubmit();
+      if (!get('source').value.includes('cue name=charge at=350ms')) throw new Error('The selected cue did not move.');
       get('export-assets').click();
       const form = get('export-form');
       form.elements.width.value = '120';

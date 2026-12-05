@@ -1,6 +1,7 @@
 import { impactAt, seededRandom, valueAt, visibilityAt } from './timeline.mjs';
 import { spriteFrameAt } from './sprites.mjs';
 import { motionPoint, motionZonesAt, poseAt } from './motion.mjs';
+import { clockElapsed } from './clocks.mjs';
 
 const fullCircle = Math.PI * 2;
 const white = '#f7f4ff';
@@ -207,7 +208,7 @@ function drawMotion(context, motion, time, anchors, sprites) {
   context.rotate(pose.angle * radians);
   context.scale((motion.flip ? -1 : 1) * pose.scale / 100, pose.scale / 100);
   if (motion.sprite) {
-    drawSprite(context, sprites?.get(motion.sprite), motion, Math.max(0, time - motion.poses[0].time), pose.frame);
+    drawSprite(context, sprites?.get(motion.sprite), motion, Math.max(0, clockElapsed(motion.clock, motion.poses[0].time, time)), pose.frame);
   } else {
     const length = motion.size;
     context.strokeStyle = '#102326';

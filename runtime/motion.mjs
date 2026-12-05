@@ -1,3 +1,5 @@
+import { clockElapsed } from './clocks.mjs';
+
 export const easings = {
   linear: (t) => t,
   in: (t) => t * t,
@@ -6,7 +8,7 @@ export const easings = {
   step: () => 0,
 };
 
-export function planMotions(effect, scene, markerTimes) {
+export function planMotions(effect, scene, markerTimes, clock) {
   const tracks = new Map();
   for (const { motion, at, sync, offset, x, y, angle, scale, frame, ease } of effect.poses ?? []) {
     const time = sync ? markerTimes.get(sync.slice(1)) + offset : at;
@@ -19,11 +21,11 @@ export function planMotions(effect, scene, markerTimes) {
     const origin = target === 'screen' ? { x: scene.width / 2, y: scene.height / 2 }
       : target === 'impact' ? scene.impact ?? scene.origin
       : target === 'attached' ? scene.anchors?.[anchor] ?? scene.origin : scene.origin;
-    return { ...motion, origin, poses: tracks.get(motion.name).sort((a, b) => a.time - b.time) };
+    return { ...motion, origin, poses: tracks.get(motion.name).sort((a, b) => a.time - b.time), ...(clock && { clock }) };
   }).sort((a, b) => (a.layer ?? 0) - (b.layer ?? 0));
 }
 
-export function poseAt({ poses }, time) {
+export function poseAt({ poses, clock }, time) {
   let low = 0;
   let high = poses.length;
   while (low < high) {
@@ -35,7 +37,7 @@ export function poseAt({ poses }, time) {
   if (low === poses.length || poses[low - 1].time === time) return poses[low - 1];
   const from = poses[low - 1];
   const to = poses[low];
-  const progress = easings[to.ease]((time - from.time) / (to.time - from.time));
+  const progress = easings[to.ease](clockElapsed(clock, from.time, time) / clockElapsed(clock, from.time, to.time));
   return {
     x: from.x + (to.x - from.x) * progress,
     y: from.y + (to.y - from.y) * progress,

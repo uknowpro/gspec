@@ -28,6 +28,7 @@ effect puzzle_chain {
 | `pose` | A `motion` name and either an absolute `at` or `sync=@marker` with a signed `offset`. Set `x`, `y`, `angle`, `scale`, `ease`, and an optional 1-based sprite `frame`. |
 | `joint` | A named attachment at local `x` and `y` on a `motion`. Use `target=attached anchor=<joint name>` on a cue. |
 | `zone` | A debug region with a name, `motion`, local position, `radius`, and `role=contact`, `receiver`, or `sensor`. Schedule it with `at` or `sync=@marker` and set its `lifetime`. |
+| `clock` | Apply `rate` to `channel=motion`, `visual`, `camera`, or `audio` during `at` and `length`. `ramp` blends the rate on entry and exit. |
 
 Numeric cue fields accept a literal with its unit or `$inputName`. Input values are clamped to the declared input range and the setting's range. For a count binding, zero suppresses the cue.
 
@@ -65,6 +66,10 @@ effect relay_contact {
 Moving `contact` changes the matching poses, the visual and audio cue, and the hit stop. The position offsets are relative to the motion target. Motion targets are `origin`, `impact`, `screen`, and `attached` with a named anchor. The first and last poses hold outside their interpolation range. A motion with a sprite uses that clip from its first pose time. The built-in probe makes motion visible without media. Choose **Signal Relay** in the editor and change **Motion Markers** to try the complete example. [Signal Relay](../examples/signal_relay.gspec)
 
 Set sprite playback to `once`, `hold`, `loop`, or `pingpong`, or inherit it from the sprite package. Passing a frame on a pose holds that cel until the next pose. A joint follows the pose translation, rotation, scale, and flip. Toggle the zone overlay in the preview settings to inspect scheduled contact regions. Runtime hosts can call `motionZonesAt` from `runtime/motion.mjs` to read active regions in scene coordinates.
+
+Clock regions use the main timeline in milliseconds. Regions on the same channel cannot overlap. The rate changes the progression of poses between their fixed times, the lifetime of visible cues, camera shake decay, or audio playback and pitch. Cue starts and authored timeline markers keep their original times. Sprite-frame markers use the visual clock. For example, `clock channel=visual at=420ms length=360ms rate=45% ramp=70ms` slows visuals while the audio clock continues at its native rate.
+
+Hold `Shift` while selecting cues to edit their start or duration together. Change linked start times through their marker. Use the timeline's CSV action to inspect planned pose positions, cue times, and hold intervals. The audio rows describe scheduled voice spans before voice-budget admission.
 
 ## Sprite, audio, and game bindings
 

@@ -18,10 +18,10 @@ Askiisoft describes close, fast action and acrobatic combat. Devolver identifies
 | 07–10 | Pixel motion, time, camera, and sound review | Existing sprite, hit stop, camera, and audio code inspected. Reference timing pending. |
 | 11 | Motion language | Named motions, poses, contact markers, clip playback modes, and validation implemented. |
 | 12–14 | Transitions, movement paths, and sprite attachments | Pose transforms, cel selection and moving joints implemented. Transition graph and per-cel joint authoring pending. |
-| 15–17 | Contact, time, and strike effects | Shared contact marker, visual hold, zone overlay, flash, and sound implemented. Independent time scales pending. |
+| 15–17 | Contact, time, and strike effects | Shared contact markers, zone overlays, and separate motion, visual, audio, and camera clock regions implemented. |
 | 18–20 | Materials, large areas, and camera | Existing budgets, propagation, and camera shake are reusable. New authoring features pending. |
 | 21–22 | Sound design and mixing | Selected variant and cue stems covered by runtime tests. Audio transforms and groups pending. |
-| 23–25 | Timeline, reference analysis, and comparison | Pose rows and source-linked marker editing implemented. Timeline edits and comparison extensions pending. |
+| 23–25 | Timeline, reference analysis, and comparison | Pose rows, multi-cue time changes, undo and redo, and a code-derived timing CSV implemented. Clip splitting and reference comparisons pending. |
 | 26–27 | Demo and genre validation | Original Signal Relay demo added. Additional contact branches and genre exercises pending. |
 | 28 | Engine exports | Optional motions, poses, and markers in JSON. Engine imports pending. |
-| 29–30 | Regression, cross-platform checks, and release | Go tests, 51 Node tests, and Windows Electron export passed. Linux, macOS, and release checks pending. |
+| 29–30 | Regression, cross-platform checks, and release | Go, Node, and Windows Electron export passed locally. The initial motion commit passed the Windows, macOS, and Linux CI matrix. Final release checks pending. [CI run](https://github.com/uknowpro/gspec/actions/runs/47534485908) |

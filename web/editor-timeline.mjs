@@ -11,8 +11,9 @@ export function cueKind(cue) {
 }
 
 export function setCueSelection(container, index) {
+  const selected = index instanceof Set ? index : new Set([index]);
   for (const control of container.querySelectorAll('[data-cue]')) {
-    control.setAttribute('aria-pressed', String(Number(control.dataset.cue) === index));
+    control.setAttribute('aria-pressed', String(selected.has(Number(control.dataset.cue))));
   }
 }
 
@@ -24,8 +25,8 @@ export function drawLayerTracks({ tracks, markers, cues, timeline, duration, sel
   const layers = new Map();
   for (const event of timeline.events) {
     const index = Number(event.id.split(':', 1)[0]);
-    const sound = eventAudioDuration(event, audioAssets);
-    const visual = event.visual === 'none' ? 0 : event.activeFor;
+    const sound = eventAudioDuration(event, audioAssets, timeline);
+    const visual = event.visual === 'none' ? 0 : event.visualDuration ?? event.activeFor;
     if (!sound && !visual) continue;
     const delay = sound ? event.delay ?? 0 : 0;
     const start = event.time + (visual ? 0 : delay);
@@ -66,7 +67,7 @@ export function drawLayerTracks({ tracks, markers, cues, timeline, duration, sel
     button.dataset.cue = index;
     button.textContent = name;
     button.title = lane ? name : `${name} · 현재 입력에서 실행되지 않음`;
-    button.addEventListener('click', () => onCue(index, true));
+    button.addEventListener('click', (event) => onCue(index, !event.shiftKey, event.shiftKey));
     label.append(button);
     const track = document.createElement('div');
     track.className = 'track lane-track';
@@ -83,7 +84,7 @@ export function drawLayerTracks({ tracks, markers, cues, timeline, duration, sel
       const range = `${Math.round(lane.start)}–${Math.round(end)} ms`;
       region.title = `${name} · ${range}`;
       region.setAttribute('aria-label', region.title);
-      region.addEventListener('click', () => onCue(index, true));
+      region.addEventListener('click', (event) => onCue(index, !event.shiftKey, event.shiftKey));
       track.append(region);
     }
     rows.append(label, track);

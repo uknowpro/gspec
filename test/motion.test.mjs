@@ -2,12 +2,15 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { mixTimelineChannels } from '../runtime/audio.mjs';
+import { clockElapsed, planClocks, wallDuration } from '../runtime/clocks.mjs';
 import { motionPoint, motionZonesAt, poseAt } from '../runtime/motion.mjs';
 import { planRuntime, runtimeMarkers, serializeRuntime } from '../runtime/runtime.mjs';
 import { parseSpec } from '../runtime/spec.mjs';
 import { normalizeSprite, spriteFrameAt } from '../runtime/sprites.mjs';
-import { impactAt, planTimeline } from '../runtime/timeline.mjs';
+import { impactAt, planTimeline, visibleEvents } from '../runtime/timeline.mjs';
+import { timingCSV, timingReport } from '../runtime/timing-report.mjs';
 import { writeStatementSetting } from '../web/editor-tools.mjs';
+import { sourceHistory } from '../web/source-history.mjs';
 
 const demo = await readFile(new URL('../examples/signal_relay.gspec', import.meta.url), 'utf8');
 const portable = (value) => JSON.parse(JSON.stringify(value, (key, item) => key === 'line' ? undefined : item));
@@ -40,12 +43,30 @@ test('one revised contact marker moves pose, visual cue, audio and impact in pre
     assert.equal(indicator.y, joint.y);
     assert.equal(indicator.entity, 'probe_tip');
     assert.equal(motionZonesAt(exported, time + 72).length, 0);
+    const report = timingReport(exported);
+    assert.ok(timingCSV(report).includes(`"marker","contact","${time}","${time}"`));
+    assert.equal(report.find(({ type, name }) => type === 'audio' && name === 'contact_tone').start, time);
     const { stems } = mixTimelineChannels(exported, 44100, new Map(), { includeStems: true });
     const stem = stems.get('contact_tone').left;
     const sample = Math.round(time * 44.1);
     assert.ok(stem.subarray(0, sample).every((value) => value === 0));
     assert.ok(stem.subarray(sample, sample + 25).some((value) => value !== 0));
   }
+});
+
+test('recording a new edit after undo discards redo and opening a different document resets history', () => {
+  const history = sourceHistory('first');
+  history.record('second');
+  history.record('third');
+  assert.equal(history.undo(), 'second');
+  assert.equal(history.redo(), 'third');
+  assert.equal(history.undo(), 'second');
+  history.record('fourth');
+  assert.equal(history.canRedo(), false);
+  assert.equal(history.undo(), 'second');
+  history.reset('other');
+  assert.equal(history.canUndo(), false);
+  assert.equal(history.canRedo(), false);
 });
 
 test('ping-pong sprites preserve unequal frame durations and do not repeat either endpoint', () => {
@@ -58,4 +79,38 @@ test('rejects missing markers and marker-linked poses outside the timeline', () 
   assert.throws(() => parseSpec(demo.replace('marker name=contact', 'marker name=other')), /마커를 찾을 수 없습니다/);
   assert.throws(() => parseSpec(demo.replace('marker name=contact at=920ms', 'marker name=contact at=400ms')), /포즈가 타임라인 범위를/);
   assert.throws(() => parseSpec(demo.replace('offset=-430ms', 'offset=-180ms')), /같은 시점에 포즈/);
+});
+
+test('local clocks stretch cues without moving contact, and the same ramps replay from exported JSON', () => {
+  const source = demo.replace('  marker name=', `  clock channel=visual at=900ms length=400ms rate=50%
+  clock channel=audio at=900ms length=600ms rate=50% ramp=20ms
+  clock channel=motion at=780ms length=340ms rate=45% ramp=60ms
+  clock channel=camera at=940ms length=200ms rate=35% ramp=30ms
+  marker name=`);
+  const effect = parseSpec(source);
+  const plan = planTimeline(effect);
+  const replay = planRuntime(JSON.parse(JSON.stringify(serializeRuntime(effect))));
+  assert.deepEqual(plan.clocks, replay.clocks);
+  for (const track of [plan, replay]) {
+    assert.equal(poseAt(track.motions[0], 920).x, 0);
+    const flash = visibleEvents(track, 1120).find(({ event }) => event.name === 'core');
+    assert.equal(flash.event.time, 920);
+    assert.equal(flash.age, 100);
+    const { stems } = mixTimelineChannels(track, 10000, new Map(), { includeStems: true });
+    const stem = stems.get('contact_tone').left;
+    assert.ok(stem.subarray(0, 9200).every((value) => value === 0));
+    assert.ok(stem.subarray(13000, 13200).some((value) => value !== 0));
+    assert.notEqual(impactAt(track, 1040).offsetX, impactAt(planTimeline(parseSpec(demo)), 1040).offsetX);
+  }
+  assert.throws(() => parseSpec(source.replace('  marker name=', '  clock channel=audio at=1100ms length=200ms rate=200%\n  marker name=')), /겹칠 수 없습니다/);
+});
+
+test('clock ramps integrate across neutral intervals and repeat with a loop', () => {
+  const { audio } = planClocks([{ channel: 'audio', at: 100, length: 400, rate: 50, ramp: 100 }]);
+  assert.equal(clockElapsed(audio, 0, 100), 100);
+  assert.equal(clockElapsed(audio, 100, 200), 75);
+  assert.equal(clockElapsed(audio, 100, 500), 250);
+  assert.equal(clockElapsed(audio, 500, 700), 200);
+  assert.equal(clockElapsed(audio, 700, 1020, 800), 285);
+  assert.ok(Math.abs(wallDuration(audio, 100, 250, 600) - 400) < .00001);
 });

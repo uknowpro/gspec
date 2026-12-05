@@ -1,4 +1,5 @@
 import { seededRandom, valueAt } from './timeline.mjs';
+import { clockElapsed, wallDuration } from './clocks.mjs';
 
 const tau = Math.PI * 2;
 const voiceLength = { impact: 0.34, thunder: 1.45, bell: 0.43, rain: 2, whoosh: 0.52 };
@@ -75,10 +76,15 @@ export function mixTimelineAudio(plan, rate = 44100, assets = new Map()) {
   return right ? left.map((value, index) => (value + right[index]) / 2) : left;
 }
 
-export function eventAudioDuration(event, assets) {
+export function eventAudioDuration(event, assets, plan) {
   if (event.audio === 'none' || event.mute) return 0;
   const source = event.audio === 'sample' ? assets.get(event.sample) : undefined;
-  return event.audio === 'sample' && !source?.samples.length ? 0 : voiceSeconds(event, source) * 1000;
+  if (event.audio === 'sample' && !source?.samples.length) return 0;
+  const duration = voiceSeconds(event, source) * 1000;
+  if (!plan?.clocks?.audio) return duration;
+  const start = event.time + (event.delay ?? 0);
+  return wallDuration(plan.clocks.audio, start, duration, plan.loop ? plan.duration : Math.max(0, plan.duration - start),
+    plan.loop ? plan.duration : undefined);
 }
 
 function stemName(event) {
@@ -95,6 +101,8 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), { so
   const occupancy = new Uint8Array(Math.ceil(output.length / width));
   const ducking = new Float32Array(occupancy.length);
   const limit = plan.voiceLimit ?? 48;
+  const clock = plan.clocks?.audio;
+  const loopLength = plan.loop ? plan.duration : undefined;
   let voices = 0;
   let dropped = 0;
   let merged = 0;
@@ -114,7 +122,10 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), { so
     const source = event.audio === 'sample' ? assets.get(event.sample) : undefined;
     if (event.audio === 'sample' && !source?.samples.length) continue;
     const seconds = voiceSeconds(event, source);
-    const length = Math.round(seconds * rate);
+    const startMs = start * 1000 / rate;
+    const duration = clock ? wallDuration(clock, startMs, seconds * 1000,
+      loopLength ?? Math.max(0, plan.duration - startMs), loopLength) : seconds * 1000;
+    const length = clock ? Math.round(duration * rate / 1000) : Math.round(seconds * rate);
     const count = plan.loop ? length : Math.min(length, output.length - start);
     if (count <= 0 || !output.length) continue;
     const offset = start % output.length;
@@ -154,9 +165,16 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), { so
     const pan = (event.pan ?? 0) / 100;
     const leftGain = 1 - Math.max(0, pan);
     const rightGain = 1 + Math.min(0, pan);
+    const startMs = start * 1000 / rate;
     for (let index = 0; index < count; index++) {
       const frame = (start + index) % output.length;
       let sample = voice[index];
+      if (clock) {
+        const offset = clockElapsed(clock, startMs, (start + index) * 1000 / rate, loopLength) * rate / 1000;
+        const base = Math.floor(offset);
+        const blend = offset - base;
+        sample = (voice[base] ?? 0) * (1 - blend) + (voice[base + 1] ?? 0) * blend;
+      }
       if (event.audioGroup === 'ambience') {
         const block = Math.floor(frame / width);
         const current = ducking[block];

@@ -1,5 +1,6 @@
 import { planTimeline } from './timeline.mjs';
 import { gameParameters, sceneFromGameEvent } from './game-event.mjs';
+import { clockElapsed, wallDuration } from './clocks.mjs';
 
 const withoutSourceLine = ({ line, ...item }) => item;
 
@@ -13,6 +14,7 @@ export function serializeRuntime(effect, { variant = 'base', inputs = {}, scene 
     ...(effect.motions?.length && { motions: effect.motions.map(withoutSourceLine), poses: effect.poses.map(withoutSourceLine) }),
     ...(effect.joints?.length && { joints: effect.joints.map(withoutSourceLine) }),
     ...(effect.zones?.length && { zones: effect.zones.map(withoutSourceLine) }),
+    ...(effect.clocks?.length && { clocks: effect.clocks.map(withoutSourceLine) }),
     ...(spriteClips && Object.keys(spriteClips).length > 0 && { spriteClips }),
     ...(spriteFiles && Object.keys(spriteFiles).length > 0 && { spriteFiles }),
     ...(audioFiles && Object.keys(audioFiles).length > 0 && { audioFiles }),
@@ -20,9 +22,14 @@ export function serializeRuntime(effect, { variant = 'base', inputs = {}, scene 
 }
 
 export function runtimeMarkers(plan, clips = {}) {
-  const spriteMarkers = plan.events.flatMap((event) => (clips[event.sprite]?.markers ?? [])
-    .filter(({ time }) => time < event.activeFor && event.time + time < plan.duration)
-    .map(({ name, time }) => ({ name, cue: event.name, event: event.id, timeMs: event.time + time })));
+  const clock = plan.clocks?.visual;
+  const spriteMarkers = plan.events.flatMap((event) => (clips[event.sprite]?.markers ?? []).flatMap(({ name, time }) => {
+    if (time >= event.activeFor) return [];
+    const limit = Math.min(event.visualDuration ?? Infinity, plan.duration - event.time);
+    if (clockElapsed(clock, event.time, event.time + limit) <= time) return [];
+    const scheduled = clock ? wallDuration(clock, event.time, time, limit) : time;
+    return [{ name, cue: event.name, event: event.id, timeMs: Math.round((event.time + scheduled) * 1e6) / 1e6 }];
+  }));
   return [...(plan.markers ?? []), ...spriteMarkers].sort((a, b) => a.timeMs - b.timeMs);
 }
 
