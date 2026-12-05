@@ -10,3 +10,5 @@ GSpec authoring is available as a lightweight browser edition and an Electron de
 - Export transparent PNGs, attachment and frame data, WAV, and runtime JSON. The same Relay Intercept archive was imported in Unity and Godot.
 
 Existing `.gspec` files and version 1 runtime JSON remain readable. Download the package for your OS and architecture and compare it with `SHA256SUMS`. Ubuntu desktop uses a `.deb` installer. Desktop builds are unsigned.
+
+The [motion roadmap](https://github.com/uknowpro/gspec/blob/main/docs/motion-roadmap.md) records the reference measurements and cross-platform checks.
