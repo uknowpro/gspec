@@ -25,6 +25,8 @@ The read-only call analysis mapped PE32 virtual addresses to disk offsets, match
 | Pause and shake | The input routine calls the player-freeze handler. The physics routine calls a player-freeze setter. Player animation, the electromagnet, and a secondary ability call screen freeze. Bullet hit calls directional shake, which calls the common shake routine. |
 | Animation and material audio | Player animation calls animation setup, ground queries, and sound routines. The material bounce sound routine calls the extended sound routine. |
 
+The pressed-input wrapper resolves to GameMaker's keyboard, gamepad, and mouse press checks. Their dispatch sites are `0x0057453a`, `0x0057468f`, and `0x0057394f`. In the airborne roll path, the same `player_air` call checks `key_roll` at `0x0043884f` and writes state 28 at `0x004388d3` when that branch accepts the press. The input dispatch reaches the air handler before the air-dodge handler at `0x0047da7b` and `0x0047dcd3`. This establishes the path from a sampled press to state entry. Device polling, presentation, and display response are outside this calculation. [Keyboard press check](https://manual.gamemaker.io/lts/en/GameMaker_Language/GML_Reference/Game_Input/Keyboard_Input/keyboard_check_pressed.htm) · [Gamepad press check](https://manual.gamemaker.io/lts/en/GameMaker_Language/GML_Reference/Game_Input/GamePad_Input/gamepad_button_check_pressed.htm)
+
 The confirmed calls to screen freeze carry one numeric argument each. The electromagnet call supplies 10, the secondary ability supplies 22, and the three animation calls supply 18, 8, and 10. These are stored call arguments. Their units, activation frequency, and wall-clock duration remain unverified.
 
 The executable's variable and function registration records resolve the state accesses and audio calls below. Instruction addresses are PE virtual addresses for the hashed executable above. The equations describe selected native branches.
@@ -131,11 +133,25 @@ The concatenated video streams, each built from H.264 initialization and media s
 | Launch trailer, 218947 | `f79897fc0c87b766fdda56f73cbb9aebbd8266f0ae0e2b094536477f2a8046` |
 | Release-date trailer, 89164 | `409f16e63cad95429ae807914c6ce9bab8f51de3a96c67c861f81a0cd4d35265` |
 
+### Published TAS input and movement
+
+The KaTas room script links a short public run with a frame counter and a debug overlay for room, state, position, and speed. The schedule was read as text from the first block of `10.py` at `9bd0f3e`. The helper advances its frame counter with `Wait` and schedules `Roll` at the current count. The comparison uses the printed frame numbers in room 10 of the clip. The frame-based script gives planned controller commands. The clip shows the resulting state and position. The exact game build and the engine's input-delivery timestamps remain unknown. [Public run](https://www.youtube.com/watch?v=OlK5oj9UB4k) · [Room script](https://github.com/DevCortez/KaTas/blob/9bd0f3e59e039f2e278b2ffbff0c7f1f3c0c9349/10.py) · [Frame scheduler](https://github.com/DevCortez/KaTas/blob/9bd0f3e59e039f2e278b2ffbff0c7f1f3c0c9349/katas.py)
+
+| Scheduled roll frame | Published overlay observation |
+| ---: | --- |
+| 34 | The visible state stays at 3 on frames 34–35, becomes 6 on frame 36 and 73 on frame 37. The state changes leave a distinct ground-roll onset unclear. |
+| 61 | The displayed horizontal speed changes from 0 on frame 61 to 16 on frame 62, and the state stays at 73. The x increments through frame 65 are 16.125, 15.625, 15.125, and 14.625 world units. The displayed horizontal speed falls by 0.5 each frame over that span. |
+| 75 | State 3 at frame 75 is followed by states 1, 7, and 8 on frames 76–78. The last transition coincides with horizontal speed rising from about 3.80 to 16. |
+| 98 | The character is already in state 8 on frame 97 and is still in state 8 on frame 100. |
+| 149 | The state is 1 at frame 148, 7 at the scheduled frame, and 8 at frame 150. The x increment from frame 149 to 150 is 16.125 world units, followed by 15.625, 15.125, and 14.625 through frame 153. |
+
+The 149–150 pair gives one displayed frame between the scheduled command and the first frame in state 8 for that ground roll. The inputs and movement at the other points have different starting states. Physical button-to-screen delay for the installed build still needs a time-aligned physical input and display record.
+
 ## Verification ledger
 
 | Stage | Work | Evidence |
 | --- | --- | --- |
-| 01 | Reference inventory and timing evidence | Package inventory, script IDs, and stored sprite rates recorded alongside the launch trailer's presentation timecodes and frame cadence. Input timing remains open. |
+| 01 | Reference inventory and timing evidence | Package inventory, script IDs, and stored sprite rates recorded alongside the launch trailer's presentation cadence. A published TAS supplies indexed command and movement observations. Physical input latency remains open. |
 | 02–03 | Ground movement, jumps, landing, and dashes | Publisher footage supplies a ground reversal and an airborne rise. The installed code supplies an air-dodge delay, launch speed, and per-substep displacement term. The full jump and dash curves remain open. |
 | 04–06 | Contact, defense, recoil, and failure | A publisher shot shows the order of the attack arc and the visible target response. Signal Relay couples contact timing to pose, visuals, sound, and hit stop. Recovery Drill tests repeated defense, recoil, power loss, reset, and success with state-relative cues. Reference collision timing remains open. |
 | 07–10 | Pixel motion, time, camera, and sound review | Sprite contrast and silhouette measured. Static analysis confirms a freeze priority branch, shared frame-scale consumers, and a slowdown-dependent music pitch calculation. Layer velocities and the delivered audio mix remain open. |
@@ -187,9 +203,9 @@ The five columns follow each stage's original item order. **Verified** means the
 
 | Stage | Item 1 | Item 2 | Item 3 | Item 4 | Item 5 |
 | --- | --- | --- | --- | --- | --- |
-| 01 Reference method | Verified · Installed build hashes and publisher footage sources with scene timecodes | Partial · Delivered 30 FPS and repeated frames measured, original capture cadence open | Partial · A filmed retry in the same room, controlled repeated trials open | Open · Input latency | Verified · Static, delivered-video, and unmeasured runtime values labeled |
+| 01 Reference method | Verified · Installed build hashes and publisher footage sources with scene timecodes | Partial · Delivered 30 FPS and repeated frames measured, original capture cadence open | Partial · A filmed retry and multiple TAS roll observations, controlled repeated trials open | Partial · Sampled press path and one-frame scheduled roll-to-active interval in a public TAS, physical input latency open | Verified · Static, delivered-video, and unmeasured runtime values labeled |
 | 02 Ground motion | Partial · Run entry clip and frame count | Partial · Doorway-relative displacement through one ground reversal, controlled acceleration and stop profiles open | Partial · Run exit clip and rate | Verified · Right-to-left pose change localized to frames 1431–1432 of the release-date trailer | Partial · Pivot-aligned contact row measured, world foot placement open |
-| 03 Jumps and mobility | Partial · Jump clip and input dispatch | Partial · Airborne rise measured up to the wall pivot, full jump and descent timing open | Partial · Floor and slope checks | Partial · Air-dodge timing, launch speed, and per-substep displacement derived from installed code, full scene trajectory open | Partial · Ground, airborne, and dodge trail paths plus trail lifecycle events |
+| 03 Jumps and mobility | Partial · Jump clip and input dispatch | Partial · Airborne rise measured up to the wall pivot, full jump and descent timing open | Partial · Floor and slope checks | Partial · Installed air-dodge formula plus frame-indexed displacement samples from a public TAS, full trajectory open | Partial · Ground, airborne, and dodge trail paths plus trail lifecycle events |
 | 04 Attack and chaining | Partial · Slash cels and visible effect boundaries, input windup and recovery open | Partial · Momentum call | Verified · Measured cyan trail angle and peak screen coverage for one filmed strike | Partial · Attack and contact routines mapped | Partial · Queued attack cue in the executable |
 | 05 Evasion and projectiles | Partial · Separate roll and dodge routines and clip timings | Partial · Visible muzzle flash timestamped in trailer, pre-fire warning unverified | Verified · Measured screen-space streak across five decoded frames, with separate sprite and mask dimensions | Partial · Public deflection description | Partial · Streak contrast sampled across travel, visual recognition across distances untested |
 | 06 Recoil and failure | Partial · Visible attack and target response one presentation frame interval apart, collision timestamp open | Partial · Hurt and ragdoll routines | Partial · Collision checks in player ragdoll | Partial · Death handler plus first visible rewind distortion in the trailer | Partial · Filmed reset clears within 35 video intervals, controller response open |
