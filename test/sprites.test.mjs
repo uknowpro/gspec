@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { normalizeSprite } from '../sprites.mjs';
-import { readSpriteGenStrip } from '../sprite-gen.mjs';
+import { readSpriteGenAtlas, readSpriteGenStrip, spriteGenStates } from '../sprite-gen.mjs';
 
 const onePage = { version: 1, name: 'burst', pages: [{ width: 64, height: 16 }], frames: [
   { page: 0, x: 16, y: 0, width: 16, height: 16, duration: 33 },
@@ -27,4 +27,15 @@ test('sprite-gen strip imports the authored pivot, mode, precise FPS and peak ma
   assert.equal(clip.frames[5].x, 80);
   assert.deepEqual(clip.frames[2].pivot, [5.5, 11]);
   assert.equal(clip.markers[0].time, 2000 / 24);
+});
+
+test('selects an atlas row without flattening repeated frames and variable duration', () => {
+  const first = { x: 0, y: 0, w: 16, h: 16 };
+  const second = { ...first, x: 16 };
+  const descriptor = { frame_layout: { sheetWidth: 32, sheetHeight: 16, rows: { idle: [first], attack: [second, first, second] } },
+    animation: { rows: { attack: { durations_ms: [40, 110, 52], loop: false } } } };
+  assert.deepEqual(spriteGenStates(descriptor), ['idle', 'attack']);
+  const clip = readSpriteGenAtlas(descriptor, [{ width: 32, height: 16 }], 'strike', 'attack');
+  assert.deepEqual(clip.frames.map(({ x, duration }) => [x, duration]), [[16, 40], [0, 110], [16, 52]]);
+  assert.equal(clip.playback, 'once');
 });

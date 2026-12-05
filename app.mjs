@@ -12,6 +12,7 @@ import { exportEffect, layoutFrames } from './export-assets.mjs';
 import { serializeRuntime } from './runtime.mjs';
 import { drawSampleScene, examples, sampleScene } from './samples.mjs';
 import { importSpriteFiles, spritePath, spriteStore } from './sprite-project.mjs';
+import { spriteGenStates } from './sprite-gen.mjs';
 
 const get = (id) => document.getElementById(id);
 const source = get('source');
@@ -67,6 +68,22 @@ const projectFiles = projectEditor(source, (text) => {
   compile();
 });
 const sprites = spriteStore(projectFiles.hasProject);
+get('sprite-import').elements.files.addEventListener('change', async (event) => {
+  const field = event.target;
+  const manifest = [...field.files].find(({ name }) => /\.json$/i.test(name));
+  const picker = field.form.elements.state;
+  picker.replaceChildren();
+  picker.parentElement.hidden = true;
+  if (!manifest || manifest.size > 1024 * 1024) return;
+  try {
+    const states = spriteGenStates(JSON.parse(await manifest.text()));
+    if (![...field.files].includes(manifest)) return;
+    picker.replaceChildren(...states.map((name) => new Option(name)));
+    picker.parentElement.hidden = !states.length;
+  } catch {
+    // The import form reports malformed descriptors on submission.
+  }
+});
 
 get('sprite-import').addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -78,7 +95,7 @@ get('sprite-import').addEventListener('submit', async (event) => {
   try {
     const name = form.elements.name.value.trim();
     const path = spritePath(name);
-    const data = await importSpriteFiles([...form.elements.files.files], { name, fps: Number(form.elements.fps.value) });
+    const data = await importSpriteFiles([...form.elements.files.files], { name, fps: Number(form.elements.fps.value), state: form.elements.state.value });
     await sprites.save(path, data);
     if (!projectFiles.hasProject()) download(JSON.stringify(data), 'application/json', path.split('/').at(-1));
     output.value = `${path} · ${data.clip.frames.length}프레임`;

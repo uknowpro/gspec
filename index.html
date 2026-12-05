@@ -60,6 +60,7 @@
             <label>이름 <input name="name" maxlength="64" placeholder="blast" required></label>
             <label>PNG·JSON 파일 <input name="files" type="file" accept=".png,.json" multiple required></label>
             <label>FPS <input name="fps" type="number" min="1" max="120" value="24" required></label>
+            <label hidden>아틀라스 상태 <select name="state"></select></label>
             <button class="button outline compact" type="submit">가져오기</button>
           </form>
           <output id="sprite-status" role="status"></output>

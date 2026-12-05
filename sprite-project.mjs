@@ -1,5 +1,5 @@
 import { normalizeSprite } from './sprites.mjs';
-import { isSpriteGenStrip, readSpriteGenStrip } from './sprite-gen.mjs';
+import { isSpriteGenStrip, readSpriteGenAtlas, readSpriteGenStrip, spriteGenStates } from './sprite-gen.mjs';
 
 const packageSize = 32 * 1024 * 1024;
 const numericOrder = new Intl.Collator('en', { numeric: true });
@@ -28,7 +28,7 @@ function readPng(file) {
   });
 }
 
-export async function importSpriteFiles(files, { name, fps = 24 } = {}) {
+export async function importSpriteFiles(files, { name, fps = 24, state } = {}) {
   spritePath(name);
   if (!files.length || files.reduce((size, file) => size + file.size, 0) > 23 * 1024 * 1024) throw new Error('Select files under 23 MiB in total.');
   const manifests = files.filter(({ name }) => /\.json$/i.test(name));
@@ -37,7 +37,8 @@ export async function importSpriteFiles(files, { name, fps = 24 } = {}) {
   if (metadata?.clip && metadata?.images) return validateSpritePackage({ ...metadata, clip: { ...metadata.clip, name } });
   const pngs = files.filter(({ name }) => /\.png$/i.test(name)).sort((a, b) => numericOrder.compare(a.name, b.name));
   if (!pngs.length || pngs.length > 64 || !Number.isFinite(fps) || fps < 1 || fps > 120) throw new Error('Select up to 64 PNGs at 1–120 FPS.');
-  const matchingFiles = metadata?.pages?.every((page) => page.file) ? metadata.pages.map(({ file }) => pngs.find(({ name }) => name === file)) : pngs;
+  const pageNames = metadata?.game_input ? [metadata.game_input] : metadata?.pages?.every((page) => page.file) ? metadata.pages.map(({ file }) => file) : null;
+  const matchingFiles = pageNames ? pageNames.map((file) => pngs.find(({ name }) => name === file)) : pngs;
   if (matchingFiles.some((file) => !file)) throw new Error('A PNG named by the descriptor is missing.');
   const pages = [];
   const images = [];
@@ -48,6 +49,7 @@ export async function importSpriteFiles(files, { name, fps = 24 } = {}) {
     images.push(await readPng(file));
   }
   if (isSpriteGenStrip(metadata)) return validateSpritePackage({ version: 1, clip: readSpriteGenStrip(metadata, pages, name), images });
+  if (spriteGenStates(metadata).length) return validateSpritePackage({ version: 1, clip: readSpriteGenAtlas(metadata, pages, name, state), images });
   const fallbackFrames = pages.map(({ width, height }, page) => ({ page, x: 0, y: 0, width, height, duration: 1000 / fps }));
   if (metadata?.pages && metadata.pages.some(({ width, height }, i) => width !== pages[i]?.width || height !== pages[i]?.height)) throw new Error('PNG dimensions do not match the descriptor.');
   return validateSpritePackage({ version: 1, clip: { version: 1, frames: fallbackFrames, ...metadata, name, pages }, images });
