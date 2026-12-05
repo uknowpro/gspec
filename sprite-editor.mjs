@@ -117,6 +117,7 @@ export function spriteEditor({ element, store, onChange, onSave }) {
         imageData.images.forEach((image) => image.close());
         return;
       }
+      if (record && path !== nextPath) onChange(path, record.data);
       preview?.images.forEach((image) => image.close());
       preview = imageData;
       path = nextPath;

@@ -108,7 +108,7 @@ export function spriteStore(hasProject) {
       return cache.get(path);
     },
     async load(path, { refresh = false } = {}) {
-      if (!/^(sprites|sprite-samples)\/[a-z][\w-]{0,63}\.sprite\.json$/.test(path) && !/^(sprites|sprite-samples)\/[a-z][\w-]{0,63}\.sprite\.json$/i.test(path)) throw new Error('Invalid sprite package path.');
+      if (!/^(sprites|sprite-samples)\/[A-Za-z][\w-]{0,63}\.sprite\.json$/.test(path)) throw new Error('Invalid sprite package path.');
       if (!refresh && cache.has(path)) return cache.get(path);
       const response = await fetch(path.startsWith('sprite-samples/') ? `/${path}` : endpoint(path));
       if (!response.ok) throw new Error(`Could not open ${path}.`);

@@ -159,7 +159,7 @@ export function variantCues(effect, name) {
 function parseValue(key, value, line, column, allowReference = false) {
   const invalid = (message) => new SpecError(line, message, column);
   if (key === 'sprite') {
-    if (/^(sprites|sprite-samples)\/[a-z][\w-]{0,63}\.sprite\.json$/i.test(value)) return value;
+    if (/^(sprites|sprite-samples)\/[A-Za-z][\w-]{0,63}\.sprite\.json$/.test(value)) return value;
     throw invalid('sprite에는 sprites/<이름>.sprite.json을 입력하세요.');
   }
   if (key === 'sync') {
