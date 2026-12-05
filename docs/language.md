@@ -29,7 +29,7 @@ effect puzzle_chain {
 | `pose` | A `motion` name and either an absolute `at` or `sync=@marker` with a signed `offset`. Set `x`, `y`, `angle`, `scale`, `ease`, and an optional 1-based sprite `frame`. |
 | `joint` | A named attachment at local `x` and `y` on a `motion`. Use `target=attached anchor=<joint name>` on a cue. |
 | `zone` | A debug region with a name, `motion`, local position, `radius`, and `role=contact`, `receiver`, or `sensor`. Schedule it with `at` or `sync=@marker` and set its `lifetime`. |
-| `clock` | Apply `rate` to `channel=motion`, `visual`, `camera`, or `audio` during `at` and `length`. `ramp` blends the rate on entry and exit. |
+| `clock` | Apply `rate` to `channel=motion`, `visual`, `camera`, or `audio` during `at` and `length`. `ramp` blends the rate. An optional `variant` limits the clock to that version. |
 | `bus` | Set `gain` and `mute` for one `audioGroup`. The editor can also solo a group for preview. |
 | `machine` | Set the `initial` motion state. |
 | `state` | Associate a `name` with a `motion` and a minimum `lock` before the next transition. |
@@ -97,6 +97,8 @@ Wide cues can target a `sector`, `box`, or `polygon`. A sector uses `spread`, `d
 The editor shows motion, camera, visual, and sound tracks. A mixed cue uses separate visual and sound tracks so its audio delay is visible. Choose a camera key on its track to edit its time. Moving a marker-bound camera key adjusts its offset from the marker. When marker snapping is enabled, seeking within 20 ms of a marker lands on that marker before applying frame snapping.
 
 In side-by-side comparison, choose the full preview, afterimages, flashes, camera, or audio. Listen to either side while keeping the same playhead and marker alignment. These controls affect preview playback. Export uses the selected variant, inputs, and full mix.
+
+Relay Intercept uses a `slow` variant with independent motion, visual, camera, and audio rates around deflection. The same redirect marker schedules the pose, flash, and sound in both versions. Choose metal, glass, or water to hear and see each response at the shared landing. [Relay Intercept](../examples/relay_intercept.gspec)
 
 Set `layer` to order foreground and background effects. `parallax=0%` keeps a cue in screen space during the authored camera movement, `100%` follows the world, and intermediate values move at a fraction of the camera pan and zoom. Use `visual=light` for a broad light contribution behind other effects.
 

@@ -112,7 +112,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const definitions = variantCues(effect, variant).map((cue) => resolveCueValues(cue, inputs));
   const markerTimes = new Map((effect.markers ?? []).map(({ name, at }) => [name, at]));
   const cameraTrack = planCamera(effect.cameraKeys, markerTimes);
-  const clocks = planClocks(effect.clocks);
+  const clocks = planClocks(effect.clocks?.filter((clock) => !clock.variant || clock.variant === (variant ?? 'base')));
   const motions = planMotions(effect, context, markerTimes, clocks.motion, spriteClips);
   const states = planMotionStates(effect.machine, effect.states, effect.transitions, context.motionSignals, length);
   const byState = new Map();
@@ -229,7 +229,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   })).sort((a, b) => a.at - b.at);
   return { duration: length, loop, width: context.width, height: context.height, events, impacts,
     visualLimit, voiceLimit, visualEvents, visualWindow, particleLimit, lodNear, lodFar, camera: context.camera ?? context.origin,
-    sceneId: context.sceneId, ...(cameraTrack && { cameraTrack }), ...(effect.clocks?.length && { clocks }),
+    sceneId: context.sceneId, ...(cameraTrack && { cameraTrack }), ...(Object.keys(clocks).length && { clocks }),
     ...(effect.buses?.length && { buses: Object.fromEntries(effect.buses.map((bus) => [bus.audioGroup, bus])) }),
     ...(markerTimes.size && { markers: [...markerTimes].map(([name, timeMs]) => ({ name, timeMs })) }),
     ...(states.length && { states }), ...(motions.length && { motions, motionByName, joints,

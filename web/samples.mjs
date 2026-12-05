@@ -20,6 +20,7 @@ export const examples = {
   board_feedback: { title: '보드게임 피드백', description: '착수, 금수, 승리선에 서로 다른 시각·사운드 신호를 보냅니다.', scene: 'board', poster: 1130 },
   window_hours: { title: '창가의 대화와 시간대', description: '화자 강조와 화면 전환에 맞춰 빗소리와 실내 환경음을 넘깁니다.', scene: 'dialogue', poster: 1300 },
   signal_relay: { title: '신호 중계소', description: '정비 드론의 접촉 시점을 바꿔 모션·섬광·효과음·히트스톱을 함께 조정합니다.', scene: 'relay', poster: 1020 },
+  relay_intercept: { title: '중계소 펄스 전환', description: '드론이 착지해 에너지 펄스를 반사하면 중계 장치 네 곳에 차례로 신호가 켜집니다.', scene: 'relay', poster: 1775, material: 'metal' },
   inspection_cycle: { title: '점검 드론', description: '이벤트와 속도 조건에 따라 대기·접근·스캔 모션을 전환합니다.', scene: 'relay', poster: 890 },
   recovery_drill: { title: '드론 복구 훈련', description: '방어, 반동, 전력 손실, 전송 성공에 서로 다른 모션·빛·소리를 연결합니다.', scene: 'relay', poster: 732 },
   pressure_front: { title: '압력 전선', description: '부채꼴 경보가 넓은 압력 파동으로 바뀌고 카메라와 잔류 입자가 뒤따릅니다.', scene: 'relay', poster: 1205 },
@@ -34,20 +35,28 @@ const mineTiles = Array.from({ length: 15 * 7 }, (_, index) => {
 });
 const board = { origin: { x: 124, y: 49 }, cellSize: 17, cell: [2, 4], winningLine: [[2, 4], [3, 4], [4, 4], [5, 4], [6, 4]] };
 const { boardCell, boardLine } = boardPositions(board);
+const relayNodes = [
+  { id: 'relay-a', x: 302, y: 109 },
+  { id: 'relay-b', x: 211, y: 91 },
+  { id: 'relay-c', x: 148, y: 92 },
+  { id: 'relay-d', x: 63, y: 123 },
+];
 
 export function sampleScene(effect, origin) {
   const scene = examples[effect.name]?.scene ?? 'terrain';
-  const entities = effect.name === 'range_patterns' ? [127, 177, 222].map((x, i) => ({ id: `receiver-${i}`, x, y: 103 }))
+  const intercept = effect.name === 'relay_intercept';
+  const entities = intercept ? relayNodes : effect.name === 'range_patterns' ? [127, 177, 222].map((x, i) => ({ id: `receiver-${i}`, x, y: 103 }))
     : scene === 'crowd' ? Array.from({ length: 34 }, (_, index) => ({
     id: `drone-${index}`, x: 25 + index * 73 % 308, y: 67 + index * 31 % 99,
   })) : [4, 9, 17, 23, 27].map((index) => ({
     id: `target-${index}`, x: index * tile + 6, y: ground[index] - 12,
   }));
-  const impact = scene === 'relay' ? { x: 226, y: 92 } : scene === 'range' ? { x: 155 + origin * 6, y: 98 }
+  const impact = intercept ? { x: 205, y: 116 } : scene === 'relay' ? { x: 226, y: 92 } : scene === 'range' ? { x: 155 + origin * 6, y: 98 }
     : scene === 'mine' ? { x: origin * tile + 6, y: 119 } : { x: origin * tile + 6, y: 115 };
   return {
     scene, width: 360, height: 200, entities,
     impact,
+    ...(intercept && { relayNodes: true, anchors: { pad: { x: 184, y: 143 }, bank: { x: 175, y: 96 } } }),
     ...(effect.name === 'pressure_front' && { anchors: { bank: { x: 195, y: 96 } } }),
     ...(effect.name === 'inspection_cycle' && { motionSignals: [
       { event: 'approach', at: 300, speed: 75 }, { event: 'scan', at: 570 }, { event: 'reset', at: 1530 },
@@ -61,7 +70,7 @@ export function sampleScene(effect, origin) {
     ...(scene === 'bridge' && { surfaceNormal: { x: 0, y: -1 }, impactSpeed: 240, stressRatio: 0.98, anchors: { joint: impact } }),
     ...(scene === 'board' && { boardLine, anchors: { cell: boardCell } }),
     ...(scene === 'dialogue' && { sceneId: 'window_room', anchors: { left: { x: 87, y: 101 }, right: { x: 273, y: 101 } } }),
-    origin: scene === 'relay' ? { x: 66, y: 111 } : scene === 'range' ? { x: 60, y: 103 }
+    origin: intercept ? { x: 266, y: 55 } : scene === 'relay' ? { x: 66, y: 111 } : scene === 'range' ? { x: 60, y: 103 }
       : scene === 'crowd' ? { x: origin * tile + 6, y: 112 }
       : scene === 'puzzle' ? { x: 180 + (origin - 15) * tile, y: 102 }
       : { x: origin * tile + 6, y: ground[origin] - 2 },
@@ -244,7 +253,7 @@ function relayScene(canvas, preview, time) {
     rectangle(context, '#33515a', x, 158, 32, 2);
     rectangle(context, '#52828b', x + 2, 152, 6, 2);
   }
-  const { x, y } = preview.impact;
+  const { x, y } = preview.relayNodes ? preview.origin : preview.impact;
   context.strokeStyle = '#6ba2a6';
   context.lineWidth = 1.5;
   context.beginPath();
@@ -256,6 +265,19 @@ function relayScene(canvas, preview, time) {
   rectangle(context, '#2d6372', x - 7, y - 27, 28, 50);
   rectangle(context, '#0e2736', x - 2, y - 17, 18, 34);
   for (let i = 0; i < 3; i++) rectangle(context, Math.floor(time * 4) % 3 === i ? '#f4cd87' : '#799e91', x + 2, y - 10 + i * 8, 10, 2);
+  if (preview.relayNodes) {
+    for (const { x, y } of preview.entities) {
+      rectangle(context, '#264450', x - 1, y + 7, 2, 135 - y);
+      rectangle(context, '#305664', x - 9, y - 7, 18, 14);
+      rectangle(context, '#091e2c', x - 6, y - 4, 12, 8);
+      rectangle(context, '#8baaa5', x - 4, y - 1, 8, 2);
+    }
+    const { x: padX, y: padY } = preview.anchors?.pad ?? { x: 184, y: 143 };
+    const deck = { metal: '#697b90', glass: '#5093a3', water: '#3a738c' }[preview.material] ?? '#697b90';
+    rectangle(context, '#172735', padX - 28, padY - 2, 56, 8);
+    rectangle(context, deck, padX - 24, padY - 2, 48, 3);
+    for (let offset = -25; offset < 26; offset += 10) rectangle(context, '#b5a372', padX + offset, padY + 4, 5, 2);
+  }
 }
 
 export function drawSampleScene(canvas, preview, origin, time) {

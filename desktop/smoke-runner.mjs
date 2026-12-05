@@ -70,7 +70,7 @@ try {
     const timeout = setTimeout(() => {
       timedOut = true;
       child.kill();
-    }, 40000);
+    }, 55000);
     child.once('error', (error) => { clearTimeout(timeout); reject(error); });
     child.once('exit', (code) => {
       clearTimeout(timeout);

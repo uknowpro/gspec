@@ -3,11 +3,25 @@ async function verifyEditor(window) {
   const result = await window.webContents.executeJavaScript(String.raw`
     (async () => {
       const get = (id) => document.getElementById(id);
-      const waitFor = async (test, description) => {
-        const deadline = performance.now() + 7000;
+      const waitFor = async (test, description, timeout = 7000) => {
+        const deadline = performance.now() + timeout;
         while (!test()) {
           if (performance.now() > deadline) throw new Error('Editor timed out while ' + description);
           await new Promise((resolve) => setTimeout(resolve, 35));
+        }
+      };
+      const waitForExport = async (file) => {
+        const output = get('export-status');
+        try {
+          await waitFor(() => {
+            const message = output.value;
+            if (!get('export-run').disabled && message && !message.startsWith('렌더링 ') && !message.includes(file)) {
+              throw new Error(message);
+            }
+            return message.includes(file);
+          }, 'exporting ' + file, 20000);
+        } catch (error) {
+          throw new Error(error.message + ' · export status: ' + (output.value || '(empty)'));
         }
       };
       const select = (id, value) => {
@@ -148,7 +162,7 @@ async function verifyEditor(window) {
       form.dispatchEvent(new Event('input'));
       await waitFor(() => !get('export-run').disabled && get('export-list').textContent.includes('audio/stems/report.wav'), 'preflighting files in the ZIP');
       form.requestSubmit();
-      await waitFor(() => get('export-status').value.includes('projectile_lab--review--metal.zip'), 'exporting the selected variant');
+      await waitForExport('projectile_lab--review--metal.zip');
       get('export-dialog').close();
       select('cue-picker', '2');
       select('timeline-zoom', '2');
@@ -191,6 +205,23 @@ async function verifyMotion(window) {
         }
       };
       const picker = get('example-picker');
+      select('example-picker', 'relay_intercept');
+      await waitFor(() => get('filename').textContent === 'relay_intercept.gspec' && !get('export-assets').disabled, 'open the combined relay demo');
+      select('timeline-position', '855');
+      const materialFrames = new Set();
+      for (const material of ['metal', 'glass', 'water']) {
+        select('preview-material', material);
+        materialFrames.add(get('terrain').toDataURL());
+      }
+      if (materialFrames.size !== 3) throw new Error('The shared landing should render three distinct surface responses.');
+      select('variant-picker', 'slow');
+      get('compare-variant').click();
+      select('compare-alignment', '@redirect');
+      select('timeline-position', '1870');
+      if (get('comparison-label').textContent !== '기본' || get('terrain').toDataURL() === get('comparison-canvas').toDataURL()
+        || !get('variant-diff').textContent.includes('visual · 1370–2220ms · 55%')) {
+        throw new Error('The scoped slowdown should differ from normal speed while displaying the shared redirect marker.');
+      }
       picker.value = 'pressure_front';
       picker.dispatchEvent(new Event('change'));
       await waitFor(() => get('filename').textContent === 'pressure_front.gspec' && !get('export-assets').disabled, 'open the camera sample');

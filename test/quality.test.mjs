@@ -84,6 +84,7 @@ const cases = [
   ['board_feedback', 'win_line', { event: 'win', board: { origin: { x: 41, y: 77 }, cellSize: 12, winningLine: [[3, 5], [4, 5]] } }],
   ['window_hours', 'right_focus', { event: 'dialogue', sceneId: 'later', speaker: 'right' }],
   ['signal_relay', 'contact_tone', {}, 'backup'],
+  ['relay_intercept', 'redirect_snap', { material: 'metal' }, 'slow'],
   ['inspection_cycle', 'scan_start', {}],
   ['recovery_drill', 'recoil_glint', {}],
   ['pressure_front', 'arrival_wave', {}, 'thermal'],

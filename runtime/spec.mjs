@@ -112,7 +112,7 @@ const parameters = {
   pose: ['motion', 'at', 'sync', 'offset', 'x', 'y', 'angle', 'scale', 'frame', 'ease'],
   joint: ['name', 'motion', 'x', 'y', 'anchor'],
   zone: ['name', 'motion', 'x', 'y', 'radius', 'at', 'sync', 'lifetime', 'role', 'onState'],
-  clock: ['channel', 'at', 'length', 'rate', 'ramp', 'pitchMode'],
+  clock: ['channel', 'at', 'length', 'rate', 'ramp', 'pitchMode', 'variant'],
   bus: ['audioGroup', 'gain', 'mute'],
   machine: ['initial'],
   state: ['name', 'motion', 'lock'],
@@ -354,7 +354,8 @@ export function parseSpec(source) {
     }
 
     const resolved = { ...optional[command], ...values };
-    const required = { variant: ['name', 'cue'], timeline: ['length'], pose: ['motion'], camera: [] }[command] ?? expected;
+    const required = { variant: ['name', 'cue'], timeline: ['length'], pose: ['motion'], camera: [],
+      clock: ['channel', 'at', 'length', 'rate'] }[command] ?? expected;
     const missing = required.filter((key) => !Object.hasOwn(resolved, key));
     if (missing.length) throw new SpecError(line, `${missing.join(', ')} 값을 입력하세요.`);
 
@@ -528,19 +529,30 @@ export function parseSpec(source) {
     }
     if (joints.size) effect.joints = [...joints.values()];
     if (zones.size) effect.zones = [...zones.values()];
-    const clockEnds = new Map();
-    const audioPitchModes = new Set();
     if (clocks.length > 64) throw new SpecError(clocks[64].line, '타임라인에는 최대 64개의 clock 구간을 입력하세요.');
+    const clockVariants = new Set();
     for (const clock of clocks.sort((a, b) => a.at - b.at)) {
       if (clock.at + clock.length > effect.timeline.length || clock.ramp * 2 > clock.length) {
         throw new SpecError(clock.line, 'clock 시간 또는 진입·복귀 길이가 범위를 벗어났습니다.');
       }
-      if (clock.at < (clockEnds.get(clock.channel) ?? 0)) throw new SpecError(clock.line, '같은 채널의 clock 구간은 겹칠 수 없습니다.');
-      if (clock.channel === 'audio') audioPitchModes.add(clock.pitchMode);
-      if ((clock.channel !== 'audio' && clock.pitchMode === 'keep') || audioPitchModes.size > 1) {
-        throw new SpecError(clock.line, 'pitchMode=keep은 오디오에만 적용되며 모든 오디오 구간에서 동일해야 합니다.');
+      if (clock.channel !== 'audio' && clock.pitchMode === 'keep') throw new SpecError(clock.line, 'pitchMode=keep은 오디오에만 적용됩니다.');
+      if (clock.variant) {
+        if (clock.variant !== 'base' && !variantsByName.has(clock.variant)) throw new SpecError(clock.line, `clock의 변형을 찾을 수 없습니다: ${clock.variant}`);
+        clockVariants.add(clock.variant);
       }
-      clockEnds.set(clock.channel, clock.at + clock.length);
+    }
+    for (const variant of [undefined, ...clockVariants]) {
+      const clockEnds = new Map();
+      let audioPitchMode;
+      for (const clock of clocks) {
+        if (clock.variant && clock.variant !== variant) continue;
+        if (clock.at < (clockEnds.get(clock.channel) ?? 0)) throw new SpecError(clock.line, '같은 변형 및 채널의 clock 구간은 겹칠 수 없습니다.');
+        if (clock.channel === 'audio') {
+          if (audioPitchMode && audioPitchMode !== clock.pitchMode) throw new SpecError(clock.line, '같은 변형의 오디오 구간에서는 pitchMode가 동일해야 합니다.');
+          audioPitchMode = clock.pitchMode;
+        }
+        clockEnds.set(clock.channel, clock.at + clock.length);
+      }
     }
     if (clocks.length) effect.clocks = clocks;
     if (buses.size) effect.buses = [...buses.values()];

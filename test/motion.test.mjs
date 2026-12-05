@@ -266,6 +266,56 @@ test('wide-area samples stay within their oriented shapes and camera keys align 
   assert.deepEqual(row, { type: 'camera', name: '3', start: 1010, end: 1010, x: 34, y: -3 });
 });
 
+test('the relay intercept demo joins braking, surface feedback, reflection, and a four-node cascade', async () => {
+  const source = await readFile(new URL('../examples/relay_intercept.gspec', import.meta.url), 'utf8');
+  const effect = parseSpec(source);
+  const scene = { ...sampleScene(effect, 15), material: 'metal' };
+  const payload = JSON.parse(JSON.stringify(serializeRuntime(effect, { scene })));
+  const normal = planRuntime(payload);
+  const slow = planRuntime(payload, { variant: 'slow' });
+  assert.equal(normal.clocks, undefined);
+  assert.deepEqual(Object.keys(slow.clocks), ['motion', 'visual', 'camera', 'audio']);
+  assert.equal(slow.clocks.audio.keepPitch, true);
+  assert.deepEqual(runtimeMarkers(normal), runtimeMarkers(slow));
+  for (const plan of [normal, slow]) {
+    const cue = (name) => plan.events.find((event) => event.name === name);
+    const drone = plan.motionByName.get('drone');
+    assert.equal(poseAt(drone, 535).x, -107);
+    assert.equal(poseAt(drone, 800).scale, 86);
+    assert.equal(cue('braking').time, 535);
+    assert.equal(cue('ground_wave').time, 800);
+    const pulse = plan.motionByName.get('pulse');
+    assert.ok(poseAt(pulse, 1690).x > 0 && poseAt(pulse, 1730).x > 0);
+    assert.deepEqual([poseAt(pulse, 1710).x, poseAt(pulse, 1710).y], [0, 0]);
+    assert.deepEqual([cue('redirect_flash').x, cue('redirect_flash').y], [cue('rebound_core').x, cue('rebound_core').y]);
+    assert.equal(cue('redirect_snap').time, 1710);
+    assert.equal(cue('receiver_ping').time, 2220);
+    assert.deepEqual(plan.events.filter(({ name }) => name === 'chain').map(({ time, entity }) => [time, entity]),
+      [[2380, 'relay-a'], [2522, 'relay-b'], [2664, 'relay-c'], [2806, 'relay-d']]);
+    const field = plan.events.filter(({ name }) => name === 'field_light');
+    assert.ok(Math.max(...field.map(({ x }) => x)) - Math.min(...field.map(({ x }) => x)) >= 200);
+    const { voices, stems } = mixTimelineChannels(plan, 8000, new Map(), { includeStems: true });
+    assert.ok(voices <= plan.voiceLimit);
+    assert.ok(stems.get('redirect_snap').left.slice(13680, 13950).some(Boolean));
+  }
+  assert.ok(slow.events.find(({ name }) => name === 'redirect_halo').visualDuration > 390);
+  assert.notEqual(poseAt(slow.motionByName.get('pulse'), 1550).x, poseAt(normal.motionByName.get('pulse'), 1550).x);
+  assert.notEqual(cameraAt(slow, 1500).scale, cameraAt(normal, 1500).scale);
+  const differentMaterials = new Set();
+  for (const [material, response] of [['metal', 'metal_debris'], ['glass', 'glass_debris'], ['water', 'water_splash']]) {
+    const plan = planRuntime(payload, { event: { material } });
+    const landing = plan.events.filter(({ name }) => ['metal_debris', 'glass_debris', 'water_splash'].includes(name));
+    assert.deepEqual(landing.map(({ name, time, x, y }) => [name, time, x, y]), [[response, 800, 184, 143]]);
+    assert.ok(mixTimelineChannels(plan, 8000, new Map(), { includeStems: true }).stems.get(response).left.slice(6400, 6500).some(Boolean));
+    differentMaterials.add(landing[0].shape);
+  }
+  assert.equal(differentMaterials.size, 3);
+  assert.throws(() => parseSpec(source.replace('clock variant=slow channel=motion', 'clock variant=missing channel=motion')), /clock의 변형/);
+  const overlap = '  clock channel=visual at=1400ms length=50ms rate=80%\n  motion name=drone';
+  assert.throws(() => parseSpec(source.replace('  motion name=drone', overlap)), /겹칠 수 없습니다/);
+  assert.doesNotThrow(() => parseSpec(source.replace('  motion name=drone', overlap.replace('clock channel', 'clock variant=base channel'))));
+});
+
 test('concave emission outlines exclude their notch and reject crossing edges', () => {
   const outline = triangulateOutline('0:0,40:0,40:10,10:10,10:40,0:40');
   const points = sampleOutline(outline, 200, { x: 0, y: 0 }, 0, seededRandom(130));

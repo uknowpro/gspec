@@ -56,7 +56,7 @@ const sampleGroups = {
   environment: ['환경', ['after_the_rain', 'load_test', 'window_hours']],
   interface: ['UI 피드백', ['puzzle_chain', 'screen_alert', 'board_feedback', 'window_hours']],
   audio: ['효과음', ['projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
-  motion: ['모션', ['signal_relay', 'inspection_cycle', 'recovery_drill', 'landing_profile', 'counter_step', 'range_patterns']],
+  motion: ['모션', ['relay_intercept', 'signal_relay', 'inspection_cycle', 'recovery_drill', 'landing_profile', 'counter_step', 'range_patterns']],
 };
 get('example-category').replaceChildren(new Option('전체', ''), ...Object.entries(sampleGroups).map(([key, [label]]) => new Option(label, key)));
 
@@ -851,6 +851,11 @@ function showVariantDiff() {
     if (value === base[key]) continue;
     const item = document.createElement('li');
     item.textContent = `${key} · ${base[key] ?? '—'} → ${value}`;
+    list.append(item);
+  }
+  for (const clock of (effect.clocks ?? []).filter((clock) => clock.variant === variant)) {
+    const item = document.createElement('li');
+    item.textContent = `${clock.channel} · ${clock.at}–${clock.at + clock.length}ms · ${clock.rate}%`;
     list.append(item);
   }
   if (!list.childElementCount) {

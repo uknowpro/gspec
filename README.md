@@ -35,7 +35,7 @@ Packages appear under `desktop/out/`. The app bundles the local host and the sha
 | Command | Purpose |
 | --- | --- |
 | `timeline`, `input`, `cue` | Schedule reusable visual and audio layers with typed controls. |
-| `key`, `impact`, `variant` | Animate layer properties, time impacts, and save named overrides. |
+| `key`, `impact`, `variant`, `preset` | Animate layers, time impacts, and reuse named settings. |
 | `pulse`, `sound`, `cinematic`, `storm` | Author terrain pulses and cinematic area effects. |
 
 ## Cue-based examples
@@ -46,6 +46,7 @@ The editor includes the files in [examples/](examples/).
 - [Counter step](examples/counter_step.gspec) uses marker-synced parries and combo timing. [Crowd pulse](examples/crowd_pulse.gspec) budgets overlapping effects and sound.
 - [Mine resonance](examples/mine_resonance.gspec) follows connected terrain. [Load test](examples/load_test.gspec) layers contact, load, and break feedback.
 - [Screen alert](examples/screen_alert.gspec) and [Board feedback](examples/board_feedback.gspec) demonstrate UI and board coordinates. [Window hours](examples/window_hours.gspec) crossfades ambient audio.
+- [Relay Intercept](examples/relay_intercept.gspec) combines a material-specific landing, a redirected pulse, and a four-node cascade with normal and slowed variants.
 - [Signal Relay](examples/signal_relay.gspec) links pose and impact timing. [Recovery Drill](examples/recovery_drill.gspec) schedules defense, recoil, failure, and success cues from motion states. [Pressure Front](examples/pressure_front.gspec) covers wide areas and camera keys. [Landing Profile](examples/landing_profile.gspec) compares surface responses.
 
 The shared editor lives in [web/](web/). The reusable JavaScript modules live in [runtime/](runtime/).
