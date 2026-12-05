@@ -98,6 +98,8 @@ The editor shows motion, camera, visual, and sound tracks. A mixed cue uses sepa
 
 In side-by-side comparison, choose the full preview, afterimages, flashes, camera, or audio. Listen to either side while keeping the same playhead and marker alignment. These controls affect preview playback. Export uses the selected variant, inputs, and full mix.
 
+The contrast outline adds a light or dark edge around timeline effects on the transparent preview backgrounds. It helps reveal soft flashes and glows on bright backgrounds. Exported frames keep the authored pixels.
+
 Relay Intercept uses a `slow` variant with independent motion, visual, camera, and audio rates around deflection. The same redirect marker schedules the pose, flash, and sound in both versions. Choose metal, glass, or water to hear and see each response at the shared landing. [Relay Intercept](../examples/relay_intercept.gspec)
 
 Set `layer` to order foreground and background effects. `parallax=0%` keeps a cue in screen space during the authored camera movement, `100%` follows the world, and intermediate values move at a fraction of the camera pan and zoom. Use `visual=light` for a broad light contribution behind other effects.

@@ -68,6 +68,15 @@ async function verifyEditor(window) {
       const strength = get('preview-inputs').querySelector('input');
       strength.value = '34';
       strength.dispatchEvent(new Event('change'));
+      select('timeline-position', '276');
+      select('preview-background', 'light');
+      const unoutlined = get('terrain').toDataURL();
+      const outline = get('contrast-outline');
+      outline.checked = true;
+      outline.dispatchEvent(new Event('change'));
+      if (get('terrain').toDataURL() === unoutlined) throw new Error('Enabling the contrast outline should change the light preview.');
+      outline.checked = false;
+      select('preview-background', 'scene');
       const collision = [...get('layer-list').querySelectorAll('button')].find((button) => button.textContent === 'stone_crack');
       collision.click();
       if (get('layer-tracks').querySelector('[aria-pressed="true"]').dataset.cue !== collision.dataset.cue) throw new Error('Layer selection did not reach the timeline.');

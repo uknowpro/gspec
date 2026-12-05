@@ -68,7 +68,7 @@ Askiisoft describes close, fast action and acrobatic combat. Devolver identifies
 | 23–25 | Timeline, reference analysis, and comparison | Motion, camera, visual, and sound tracks, tracks per state visit, multi-cue edits, clip splitting, undo and redo, timing CSV, marker snapping, marker-aligned A/B isolation, named presets, and annotated local video sync are implemented. |
 | 26–27 | Demo and genre validation | Relay Intercept joins braking, three landing surfaces, a redirected pulse, and four linked relay nodes in one scene with normal and slowed playback. The genre regression also exercises projectiles, board feedback, environmental transitions, and physical contact. |
 | 28 | Engine exports | The archive includes motion and timing JSON, baked per-frame pivots and joints, and optional group and cue WAVs. One 23-frame ZIP passed Godot 4.7.2 and Unity 6000.6.8f1 import, including a group WAV in Unity. Desktop batch export verified variant generation and existing-file protection. |
-| 29–30 | Regression, cross-platform checks, and release | Go, 65 Node tests, Windows Electron, and the Edge checks passed locally. The application builds passed packaged smoke checks on Windows, macOS, and Linux. Final release checks pending. [State CI](https://github.com/uknowpro/gspec/actions/runs/47539488014) · [Export CI](https://github.com/uknowpro/gspec/actions/runs/47539977383) · [Preview CI](https://github.com/uknowpro/gspec/actions/runs/47540524300) |
+| 29–30 | Regression, cross-platform checks, and release | Go, 70 Node tests, Windows Electron, and the Edge checks passed locally. The integrated demo build passed packaged smoke checks on Windows, macOS, and Linux. Final release checks pending. [Timeline CI](https://github.com/uknowpro/gspec/actions/runs/47541283565) · [Demo CI](https://github.com/uknowpro/gspec/actions/runs/47542499301) |
 
 In the default Recovery Drill scene, Edge displayed the two shield visits at 390–650 ms and 2180–2400 ms. Selecting the second visit moved the playhead to 2180 ms. Replacing the signals changed the shield track to one visit at 520–800 ms.
 
@@ -84,6 +84,15 @@ A Windows headless Edge 158 run sampled the 360 × 200 Canvas preview across 150
 | Pressure Front | 0.3 ms | 0.6 ms | 16.8 ms | 1.13 / 3.15 MiB | 38 / 162 / 2 |
 
 At a 390 px Edge viewport, Signal Relay drew with light and dark preview backgrounds. The flash slider reached zero while the other effects still drew. The right arrow raised the slider from zero using keyboard input. The renderer test verifies that flash removal retains the ring layer.
+
+The 390 px preview check also sampled Relay Intercept, Projectile Lab, Pressure Front, Landing Profile, Board Feedback, and Window Hours over light and dark backgrounds. It counted pixels with alpha of at least 12% whose composited luminance reached a 2:1 ratio against the background. The contrast outline produced pixels above that threshold in all 12 checks. For example, Projectile Lab on light went from zero to 6,236 pixels, and Window Hours on dark went from zero to 288,000 pixels.
+
+For migration and edition parity, a project was opened in a Windows portable build from the `v0.3.0` tag. Projectile Lab's material chime gain was changed from 64% to 63% and saved there. The saved Projectile Lab and Counter Step sources were reopened in the current Edge editor and exported again with Electron batch export at 120 × 70 and 20 FPS. The current browser used the light preview background with contrast outline enabled. The two current editions produced byte-identical ZIP entries. The v0.3.0 and current builds produced byte-identical media and frame manifests, and the replayed event IDs, timestamps, positions, visual types, and audio types matched.
+
+| Export selection | Frames | Current browser and Electron entries matched | Previous and current PNG, WAV, and frame manifest entries matched |
+| --- | ---: | ---: | ---: |
+| Projectile Lab, steel, metal, hit | 25 | 8 | 7 |
+| Counter Step, frost, parry | 30 | 6 | 5 |
 
 ## Item-level verification
 
@@ -119,5 +128,5 @@ The five columns follow each stage's original item order. **Verified** means the
 | 26 Original demo | Verified · Drone braking and landing in Relay Intercept | Verified · Aligned pulse path, redirect flash, and sound | Verified · Three material responses on the same landing | Verified · Four linked nodes and a wide-area light field | Verified · Normal and slow comparison with shared markers in the same scene |
 | 27 Genres | Verified · Projectile and range fixtures | Verified · Pressure Front and terrain fields | Partial · Jump and landing fixtures, surface footsteps open | Verified · Board feedback and puzzle chains | Verified · Weather, machinery, and dialogue |
 | 28 Engine delivery | Verified · PNG sheet with per-frame points | Verified · Full mix plus cue and bus stems | Verified · Motion, markers, and clocks in JSON | Verified · Same ZIP imported in Godot and Unity | Verified · Headless variant export plus output protection |
-| 29 Quality and performance | Verified · Export timing and WAV onset match | Partial · PNG alpha baselines and WAV comparisons, per-frame full image regressions open | Verified · Canvas draw and frame timing, sampled JS heap, and peak voices | Partial · Light, dark, and 390 px checks on Signal Relay, wider genre readability open | Verified · Reduced camera effects and independent keyboard-adjustable flash strength |
-| 30 Release | Partial · Shared editor and independent browser/desktop checks, full output parity open | Verified · Packaged editor CI exercises reopen and export on three OSes | Partial · Version 1 payload and existing examples, project migration baseline open | Verified · English language docs and genre examples | Open · Final release tag and artifacts |
+| 29 Quality and performance | Verified · Export timing and WAV onset match | Verified · 55 rendered atlas frames, frame manifests, and PCM checked against v0.3.0 | Verified · Canvas draw and frame timing, sampled JS heap, and peak voices | Verified · Six-scene light and dark check at 390 px with optional contrast outline | Verified · Reduced camera effects and independent keyboard-adjustable flash strength |
+| 30 Release | Verified · Two browser and Electron ZIP exports matched entry by entry | Verified · Packaged editor CI exercises reopen and export on three OSes | Verified · v0.3.0 project reopened and export and timing comparison passed | Verified · English language docs and genre examples | Open · Final release tag and artifacts |

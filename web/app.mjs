@@ -33,7 +33,7 @@ const batchStartup = batchMode ? new Promise((resolve) => { finishBatchStartup =
 const source = get('source');
 const editHistory = sourceHistory();
 const terrain = get('terrain');
-const cameraBuffer = document.createElement('canvas');
+const previewBuffer = document.createElement('canvas');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const reference = referenceVideo(get('reference-panel'), download);
 const groupMeters = busMeters(get('bus-meters'), get('edit-bus').elements.group);
@@ -348,7 +348,8 @@ function previewCamera(plan, time = position, enabled = true) {
 
 function drawPreview(canvas, plan, time = position, focus = 'all') {
   const camera = previewCamera(plan, time, focus === 'all' || focus === 'camera');
-  const target = camera.key ? cameraBuffer : canvas;
+  const outline = transparent && get('contrast-outline').checked;
+  const target = camera.key || outline ? previewBuffer : canvas;
   if (target !== canvas) {
     if (target.width !== canvas.width) target.width = canvas.width;
     if (target.height !== canvas.height) target.height = canvas.height;
@@ -356,6 +357,16 @@ function drawPreview(canvas, plan, time = position, focus = 'all') {
   const view = camera.key ? { x: camera.key.x * camera.strength, y: camera.key.y * camera.strength, scale: camera.scale } : undefined;
   const onlyVisual = { camera: 'none', audio: 'none', afterimage: 'afterimage', flash: 'flash' }[focus];
   const stats = drawPreviewScene(target, plan, camera.strength, time, view, onlyVisual);
+  if (outline) {
+    const context = canvas.getContext('2d');
+    const color = get('preview-background').value === 'light' ? '#142033' : '#BBF6F0';
+    context.save();
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    context.filter = `drop-shadow(0px 0px 3px ${color}) drop-shadow(0px 0px 2px ${color})`;
+    context.drawImage(target, 0, 0);
+    context.restore();
+  }
   if (camera.key) {
     const context = canvas.getContext('2d');
     const { width, height } = canvas;
@@ -708,6 +719,7 @@ function updateControls() {
   get('position-x').disabled = !valid;
   get('position-y').disabled = !valid || !timeline;
   get('show-zones-field').hidden = !timeline?.zones?.length;
+  get('contrast-outline').disabled = !transparent || !timeline;
   get('previous-frame').disabled = !valid;
   get('next-frame').disabled = !valid;
   get('effect-color').disabled = !valid || activeVariant !== 'base' || !explicitColor();
@@ -1775,11 +1787,13 @@ mute.addEventListener('click', () => {
 function setBackground(background) {
   transparent = background !== 'scene';
   get('preview-background').value = background;
+  get('contrast-outline').disabled = !transparent || !timeline;
   get('transparent-preview').setAttribute('aria-pressed', String(transparent));
   get('stage-frame').toggleAttribute('data-transparent', transparent);
   get('stage-frame').dataset.background = background;
   render();
 }
+get('contrast-outline').addEventListener('change', render);
 get('transparent-preview').addEventListener('click', () => setBackground(transparent ? 'scene' : 'checker'));
 get('preview-background').addEventListener('change', (event) => setBackground(event.target.value));
 get('effect-volume').addEventListener('input', (event) => {
