@@ -69,6 +69,8 @@ For terrain propagation, pass `terrainGraph` with tile IDs, positions, and optio
 
 Set `event.occluders` to rectangles with `x`, `y`, `width`, `height`, and optional `layer` and `parallax`. Coordinates use the top-left corner. The default depth is layer 1 at 100% parallax. The renderer clips lower layers and bakes the same mask into transparent PNG frames. The scene or engine draws the foreground artwork.
 
+Set `event.worldBounds` to a rectangle with `x`, `y`, `width`, and `height` for `target=world-field`. It defaults to the logical canvas. Planned field positions stay in world coordinates. Pass `projectView: true` with `view: { x, y, scale }` to `drawCueEffects` to draw a moving viewport. Baked PNGs show the fixed export viewport, and runtime JSON retains the bounds for drawing other parts of the field.
+
 ## Engine import
 
 - **Unity** — Copy [GSpecFramesImporter.cs](../integrations/unity/GSpecFramesImporter.cs) into `Assets/Editor` and the unpacked export into `Assets`. Select the `.frames.json` file and choose **Assets → GSpec → Import Frame Manifest**. The generated animation uses the imported atlas sprites and pivot on a `SpriteRenderer`. The clip uses Unity's export-FPS grid, so read `durationMs` from the manifest when a shortened final frame needs subframe precision. Import the WAV as a separate audio clip. [Unity Sprite API](https://docs.unity3d.com/ScriptReference/Sprite.Create.html)

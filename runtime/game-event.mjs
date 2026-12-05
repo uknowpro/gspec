@@ -22,6 +22,15 @@ function eventPoint(value, label) {
   return { x: value.x, y: value.y, ...(typeof value.id === 'string' && id.test(value.id) && { id: value.id }) };
 }
 
+function eventRectangle(value, label) {
+  const { x, y } = eventPoint(value, label);
+  const { width, height } = value;
+  if (![width, height].every((size) => Number.isFinite(size) && size > 0 && size <= 1e6)) {
+    throw new TypeError(`Invalid game event ${label} size.`);
+  }
+  return { x, y, width, height };
+}
+
 export function sceneFromGameEvent(event, scene = {}) {
   if (event == null) return scene;
   if (typeof event !== 'object' || Array.isArray(event)) throw new TypeError('Expected a game event object.');
@@ -44,16 +53,16 @@ export function sceneFromGameEvent(event, scene = {}) {
     result[name] = event[name];
   }
   for (const name of ['origin', 'impact', 'target', 'camera', 'listener']) if (event[name] != null) result[name] = eventPoint(event[name], name);
+  if (event.worldBounds != null) result.worldBounds = eventRectangle(event.worldBounds, 'world bounds');
   if (event.occluders != null) {
     if (!Array.isArray(event.occluders) || event.occluders.length > 128) throw new TypeError('Invalid scene occluder list.');
     result.occluders = event.occluders.map((entry) => {
-      const { x, y } = eventPoint(entry, 'occluder');
-      const { width, height, layer = 1, parallax = 100 } = entry;
-      if (![width, height].every((value) => Number.isFinite(value) && value > 0 && value <= 1e6)
-        || !Number.isInteger(layer) || Math.abs(layer) > 100 || !Number.isFinite(parallax) || parallax < 0 || parallax > 200) {
-        throw new TypeError('Invalid scene occluder bounds, layer, or parallax.');
+      const rectangle = eventRectangle(entry, 'occluder');
+      const { layer = 1, parallax = 100 } = entry;
+      if (!Number.isInteger(layer) || Math.abs(layer) > 100 || !Number.isFinite(parallax) || parallax < 0 || parallax > 200) {
+        throw new TypeError('Invalid scene occluder layer or parallax.');
       }
-      return { x, y, width, height, layer, parallax };
+      return { ...rectangle, layer, parallax };
     });
   }
   for (const name of ['direction', ...gameParameters]) {

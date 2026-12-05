@@ -246,6 +246,17 @@ async function verifyMotion(window) {
         drawCueEffects(maskCanvas, layered, 50, { transparent: true, sprites });
         if (!alphaAt(19)) throw new Error('The next cel should move in front on its exact frame boundary.');
       }
+      const mistSpec = parseSpec('effect mist {\ntimeline length=500ms\ncue at=0ms visual=glow size=12px target=world-field\n}');
+      const mist = planTimeline(mistSpec, { width: 40, height: 20, worldBounds: { x: 60, y: 0, width: 20, height: 20 } });
+      const drawMist = (x) => drawCueEffects(maskCanvas, mist, 100, { transparent: true, projectView: true, view: { x, y: 0, scale: 1 } });
+      drawMist(0);
+      if (alphaAt(19)) throw new Error('The mist starts outside the first viewport.');
+      drawMist(50);
+      const mistAlpha = alphaAt(19);
+      drawMist(160);
+      if (!mistAlpha || alphaAt(19)) throw new Error('The camera should pass through the stable mist field.');
+      drawMist(50);
+      if (alphaAt(19) !== mistAlpha) throw new Error('Returning to the mist at the same time should reproduce its pixels.');
       select('example-picker', 'inspection_cycle');
       await waitFor(() => get('filename').textContent === 'inspection_cycle.gspec' && !get('export-assets').disabled, 'open the inspection motion graph');
       get('game-event-input').value = JSON.stringify({ motionSignals: [{ at: 300, event: 'approach', speed: 60 }] });

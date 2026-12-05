@@ -244,30 +244,45 @@ function parallaxOffset(plan, view, parallax) {
     y: plan.height / 2 * (1 - scale) + view.y * (1 - scale * depth) };
 }
 
-function clipForeground(context, plan, layer, view) {
+export function projectWorldView(context, plan, view) {
+  context.translate(plan.width / 2, plan.height / 2);
+  context.scale(view.scale, view.scale);
+  context.translate(-plan.width / 2 - view.x, -plan.height / 2 - view.y);
+}
+
+function clipForeground(context, plan, layer, view, viewport) {
   for (const { x, y, width, height, layer: depth = 1, parallax = 100 } of plan.occluders ?? []) {
     if (depth <= layer) continue;
     const offset = view && parallax !== 100 ? parallaxOffset(plan, view, parallax) : { x: 0, y: 0, scale: 1 };
     // Clamp the hole to the enclosing viewport before taking the even-odd difference.
-    const left = Math.max(0, offset.x + x * offset.scale);
-    const top = Math.max(0, offset.y + y * offset.scale);
-    const right = Math.min(plan.width, offset.x + (x + width) * offset.scale);
-    const bottom = Math.min(plan.height, offset.y + (y + height) * offset.scale);
+    const left = Math.max(viewport.x, offset.x + x * offset.scale);
+    const top = Math.max(viewport.y, offset.y + y * offset.scale);
+    const right = Math.min(viewport.x + viewport.width, offset.x + (x + width) * offset.scale);
+    const bottom = Math.min(viewport.y + viewport.height, offset.y + (y + height) * offset.scale);
     if (left >= right || top >= bottom) continue;
     context.beginPath();
-    context.rect(0, 0, plan.width, plan.height);
+    context.rect(viewport.x, viewport.y, viewport.width, viewport.height);
     context.rect(left, top, right - left, bottom - top);
     context.clip('evenodd');
   }
 }
 
 export function drawCueEffects(canvas, plan, milliseconds, {
-  transparent = false, anchors, sprites, camera, shake = true, flashStrength = 1, showZones = false, view, onlyVisual,
+  transparent = false, anchors, sprites, camera, shake = true, flashStrength = 1, showZones = false, view, onlyVisual, projectView = false,
 } = {}) {
   const context = canvas.getContext('2d');
   context.save();
   context.setTransform(canvas.width / plan.width, 0, 0, canvas.height / plan.height, 0, 0);
   if (transparent) context.clearRect(0, 0, plan.width, plan.height);
+  const viewport = { x: 0, y: 0, width: plan.width, height: plan.height };
+  if (projectView && view) {
+    projectWorldView(context, plan, view);
+    viewport.width /= view.scale;
+    viewport.height /= view.scale;
+    viewport.x = view.x + (plan.width - viewport.width) / 2;
+    viewport.y = view.y + (plan.height - viewport.height) / 2;
+    camera ??= { x: view.x + plan.width / 2, y: view.y + plan.height / 2 };
+  }
   const impact = impactAt(plan, milliseconds);
   const stats = visibilityAt(plan, impact.time, camera, milliseconds, onlyVisual);
   if (shake && !transparent && (impact.offsetX || impact.offsetY)) context.translate(impact.offsetX * shake, impact.offsetY * shake);
@@ -283,7 +298,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     const { motion, event, age, layer, particlePoints, sprite, frame } = drawable;
     if (motion) {
       context.save();
-      clipForeground(context, plan, layer, view);
+      clipForeground(context, plan, layer, view, viewport);
       drawMotion(context, drawable, anchors);
       context.restore();
       continue;
@@ -292,7 +307,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
       const motion = plan.motionByName.get(event.motion);
       const opacity = valueAt(event, 'opacity', age, event.opacity);
       context.save();
-      clipForeground(context, plan, layer, view);
+      clipForeground(context, plan, layer, view, viewport);
       context.globalCompositeOperation = blendModes[event.blend] ?? 'source-over';
       for (let i = event.echoCount; i > 0; i--) {
         const time = impact.time - event.echoGap * i;
@@ -309,7 +324,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     if (event.visual === 'flash' && !flashStrength) continue;
     const t = age / event.lifetime;
     context.save();
-    clipForeground(context, plan, layer, view);
+    clipForeground(context, plan, layer, view, viewport);
     if (view && event.parallax != null && event.parallax !== 100) {
       const { x, y, scale } = parallaxOffset(plan, view, event.parallax);
       context.translate(x, y);

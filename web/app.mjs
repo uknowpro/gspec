@@ -4,7 +4,7 @@ import { cinematicDuration, drawCinematic } from '../runtime/cinematic.mjs';
 import { drawStorm, planStorm, stormOrigin } from '../runtime/storm.mjs';
 import { projectEditor } from './project-ui.mjs';
 import { planTimeline } from '../runtime/timeline.mjs';
-import { drawCueEffects } from '../runtime/visuals.mjs';
+import { drawCueEffects, projectWorldView } from '../runtime/visuals.mjs';
 import { decodePCM16Wav, mixTimelineChannels } from '../runtime/audio.mjs';
 import { completionAt, insertStatement, offsetAt, setFirstColor, snapPlayhead, statementNames, stepFrame, writeStatementSetting } from './editor-tools.mjs';
 import { cueFields, keyProperties, materials, variantCues } from '../runtime/spec.mjs';
@@ -357,7 +357,10 @@ function drawPreview(canvas, plan, time = position, focus = 'all') {
   }
   const view = camera.key ? { x: camera.key.x * camera.strength, y: camera.key.y * camera.strength, scale: camera.scale } : undefined;
   const onlyVisual = { camera: 'none', audio: 'none', afterimage: 'afterimage', flash: 'flash' }[focus];
-  const stats = drawPreviewScene(target, plan, camera.strength, time, view, onlyVisual);
+  const projectView = Boolean(view && plan.worldField);
+  let stats;
+  if (projectView) drawSampleScene(target, previewScene, origin, time);
+  else stats = drawPreviewScene(target, plan, camera.strength, time, view, onlyVisual);
   if (outline) {
     const context = canvas.getContext('2d');
     const color = get('preview-background').value === 'light' ? '#142033' : '#BBF6F0';
@@ -380,6 +383,7 @@ function drawPreview(canvas, plan, time = position, focus = 'all') {
     const x = width * ((1 - scale) / 2 - key.x / plan.width * scale * strength);
     const y = height * ((1 - scale) / 2 - key.y / plan.height * scale * strength);
     context.drawImage(target, x, y, width * scale, height * scale);
+    if (projectView) stats = drawPreviewScene(canvas, plan, strength, time, view, onlyVisual, projectView);
     context.fillStyle = key.color;
     context.globalAlpha = key.opacity / 100 * strength;
     context.fillRect(0, 0, width, height);
@@ -388,16 +392,17 @@ function drawPreview(canvas, plan, time = position, focus = 'all') {
   return stats;
 }
 
-function drawPreviewScene(canvas, plan, screenStrength, time, view, onlyVisual) {
-  if (!transparent) drawSampleScene(canvas, previewScene, origin, time);
+function drawPreviewScene(canvas, plan, screenStrength, time, view, onlyVisual, projectView = false) {
+  if (!transparent && !projectView) drawSampleScene(canvas, previewScene, origin, time);
   const stats = drawCueEffects(canvas, plan, time * 1000, { transparent, sprites: spriteAssets,
-    shake: screenStrength, flashStrength: Number(get('flash-effect-level').value) / 100, showZones: get('show-zones').checked, view, onlyVisual });
+    shake: screenStrength, flashStrength: Number(get('flash-effect-level').value) / 100, showZones: get('show-zones').checked, view, onlyVisual, projectView });
   if (get('show-origin').checked) {
     const context = canvas.getContext('2d');
     const sprite = plan.events.find((event) => event.id.startsWith(`${selectedCue}:`) && event.visual === 'sprite'
       && event.time <= time * 1000 && event.time + (event.visualDuration ?? event.activeFor) > time * 1000);
     context.save();
     context.setTransform(canvas.width / plan.width, 0, 0, canvas.height / plan.height, 0, 0);
+    if (projectView) projectWorldView(context, plan, view);
     for (const [label, point, color] of [['원점', previewScene.origin, '#ffffff'], ['발생 위치', previewScene.impact, '#ffe09f'],
       ...(sprite ? [['스프라이트 피벗', sprite, '#b9f2ce']] : [])]) {
       const { x, y } = point;

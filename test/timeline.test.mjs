@@ -84,6 +84,23 @@ test('terrain waves distinguish stacked cells and cross levels through authored 
   assert.throws(() => schedule('base', { terrainLevel: .5 }), /Invalid game event terrain level/);
 });
 
+test('world fields keep their scheduled positions and ages across camera changes', () => {
+  const effect = parseSpec(`effect fog {
+    timeline length=1000ms
+    cue at=10ms every=15ms target=world-field count=6 visual=glow lifetime=800ms
+  }`);
+  const scene = { width: 40, height: 20, worldBounds: { x: -20, y: 0, width: 120, height: 20 } };
+  const payload = JSON.parse(JSON.stringify(serializeRuntime(effect, { scene })));
+  const first = planRuntime(payload, { event: { camera: { x: 0, y: 10 } } });
+  const later = planRuntime(payload, { event: { camera: { x: 80, y: 10 } } });
+  assert.deepEqual(first.events, later.events);
+  assert.equal(first.worldField, true);
+  assert.deepEqual(first.events.map(({ x, y, time }) => [x, y, time]),
+    [[-10, 10, 10], [10, 10, 25], [30, 10, 40], [50, 10, 55], [70, 10, 70], [90, 10, 85]]);
+  assert.deepEqual(visibleEvents(first, 90), visibleEvents(later, 90));
+  assert.throws(() => planRuntime(payload, { event: { worldBounds: { ...scene.worldBounds, width: 0 } } }), /world bounds/);
+});
+
 test('dense frames preserve priority, then allocate nearby particles within budget', () => {
   const spec = parseSpec(`effect density {
     timeline length=500ms visualLimit=3 particleLimit=9 lodNear=10px lodFar=100px

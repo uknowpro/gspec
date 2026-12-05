@@ -129,6 +129,7 @@ The scene can supply foreground rectangles with their own `layer` and `parallax`
 | Group ducking | `duck=50%` lowers ambience while the cue plays. Set `duckGroups=fx,ambience` to choose multiple groups. The cue's own group keeps its level. |
 | Contact | `contact=impact\|bounce\|slide\|break`, `minImpact=80px/s`, `minStress=90%`, `facing=surface`. |
 | World placement | `target=attached anchor=tip`, `target=propagate tileMaterial=water throughWalls=false`, `target=board-line`. Propagation uses `every` as its delay per hop. Use `throughLevels=true` to let a wave follow links between levels. [Mine Resonance](../examples/mine_resonance.gspec) |
+| World field | `target=world-field count=36 every=10ms visual=glow` distributes cues across the scene's world bounds. Their positions and ages persist as the camera pans. [After the Rain](../examples/after_the_rain.gspec) |
 | Rendering budget | `particleLimit=200 lodNear=50px lodFar=150px` combines a frame-wide particle budget with distance falloff. Higher `priority` preserves cues in the draw and voice budgets. |
 
 Use the same event JSON in the preview and [runtime planner](export.md). The scene host supplies live attachment positions and stops playback when it replaces a scene.

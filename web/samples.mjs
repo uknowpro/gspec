@@ -58,6 +58,7 @@ export function sampleScene(effect, origin) {
   return {
     scene, width: 360, height: 200, entities,
     impact,
+    ...(scene === 'weather' && { worldBounds: { x: -180, y: 0, width: 720, height: 200 } }),
     ...(intercept && { relayNodes: true, anchors: { pad: { x: 184, y: 143 }, bank: { x: 175, y: 96 } } }),
     ...(effect.name === 'pressure_front' && { anchors: { bank: { x: 195, y: 96 } } }),
     ...(effect.name === 'inspection_cycle' && { motionSignals: [

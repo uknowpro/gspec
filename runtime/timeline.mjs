@@ -31,6 +31,18 @@ function pointsFor(cue, count, scene, random, facing) {
     case 'terrain':
       return terrain.filter((point) => distance(origin, point) <= cue.spread)
         .sort((left, right) => distance(origin, left) - distance(origin, right)).slice(0, count);
+    case 'world-field': {
+      if (!count) return [];
+      const bounds = scene.worldBounds ?? { x: 0, y: 0, width, height };
+      const columns = Math.max(1, Math.min(count, Math.round(Math.sqrt(count * bounds.width / bounds.height))));
+      const rows = Math.ceil(count / columns);
+      return Array.from({ length: count }, (_, index) => {
+        const row = Math.floor(index / columns);
+        const cells = Math.min(columns, count - row * columns);
+        return { x: bounds.x + (index % columns + .5) * bounds.width / cells,
+          y: bounds.y + (row + .5) * bounds.height / rows };
+      });
+    }
     case 'area':
       return Array.from({ length: count }, () => {
         const angle = random() * Math.PI * 2;
@@ -247,6 +259,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const visualWindow = visualEvents.reduce((maximum, event) => Math.max(maximum, event.visualDuration ?? event.activeFor), 0);
   return { duration: length, loop, width: context.width, height: context.height, events, impacts,
     visualLimit, voiceLimit, visualEvents, visualWindow, particleLimit, lodNear, lodFar, camera: context.camera ?? context.origin,
+    ...(events.some(({ target }) => target === 'world-field') && { worldField: true }),
     ...(context.occluders?.length && { occluders: context.occluders }),
     sceneId: context.sceneId, ...(cameraTrack && { cameraTrack }), ...(Object.keys(clocks).length && { clocks }),
     ...(effect.buses?.length && { buses: Object.fromEntries(effect.buses.map((bus) => [bus.audioGroup, bus])) }),

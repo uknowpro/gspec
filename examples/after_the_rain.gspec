@@ -2,8 +2,13 @@
 gspec 1
 effect after_the_rain {
   timeline length=4400ms seed=36
+  camera at=0ms x=-68px
+  camera at=1650ms x=52px ease=smooth
+  camera at=3600ms x=87px scale=105% ease=smooth
   cue name=rainfall at=0ms target=screen visual=rain audio=rain
     color=#ABE0F4 size=23px lifetime=3200ms opacity=70% gain=42%
+  cue name=mist at=120ms target=world-field count=36 every=10ms visual=glow layer=-5
+    color=#98C7DF size=57px lifetime=2750ms opacity=34% blend=screen
   cue name=drips at=160ms every=110ms count=18 target=terrain
     visual=ring color=#83C4E7 size=6px lifetime=440ms opacity=64% spread=182px
   cue name=clearing at=1900ms target=screen visual=glow

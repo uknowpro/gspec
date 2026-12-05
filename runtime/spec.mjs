@@ -133,7 +133,7 @@ const enumValues = {
   sampleLoop: ['true', 'false'],
   mute: ['true', 'false'],
   filter: ['none', 'lowpass', 'highpass'],
-  target: ['origin', 'line', 'area', 'sector', 'box', 'polygon', 'nearest', 'attached', 'screen', 'terrain', 'impact', 'propagate', 'board-line'],
+  target: ['origin', 'line', 'area', 'sector', 'box', 'polygon', 'nearest', 'attached', 'screen', 'terrain', 'impact', 'propagate', 'board-line', 'world-field'],
   material: ['any', ...materials],
   tileMaterial: ['any', ...materials],
   throughWalls: ['true', 'false'],
