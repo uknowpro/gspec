@@ -93,6 +93,10 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
       if (time >= length) break;
       if (events.length >= maxEvents) throw new RangeError('타임라인에 예약된 이벤트가 너무 많습니다.');
       const seed = Math.floor(random() * 4294967296);
+      const audioRandom = seededRandom(seed ^ 0x6a09e667);
+      const sample = cue.sampleSet?.[Math.floor(audioRandom() * cue.sampleSet.length)] ?? cue.sample;
+      const gainScale = 1 + (audioRandom() * 2 - 1) * (cue.gainJitter ?? 0) / 100;
+      const pitchOffset = (audioRandom() * 2 - 1) * (cue.pitchJitter ?? 0);
       const pointKey = point.id ?? `${point.x}:${point.y}`;
       const previous = lastByPoint.get(pointKey);
       if (previous && time < previous.time + previous.lifetime && cue.overlap === 'ignore') continue;
@@ -110,7 +114,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
         fromX: from.x + offsetX,
         fromY: from.y + offsetY,
         visual: cue.visual, audio: cue.audio, size: cue.size, color: cue.color,
-        gain: cue.gain / 100, pitch: cue.pitch, sample: cue.sample,
+        gain: cue.gain / 100, pitch: cue.pitch, sample, gainScale, pitchOffset,
         opacity: cue.opacity / 100, lifetime, activeFor: lifetime, seed,
       };
       events.push(event);

@@ -8,14 +8,15 @@ function oscillator(frequency, time) {
 }
 
 function voiceSeconds(event, source) {
-  const speed = 2 ** ((event.tune ?? 0) / 12);
+  const speed = 2 ** (((event.tune ?? 0) + (event.pitchOffset ?? 0)) / 12);
   const sourceDuration = source ? source.samples.length / source.rate / speed : voiceLength[event.audio] ?? 0;
   const maximum = Math.max(0, ((event.activeFor ?? event.lifetime) - (event.delay ?? 0)) / 1000);
   return source && event.sampleLoop && source.samples.length ? maximum : Math.min(maximum, sourceDuration);
 }
 
 function makeVoice(event, rate, source, seconds) {
-  const speed = 2 ** ((event.tune ?? 0) / 12);
+  const speed = 2 ** (((event.tune ?? 0) + (event.pitchOffset ?? 0)) / 12);
+  const pitchScale = 2 ** ((event.pitchOffset ?? 0) / 12);
   const voice = new Float32Array(Math.round(seconds * rate));
   const random = seededRandom(event.seed);
   const basePitch = event.pitch ?? 370 + event.seed % 250;
@@ -29,7 +30,7 @@ function makeVoice(event, rate, source, seconds) {
   for (let index = 0; index < voice.length; index++) {
     const time = index / rate;
     const phase = time / seconds;
-    const pitch = valueAt(event, 'pitch', time * 1000, basePitch);
+    const pitch = valueAt(event, 'pitch', time * 1000, basePitch) * pitchScale;
     const noise = random() * 2 - 1;
     filtered += (noise - filtered) * 0.08;
     const fade = Math.min(1, attack ? time / attack : 1, release ? (seconds - time) / release : 1);
@@ -64,7 +65,7 @@ function makeVoice(event, rate, source, seconds) {
     low += (value - low) * filterCoefficient;
     if (event.filter === 'lowpass') value = low;
     if (event.filter === 'highpass') value -= low;
-    voice[index] = value * fade * valueAt(event, 'gain', time * 1000, event.gain ?? 0.8);
+    voice[index] = value * fade * Math.min(1, valueAt(event, 'gain', time * 1000, event.gain ?? 0.8) * (event.gainScale ?? 1));
   }
   return voice;
 }

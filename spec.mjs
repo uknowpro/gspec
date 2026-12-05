@@ -43,6 +43,8 @@ const ranges = {
   cutoff: [20, 20000, 'Hz'],
   pan: [-100, 100, '%'],
   tune: [-24, 24, 'st'],
+  pitchJitter: [0, 12, 'st'],
+  gainJitter: [0, 100, '%'],
   offsetX: [-2048, 2048, 'px'],
   offsetY: [-2048, 2048, 'px'],
   visualLimit: [1, 2000, ''],
@@ -53,7 +55,7 @@ export const keyProperties = ['size', 'opacity', 'bloom', 'direction', 'gain', '
 
 const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness', 'trailLength', 'bloom',
   'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape', 'sprite'];
-const audioFields = ['audio', 'gain', 'pitch', 'sample', 'delay', 'attack', 'release', 'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'mute'];
+const audioFields = ['audio', 'audioGroup', 'gain', 'gainJitter', 'pitch', 'pitchJitter', 'sample', 'sampleSet', 'delay', 'attack', 'release', 'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'mute'];
 const sharedFields = ['at', 'every', 'count', 'target', 'spread', 'lifetime', 'when', 'material', 'facing', 'offsetX', 'offsetY', 'overlap', 'sync'];
 const cueSettings = [...sharedFields, ...visualFields, ...audioFields];
 export const materials = ['stone', 'metal', 'wood', 'dirt', 'water', 'glass'];
@@ -84,6 +86,7 @@ const enumValues = {
   overlap: ['stack', 'restart', 'ignore'],
   visual: ['none', 'ring', 'flash', 'glow', 'particles', 'trail', 'tracer', 'arc', 'bolt', 'rain', 'sprite'],
   audio: ['none', 'impact', 'thunder', 'bell', 'rain', 'whoosh', 'sample'],
+  audioGroup: ['fx', 'ambience', 'voice', 'ui'],
   blend: ['auto', 'normal', 'add', 'screen', 'multiply'],
   shape: ['streak', 'dot', 'square'],
   property: keyProperties,
@@ -97,6 +100,7 @@ const optional = {
     size: 16, opacity: 100, spread: 40, gain: 80, pitch: null, sample: null, blend: 'auto', thickness: null, trailLength: null,
     bloom: null, amount: 17, direction: 0, cone: 360, speedMin: null, speedMax: null, gravity: null, spin: 0, lifeSpread: 0, shape: 'streak',
     delay: 0, attack: 1.67, release: 7.14, filter: 'none', cutoff: 1800, pan: 0, tune: 0, sampleLoop: false, mute: false,
+    audioGroup: 'fx', pitchJitter: 0, gainJitter: 0, sampleSet: null,
     when: 'any', material: 'any', facing: 'absolute', offsetX: 0, offsetY: 0, overlap: 'stack', sprite: null, sync: null },
 };
 
@@ -146,6 +150,11 @@ function parseValue(key, value, line, column, allowReference = false) {
   if (key === 'sync') {
     if (/^[a-z][\w-]*\.[a-z][\w-]*$/i.test(value)) return value;
     throw invalid('sync에는 cue.marker를 입력하세요.');
+  }
+  if (key === 'sampleSet') {
+    const list = value.split(',');
+    if (list.length > 16) throw invalid('sampleSet에는 최대 16개의 WAV 경로를 입력하세요.');
+    return list.map((item) => parseValue('sample', item, line, column));
   }
   if (key === 'sample') {
     if (/^[\w./-]+\.wav$/i.test(value) && !value.startsWith('/') && !value.split('/').some((part) => !part || part === '..')) return value;
@@ -257,7 +266,7 @@ export function parseSpec(source) {
       inputs[name] = { min, max, default: fallback };
     } else if (command === 'cue') {
       if (resolved.visual === 'none' && resolved.audio === 'none') throw new SpecError(line, 'cue에는 시각 효과 또는 소리가 필요합니다.');
-      if (resolved.audio === 'sample' && !resolved.sample) throw new SpecError(line, 'audio=sample에는 sample 경로가 필요합니다.');
+      if (resolved.audio === 'sample' && !resolved.sample && !resolved.sampleSet) throw new SpecError(line, 'audio=sample에는 sample 경로가 필요합니다.');
       cues.push({ ...resolved, line });
     } else if (command === 'variant') {
       const { name, cue, ...overrides } = resolved;
@@ -286,7 +295,7 @@ export function parseSpec(source) {
         }
       }
       if (resolveCueValues(cue, defaults).at >= effect.timeline.length) throw new SpecError(cue.line, 'cue의 시작은 타임라인 종료보다 앞서야 합니다.');
-      if (cue.audio === 'sample' && !cue.sample) throw new SpecError(cue.line, 'audio=sample에는 sample 경로가 필요합니다.');
+      if (cue.audio === 'sample' && !cue.sample && !cue.sampleSet) throw new SpecError(cue.line, 'audio=sample에는 sample 경로가 필요합니다.');
       if (cue.visual === 'sprite' && !cue.sprite) throw new SpecError(cue.line, 'visual=sprite에는 sprite 경로가 필요합니다.');
     }
     for (const cue of cues) {

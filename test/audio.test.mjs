@@ -5,6 +5,20 @@ import { encodeWav } from '../effect.mjs';
 import { parseSpec } from '../spec.mjs';
 import { planTimeline } from '../timeline.mjs';
 
+test('a material audio layer chooses samples and gain and pitch variation reproducibly', () => {
+  const effect = parseSpec(`effect takes {
+    timeline length=1000ms seed=19
+    cue name=contact at=25ms every=45ms count=8 material=metal audio=sample audioGroup=fx
+      sampleSet=audio/metal-1.wav,audio/metal-2.wav gainJitter=20% pitchJitter=2st
+  }`);
+  const scene = { material: 'metal' };
+  const first = planTimeline(effect, scene).events;
+  assert.deepEqual(first, planTimeline(effect, scene).events);
+  assert.equal(planTimeline(effect, { material: 'wood' }).events.length, 0);
+  assert.equal(new Set(first.map(({ sample }) => sample)).size, 2);
+  assert.ok(first.every(({ gainScale, pitchOffset }) => Math.abs(gainScale - 1) <= 0.2 && Math.abs(pitchOffset) <= 2));
+});
+
 test('cue audio starts at its timeline offset and uses a bounded mix', () => {
   const spec = parseSpec(`effect mix {
     timeline length=1000ms seed=12
