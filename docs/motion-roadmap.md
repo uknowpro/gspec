@@ -40,6 +40,20 @@ Justin Stander described the soundtrack slowing with the player's perception and
 
 The moving-ground routine has two direct call sites for the motion-trail creator. The airborne, attack, roll, and air-dodge routines have one each. Trail objects have separate create and step events. The bullet draw event calls both a circle routine and a width-controlled line routine, in addition to the default sprite assigned in the object table. These calls identify effects that code can produce. Per-action trail intervals and the displayed projectile length still depend on execution.
 
+### Air dodge displacement
+
+The installed build's player constructor sets `roll_delay` to 3 and `roll_spd` to 16.5. The airborne roll-input branch enters state 28 with `delay = 2 × roll_delay`. In `player_airdodge`, the positive-delay branch zeroes horizontal and vertical speed and arms a trigger. That timer subtracts `2 × fr` on each update. After the delay expires, the trigger sets horizontal speed to twice the roll speed with the facing sign, giving a magnitude of 33 with the constructor defaults. The first movement update in a model with `fr = 1` follows three air-dodge updates that count the delay down from 6 to 0. Once the timer is negative, the branch can emit a trail and clears both speeds when sprite 25 (`spr_airdodge`) reports animation completion.
+
+The player step supplies two physics substeps, and the physics routine sets `timestep` to their reciprocal. A horizontal movement branch that passes the slope, state, and movement checks adds `hsp × fr × timestep` to `x`. For an active dodge with unchanged default speed, that term contributes ±16.5 world coordinate units per substep at `fr = 1` or ±8.25 at `fr = 0.5`. These are predictions for the identified branch. A full trajectory would also need the animation completion step, collision results, and actual speed and frame scale in the room.
+
+| Evidence | Instruction addresses |
+| --- | --- |
+| Constructor defaults and airborne entry | `0x013710b1`, `0x01370e74`, `0x004388d3`, `0x00438955` |
+| Direction, trail, and terminal speed reset | `0x0046716b`, `0x00467237`, `0x004675cd`, `0x00467340`, `0x00467402`, `0x00467480`, `0x004674d9` |
+| Delay clock and physics displacement | `0x00467500`, `0x0046750c`, `0x013723a8`, `0x00490fdf`, `0x00498e09`–`0x00498e97` |
+
+### Packaged motion and audio assets
+
 The `SCPT` directory has 587 script names with distinct code IDs, including `player_attack`, `player_rolling`, `player_airdodge`, `player_animation`, `screen_shake`, `screen_freeze`, and `play_sound_materialbounce`. The `SPRT` table stores separate unarmed running clips. The following values use the stored playback rate and frame count. `GEN8` declares 60 FPS and all 193 room speed fields read zero. The nominal lengths for the two game-step clips use that 60 FPS setting. Gameplay can override playback or leave a clip before it finishes. [Sprite fields](https://github.com/UnderminersTeam/UndertaleModTool/blob/master/UndertaleModLib/Models/UndertaleSprite.cs#L551) · [General settings](https://github.com/UnderminersTeam/UndertaleModTool/blob/master/UndertaleModLib/Models/UndertaleGeneralInfo.cs#L596)
 
 | Unarmed clip | Frames | Stored rate | Nominal asset length | Canvas and origin, in pixels |
@@ -122,7 +136,7 @@ The concatenated video streams, each built from H.264 initialization and media s
 | Stage | Work | Evidence |
 | --- | --- | --- |
 | 01 | Reference inventory and timing evidence | Package inventory, script IDs, and stored sprite rates recorded alongside the launch trailer's presentation timecodes and frame cadence. Input timing remains open. |
-| 02–03 | Ground movement, jumps, landing, and dashes | Static entry, loop, exit, roll, and jump assets identified. Publisher footage supplies a visible ground reversal and an airborne rise. Input-aligned motion and the full jump and dash curves remain open. |
+| 02–03 | Ground movement, jumps, landing, and dashes | Publisher footage supplies a ground reversal and an airborne rise. The installed code supplies an air-dodge delay, launch speed, and per-substep displacement term. The full jump and dash curves remain open. |
 | 04–06 | Contact, defense, recoil, and failure | A publisher shot shows the order of the attack arc and the visible target response. Signal Relay couples contact timing to pose, visuals, sound, and hit stop. Recovery Drill tests repeated defense, recoil, power loss, reset, and success with state-relative cues. Reference collision timing remains open. |
 | 07–10 | Pixel motion, time, camera, and sound review | Sprite contrast and silhouette measured. Static analysis confirms a freeze priority branch, shared frame-scale consumers, and a slowdown-dependent music pitch calculation. Layer velocities and the delivered audio mix remain open. |
 | 11 | Motion language | Named motions, poses, contact markers, clip playback modes, and validation implemented. |
@@ -175,7 +189,7 @@ The five columns follow each stage's original item order. **Verified** means the
 | --- | --- | --- | --- | --- | --- |
 | 01 Reference method | Verified · Installed build hashes and publisher footage sources with scene timecodes | Partial · Delivered 30 FPS and repeated frames measured, original capture cadence open | Partial · A filmed retry in the same room, controlled repeated trials open | Open · Input latency | Verified · Static, delivered-video, and unmeasured runtime values labeled |
 | 02 Ground motion | Partial · Run entry clip and frame count | Partial · Doorway-relative displacement through one ground reversal, controlled acceleration and stop profiles open | Partial · Run exit clip and rate | Verified · Right-to-left pose change localized to frames 1431–1432 of the release-date trailer | Partial · Pivot-aligned contact row measured, world foot placement open |
-| 03 Jumps and mobility | Partial · Jump clip and input dispatch | Partial · Airborne rise measured up to the wall pivot, full jump and descent timing open | Partial · Floor and slope checks | Open · Dash displacement curve | Partial · Ground, airborne, and dodge trail paths plus trail lifecycle events |
+| 03 Jumps and mobility | Partial · Jump clip and input dispatch | Partial · Airborne rise measured up to the wall pivot, full jump and descent timing open | Partial · Floor and slope checks | Partial · Air-dodge timing, launch speed, and per-substep displacement derived from installed code, full scene trajectory open | Partial · Ground, airborne, and dodge trail paths plus trail lifecycle events |
 | 04 Attack and chaining | Partial · Slash cels and visible effect boundaries, input windup and recovery open | Partial · Momentum call | Verified · Measured cyan trail angle and peak screen coverage for one filmed strike | Partial · Attack and contact routines mapped | Partial · Queued attack cue in the executable |
 | 05 Evasion and projectiles | Partial · Separate roll and dodge routines and clip timings | Partial · Visible muzzle flash timestamped in trailer, pre-fire warning unverified | Verified · Measured screen-space streak across five decoded frames, with separate sprite and mask dimensions | Partial · Public deflection description | Partial · Streak contrast sampled across travel, visual recognition across distances untested |
 | 06 Recoil and failure | Partial · Visible attack and target response one presentation frame interval apart, collision timestamp open | Partial · Hurt and ragdoll routines | Partial · Collision checks in player ragdoll | Partial · Death handler plus first visible rewind distortion in the trailer | Partial · Filmed reset clears within 35 video intervals, controller response open |
