@@ -1,0 +1,18 @@
+# Build and release outputs
+/dist/
+/out/
+/coverage/
+/desktop/out/
+*.exe
+*.test
+*.log
+
+# Local tooling and configuration
+node_modules/
+/.local-tools/
+/.cache/
+/.gspec/
+.env
+.env.local
+.DS_Store
+Thumbs.db
