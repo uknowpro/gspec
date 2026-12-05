@@ -1,3 +1,5 @@
+import { resolveCueValues } from './spec.mjs';
+
 const maxEvents = 10000;
 
 export function seededRandom(seed) {
@@ -51,9 +53,9 @@ export function planTimeline(effect, scene = {}, values = {}) {
   const events = [];
   const { length, loop } = effect.timeline;
 
-  for (const [cueIndex, cue] of effect.cues.entries()) {
-    const value = typeof cue.count === 'number' ? cue.count : inputs[cue.count.slice(1)];
-    const count = Math.max(0, Math.min(500, Math.floor(value)));
+  for (const [cueIndex, definition] of effect.cues.entries()) {
+    const cue = resolveCueValues(definition, inputs);
+    const count = cue.count;
     const targets = pointsFor(cue, count, context, random);
     for (const [index, point] of targets.entries()) {
       const time = cue.at + index * cue.every;

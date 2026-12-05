@@ -59,7 +59,31 @@ export class SpecError extends Error {
   }
 }
 
-function parseValue(key, value, line, column) {
+const reference = /^\$[a-z][\w-]*$/i;
+
+export function cueFields(group) {
+  const visual = ['visual', 'color', 'size', 'opacity'];
+  const audio = ['audio', 'gain', 'pitch', 'sample'];
+  const shared = ['at', 'every', 'count', 'target', 'spread', 'lifetime'];
+  const fields = group === 'visual' ? [...shared, ...visual] : group === 'audio' ? [...shared, ...audio] : parameters.cue;
+  return fields.filter((key) => key !== 'name').map((key) => {
+    const [min, max, unit] = ranges[key] ?? [];
+    return { key, min, max, unit, choices: enumValues[key], integer: integerSettings.has(key), defaultValue: optional.cue[key] };
+  });
+}
+
+export function resolveCueValues(cue, inputs) {
+  const result = { ...cue };
+  for (const [key, value] of Object.entries(cue)) {
+    if (typeof value !== 'string' || !reference.test(value)) continue;
+    const [min, max] = ranges[key];
+    const bounded = Math.max(key === 'count' ? 0 : min, Math.min(max, inputs[value.slice(1)]));
+    result[key] = integerSettings.has(key) ? Math.floor(bounded) : bounded;
+  }
+  return result;
+}
+
+function parseValue(key, value, line, column, allowReference = false) {
   const invalid = (message) => new SpecError(line, message, column);
   if (key === 'sample') {
     if (/^[\w./-]+\.wav$/i.test(value) && !value.startsWith('/') && !value.split('/').some((part) => !part || part === '..')) return value;
@@ -75,7 +99,7 @@ function parseValue(key, value, line, column) {
     return key === 'loop' ? value === 'true' : value;
   }
 
-  if (key === 'count' && /^\$[a-z][\w-]*$/i.test(value)) return value;
+  if (allowReference && Object.hasOwn(ranges, key) && reference.test(value)) return value;
   if (key === 'default' || key === 'min' || key === 'max') {
     const number = Number(value);
     if (/^-?\d+(\.\d+)?$/.test(value) && Number.isFinite(number)) return number;
@@ -152,7 +176,7 @@ export function parseSpec(source) {
       const [, key, value] = pair;
       if (!keys.includes(key)) throw new SpecError(number, `${command}에 ${key} 설정은 없습니다.`, column);
       if (Object.hasOwn(values, key)) throw new SpecError(number, `${key}는 한 번만 설정하세요.`, column);
-      values[key] = parseValue(key, value, number, column + key.length + 1);
+      values[key] = parseValue(key, value, number, column + key.length + 1, command === 'cue');
     }
 
     const resolved = { ...optional[command], ...values };
@@ -179,11 +203,14 @@ export function parseSpec(source) {
       throw new SpecError(footer.number, 'timeline에는 cue로 효과를 정의하세요.');
     }
     const names = new Set();
+    const defaults = Object.fromEntries(Object.entries(inputs).map(([key, input]) => [key, input.default]));
     for (const cue of cues) {
-      if (typeof cue.count === 'string' && !Object.hasOwn(inputs, cue.count.slice(1))) {
-        throw new SpecError(cue.line, `정의되지 않은 입력입니다: ${cue.count}`);
+      for (const value of Object.values(cue)) {
+        if (typeof value === 'string' && reference.test(value) && !Object.hasOwn(inputs, value.slice(1))) {
+          throw new SpecError(cue.line, `정의되지 않은 입력입니다: ${value}`);
+        }
       }
-      if (cue.at >= effect.timeline.length) throw new SpecError(cue.line, 'cue의 시작은 타임라인 종료보다 앞서야 합니다.');
+      if (resolveCueValues(cue, defaults).at >= effect.timeline.length) throw new SpecError(cue.line, 'cue의 시작은 타임라인 종료보다 앞서야 합니다.');
       if (cue.name && names.has(cue.name)) throw new SpecError(cue.line, `이미 정의된 cue입니다: ${cue.name}`);
       if (cue.name) names.add(cue.name);
     }
