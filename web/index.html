@@ -211,6 +211,16 @@
             <button class="button compact" type="button" data-pack-terrain-reset>배치 초기화</button>
             <output data-pack-terrain-info aria-live="polite"></output>
           </div>
+          <div class="inspector-settings" data-pack-environment-controls hidden>
+            <label>카메라 <input type="range" data-pack-environment-pan min="-360" max="720" value="0"></label>
+            <label>시간대 <select data-pack-environment-phase></select></label>
+            <label>화면 <select data-pack-environment-ratio><option value="">기본</option><option value="1.333333">4:3</option><option value="2.333333">21:9</option></select></label>
+            <label><input type="checkbox" data-pack-environment-lighting checked> 조명</label>
+            <label><input type="checkbox" data-pack-environment-masks> 그림자 마스크</label>
+            <label><input type="checkbox" data-pack-environment-seams> 반복 경계</label>
+            <button class="button compact" type="button" data-pack-environment-measure>텍스처 용량 비교</button>
+            <output data-pack-environment-report aria-live="polite"></output>
+          </div>
           <output data-pack-caption class="scene-caption" hidden></output>
           <div class="pack-controls">
             <button class="button primary compact" data-pack-play type="button">재생</button>

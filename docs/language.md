@@ -353,6 +353,16 @@ Set a pack image or project PNG as `sheet` to extract tiles with separate `sourc
 
 The padded `.tiles.png` atlas and `.tileset.json` descriptor contain the frames, masks, example layouts, and contact metadata. In Unity, select the descriptor and use **Assets → GSpec → Create Tilemap Tiles**. Add a Tilemap Collider 2D for solid and wall sprites. For one-way platforms, supply a fresh platform parent to `GSpecTilesetImporter.Paint` or call `GSpecTerrainTile.AddOneWayPlatform` when spawning a platform. In Godot, load the descriptor with `GSpecTileset.load_file` and use its TileSet directly or call `paint_layout` to reproduce the seeded preview. [Unity TileBase](https://docs.unity3d.com/ScriptReference/Tilemaps.TileBase.html) · [Godot TileSetAtlasSource](https://docs.godotengine.org/en/4.6/classes/class_tilesetatlassource.html)
 
+### Backgrounds and environment props
+
+`environment` defines a canvas and looping timeline. Each `phase` sets the time, three colors for zenith, horizon and ambient light, and a clear, fog, rain, or snow state. Colors interpolate between phases. Weather switches at the authored time.
+
+Each `layer` has camera `depth`, visual `distance`, `density`, vertical position `y`, texture `size`, and a fixed or tiled layout. Choose stars, cloud, fog, ridge, or a pack image. Each `prop` can loop as a torch, crystal, sign, window, fan, or pack image. The `socket` is a pixel offset from the prop position for a visual cue, sound, or named light. Set each `light` as radial, beam, or grid, and choose a sprite, texture, or mask as a shadow blocker.
+
+[Aurora Switchyard](../examples/aurora_switchyard.gspec) demonstrates four time phases, seven layers, and six props. Move the camera, switch screen ratios, or inspect tile boundaries and shadow masks. The texture comparison shows first-to-last column differences, interior pixel differences, encoded byte counts, and WebP error relative to the lossless tile.
+
+`"environment":"north_station"` selects an environment in a batch. `environmentTimeMs`, `environmentPan`, `environmentPhase` (an authored phase time), and `environmentLighting` configure the scene bake. The archive contains the `.environment.json` descriptor, source layers, compact WebP alternatives for repeating layers, looping prop sheets, separate cookie and shadow PNGs, and the referenced sound and effect exports.
+
 Copy the Unity material shader and importer into a URP project or the Godot shader and loader into a Godot project. Unity refraction uses a Universal Renderer with Opaque Texture enabled. Godot refraction reads the screen texture. Use the same `.material.json` to set textures and parameters in both engines. [Unity URP shader structure](https://docs.unity3d.com/6000.0/Documentation/Manual/urp/writing-shaders-urp-basic-unlit-structure.html), [Godot screen-reading shaders](https://docs.godotengine.org/en/stable/tutorials/shaders/screen-reading_shaders.html)
 
 ## Contact and screen feedback

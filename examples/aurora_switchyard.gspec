@@ -1,0 +1,213 @@
+gspec 1
+
+pack "aurora_switchyard" {
+  sound "turbine_hum" {
+    timeline length=1020ms seed=931
+    cue name=motor at=0ms audio=friction pitch=72Hz toneMix=44% attack=90ms bodySpan=600ms tailSpan=240ms
+      gain=57% cutoff=830Hz filter=lowpass lifetime=980ms
+  }
+  effect "signal_spark" {
+    timeline length=480ms seed=243
+    cue name=relay at=50ms target=origin visual=particles color=#FFE5A1 amount=10 speedMin=20px/s speedMax=47px/s gravity=-30px/s2
+      size=1.5px lifetime=350ms
+  }
+  mask "steel_vanes" {
+    width = 48
+    height = 48
+    layer "beam" {
+      shape = rect
+      x = 20
+      y = 1
+      width = 8
+      height = 46
+    }
+    layer "strut" {
+      shape = rect
+      x = 6
+      y = 18
+      width = 36
+      height = 7
+    }
+  }
+  environment "north_station" {
+    width = 480px
+    height = 240px
+    duration = 9600ms
+    seed = 779463
+    phase "day" {
+      at = 0ms
+      zenith = #4A92B2
+      horizon = #DCDFCE
+      ambient = #EAF5F8
+      weather = clear
+    }
+    phase "sunset" {
+      at = 2800ms
+      zenith = #454670
+      horizon = #F59B79
+      ambient = #FDD8A1
+      weather = fog
+    }
+    phase "night" {
+      at = 5000ms
+      zenith = #101A38
+      horizon = #57698C
+      ambient = #A0A8F4
+      weather = snow
+    }
+    phase "dawn" {
+      at = 7750ms
+      zenith = #334E80
+      horizon = #D0A3B1
+      ambient = #AEBCE7
+      weather = rain
+    }
+    layer "astral" {
+      kind = stars
+      depth = 3%
+      distance = 90%
+      density = 90%
+      y = 24%
+      size = 160px
+      color = #EFFAFF
+    }
+    layer "high_cloud" {
+      kind = cloud
+      depth = 13%
+      distance = 54%
+      density = 57%
+      y = 35%
+      size = 192px
+      color = #F8CBDB
+    }
+    layer "glacier" {
+      kind = ridge
+      depth = 20%
+      distance = 70%
+      density = 80%
+      y = 52%
+      size = 198px
+      color = #65748F
+    }
+    layer "valley" {
+      kind = ridge
+      depth = 42%
+      distance = 50%
+      density = 48%
+      y = 70%
+      size = 180px
+      color = #384A66
+    }
+    layer "drifting_fog" {
+      kind = fog
+      depth = 54%
+      distance = 38%
+      density = 80%
+      y = 67%
+      size = 138px
+      color = #DAAEB2
+    }
+    layer "foreground" {
+      kind = ridge
+      depth = 81%
+      distance = 32%
+      density = 82%
+      y = 85%
+      size = 126px
+      color = #283349
+    }
+    layer "fixed_mist" {
+      kind = cloud
+      depth = 0%
+      distance = 30%
+      density = 30%
+      y = 74%
+      size = 256px
+      repeat = fixed
+      color = #C3D5F0
+    }
+    prop "entry_torch" {
+      kind = torch
+      at = "58,184"
+      size = 36px
+      color = #FFB177
+      socket = "0,-10"
+      loop = 755ms
+      light = amber
+    }
+    prop "conductor" {
+      kind = crystal
+      at = "125,188"
+      size = 38px
+      depth = 88%
+      color = #9DDFF0
+      loop = 1600ms
+      light = cool
+    }
+    prop "direction_sign" {
+      kind = sign
+      at = "210,168"
+      color = #FFD37C
+      size = 31px
+      socket = "7,-6"
+      loop = 1418ms
+      visual = signal_spark
+    }
+    prop "workshop_window" {
+      kind = window
+      at = "286,177"
+      size = 40px
+      color = #FFCE8F
+      loop = 1800ms
+      light = window
+    }
+    prop "exhaust" {
+      kind = fan
+      at = "367,174"
+      size = 36px
+      color = #8BB8C7
+      socket = "2,-4"
+      loop = 720ms
+      sound = turbine_hum
+    }
+    prop "outpost_torch" {
+      kind = torch
+      at = "519,180"
+      size = 36px
+      color = #FFB177
+      socket = "0,-10"
+      loop = 880ms
+      light = amber
+    }
+    light "amber" {
+      at = "58,172"
+      size = 112px
+      kind = radial
+      color = #F0986D
+      falloff = 45%
+    }
+    light "cool" {
+      at = "125,188"
+      size = 102px
+      kind = radial
+      color = #82DDF1
+      falloff = 54%
+    }
+    light "window" {
+      at = "286,177"
+      size = 112px
+      kind = grid
+      color = #FEE2A0
+      blocker = steel_vanes
+      falloff = 38%
+    }
+    light "yard_lantern" {
+      at = "425,190"
+      size = 158px
+      kind = beam
+      color = #D9D4AA
+      blocker = steel_vanes
+      falloff = 46%
+    }
+  }
+}

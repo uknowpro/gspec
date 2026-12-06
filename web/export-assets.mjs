@@ -63,7 +63,7 @@ export function layoutFrames({ name, width, height, fps, duration, mode, pivot, 
 }
 
 export function motionExport(plan, exact = true) {
-  const motion = plan?.motions.find((entry) => entry.declared && entry.clip);
+  const motion = plan?.motions?.find((entry) => entry.declared && entry.clip);
   if (!motion) return {};
   const chapter = motion.declared.clipPlayback;
   const rate = motion.playbackRate ?? 1;

@@ -8,8 +8,14 @@ import { motionSpriteDefinitions } from '../runtime/actor-rig.mjs';
 import { paintUISkin } from './ui-skin-preview.mjs';
 import { materialSupport, paintSpriteMaterial } from '../runtime/sprite-material.mjs';
 import { paintTerrainPreview, prepareTerrainPreview } from './tileset-preview.mjs';
+import { environmentPreview, paintEnvironment } from './environment-preview.mjs';
 
 export function buildPackPreview(pack, selection, settings, { scene, sprites, audio, masks, preparePayload, images }) {
+  if (selection.type === 'environment') {
+    const environment = pack.environments.get(selection.name);
+    if (!environment) throw new RangeError('Unknown environment.');
+    return environmentPreview(environment, images);
+  }
   if (selection.type === 'tileset') {
     const tileset = pack.tilesets.get(selection.name);
     if (!tileset) throw new RangeError('Unknown terrain tileset.');
@@ -55,6 +61,20 @@ export function buildPackPreview(pack, selection, settings, { scene, sprites, au
 }
 
 export function paintPackPreview(canvas, preview, time, sprites, layer, view = {}) {
+  if (preview.environment) {
+    const ratio = view.environment?.ratio;
+    if (ratio) {
+      const width = Math.min(canvas.width, Math.round(canvas.height * ratio));
+      const height = Math.min(canvas.height, Math.round(canvas.width / ratio));
+      layer.width = width;
+      layer.height = height;
+      paintEnvironment(layer, preview, time, view.environment);
+      const context = canvas.getContext('2d');
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(layer, Math.round((canvas.width - width) / 2), Math.round((canvas.height - height) / 2));
+    } else paintEnvironment(canvas, preview, time, view.environment);
+    return;
+  }
   if (preview.tileset) {
     paintTerrainPreview(canvas, preview, time, view);
     return;

@@ -10,6 +10,7 @@ import { readUISkin } from './ui-skin.mjs';
 import { motionSpriteDefinitions } from './actor-rig.mjs';
 import { readSpriteMaterial, spriteMaterialFields } from './sprite-material.mjs';
 import { readTileset, tileResources } from './tileset.mjs';
+import { readEnvironment } from './environment.mjs';
 
 const headerPattern = /^([a-z]+)\s+(?:"([a-z][\w-]*)"|([a-z][\w-]*))\s*\{$/i;
 const assetPath = /^(?:[a-z\d][\w.-]*\/)*[a-z\d][\w.-]*\.gspec$/i;
@@ -17,6 +18,12 @@ const assetTypes = new Set(['effect', 'sound', 'motion', 'asset', ...imageAssetK
 const sharedCommands = new Set(['input', 'derive', 'require']);
 const identifier = /^[a-z][\w-]*$/i;
 const importLimit = 24;
+const packProducts = ['atlas', 'pool', 'sequence', 'ui', 'material', 'tileset', 'environment'];
+
+function splitFields(rows) {
+  const first = rows.findIndex(({ text }) => headerPattern.test(text.trim()));
+  return first < 0 ? [rows, []] : [rows.slice(0, first), rows.slice(first)];
+}
 
 export function isPack(source) {
   return /^\s*pack\s/i.test((sourceRows(source).find(({ text }) => !/^\s*gspec\b/i.test(text)))?.text ?? '');
@@ -205,7 +212,7 @@ function declarations(source, blocks) {
       assets.set(name, { name, kind: type, line, end, source: '\n'.repeat(line - 1) + 'effect "' + name + '" {\n' + body.join('\n') });
     }
   }
-  if (!assets.size && !blocks.some(({ type }) => type === 'tileset')) throw new SpecError(1, 'A pack needs at least one asset or tileset.');
+  if (!assets.size && !blocks.some(({ type }) => ['tileset', 'environment'].includes(type))) throw new SpecError(1, 'A pack needs at least one asset, tileset, or environment.');
   return assets;
 }
 
@@ -441,21 +448,25 @@ function parsePackTree(source, read, active, compiled) {
   const skins = new Map();
   const materials = new Map();
   const tilesets = new Map();
+  const environments = new Map();
   const exports = new Set();
   for (const block of blocks.filter(({ type }) => type === 'pool')) {
     if (assets.has(block.name) || pools.has(block.name)) throw new SpecError(block.line, 'Duplicate pack name: ' + block.name + '.');
     pools.set(block.name, readPool(block, assets));
   }
   for (const block of blocks) {
+    if (block.type === 'environment') {
+      if (assets.has(block.name) || environments.has(block.name) || block.name.length > 64 ||
+        blocks.some((entry) => entry.type !== block.type && packProducts.includes(entry.type) && entry.name === block.name))
+        throw new SpecError(block.line, 'Use a unique environment name up to 64 characters.');
+      environments.set(block.name, readEnvironment(block, assets, splitFields, packSettings, namedBlocks, packNumber));
+      continue;
+    }
     if (block.type === 'tileset') {
       if (assets.has(block.name) || tilesets.has(block.name) || block.name.length > 64 ||
         blocks.some((entry) => ['atlas', 'pool', 'sequence', 'ui', 'material'].includes(entry.type) && entry.name === block.name))
         throw new SpecError(block.line, 'Use a unique tileset name up to 64 characters.');
-      const split = (rows) => {
-        const first = rows.findIndex(({ text }) => headerPattern.test(text.trim()));
-        return first < 0 ? [rows, []] : [rows.slice(0, first), rows.slice(first)];
-      };
-      tilesets.set(block.name, readTileset(block, assets, split, packSettings, namedBlocks));
+      tilesets.set(block.name, readTileset(block, assets, splitFields, packSettings, namedBlocks));
       continue;
     }
     if (block.type === 'material') {
@@ -502,7 +513,7 @@ function parsePackTree(source, read, active, compiled) {
     if (sequences.has(block.name) || assets.has(block.name) || pools.has(block.name)) throw new SpecError(block.line, 'Duplicate pack name: ' + block.name + '.');
     sequences.set(block.name, readSequence(block, assets, pools));
   }
-  return { kind: 'pack', version: 1, name, line: root.line, assets, sequences, inputs: shared.inputs, presets, pools, atlases, skins, materials, tilesets, buses: shared.buses,
+  return { kind: 'pack', version: 1, name, line: root.line, assets, sequences, inputs: shared.inputs, presets, pools, atlases, skins, materials, tilesets, environments, buses: shared.buses,
     exports: exports.size ? exports : new Set(assets.keys()), imageSources };
 }
 
@@ -642,7 +653,7 @@ export function renamePackAsset(source, before, after) {
   if (!/^[a-z][\w-]*$/i.test(after)) throw new RangeError('Use a valid asset name.');
   const { blocks } = readPackBlocks(source);
   const target = blocks.find(({ type, name }) => assetTypes.has(type) && name === before);
-  if (!target || blocks.some(({ type, name }) => [...assetTypes, 'pool', 'sequence', 'ui', 'material', 'tileset'].includes(type) && name === after)) {
+  if (!target || blocks.some(({ type, name }) => (assetTypes.has(type) || packProducts.includes(type)) && name === after)) {
     throw new RangeError('Use a unique name for an existing asset.');
   }
   if (imageAssetKinds.has(target.type) && after.length > 64) throw new RangeError('Image asset names can use up to 64 characters.');
@@ -652,6 +663,10 @@ export function renamePackAsset(source, before, after) {
   };
   renameLabel(target);
   for (const block of blocks) {
+    if (block.type === 'environment') for (const { number } of block.body) {
+      lines[number - 1] = lines[number - 1].replace(/^(\s*(?:sprite|visual|sound|blocker)\s*=\s*)("?)([a-z][\w-]*)\2(\s*(?:(?:\/\/|#).*)?)$/i,
+        (match, prefix, quote, name, tail) => name === before ? prefix + quote + after + quote + tail : match);
+    }
     if (block.type === 'tileset') for (const { number } of block.body) {
       lines[number - 1] = lines[number - 1].replace(/^(\s*sheet\s*=\s*)("?)([a-z][\w-]*)\2(\s*(?:(?:\/\/|#).*)?)$/i,
         (match, prefix, quote, name, tail) => name === before ? prefix + quote + after + quote + tail : match);
