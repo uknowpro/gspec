@@ -13,6 +13,7 @@ import { planFlight } from './flight.mjs';
 import { sampleMask } from './mask.mjs';
 import { seededRandom } from './random.mjs';
 import { chainPoints, insideEffectArea, mergeWaveEvents, planFields, sampleField } from './fields.mjs';
+import { firstSweep } from './geometry.mjs';
 import { outsideWorldViewport, renderBudget } from './render-profile.mjs';
 
 export { seededRandom } from './random.mjs';
@@ -296,6 +297,9 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
         const distanceGain = 1 - distanceMix * (1 - (cue.farGain ?? 100) / 100);
         const impactGain = cue.impactScale && Number.isFinite(scene.impactSpeed)
           ? 1 + cue.impactScale / 100 * (Math.min(2, Math.sqrt(Math.max(0, scene.impactSpeed) / (cue.impactReference ?? 120))) - 1) : 1;
+        const occluded = cue.occlusion && scene.audioObstacles?.length
+          && firstSweep(listener, { x: point.x + offsetX, y: point.y + offsetY }, scene.audioObstacles);
+        const obstacleGain = occluded ? 1 - cue.occlusion / 100 * 0.78 : 1;
         const cutoff = cue.cutoff ?? 1800;
         const pointKey = point.id ?? `${point.x}:${point.y}`;
         const previous = lastByPoint.get(pointKey);
@@ -315,7 +319,8 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
           fromX: from.x + offsetX,
           fromY: from.y + offsetY,
           visual: cue.visual, audio: cue.audio, size: cue.size, color: response?.color ?? cue.color,
-          gain: cue.gain / 100, pitch: cue.pitch, sample, gainScale: gainScale * distanceGain * impactGain * (response?.gain ?? 1), pitchOffset,
+          gain: cue.gain / 100, pitch: cue.pitch, sample, gainScale: gainScale * distanceGain * impactGain * obstacleGain * (response?.gain ?? 1), pitchOffset,
+          ...(occluded && { occludedCutoff: cue.occlusionCutoff ?? 950 }),
           ...(cue.soundMaterial === 'scene' && { soundMaterial: target.material ?? scene.material }),
           ...(cue.farCutoff != null && { cutoff: cutoff + distanceMix * (cue.farCutoff - cutoff) }),
           opacity: cue.opacity / 100, lifetime: eventLifetime, activeFor: eventLifetime, seed,

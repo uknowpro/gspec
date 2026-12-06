@@ -138,6 +138,15 @@ const ranges = {
   iceAir: [0, 100, '%'],
   doppler: [0, 24, 'st'],
   scrape: [0, 100, '%'],
+  trimSnap: [0, 35, 'ms'],
+  noiseGate: [-100, 0, 'dB'],
+  eqLow: [-24, 24, 'dB'],
+  eqHigh: [-24, 24, 'dB'],
+  compression: [0, 100, '%'],
+  compressAt: [-72, 0, 'dB'],
+  ceiling: [1, 100, '%'],
+  occlusion: [0, 100, '%'],
+  occlusionCutoff: [20, 12000, 'Hz'],
   flightRange: [1, 4096, 'px'],
   arcHeight: [-1024, 1024, 'px'],
   curveOffset: [-1024, 1024, 'px'],
@@ -176,6 +185,7 @@ const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness'
 const audioFields = ['audio', 'audioGroup', 'gain', 'gainCurve', 'gainJitter', 'pitch', 'pitchJitter', 'sample', 'sampleSet', 'sampleStart', 'sampleEnd', 'delay', 'attack', 'release',
   'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'sampleCrossfade', 'sampleChannels', 'sampleRepeat', 'soundStage', 'drive',
   'soundMaterial', 'resonanceMix', 'impactScale', 'impactReference', 'stressCurve', 'crackle', 'electricHum', 'iceCrystal', 'iceAir', 'doppler', 'scrape',
+  'trimSnap', 'removeDC', 'noiseGate', 'eqLow', 'eqHigh', 'compression', 'compressAt', 'occlusion', 'occlusionCutoff', 'audioClock',
   'mute', 'duck', 'duckGroups', 'cooldown', 'audioDistance', 'farGain', 'farCutoff', 'farSample'];
 const sharedFields = ['at', 'offset', 'every', 'count', 'target', 'anchor', 'spread', 'areaWidth', 'areaHeight', 'outline', 'lifetime', 'when', 'material', 'contact', 'minImpact', 'minStress', 'flightOnly', 'flightContact',
   'innerRadius', 'frontSpeed', 'areaInclude', 'areaExclude', 'chainRange', 'chainRule', 'tileResponse', 'waveGroup', 'mergeWindow',
@@ -217,7 +227,7 @@ const parameters = {
   joint: ['name', 'motion', 'x', 'y', 'anchor', 'mirrorAnchor'],
   zone: ['name', 'motion', 'x', 'y', 'radius', 'at', 'sync', 'lifetime', 'role', 'onState', 'onPhase'],
   clock: ['channel', 'at', 'length', 'rate', 'ramp', 'pitchMode', 'variant'],
-  bus: ['audioGroup', 'gain', 'mute'],
+  bus: ['audioGroup', 'gain', 'mute', 'ceiling', 'voiceLimit'],
   machine: ['initial'],
   state: ['name', 'motion', 'lock'],
   transition: ['fromState', 'toState', 'when', 'minSpeed', 'buffer', 'windows', 'priority', 'blendTime', 'enterAt'],
@@ -229,11 +239,11 @@ const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', '
 const repeatable = new Set(['input', 'derive', 'require', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'root', 'phase', 'field', 'motionmark', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'segment']);
 const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'root', 'marker', 'flight']);
 const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playback', 'facing', 'flightPath', 'splitBy', 'emission', 'density',
-  'beamMode', 'chainRule', 'sweepMode', 'surfaceMode', 'maskChannel', 'maskMode', 'maskOp', 'flashFallback', 'soundMaterial',
+  'beamMode', 'chainRule', 'sweepMode', 'surfaceMode', 'maskChannel', 'maskMode', 'maskOp', 'flashFallback', 'soundMaterial', 'audioClock', 'sampleChannels',
   'echoMode', 'echoClock', 'echoFadeClock', 'echoHold', 'echoFade', 'echoSpace']);
 const colorFields = new Set(['color', 'endColor', 'tailColor', 'coreColor', 'echoTint']);
 const curveFields = new Set(['sizeCurve', 'opacityCurve', 'gainCurve', 'flightSpeedCurve', 'emitterCurve', 'stressCurve']);
-const booleanSettings = new Set(['loop', 'sampleLoop', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow', 'flightOnly', 'orient', 'tileResponse', 'pixelSnap']);
+const booleanSettings = new Set(['loop', 'sampleLoop', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow', 'flightOnly', 'orient', 'tileResponse', 'pixelSnap', 'removeDC']);
 const enumValues = {
   loop: ['true', 'false'],
   sampleLoop: ['true', 'false'],
@@ -251,6 +261,8 @@ const enumValues = {
   maskOp: ['intersect', 'union', 'subtract'],
   flashFallback: ['off', 'outline'],
   pixelSnap: ['true', 'false'],
+  removeDC: ['true', 'false'],
+  audioClock: ['wall', 'follow', 'stretch'],
   material: ['any', ...materials],
   soundMaterial: ['scene', ...materials],
   tileMaterial: ['any', ...materials],
@@ -290,7 +302,7 @@ const enumValues = {
   emission: ['steady', 'single', 'pulse'],
   audio: ['none', 'impact', 'thunder', 'bell', 'rain', 'whoosh', 'sample', 'force', 'fire', 'frost', 'lightning', 'breakage', 'friction', 'step', 'flyby'],
   soundStage: ['full', 'attack', 'body', 'tail'],
-  sampleChannels: ['mono', 'stereo'],
+  sampleChannels: ['mono', 'stereo', 'left', 'right', 'swap', 'side'],
   sampleRepeat: ['allow', 'avoid'],
   audioGroup: ['fx', 'ambience', 'voice', 'ui'],
   blend: ['auto', 'normal', 'add', 'screen', 'multiply'],
@@ -663,7 +675,7 @@ export function parseSpec(source) {
       motion: ['name'], joint: ['name', 'motion'], zone: ['name', 'motion'], marker: ['name'], preset: ['name'], template: ['phase'],
       clock: ['channel', 'at', 'length', 'rate'], transition: ['fromState', 'toState', 'when'],
       input: ['name', 'default'], derive: ['name', 'value'],
-      flight: ['motion', 'launch', 'land', 'flightSpeed'], field: ['name', 'activeFor'] }[command] ?? expected;
+      flight: ['motion', 'launch', 'land', 'flightSpeed'], field: ['name', 'activeFor'], bus: ['audioGroup'] }[command] ?? expected;
     const missing = required.filter((key) => !Object.hasOwn(resolved, key));
     if (missing.length) throw new SpecError(line, `${missing.join(', ')} 값을 입력하세요.`);
 

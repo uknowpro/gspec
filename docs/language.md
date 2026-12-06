@@ -213,6 +213,10 @@ Use `audio=step`, `friction`, `breakage`, or `flyby` for procedural foley and pa
 
 Use `electricHum` and `crackle` on lightning, and `iceCrystal` and `iceAir` on frost. Side-by-side comparison offers level matching based on the RMS of audible windows. It reduces the louder preview and preserves authored levels in exports. [Surface Audio Lab](../examples/surface_audio_lab.gspec)
 
+Sample cuts can snap to nearby zero crossings in the trim editor or with `trimSnap=8ms` in a cue. Channel modes include `mono`, `stereo`, `left`, `right`, `swap`, and `side`. The trim panel reports peak, RMS, DC offset, and clipped samples. Per-layer controls include `removeDC`, `noiseGate`, `eqLow`, `eqHigh`, `compression`, and `compressAt`.
+
+A bus can set its own `voiceLimit` and `ceiling`. Higher-priority layers claim voices first. Limiting and final mix gain also apply to the corresponding stems. With `occlusion` and `occlusionCutoff`, rectangles in `event.audioObstacles` can attenuate and filter audio between the cue and listener. Per-layer `audioClock` modes are `wall`, `follow`, and `stretch` for unwarped, pitch-following, and pitch-preserving audio. [Mix Bridge Lab](../examples/mix_bridge_lab.gspec)
+
 | Controls | Examples |
 | --- | --- |
 | Sprite layer | `visual=sprite sprite=sprites/blast.sprite.json size=80px`. Use `blend=auto` to inherit the clip blend. |

@@ -1,0 +1,24 @@
+gspec 1
+effect mix_bridge_lab {
+  timeline length=2240ms seed=91 voiceLimit=10
+  input name=wall default=68 min=0 max=100 unit=%
+  input name=ceiling_hint default=75 min=10 max=95 unit=%
+  preset name=clear inputs=wall:0,ceiling_hint:34
+  preset name=screened inputs=wall:79,ceiling_hint:84
+  bus audioGroup=ambience gain=76% ceiling=31% voiceLimit=4
+  bus audioGroup=fx gain=88% ceiling=43% voiceLimit=3
+  clock channel=audio at=440ms length=550ms rate=62% ramp=64ms
+  cue name=space at=100ms audio=friction audioGroup=ambience soundMaterial=metal
+    scrape=78% noiseGate=-51dB eqLow=5dB eqHigh=-6dB removeDC=true lifetime=690ms gain=94%
+  cue name=door at=190ms target=impact audio=force audioGroup=fx soundMaterial=wood
+    resonanceMix=57% occlusion=$wall occlusionCutoff=830Hz eqLow=2dB compression=66% compressAt=-16dB
+    count=5 every=34ms lifetime=470ms gain=95% priority=1 pan=-12%
+  cue name=priority at=235ms audio=step audioGroup=fx soundMaterial=metal
+    resonanceMix=54% lifetime=260ms gain=$ceiling_hint priority=10 pan=24%
+  cue name=wall_clock at=535ms audio=flyby audioGroup=ambience audioClock=wall
+    pitch=270Hz lifetime=770ms gain=57%
+  cue name=stretch at=555ms audio=lightning audioGroup=ambience audioClock=stretch
+    electricHum=28% crackle=87% pitch=338Hz lifetime=830ms gain=52%
+  cue name=ramp at=775ms audio=frost audioGroup=fx audioClock=follow
+    iceCrystal=81% iceAir=77% pitch=669Hz lifetime=625ms gain=72%
+}

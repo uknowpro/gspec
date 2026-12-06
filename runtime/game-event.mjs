@@ -104,9 +104,10 @@ export function sceneFromGameEvent(event, scene = {}) {
     result.bounceMaterials = Object.fromEntries(profiles.map(([name, { restitution, deflection }]) => [name, { restitution, deflection }]));
   }
   if (event.worldBounds != null) result.worldBounds = eventRectangle(event.worldBounds, 'world bounds');
-  if (event.beamObstacles != null) {
-    if (!Array.isArray(event.beamObstacles) || event.beamObstacles.length > 128) throw new TypeError('Invalid beam obstacles.');
-    result.beamObstacles = event.beamObstacles.map((rectangle) => eventRectangle(rectangle, 'beam obstacle'));
+  for (const key of ['beamObstacles', 'audioObstacles']) {
+    if (event[key] == null) continue;
+    if (!Array.isArray(event[key]) || event[key].length > 128) throw new TypeError(`Invalid ${key}.`);
+    result[key] = event[key].map((rectangle) => eventRectangle(rectangle, key));
   }
   if (event.effectAreas != null) {
     const entries = Object.entries(event.effectAreas);

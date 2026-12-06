@@ -6,6 +6,7 @@ import { projectEditor } from './project-ui.mjs';
 import { planTimeline } from '../runtime/timeline.mjs';
 import { drawCueEffects, projectWorldView } from '../runtime/visuals.mjs';
 import { decodePCM16Wav, mixTimelineChannels } from '../runtime/audio.mjs';
+import { sampleChannels, snapSampleIndex, waveformStats } from '../runtime/audio-processing.mjs';
 import { completionAt, editSelectedCues, insertStatement, moveSharedMarkers, offsetAt, setFirstColor, snapPlayhead, statementNames, stepFrame, writeStatementSetting } from './editor-tools.mjs';
 import { cueFields, keyProperties, materials, variantCues } from '../runtime/spec.mjs';
 import { buildFingerprint, exportEffect, layoutFrames, zipFiles } from './export-assets.mjs';
@@ -388,6 +389,11 @@ function updateSampleTrim() {
   get('sample-set-start').disabled = Boolean(readOnly) || position >= end;
   get('sample-set-end').disabled = Boolean(readOnly) || position <= start;
   get('sample-position-value').value = `${position}ms · ${start}–${end}ms${asset.left ? ' · Stereo' : ''}`;
+  const { main } = sampleChannels(event, asset);
+  const stats = waveformStats(main, Math.min(main.length, Math.floor(start * asset.rate / 1000)),
+    Math.min(main.length, Math.ceil(end * asset.rate / 1000)));
+  const level = stats.rms > 0 ? (20 * Math.log10(stats.rms)).toFixed(1) : '−∞';
+  get('sample-diagnostics').value = `RMS ${level} dBFS · Peak ${(stats.peak * 100).toFixed(1)}% · DC ${(stats.dc * 100).toFixed(2)}% · Clip ${stats.clipped}`;
   const canvas = get('sample-waveform');
   const { width, height } = canvas;
   const context = canvas.getContext('2d');
@@ -2597,7 +2603,17 @@ get('sample-waveform').addEventListener('click', (event) => {
 for (const [id, field] of [['sample-set-start', 'sampleStart'], ['sample-set-end', 'sampleEnd']]) {
   get(id).addEventListener('click', () => {
     const cue = effect.cues[selectedCue];
-    if (cue && !cue.component) editVariantCue(cue, field, `${samplePosition.value}ms`);
+    const selected = selectedSample();
+    if (!cue || cue.component || !selected) return;
+    const { event, asset } = selected;
+    let at = samplePosition.valueAsNumber;
+    if (get('sample-snap-zero').checked && at > 0 && at < Number(samplePosition.max)) {
+      const { main } = sampleChannels(event, asset);
+      const index = snapSampleIndex(main, Math.round(at * asset.rate / 1000), Math.round((event.trimSnap || 8) * asset.rate / 1000));
+      const snapped = index * 1000 / asset.rate;
+      if (field === 'sampleStart' ? snapped < (event.sampleEnd ?? Number(samplePosition.max)) : snapped > (event.sampleStart ?? 0)) at = snapped;
+    }
+    editVariantCue(cue, field, `${Number(at.toFixed(5))}ms`);
   });
 }
 get('save-timing').addEventListener('click', () => {

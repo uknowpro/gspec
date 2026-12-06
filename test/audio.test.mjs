@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { decodePCM16Wav, mixTimelineAudio, mixTimelineChannels } from '../runtime/audio.mjs';
+import { decodePCM16Wav, eventAudioDuration, mixTimelineAudio, mixTimelineChannels } from '../runtime/audio.mjs';
+import { snapSampleIndex, waveformStats } from '../runtime/audio-processing.mjs';
 import { encodeWav } from '../runtime/effect.mjs';
 import { planRuntime, serializeRuntime } from '../runtime/runtime.mjs';
 import { parseSpec } from '../runtime/spec.mjs';
@@ -211,4 +212,51 @@ test('comparison loudness attenuates audible samples while preserving silence an
   assert.equal(matched.compensation, 0.5);
   assert.deepEqual(matched.left, quiet.left);
   assert.equal(louder.left[0], 0.5);
+});
+
+test('bus arbitration and linked ceilings preserve stereo stem parity under occlusion and independent clocks', () => {
+  const effect = parseSpec(`effect mixing {
+    timeline length=1000ms voiceLimit=5
+    clock channel=audio at=100ms length=560ms rate=50%
+    bus audioGroup=fx voiceLimit=2 ceiling=18%
+    cue name=wood at=140ms audio=force audioGroup=fx gain=100% soundMaterial=wood resonanceMix=80%
+      audioClock=wall occlusion=76% occlusionCutoff=740Hz target=impact lifetime=500ms count=4 every=4ms
+    cue name=priority at=148ms audio=bell audioGroup=fx gain=100% pan=60% priority=3 lifetime=740ms
+    cue name=air at=135ms audio=friction audioGroup=ambience gain=13% audioClock=stretch lifetime=500ms
+  }`);
+  const scene = { listener: { x: 20, y: 85 }, impact: { x: 200, y: 85 } };
+  const payload = serializeRuntime(effect, { scene });
+  const clear = planRuntime(payload);
+  const plan = planRuntime(payload, { event: { audioObstacles: [{ x: 95, y: 70, width: 4, height: 35 }] } });
+  assert.equal(plan.events.find(({ name }) => name === 'wood').occludedCutoff, 740);
+  assert.ok(plan.events.find(({ name }) => name === 'wood').gainScale < clear.events.find(({ name }) => name === 'wood').gainScale);
+  assert.equal(eventAudioDuration(plan.events.find(({ name }) => name === 'wood'), new Map(), plan), 350);
+  assert.ok(eventAudioDuration(plan.events.find(({ name }) => name === 'air'), new Map(), plan) > 550);
+  const mix = mixTimelineChannels(plan, 8000, new Map(), { includeStems: true, includeGroupStems: true });
+  assert.equal(mix.dropped, 3);
+  assert.ok(mix.stems.has('priority'));
+  const fx = mix.groupStems.get('fx');
+  assert.ok(waveformStats(fx.left).peak <= 0.180001 && waveformStats(fx.right).peak <= 0.180001);
+  for (const channel of ['left', 'right']) for (const [index, sample] of mix[channel].entries()) {
+    const layers = [...mix.stems.values()].reduce((sum, track) => sum + track[channel][index], 0);
+    const buses = [...mix.groupStems.values()].reduce((sum, track) => sum + track[channel][index], 0);
+    assert.ok(Math.abs(layers - sample) < 1e-7 && Math.abs(buses - sample) < 1e-7);
+  }
+});
+
+test('sample trim snapping uses a nearby crossing and stereo routing supports swap and side', () => {
+  assert.equal(snapSampleIndex(new Float32Array([0.4, 0.3, 0.2, -0.001, -0.7]), 2, 2), 3);
+  const stereo = parseSpec(`effect sample_route {
+    timeline length=220ms
+    cue at=0ms audio=sample sample=audio/test.wav sampleChannels=stereo release=0ms
+  }`);
+  const rate = 8000;
+  const left = new Float32Array(440).fill(0.35);
+  const right = new Float32Array(440).fill(-0.11);
+  const samples = left.map((value, i) => (value + right[i]) / 2);
+  const assets = new Map([['audio/test.wav', { rate, samples, left, right }]]);
+  const render = (mode) => mixTimelineChannels(planTimeline({ ...stereo, cues: [{ ...stereo.cues[0], sampleChannels: mode }] }), rate, assets);
+  assert.deepEqual(render('stereo').left, render('swap').right);
+  assert.equal(render('side').right, null);
+  assert.ok(render('side').left[50] > render('mono').left[50]);
 });
