@@ -2,11 +2,12 @@ import { planTimeline, segmentActive } from './timeline.mjs';
 import { gameParameters, sceneFromGameEvent } from './game-event.mjs';
 import { clockElapsed, wallDuration } from './clocks.mjs';
 import { reference } from './parameters.mjs';
+import { echoFields } from './spec.mjs';
 
 const withoutSourceLine = ({ line, component, ...item }) => item;
-const v3Cue = (cue) => ['force', 'fire', 'frost', 'lightning'].includes(cue.audio) || ['ribbon', 'flame'].includes(cue.visual)
+const v3Cue = (cue) => ['force', 'fire', 'frost', 'lightning'].includes(cue.audio) || ['ribbon', 'flame', 'smear'].includes(cue.visual)
   || cue.target === 'mask' || ['drive', 'soundStage', 'sampleCrossfade', 'sampleChannels', 'sampleRepeat', 'emission', 'density',
-    'endScale', 'endColor', 'endOpacity', 'swirl'].some((field) => cue[field] != null);
+    'endScale', 'endColor', 'endOpacity', 'swirl', ...echoFields].some((field) => cue[field] != null);
 
 export function serializeRuntime(effect, { variant, preset, inputs = {}, scene = {}, spriteClips, spriteFiles, spriteMasks, audioFiles, channels = 'both' } = {}) {
   const equipment = preset === undefined ? undefined : namedPreset(effect, preset);

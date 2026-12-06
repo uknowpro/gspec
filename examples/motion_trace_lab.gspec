@@ -1,0 +1,34 @@
+gspec 1
+effect motion_trace_lab {
+  timeline length=1600ms seed=10201 visualLimit=60
+  marker name=launch at=280ms
+  marker name=stop at=690ms
+  motion name=runner sprite=sprite-samples/ember-arrow.sprite.json playback=loop size=38px layer=2
+  pose motion=runner at=0ms x=0px y=0px frame=1
+  pose motion=runner sync=@launch x=0px y=0px frame=1
+  pose motion=runner sync=@launch offset=65ms x=18px y=-4px frame=2 ease=in
+  pose motion=runner sync=@launch offset=155ms x=58px y=-27px frame=3
+  pose motion=runner sync=@launch offset=240ms x=106px y=-13px frame=4
+  pose motion=runner sync=@stop x=166px y=0px frame=1 ease=out
+  pose motion=runner at=1100ms x=184px y=0px frame=2 ease=out
+  joint name=wake motion=runner x=-11px y=3px
+  impact at=0ms sync=@stop motion=runner hold=86ms
+  cue name=echo at=0ms sync=@launch visual=afterimage motion=runner echoMode=distance
+    echoDistance=19px echoCount=7 echoLife=255ms echoBreakDistance=70px echoFade=out echoTint=#83D6FF
+    echoFadeClock=wall opacity=67% layer=-1 lifetime=810ms
+  cue name=shape at=0ms sync=@launch visual=smear motion=runner smearWindow=28ms smearStretch=210% layer=1 lifetime=470ms opacity=0%
+  cue name=continuous at=0ms sync=@launch visual=ribbon target=attached anchor=wake trailWidth=9px tailWidth=0px ribbonTime=230ms
+    color=#F5B75D tailColor=#EA6042 opacity=0% layer=-2 lifetime=590ms
+  cue name=stop_wave at=0ms sync=@stop visual=ring target=attached anchor=wake follow=false color=#C7ECFF size=18px opacity=62% lifetime=230ms
+  variant name=sampled_cels cue=echo echoMode=cel echoFade=step echoTint=#AFA1FF
+  variant name=wall_time cue=echo echoMode=time echoClock=wall echoHold=continue echoGap=46ms echoTint=#B5F3B5
+  variant name=smear cue=echo opacity=18%
+  variant name=smear cue=shape opacity=62%
+  variant name=continuous cue=echo opacity=0%
+  variant name=continuous cue=continuous opacity=80%
+  preset name=distance
+  preset name=sampled_cels variant=sampled_cels
+  preset name=wall_time variant=wall_time
+  preset name=smear variant=smear
+  preset name=continuous variant=continuous
+}

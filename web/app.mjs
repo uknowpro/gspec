@@ -72,7 +72,7 @@ const sampleGroups = {
   environment: ['환경', ['snowfall_environment', 'after_the_rain', 'load_test', 'window_hours']],
   interface: ['UI 피드백', ['reward_reveal', 'puzzle_chain', 'screen_alert', 'board_feedback', 'window_hours']],
   audio: ['효과음', ['element_sound_lab', 'projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
-  motion: ['모션', ['platform_contacts', 'relay_intercept', 'signal_relay', 'inspection_cycle', 'recovery_drill', 'landing_profile', 'counter_step', 'range_patterns']],
+  motion: ['모션', ['motion_trace_lab', 'platform_contacts', 'relay_intercept', 'signal_relay', 'inspection_cycle', 'recovery_drill', 'landing_profile', 'counter_step', 'range_patterns']],
 };
 get('example-category').replaceChildren(new Option('전체', ''), ...Object.entries(sampleGroups).map(([key, [label]]) => new Option(label, key)));
 
@@ -1089,7 +1089,9 @@ function showCueProperties() {
     ? [...audioFields, 'sampleChannels', 'sampleLoop', 'sampleCrossfade', 'sampleRepeat']
     : audioFields.filter((field) => field !== 'sample');
   if (['force', 'fire', 'frost', 'lightning'].includes(cue.audio)) visibleAudio.push('soundStage', 'drive');
-  const common = { visual: visualFields, audio: visibleAudio, timing: timingFields }[group] ?? basic;
+  const visibleVisual = cue.visual === 'afterimage' ? [...visualFields, 'motion', 'echoMode', 'echoCount', 'echoGap', 'echoDistance', 'echoLife', 'echoTint', 'echoFade']
+    : cue.visual === 'smear' ? [...visualFields, 'motion', 'smearWindow', 'smearStretch'] : visualFields;
+  const common = { visual: visibleVisual, audio: visibleAudio, timing: timingFields }[group] ?? basic;
   const focused = document.activeElement?.dataset.field;
   const scoped = effect.states?.length ? cueFields(group) : cueFields(group).filter(({ key }) => key !== 'onState' && key !== 'stopWithState');
   const fields = new Map(scoped.map((field) => {
@@ -1097,7 +1099,7 @@ function showCueProperties() {
     const control = document.createElement(field.choices ? 'select' : 'input');
     if (field.choices) {
       control.replaceChildren(...field.choices.map((choice) => new Option(choice, choice)));
-    } else if (field.key === 'color') {
+    } else if (['color', 'echoTint'].includes(field.key) && !String(cue[field.key]).startsWith('$')) {
       control.type = 'color';
     } else if (field.min !== undefined && !String(cue[field.key]).startsWith('$')) {
       control.type = 'number';

@@ -30,6 +30,7 @@ export const examples = {
   board_feedback: { title: '보드게임 피드백', description: '착수, 금수, 승리선에 서로 다른 시각·사운드 신호를 보냅니다.', scene: 'board', poster: 1130 },
   window_hours: { title: '창가의 대화와 시간대', description: '화자 강조와 화면 전환에 맞춰 빗소리와 실내 환경음을 넘깁니다.', scene: 'dialogue', poster: 1300 },
   signal_relay: { title: '신호 중계소', description: '정비 드론의 접촉 시점을 바꿔 모션·섬광·효과음·히트스톱을 함께 조정합니다.', scene: 'relay', poster: 1020 },
+  motion_trace_lab: { title: '잔상·스미어 실험실', description: '같은 이동에서 포즈 기준, 거리 기준, 연속 리본, 스미어를 비교합니다.', scene: 'range', poster: 544 },
   relay_intercept: { title: '중계소 펄스 전환', description: '드론이 착지해 에너지 펄스를 반사하면 중계 장치 네 곳에 차례로 신호가 켜집니다.', scene: 'relay', poster: 1775, material: 'metal' },
   inspection_cycle: { title: '점검 드론', description: '이벤트와 속도 조건에 따라 대기·접근·스캔 모션을 전환합니다.', scene: 'relay', poster: 890 },
   recovery_drill: { title: '드론 복구 훈련', description: '방어, 반동, 전력 손실, 전송 성공에 서로 다른 모션·빛·소리를 연결합니다.', scene: 'relay', poster: 732 },

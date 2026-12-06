@@ -79,6 +79,11 @@ const ranges = {
   areaHeight: [1, 4096, 'px'],
   echoCount: [1, 16, ''],
   echoGap: [1, 1000, 'ms'],
+  echoLife: [1, 4000, 'ms'],
+  echoDistance: [0.5, 2048, 'px'],
+  echoBreakDistance: [1, 4096, 'px'],
+  smearWindow: [1, 250, 'ms'],
+  smearStretch: [100, 400, '%'],
   floor: [0, 4096, 'px'],
   bounce: [0, 95, '%'],
   friction: [0, 100, '%'],
@@ -116,11 +121,14 @@ const ranges = {
 };
 
 export const keyProperties = ['size', 'opacity', 'bloom', 'direction', 'gain', 'pitch'];
+export const echoFields = ['echoMode', 'echoClock', 'echoFadeClock', 'echoHold', 'echoLife', 'echoDistance', 'echoBreakDistance',
+  'echoFade', 'echoTint', 'echoSpace'];
 
 const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness', 'trailLength', 'bloom',
   'trailWidth', 'tailWidth', 'tailColor', 'ribbonTime', 'ribbonSamples', 'endColor', 'endScale', 'endOpacity', 'swirl', 'swirlRate',
   'flameLength', 'flameWidth', 'coreWidth', 'coreColor', 'flameBend',
-  'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape', 'flashShape', 'sprite', 'motion', 'echoCount', 'echoGap', 'floor', 'bounce', 'friction', 'impactSparks', 'layer', 'parallax'];
+  'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape', 'flashShape', 'sprite', 'motion', 'echoCount', 'echoGap',
+  ...echoFields, 'smearWindow', 'smearStretch', 'floor', 'bounce', 'friction', 'impactSparks', 'layer', 'parallax'];
 const audioFields = ['audio', 'audioGroup', 'gain', 'gainJitter', 'pitch', 'pitchJitter', 'sample', 'sampleSet', 'sampleStart', 'sampleEnd', 'delay', 'attack', 'release',
   'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'sampleCrossfade', 'sampleChannels', 'sampleRepeat', 'soundStage', 'drive',
   'mute', 'duck', 'duckGroups', 'cooldown', 'audioDistance', 'farGain', 'farCutoff', 'farSample'];
@@ -163,8 +171,9 @@ const parameters = {
 const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'priority', 'frame', 'layer', 'echoCount', 'impactSparks', 'burstSize', 'ribbonSamples']);
 const repeatable = new Set(['input', 'derive', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'segment']);
 const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'marker', 'flight']);
-const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playback', 'facing', 'flightPath', 'splitBy', 'emission', 'density']);
-const colorFields = new Set(['color', 'endColor', 'tailColor', 'coreColor']);
+const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playback', 'facing', 'flightPath', 'splitBy', 'emission', 'density',
+  'echoMode', 'echoClock', 'echoFadeClock', 'echoHold', 'echoFade', 'echoSpace']);
+const colorFields = new Set(['color', 'endColor', 'tailColor', 'coreColor', 'echoTint']);
 const booleanSettings = new Set(['loop', 'sampleLoop', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow', 'flightOnly', 'orient']);
 const enumValues = {
   loop: ['true', 'false'],
@@ -193,7 +202,13 @@ const enumValues = {
   facing: ['absolute', 'relative', 'surface'],
   contact: ['any', ...contactKinds],
   overlap: ['stack', 'restart', 'ignore'],
-  visual: ['none', 'ring', 'flash', 'glow', 'light', 'particles', 'trail', 'tracer', 'arc', 'bolt', 'rain', 'sprite', 'veil', 'afterimage', 'ribbon', 'flame'],
+  visual: ['none', 'ring', 'flash', 'glow', 'light', 'particles', 'trail', 'tracer', 'arc', 'bolt', 'rain', 'sprite', 'veil', 'afterimage', 'ribbon', 'flame', 'smear'],
+  echoMode: ['time', 'cel', 'distance'],
+  echoClock: ['motion', 'visual', 'wall'],
+  echoFadeClock: ['motion', 'visual', 'wall'],
+  echoHold: ['freeze', 'continue'],
+  echoFade: ['linear', 'out', 'step'],
+  echoSpace: ['world', 'screen'],
   density: ['even', 'center', 'edge'],
   emission: ['steady', 'single', 'pulse'],
   audio: ['none', 'impact', 'thunder', 'bell', 'rain', 'whoosh', 'sample', 'force', 'fire', 'frost', 'lightning'],
@@ -603,7 +618,9 @@ export function parseSpec(source) {
       if (cue.visual === 'ribbon' && (cue.target !== 'attached' || !joints.has(cue.anchor))) {
         throw new SpecError(cue.line, 'visual=ribbon은 모션의 joint에 부착해야 합니다.');
       }
-      if (cue.visual === 'afterimage' && !motions.has(cue.motion)) throw new SpecError(cue.line, 'visual=afterimage에는 등록된 motion이 필요합니다.');
+      if (['afterimage', 'smear'].includes(cue.visual) && !motions.has(cue.motion)) {
+        throw new SpecError(cue.line, `visual=${cue.visual}에는 등록된 motion이 필요합니다.`);
+      }
       if (cue.visual === 'particles' && resolved.floor != null && !(resolved.gravity > 0)) throw new SpecError(cue.line, '입자 바닥에는 양수인 gravity가 필요합니다.');
       if (cue.impactSparks != null && (cue.visual !== 'particles' || resolved.floor == null)) {
         throw new SpecError(cue.line, 'impactSparks에는 바닥이 지정된 파티클이 필요합니다.');

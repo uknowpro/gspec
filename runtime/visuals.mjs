@@ -6,6 +6,7 @@ import { activeMotionTime } from './motion-state.mjs';
 import { particleStates } from './particles.mjs';
 import { mixColor } from './color.mjs';
 import { renderBlurCap } from './render-profile.mjs';
+import { afterimagesAt, customAfterimage } from './afterimages.mjs';
 
 export { particleStates } from './particles.mjs';
 
@@ -265,14 +266,36 @@ function visibleCel(asset, event, age, poseFrame) {
   return poseFrame ? clip.frames[poseFrame - 1] : spriteFrameAt(clip, age, event.activeFor ?? event.lifetime);
 }
 
-function drawSprite(context, asset, event, frame) {
+const tintSurfaces = new WeakMap();
+
+function tintSprite(context, image, frame, tint) {
+  let surface = tintSurfaces.get(context);
+  if (!surface) {
+    surface = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(1, 1) : document.createElement('canvas');
+    tintSurfaces.set(context, surface);
+  }
+  const { x, y, width, height } = frame;
+  if (surface.width !== width) surface.width = width;
+  if (surface.height !== height) surface.height = height;
+  const paint = surface.getContext('2d');
+  paint.globalCompositeOperation = 'source-over';
+  paint.clearRect(0, 0, width, height);
+  paint.drawImage(image, x, y, width, height, 0, 0, width, height);
+  paint.globalCompositeOperation = 'source-in';
+  paint.fillStyle = tint;
+  paint.fillRect(0, 0, width, height);
+  return surface;
+}
+
+function drawSprite(context, asset, event, frame, tint) {
   if (!frame) return;
   const { page, x, y, width, height, pivot } = frame;
   const scale = event.size / asset.extent;
   if (event.direction) context.rotate(event.direction * radians);
   if (frame.flipX) context.scale(-1, 1);
   context.imageSmoothingEnabled = false;
-  context.drawImage(asset.images[page], x, y, width, height, -pivot[0] * scale, -pivot[1] * scale, width * scale, height * scale);
+  const image = tint ? tintSprite(context, asset.images[page], frame, tint) : asset.images[page];
+  context.drawImage(image, tint ? 0 : x, tint ? 0 : y, width, height, -pivot[0] * scale, -pivot[1] * scale, width * scale, height * scale);
 }
 
 function motionDrawable(motion, time, sprites) {
@@ -285,19 +308,24 @@ function motionDrawable(motion, time, sprites) {
   return { motion, pose, sprite, frame, layer: (motion.layer ?? 0) + (frame?.layer ?? 0) };
 }
 
-function drawMotion(context, { motion, pose, sprite, frame }, anchors) {
+function drawMotion(context, { motion, pose, sprite, frame }, anchors, { tint, smear } = {}) {
   const point = motion.target === 'attached' ? anchors?.[motion.anchor] ?? motion.origin : motion.origin;
   context.save();
   context.translate(point.x + pose.x, point.y + pose.y);
+  if (smear) {
+    context.rotate(smear.angle);
+    context.scale(smear.scale, 1);
+    context.rotate(-smear.angle);
+  }
   context.rotate(pose.angle * radians);
   context.scale((motion.flip ? -1 : 1) * pose.scale / 100, pose.scale / 100);
   if (motion.sprite) {
-    drawSprite(context, sprite, motion, frame);
+    drawSprite(context, sprite, motion, frame, tint);
   } else {
     const length = motion.size;
-    context.strokeStyle = '#102326';
+    context.strokeStyle = tint ?? '#102326';
     context.lineWidth = length * 0.13;
-    context.fillStyle = motion.color;
+    context.fillStyle = tint ?? motion.color;
     context.beginPath();
     context.moveTo(-length * 0.52, -length * 0.16);
     context.lineTo(-length * 0.24, -length * 0.46);
@@ -308,12 +336,26 @@ function drawMotion(context, { motion, pose, sprite, frame }, anchors) {
     context.closePath();
     context.fill();
     context.stroke();
-    context.fillStyle = '#15353b';
+    context.fillStyle = tint ?? '#15353b';
     context.fillRect(-length * 0.21, -length * 0.12, length * 0.59, length * 0.21);
-    context.fillStyle = '#fff4c9';
+    context.fillStyle = tint ?? '#fff4c9';
     context.fillRect(length * 0.07, -length * 0.07, length * 0.23, length * 0.08);
   }
   context.restore();
+}
+
+export function smearAt(motion, time, event) {
+  if (!motion) return undefined;
+  const now = activeMotionTime(motion, time);
+  const previous = activeMotionTime(motion, Math.max(0, time - (event.smearWindow ?? 25)));
+  if (now === undefined || previous === undefined || previous >= now) return undefined;
+  const start = poseAt(motion, previous);
+  const end = poseAt(motion, now);
+  const x = end.x - start.x;
+  const y = end.y - start.y;
+  const length = Math.hypot(x, y);
+  if (length < 0.1) return undefined;
+  return { angle: Math.atan2(y, x), scale: 1 + Math.min(1, length / motion.size) * ((event.smearStretch ?? 200) / 100 - 1) };
 }
 
 function parallaxOffset(plan, view, parallax) {
@@ -386,18 +428,45 @@ export function drawCueEffects(canvas, plan, milliseconds, {
       continue;
     }
     if (event.visual === 'afterimage') {
-      const motion = plan.motionByName.get(event.motion);
+      const motion = plan.motionByName?.get(event.motion);
+      if (!motion) continue;
       const opacity = valueAt(event, 'opacity', age, event.opacity);
       context.save();
       clipForeground(context, plan, layer, view, viewport);
       context.globalCompositeOperation = blendModes[event.blend] ?? 'source-over';
-      for (let i = event.echoCount; i > 0; i--) {
-        const time = impact.time - event.echoGap * i;
-        const echo = time >= 0 && motionDrawable(motion, time, sprites);
-        if (!echo) continue;
-        context.globalAlpha = opacity * (1 - age / event.lifetime) * (1 - i / (event.echoCount + 1));
-        drawMotion(context, echo, anchors);
+      if (event.echoSpace === 'screen' && view) {
+        const { x, y, scale } = parallaxOffset(plan, view, 0);
+        context.translate(x, y);
+        context.scale(scale, scale);
       }
+      if (customAfterimage(event)) {
+        for (const { time, alpha } of afterimagesAt(plan, event, motion, milliseconds)) {
+          const echo = motionDrawable(motion, time, sprites);
+          if (!echo) continue;
+          context.globalAlpha = opacity * alpha;
+          drawMotion(context, echo, anchors, { tint: event.echoTint });
+        }
+      } else {
+        for (let i = event.echoCount; i > 0; i--) {
+          const time = impact.time - event.echoGap * i;
+          const echo = time >= 0 && motionDrawable(motion, time, sprites);
+          if (!echo) continue;
+          context.globalAlpha = opacity * (1 - age / event.lifetime) * (1 - i / (event.echoCount + 1));
+          drawMotion(context, echo, anchors);
+        }
+      }
+      context.restore();
+      continue;
+    }
+    if (event.visual === 'smear') {
+      const motion = plan.motionByName?.get(event.motion);
+      const smear = smearAt(motion, impact.time, event);
+      if (!smear) continue;
+      context.save();
+      clipForeground(context, plan, layer, view, viewport);
+      context.globalCompositeOperation = blendModes[event.blend] ?? 'source-over';
+      context.globalAlpha = valueAt(event, 'opacity', age, event.opacity) * (1 - age / event.lifetime);
+      drawMotion(context, motionDrawable(motion, impact.time, sprites), anchors, { smear });
       context.restore();
       continue;
     }
