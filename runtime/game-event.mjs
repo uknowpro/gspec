@@ -107,7 +107,14 @@ export function sceneFromGameEvent(event, scene = {}) {
   for (const key of ['beamObstacles', 'audioObstacles']) {
     if (event[key] == null) continue;
     if (!Array.isArray(event[key]) || event[key].length > 128) throw new TypeError(`Invalid ${key}.`);
-    result[key] = event[key].map((rectangle) => eventRectangle(rectangle, key));
+    result[key] = event[key].map((rectangle) => {
+      const bounds = eventRectangle(rectangle, key);
+      if (key === 'beamObstacles' && rectangle.material != null) {
+        if (typeof rectangle.material !== 'string' || !id.test(rectangle.material)) throw new TypeError('Invalid beam obstacle material.');
+        return { ...bounds, material: rectangle.material };
+      }
+      return bounds;
+    });
   }
   if (event.effectAreas != null) {
     const entries = Object.entries(event.effectAreas);

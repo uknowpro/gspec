@@ -365,7 +365,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const visualWindow = visualEvents.reduce((maximum, event) => Math.max(maximum, event.visualDuration ?? event.activeFor), 0);
   return { duration: length, loop, width: context.width, height: context.height, events: scheduled, impacts,
     ...(areaPhases.size && { areaPhases: [...areaPhases.values()] }),
-    ...(visualEvents.some(({ visual }) => visual === 'beam') && { beamScene: { origin: context.origin, target: context.target,
+    ...(visualEvents.some(({ visual, breathCollision }) => visual === 'beam' || visual === 'flame' && breathCollision) && { beamScene: { origin: context.origin, target: context.target,
       impact: context.impact, anchors: context.anchors, beamObstacles: context.beamObstacles } }),
     ...(impacts.length && { visualHolds, motionHolds }),
     visualLimit, voiceLimit, visualEvents, visualWindow, particleLimit, lodNear, lodFar, camera: context.camera ?? context.origin,

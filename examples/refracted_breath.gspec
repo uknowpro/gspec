@@ -1,0 +1,66 @@
+gspec 1
+effect refracted_breath {
+  timeline length=2600ms seed=4916 visualLimit=100 particleLimit=380
+  input name=medium type=choice default=flame choices=flame,frost,poison,steam group=Breath
+  input name=flow type=choice default=return choices=once,return,pulse group=Breath
+  input name=sweep default=21 min=-130 max=130 unit=deg group=Breath
+  input name=reflections default=2 min=0 max=3 group=Beam
+  input name=trace type=choice default=energy choices=ribbon,thin,energy,echo group=Trail
+
+  marker name=charge at=70ms
+  marker name=first_pulse at=380ms
+  marker name=sustain at=540ms
+  marker name=shutoff at=1360ms
+  marker name=afterglow at=1510ms
+  marker name=reflection at=1770ms
+
+  motion name=emitter color=#CABFD9 size=9px layer=2
+  pose motion=emitter at=0ms x=0px y=11px
+  pose motion=emitter at=380ms x=13px y=-3px ease=smooth
+  pose motion=emitter at=980ms x=55px y=-17px ease=smooth
+  pose motion=emitter at=1280ms x=78px y=8px
+  pose motion=emitter at=1640ms x=4px y=18px ease=out
+  pose motion=emitter at=2180ms x=62px y=-24px ease=out
+  joint name=nozzle motion=emitter x=6px
+
+  cue name=charge_glow at=0ms sync=@charge target=attached anchor=nozzle visual=glow color=#FA8A5B size=24px lifetime=310ms
+  cue name=first_jet at=0ms sync=@first_pulse target=attached anchor=nozzle visual=flame lifetime=210ms
+    flameLength=145px flameWidth=9px breathCone=15deg breathProfile=$medium breathCollision=true color=#E16B3D coreColor=#FFE6A7
+  cue name=stream at=0ms sync=@sustain target=attached anchor=nozzle visual=flame lifetime=960ms
+    flameLength=197px flameWidth=12px flameBend=-3px breathCone=15deg direction=-8deg breathSweep=$sweep
+    breathProfile=$medium sweepMode=$flow breathPulses=4 breathCollision=true color=#F56640 coreColor=#FFF0C2 opacity=90%
+  key cue=stream property=flameLength at=100ms value=225px ease=out
+  key cue=stream property=flameLength at=840ms value=100px ease=in
+  key cue=stream property=flameWidth at=350ms value=22px ease=smooth
+  key cue=stream property=breathCone at=180ms value=22deg
+  key cue=stream property=flameBend at=320ms value=-26px ease=smooth
+  key cue=stream property=flameBend at=690ms value=16px ease=smooth
+  cue name=closing at=0ms sync=@shutoff target=attached anchor=nozzle visual=ring size=18px opacity=64% color=#E59464 lifetime=240ms
+  cue name=warmth at=0ms sync=@afterglow target=attached anchor=nozzle follow=false visual=particles
+    size=24px direction=-45deg cone=120deg amount=18 shape=dot lifetime=610ms color=#F9B683 gravity=-55px/s2
+  cue name=trace at=0ms sync=@sustain target=attached anchor=nozzle visual=ribbon ribbonStyle=$trace
+    ribbonTime=270ms ribbonSamples=48 ribbonSpacing=6px ribbonBreak=83deg trailWidth=10px tailWidth=1px
+    lifetime=1480ms color=#A87CFC tailColor=#544B96 opacity=67% layer=-1
+  cue name=refraction at=0ms sync=@reflection visual=beam beamFrom=nozzle beamTo=prism beamMode=reflect
+    beamRange=298px thickness=2px beamPulse=30% beamPulseRate=8Hz beamBounces=$reflections
+    beamBranches=2 beamBranchAt=78% beamBranchAngle=20deg beamMaterialRules=metal:reflect/stone:stop/glass:pass
+    color=#78ACFF coreColor=#E3F9FF lifetime=560ms opacity=85%
+  key cue=refraction property=thickness at=100ms value=6px ease=out
+  key cue=refraction property=thickness at=430ms value=2px ease=in
+
+  variant name=frost cue=first_jet color=#85BCFF coreColor=#EFFBFF
+  variant name=frost cue=stream color=#6BA9FA coreColor=#CCDFFF
+  variant name=frost cue=warmth color=#ABE5FF
+  variant name=poison cue=first_jet color=#718D37 coreColor=#E7F2A0
+  variant name=poison cue=stream color=#83A545 coreColor=#DEEF99
+  variant name=poison cue=warmth color=#C0E28A
+  variant name=steam cue=first_jet color=#C5D3DF coreColor=#FFFFFF
+  variant name=steam cue=stream color=#9CADBE coreColor=#ECF3F7
+  variant name=steam cue=warmth color=#DAEBF5
+  preset name=returning_fire
+  preset name=straight inputs=flow:once,sweep:0,trace:thin
+  preset name=sweep_once inputs=flow:once,sweep:43,trace:echo
+  preset name=ice_waves variant=frost inputs=medium:frost,flow:pulse,sweep:33,trace:thin
+  preset name=toxic_vapor variant=poison inputs=medium:poison,flow:once,sweep:12,trace:ribbon
+  preset name=steam_bursts variant=steam inputs=medium:steam,flow:pulse,sweep:5,trace:echo
+}

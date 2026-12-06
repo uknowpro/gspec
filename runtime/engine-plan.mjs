@@ -2,6 +2,7 @@ import { planRuntime, runtimeMarkers } from './runtime.mjs';
 import { planPackSequence } from './pack-runtime.mjs';
 import { resolvePackAsset } from './pack.mjs';
 import { readRuntimePack } from './pack-payload.mjs';
+import { opticsAt } from './optics.mjs';
 
 function engineEvent({ name, time, delay, activeFor, stateEnd, visual, audio, x, y, fromX, fromY, gain, gainScale, color, size, seed }) {
   return { name, timeMs: time, audioAtMs: time + (delay ?? 0), durationMs: Math.min(activeFor, (stateEnd ?? Infinity) - time),
@@ -32,12 +33,16 @@ function enginePack(payload, options) {
     return [{ ...event, asset: instance.asset, step: instance.step, instance: instance.id, tune: instance.tune }];
   })).sort((a, b) => a.timeMs - b.timeMs);
   const markers = sequence.markers.map((marker) => ({ ...marker, name: marker.step + '.' + marker.name }));
+  const time = options.sampleAtMs;
+  const optics = time === undefined ? undefined : sequence.instances.filter(({ at, end }) => time >= at && time < end)
+    .flatMap(({ at, plan, step, asset }) => opticsAt(plan, time - at).map((item) => ({ ...item, step, asset })));
   return { version: 1, durationMs: sequence.duration, width: options.scene?.width ?? 360, height: options.scene?.height ?? 200,
     loop: false, markers, events, voiceLimit: sequence.voiceLimit, buses: sequence.buses,
-    soundHistory: [...soundHistory].map(([pool, takes]) => ({ pool, takes })) };
+    soundHistory: [...soundHistory].map(([pool, takes]) => ({ pool, takes })), ...(optics && { optics }) };
 }
 
 export function planEngineEvent(payload, options = {}) {
+  if (options.sampleAtMs !== undefined && (!Number.isFinite(options.sampleAtMs) || options.sampleAtMs < 0)) throw new RangeError('Use a nonnegative sampleAtMs.');
   if (payload?.kind === 'gspec-pack') return enginePack(payload, options);
   const plan = planRuntime(payload, options);
   return {
@@ -47,6 +52,7 @@ export function planEngineEvent(payload, options = {}) {
     ...(plan.flight && { flight: plan.flight }),
     ...(plan.areaPhases && { areaPhases: plan.areaPhases }),
     ...(plan.states && { states: plan.states }),
+    ...(options.sampleAtMs !== undefined && { optics: opticsAt(plan, options.sampleAtMs) }),
   };
 }
 

@@ -8,6 +8,8 @@ import { mixColor } from './color.mjs';
 import { renderBlurCap } from './render-profile.mjs';
 import { afterimagesAt, customAfterimage } from './afterimages.mjs';
 import { beamAt } from './fields.mjs';
+import { beamThickness, breathAxis } from './beam-path.mjs';
+import { opticFields } from './optics.mjs';
 
 export { particleStates } from './particles.mjs';
 
@@ -193,7 +195,13 @@ function veil(context, { color, x, y }, _time, plan) {
   context.fillRect(-x, -y, plan.width, plan.height);
 }
 
-function flame(context, event, t) {
+function flame(context, event, t, plan) {
+  if (event.breathProfile || event.breathCollision || event.breathCone || event.sweepMode === 'pulse') {
+    const axis = breathAxis(event, t, { x: event.x, y: event.y }, plan.beamScene?.beamObstacles);
+    if (axis.end > 0.002) paintBreath(context, event, t, axis);
+    if (axis.contact) contactLight(context, axis.contact, event, Math.max(3, axis.width * 0.18));
+    return;
+  }
   const { size, color, direction, flameLength = size * 3.8, flameWidth = size * 0.65,
     coreWidth = 38, coreColor = '#FFF0AA', flameBend = 0, seed } = event;
   const sweep = event.sweepMode === 'return' ? Math.sin(t * Math.PI) : t;
@@ -223,11 +231,82 @@ function flame(context, event, t) {
   tongue(flameLength * 0.77, flameWidth * coreWidth / 100, coreColor, false);
 }
 
+function paintBreath(context, event, t, axis) {
+  const profile = event.breathProfile ?? 'flame';
+  const cloud = profile === 'poison' || profile === 'steam';
+  const frost = profile === 'frost';
+  const { angle, length, width, end, at } = axis;
+  const shade = event.coreColor ?? '#FFF0AA';
+  const pass = seededRandom(event.seed ^ 0x3c6ef372);
+  const phase = t * (cloud ? 11 : 34) + pass() * 5;
+  context.save();
+  context.rotate(angle);
+  const matte = context.createLinearGradient(0, 0, length * end, 0);
+  matte.addColorStop(0, shade);
+  matte.addColorStop(cloud ? 0.2 : 0.46, event.color);
+  matte.addColorStop(1, event.color + '00');
+  context.fillStyle = matte;
+  const edges = [[], []];
+  for (let i = 0; i <= 36; i++) {
+    const u = end * i / 36;
+    const point = at(u);
+    const silhouette = cloud ? Math.sin(Math.PI * u * 0.77) ** 0.7 : Math.sin(Math.PI * u) ** (frost ? 0.42 : 0.65);
+    const taper = Math.sin(Math.PI * i / 36) ** 0.35;
+    const perturbation = 0.8 + 0.2 * Math.sin(28 * u - phase) + 0.13 * Math.sin(56 * u - phase * 0.65);
+    const radius = Math.max(0, width * silhouette * perturbation * taper) + 2 * (1 - u);
+    edges[0].push([point.x, point.y - radius]);
+    edges[1].push([point.x, point.y + radius * (cloud ? 0.84 : 1.05)]);
+  }
+  quad(context, edges[0].concat(edges[1].reverse()));
+  const opacity = context.globalAlpha;
+  const count = cloud ? 22 : frost ? 28 : 20;
+  for (let i = 0; i < count; i++) {
+    const u = (pass() + t * (cloud ? 0.82 : 2.4)) % 1;
+    const spread = pass() - 0.5, variant = pass();
+    if (u > end || u < 0.03) continue;
+    const point = at(u);
+    const distance = width * u * spread * (cloud ? 2.8 : 1.6);
+    context.globalAlpha = opacity * (1 - u * 0.81) * (cloud ? 0.30 : 0.68);
+    if (cloud) {
+      context.fillStyle = i % 3 ? event.color : shade;
+      const radius = 1.8 + u * (width * 0.22 + 14 * variant);
+      context.beginPath();
+      context.ellipse(point.x, point.y + distance, radius * (profile === 'steam' ? 1.8 : 1.15), radius, 0, 0, fullCircle);
+      context.fill();
+    } else {
+      const tail = 2 + (frost ? 19 : 8) * variant;
+      stroke(context, i % 3 ? shade : event.color, 0.6 + variant, [[point.x, point.y + distance], [Math.max(0, point.x - tail), point.y + distance * 0.84]]);
+    }
+  }
+  context.restore();
+}
+
+function contactLight(context, contact, event, radius) {
+  const x = contact.point.x - event.x, y = contact.point.y - event.y;
+  context.fillStyle = contact.material === 'metal' ? '#DAF5FF' : contact.material === 'stone' ? '#FFDAB5' : event.coreColor ?? white;
+  context.beginPath();
+  context.arc(x, y, radius, 0, fullCircle);
+  context.fill();
+}
+
 function beam(context, event, t, _plan, _points, blurCap) {
   const { from, to, blocked } = event.beam;
   const ends = [[from.x - event.x, from.y - event.y], [to.x - event.x, to.y - event.y]];
-  const width = event.thickness ?? Math.max(1, event.size * 0.16);
+  const width = beamThickness(event, t);
   context.lineCap = 'round';
+  if (event.beam.segments) {
+    for (const segment of event.beam.segments) {
+      const path = [segment.from, segment.to].map(({ x, y }) => [x - event.x, y - event.y]);
+      const scale = segment.branch ? 0.52 : 1;
+      context.shadowColor = event.color;
+      context.shadowBlur = Math.min(event.bloom ?? width * 2, blurCap);
+      stroke(context, event.color, Math.max(0.1, scale * width), path);
+      context.shadowBlur = 0;
+      stroke(context, event.coreColor ?? white, Math.max(0.6, scale * width * 0.28), path);
+    }
+    for (const contact of event.beam.contacts) contactLight(context, contact, event, Math.max(1.3, width * 0.55));
+    return;
+  }
   context.shadowColor = event.color;
   context.shadowBlur = Math.min(event.bloom ?? width * 2, blurCap);
   stroke(context, event.color, width * (1 - t * 0.25), ends);
@@ -256,7 +335,31 @@ export function ribbonPoints(plan, event, time, anchors) {
   const end = Math.min(time, motion.flightSpan?.end ?? time);
   if (end <= start) return [];
   const count = event.ribbonSamples ?? 22;
-  return Array.from({ length: count }, (_, index) => motionPoint(motion, start + (end - start) * index / (count - 1), joint, anchors));
+  const points = Array.from({ length: count }, (_, index) => motionPoint(motion, start + (end - start) * index / (count - 1), joint, anchors));
+  if (event.ribbonBreak) {
+    for (let index = points.length - 2; index > 0; index--) {
+      const [before, at, after] = points.slice(index - 1, index + 2);
+      const ax = at.x - before.x, ay = at.y - before.y, bx = after.x - at.x, by = after.y - at.y;
+      const denom = Math.hypot(ax, ay) * Math.hypot(bx, by);
+      if (denom && (ax * bx + ay * by) / denom < Math.cos(event.ribbonBreak * radians)) {
+        points.splice(0, index);
+        break;
+      }
+    }
+  }
+  if (!event.ribbonSpacing) return points;
+  const sampled = [points.at(-1)];
+  let until = event.ribbonSpacing;
+  for (let index = points.length - 1; index > 0 && sampled.length < count; index--) {
+    const from = points[index], to = points[index - 1];
+    const length = Math.hypot(from.x - to.x, from.y - to.y);
+    while (until <= length && sampled.length < count) {
+      sampled.push({ x: from.x + (to.x - from.x) * until / length, y: from.y + (to.y - from.y) * until / length });
+      until += event.ribbonSpacing;
+    }
+    until -= length;
+  }
+  return sampled.reverse();
 }
 
 function ribbon(context, event, plan, time, age, anchors) {
@@ -264,6 +367,23 @@ function ribbon(context, event, plan, time, age, anchors) {
   const tail = event.tailWidth ?? 0;
   const head = event.trailWidth ?? event.thickness ?? event.size;
   const opacity = valueAt(event, 'opacity', age, event.opacity);
+  if (event.ribbonStyle === 'thin') {
+    context.globalAlpha = opacity;
+    if (points.length > 1) stroke(context, event.color, Math.max(0.8, head * 0.18), points.map(({ x, y }) => [x, y]));
+    return;
+  }
+  if (event.ribbonStyle === 'echo') {
+    for (const [index, point] of points.entries()) {
+      const ratio = (index + 1) / points.length;
+      context.globalAlpha = opacity * ratio ** 2 * 0.65;
+      context.fillStyle = mixColor(event.tailColor ?? event.color, event.color, ratio);
+      const radius = Math.max(0.6, (tail + (head - tail) * ratio) * 0.5);
+      context.beginPath();
+      context.ellipse(point.x, point.y, radius, radius * 0.68, 0, 0, fullCircle);
+      context.fill();
+    }
+    return;
+  }
   const rails = [];
   for (let i = 0; i < points.length; i++) {
     const point = points[i];
@@ -283,6 +403,10 @@ function ribbon(context, event, plan, time, age, anchors) {
     const t = (from.t + to.t) / 2;
     context.fillStyle = mixColor(event.tailColor ?? event.color, event.color, t);
     context.globalAlpha = opacity * (0.07 + 0.93 * t);
+    if (event.ribbonStyle === 'energy') {
+      context.shadowColor = event.color;
+      context.shadowBlur = event.bloom ?? 10;
+    }
     quad(context, [from.left, to.left, to.right, from.right]);
   }
 }
@@ -536,6 +660,9 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     const adjusted = event.curves || event.sizeCurve || event.facingOffset ? { ...event, size: valueAt(event, 'size', age),
       direction: valueAt(event, 'direction', age, event.direction ?? 0) + (event.facingOffset ?? 0),
       bloom: valueAt(event, 'bloom', age), color: valueAt(event, 'color', age), coreColor: valueAt(event, 'coreColor', age) } : event;
+    if (event.curves && (event.visual === 'beam' || event.visual === 'flame')) {
+      Object.assign(adjusted, opticFields(event, age));
+    }
     context.globalAlpha = event.curves?.opacity || event.opacityCurve ? valueAt(event, 'opacity', age)
       : sprite || (event.visual === 'particles' && (event.endOpacity !== undefined || event.particleOpacityCurve)) ? event.opacity : event.opacity * (1 - t) ** 0.8;
     if (event.visual === 'flash') {
@@ -549,9 +676,9 @@ export function drawCueEffects(canvas, plan, milliseconds, {
       context.globalAlpha = strength * flashStrength;
     }
     if (sprite) drawSprite(context, sprite, adjusted, frame, event.curves?.color && adjusted.color);
-    else if (event.visual !== 'flash' || flashStrength) paint(context, event.visual === 'beam'
+    else if (event.visual !== 'flash' || flashStrength) paint(context, event.visual === 'beam' || event.visual === 'flame'
       ? { ...adjusted, x: event.pixelSnap ? Math.round(x) : x, y: event.pixelSnap ? Math.round(y) : y,
-        beam: beamAt(plan, event, motionTime, anchors) }
+        ...(event.visual === 'beam' && { beam: beamAt(plan, adjusted, motionTime, anchors) }) }
       : adjusted, t, plan, particlePoints, blurCap);
     context.restore();
   }

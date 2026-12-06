@@ -115,8 +115,16 @@ const ranges = {
   innerRadius: [0, 4096, 'px'],
   frontSpeed: [1, 6000, 'px/s'],
   beamRange: [1, 4096, 'px'],
+  beamBounces: [0, 8, ''],
+  beamBranches: [0, 4, ''],
+  beamBranchAt: [1, 99, '%'],
+  beamBranchAngle: [1, 120, 'deg'],
+  beamPulse: [0, 100, '%'],
+  beamPulseRate: [0.1, 30, 'Hz'],
   chainRange: [1, 4096, 'px'],
   breathSweep: [-720, 720, 'deg'],
+  breathCone: [0, 150, 'deg'],
+  breathPulses: [1, 12, ''],
   mergeWindow: [0, 10000, 'ms'],
   warning: [0, 10000, 'ms'],
   activeFor: [1, 10000, 'ms'],
@@ -168,6 +176,8 @@ const ranges = {
   tailWidth: [0, 128, 'px'],
   ribbonTime: [10, 2500, 'ms'],
   ribbonSamples: [2, 64, ''],
+  ribbonSpacing: [0.5, 180, 'px'],
+  ribbonBreak: [1, 180, 'deg'],
   endScale: [0, 400, '%'],
   endOpacity: [0, 100, '%'],
   swirl: [0, 150, 'px'],
@@ -178,13 +188,18 @@ const ranges = {
   flameBend: [-180, 180, 'px'],
 };
 
-export const keyProperties = ['size', 'opacity', 'bloom', 'direction', 'gain', 'pitch', 'color', 'coreColor'];
+export const keyProperties = ['size', 'opacity', 'bloom', 'direction', 'gain', 'pitch', 'color', 'coreColor',
+  'flameLength', 'flameWidth', 'flameBend', 'breathCone', 'breathSweep', 'thickness', 'beamRange', 'beamPulse'];
 export const echoFields = ['echoMode', 'echoClock', 'echoFadeClock', 'echoHold', 'echoLife', 'echoDistance', 'echoBreakDistance',
   'echoFade', 'echoTint', 'echoSpace'];
 
+const beamFields = ['beamFrom', 'beamTo', 'beamRange', 'beamMode', 'beamBounces', 'beamBranches', 'beamBranchAt', 'beamBranchAngle',
+  'beamPulse', 'beamPulseRate', 'beamMaterialRules'];
+const breathFields = ['breathSweep', 'sweepMode', 'breathCone', 'breathPulses', 'breathProfile', 'breathCollision'];
 const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness', 'trailLength', 'bloom',
   'sizeCurve', 'opacityCurve',
-  'trailWidth', 'tailWidth', 'tailColor', 'ribbonTime', 'ribbonSamples', 'endColor', 'endScale', 'endOpacity', 'swirl', 'swirlRate',
+  'trailWidth', 'tailWidth', 'tailColor', 'ribbonTime', 'ribbonSamples', 'ribbonSpacing', 'ribbonBreak', 'ribbonStyle',
+  'endColor', 'endScale', 'endOpacity', 'swirl', 'swirlRate',
   'flameLength', 'flameWidth', 'coreWidth', 'coreColor', 'flameBend',
   'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape', 'flashShape', 'sprite', 'motion', 'echoCount', 'echoGap',
   ...echoFields, 'smearWindow', 'smearStretch', 'floor', 'bounce', 'friction', 'impactSparks', 'layer', 'parallax'];
@@ -195,7 +210,7 @@ const audioFields = ['audio', 'audioGroup', 'gain', 'gainCurve', 'gainJitter', '
   'mute', 'duck', 'duckGroups', 'cooldown', 'audioDistance', 'farGain', 'farCutoff', 'farSample'];
 const sharedFields = ['at', 'offset', 'every', 'count', 'target', 'anchor', 'spread', 'areaWidth', 'areaHeight', 'outline', 'lifetime', 'when', 'material', 'contact', 'minImpact', 'minStress', 'flightOnly', 'flightContact',
   'innerRadius', 'frontSpeed', 'areaInclude', 'areaExclude', 'chainRange', 'chainRule', 'tileResponse', 'waveGroup', 'mergeWindow',
-  'field', 'fieldPhase', 'beamFrom', 'beamTo', 'beamRange', 'beamMode', 'breathSweep', 'sweepMode', 'folder',
+  'field', 'fieldPhase', ...beamFields, ...breathFields, 'folder',
   'density', 'emission', 'burstSize',
   'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority', 'throughWalls', 'throughLevels', 'tileMaterial', 'speaker', 'onState', 'onPhase', 'stopWithState', 'follow'];
 const cueSettings = [...sharedFields, ...visualFields, ...audioFields];
@@ -215,7 +230,7 @@ const scopes = {
     placement: ['target', 'anchor', 'offsetX', 'offsetY', 'spread', 'areaWidth', 'areaHeight', 'outline', 'facing', 'follow',
       'frontSpeed', 'innerRadius', 'areaInclude', 'areaExclude', 'chainRange', 'chainRule', 'waveGroup', 'mergeWindow', 'tileResponse',
       'throughWalls', 'throughLevels', 'tileMaterial', 'density', 'flightContact'],
-    visual: [...visualFields, ...extendedParticleFields, 'beamFrom', 'beamTo', 'beamRange', 'beamMode', 'breathSweep', 'sweepMode'],
+    visual: [...visualFields, ...extendedParticleFields, ...beamFields, ...breathFields],
     audio: audioFields,
   },
   visual: {
@@ -268,15 +283,16 @@ const parameters = {
 };
 
 const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'priority', 'frame', 'layer', 'echoCount', 'impactSparks', 'burstSize', 'ribbonSamples', 'occurrence', 'fps', 'contactEmit', 'expireEmit']);
+for (const field of ['beamBounces', 'beamBranches', 'breathPulses']) integerSettings.add(field);
 const repeatable = new Set(['input', 'derive', 'require', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'root', 'phase', 'field', 'motionmark', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'segment']);
 const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'root', 'marker', 'flight']);
 const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playback', 'facing', 'flightPath', 'splitBy', 'emission', 'density',
-  'beamMode', 'chainRule', 'sweepMode', 'surfaceMode', 'particleHeading', 'maskChannel', 'maskMode', 'maskOp', 'flashFallback', 'soundMaterial', 'audioClock', 'sampleChannels',
+  'beamMode', 'chainRule', 'sweepMode', 'breathProfile', 'ribbonStyle', 'surfaceMode', 'particleHeading', 'maskChannel', 'maskMode', 'maskOp', 'flashFallback', 'soundMaterial', 'audioClock', 'sampleChannels',
   'echoMode', 'echoClock', 'echoFadeClock', 'echoHold', 'echoFade', 'echoSpace']);
 const colorFields = new Set(['color', 'endColor', 'tailColor', 'coreColor', 'echoTint']);
 const curveFields = new Set(['sizeCurve', 'opacityCurve', 'gainCurve', 'flightSpeedCurve', 'emitterCurve', 'stressCurve',
   'particleScaleCurve', 'particleOpacityCurve', 'particleSpinCurve', 'particleColorCurve']);
-const booleanSettings = new Set(['loop', 'sampleLoop', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow', 'flightOnly', 'orient', 'tileResponse', 'pixelSnap', 'removeDC']);
+const booleanSettings = new Set(['loop', 'sampleLoop', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow', 'flightOnly', 'orient', 'tileResponse', 'pixelSnap', 'removeDC', 'breathCollision']);
 const enumValues = {
   loop: ['true', 'false'],
   sampleLoop: ['true', 'false'],
@@ -286,8 +302,11 @@ const enumValues = {
   tileResponse: ['true', 'false'],
   chainRule: ['nearest', 'farthest', 'sequence'],
   fieldPhase: ['warning', 'active', 'linger'],
-  beamMode: ['blocked', 'pass'],
-  sweepMode: ['once', 'return'],
+  beamMode: ['blocked', 'pass', 'reflect'],
+  sweepMode: ['once', 'return', 'pulse'],
+  breathProfile: ['flame', 'frost', 'poison', 'steam'],
+  ribbonStyle: ['ribbon', 'thin', 'energy', 'echo'],
+  breathCollision: ['true', 'false'],
   surfaceMode: ['bounce', 'slide', 'stick', 'vanish'],
   particleHeading: ['fixed', 'outward', 'inward', 'clockwise', 'counterclockwise'],
   maskChannel: ['alpha', 'red', 'green', 'blue', 'luma'],
@@ -479,9 +498,10 @@ export function variantCues(effect, name) {
 
 function parseValue(key, value, line, column, allowReference = false, fps = 60) {
   const invalid = (message) => new SpecError(line, message, column);
-  if (key === 'surfaceResponses') {
+  if (key === 'surfaceResponses' || key === 'beamMaterialRules') {
     const entries = value.split('/').map((item) => /^([a-z][\w-]*):([a-z]+)$/i.exec(item));
-    if (entries.length > 16 || entries.some((entry) => !entry || !enumValues.surfaceMode.includes(entry[2])) ||
+    const allowed = key === 'surfaceResponses' ? enumValues.surfaceMode : ['reflect', 'stop', 'pass'];
+    if (entries.length > 16 || entries.some((entry) => !entry || !allowed.includes(entry[2])) ||
       new Set(entries.map((entry) => entry[1])).size !== entries.length) throw invalid('Use distinct material:mode pairs separated by /.');
     return Object.fromEntries(entries.map(([, name, mode]) => [name, mode]));
   }

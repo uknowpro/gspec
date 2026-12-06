@@ -11,6 +11,7 @@ export const examples = {
   particle_pressure: { title: '동시 파티클 부하', description: '겹치는 불티와 파편을 우선순위로 배분하고, 실제 미리보기에서 최고 입자 수와 프레임 시간을 잽니다.' },
   thunder_kit: { title: '광역 번개 팩', description: '경고·낙뢰·천둥을 각각 선택하거나 시퀀스로 재생합니다.', scene: 'range', poster: 360 },
   flame_breath_spell: { title: '파이어 브레스', description: '짧은 분사와 지속 분사, 좌우 훑기, 잔불을 비교합니다.', scene: 'range', poster: 1310 },
+  refracted_breath: { title: '굴절 챔버의 브레스와 빔', description: '화염·얼음·독·증기 분사가 이동하는 분사구를 따라가고, 반사 빔이 금속과 유리에 반응합니다.', scene: 'range', poster: 860 },
   nested_surge: { title: '중첩 블록 실험실', description: '타이밍·시각·오디오와 입자 설정을 여러 층으로 나눠 작성합니다.', scene: 'range', poster: 603 },
   thunder_domain: { title: '천뢰 폭풍', description: '먹구름에 전하가 모이면 번개가 지형을 연달아 강타합니다.' },
   violet_rift: { title: '잔향의 균열', description: '칼날에 모인 힘을 발동해 바닥을 따라 빛의 균열을 냅니다.' },
@@ -103,6 +104,12 @@ export function sampleScene(effect, origin, inputs = {}) {
     ...(flightContacts && { flightContacts }),
     ...(effect.name === 'mix_bridge_lab' && {
       listener: { x: 82, y: 118 }, audioObstacles: [{ x: 151, y: 68, width: 24, height: 88 }],
+    }),
+    ...(effect.name === 'refracted_breath' && {
+      anchors: { prism: { x: 278, y: 95 } },
+      beamObstacles: [{ x: 196, y: 65, width: 12, height: 57, material: 'metal' },
+        { x: 145, y: 76, width: 8, height: 38, material: 'glass' },
+        { x: 42, y: 32, width: 9, height: 60, material: 'stone' }],
     }),
     ...(fields && {
       anchors: { focus: { x: 183, y: 101 }, center: { x: 189, y: 102 }, frontpoint: { x: 47, y: 111 } },
@@ -219,6 +226,17 @@ function testChamber(canvas, preview) {
     rectangle(context, '#abb1bb', x, y - 27, 2, 55);
     for (let i = 0; i < 6; i++) rectangle(context, '#252d38', x + 7, y - 22 + 9 * i, 8, 1);
     rectangle(context, '#525c6b', x + 8, y + 38, 9, 7);
+    for (const obstacle of preview.beamObstacles ?? []) {
+      if (!obstacle.material) continue;
+      const fill = obstacle.material === 'glass' ? '#2A4B62' : obstacle.material === 'metal' ? '#3D4E64' : '#403A49';
+      const edge = chips[obstacle.material] ?? '#99AEC2';
+      rectangle(context, fill, obstacle.x, obstacle.y, obstacle.width, obstacle.height);
+      rectangle(context, edge, obstacle.x, obstacle.y, 1.5, obstacle.height);
+      rectangle(context, edge, obstacle.x, obstacle.y, obstacle.width, 1.5);
+      for (let y = obstacle.y + 5; y < obstacle.y + obstacle.height - 3; y += 10) {
+        rectangle(context, '#9EABC2', obstacle.x + 3, y, 2, 1);
+      }
+    }
   } else {
     rectangle(context, '#2e3746', x - 43, y + 9, 86, 18);
     rectangle(context, surface, x - 36, y, 72, 12);

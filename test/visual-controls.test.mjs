@@ -9,6 +9,9 @@ import { planTimeline, visibilityAt } from '../runtime/timeline.mjs';
 import { parsePack } from '../runtime/pack.mjs';
 import { planPackSequence, sequenceVisibility } from '../runtime/pack-runtime.mjs';
 import { ribbonPoints } from '../runtime/visuals.mjs';
+import { beamAt } from '../runtime/fields.mjs';
+import { beamPath, breathAxis } from '../runtime/beam-path.mjs';
+import { planEngineEvent } from '../runtime/engine-plan.mjs';
 
 test('particle drag, material responses, lifecycle curves, and sequence budgets are independent', async () => {
   const source = await readFile(new URL('../examples/particle_pressure.gspec', import.meta.url), 'utf8');
@@ -38,6 +41,41 @@ test('particle drag, material responses, lifecycle curves, and sequence budgets 
   const only = sequenceVisibility({ ...sequence, visualLimit: 2, particleLimit: 32 }, 370);
   assert.ok(only.groups.flatMap(({ visibility }) => visibility.visible).every(({ event }) => event.priority === 10));
   assert.equal(only.particles, 32);
+});
+
+test('breaths clip their moving plume and beams reflect, pass, and branch on live material data', async () => {
+  const source = await readFile(new URL('../examples/refracted_breath.gspec', import.meta.url), 'utf8');
+  const effect = parseSpec(source);
+  const origin = { x: 60, y: 103 };
+  const obstacles = [
+    { x: 145, y: 45, width: 9, height: 85, material: 'glass' },
+    { x: 196, y: 65, width: 12, height: 57, material: 'metal' },
+    { x: 30, y: 40, width: 9, height: 110, material: 'stone' },
+  ];
+  const packed = serializeRuntime(effect, { scene: { origin }, preset: 'ice_waves' });
+  const event = { anchors: { prism: { x: 275, y: 103 } }, beamObstacles: obstacles };
+  const plan = planRuntime(packed, { event });
+  const stream = plan.events.find(({ name }) => name === 'stream');
+  assert.equal(stream.breathProfile, 'frost');
+  const breath = breathAxis({ ...stream, direction: 0, breathSweep: 0 }, 0.5, { x: 82, y: 103 }, obstacles);
+  assert.ok(breath.end < 1 && breath.contact.point.x === 145 && breath.contact.material === 'glass');
+  const reflected = beamAt(plan, plan.events.find(({ name }) => name === 'refraction'), 1920);
+  assert.ok(reflected.contacts.some(({ material, reflected }) => material === 'metal' && reflected));
+  assert.ok(!reflected.contacts.some(({ material }) => material === 'glass'));
+  assert.equal(reflected.segments.filter(({ branch }) => branch).length, 2);
+  const [{ segments, thickness }] = planEngineEvent(packed, { event, sampleAtMs: 1920 }).optics;
+  assert.deepEqual(segments, reflected.segments);
+  assert.ok(thickness > 2 && thickness <= 6);
+  const direct = beamPath({ x: 10, y: 5 }, { x: 120, y: 5 }, { beamMode: 'reflect', beamRange: 220, beamBounces: 3,
+    beamMaterialRules: { metal: 'reflect', stone: 'stop' } }, [
+    { x: 95, y: 0, width: 5, height: 20, material: 'metal' }, { x: -10, y: 0, width: 5, height: 20, material: 'stone' },
+  ]);
+  assert.deepEqual(direct.contacts.map(({ material, reflected }) => [material, reflected]), [['metal', true], ['stone', false]]);
+  const trail = plan.events.find(({ name }) => name === 'trace');
+  const points = ribbonPoints(plan, trail, 1190);
+  assert.ok(points.length >= 2);
+  assert.ok(points.slice(1).every((point, i) => Math.abs(Math.hypot(point.x - points[i].x, point.y - points[i].y) - 6) < 0.5));
+  assert.notDeepEqual(beamAt(plan, plan.events.find(({ name }) => name === 'refraction'), 2040).from, reflected.from);
 });
 
 test('a sprite alpha mask confines the seeded burst and survives runtime export', () => {

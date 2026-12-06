@@ -1,0 +1,94 @@
+import { firstSweep } from './geometry.mjs';
+
+const radians = Math.PI / 180;
+
+export function beamThickness(event, progress) {
+  const pulse = 1 - (event.beamPulse ?? 0) / 100 *
+    (0.5 - 0.5 * Math.cos(progress * event.lifetime / 1000 * (event.beamPulseRate ?? 4) * 2 * Math.PI));
+  return Math.max(0.1, (event.thickness ?? Math.max(1, event.size * 0.16)) * pulse);
+}
+
+function position(from, to, ratio) {
+  return { x: from.x + (to.x - from.x) * ratio, y: from.y + (to.y - from.y) * ratio };
+}
+
+function rotate(x, y, angle) {
+  return { x: x * Math.cos(angle) - y * Math.sin(angle), y: x * Math.sin(angle) + y * Math.cos(angle) };
+}
+
+function traceRay(from, direction, range, event, obstacles, bounces, branch = false) {
+  const segments = [], contacts = [];
+  let start = from, remaining = range, vector = direction;
+  for (let index = 0; index <= bounces && remaining > 0; index++) {
+    const target = { x: start.x + remaining * vector.x, y: start.y + remaining * vector.y };
+    const hit = event.beamMode !== 'pass' && firstSweep(start, target, obstacles);
+    const to = hit ? position(start, target, hit.ratio) : target;
+    segments.push({ from: start, to, branch, direction: vector });
+    if (!hit) break;
+    const material = hit.rectangle.material;
+    const rule = Object.hasOwn(event.beamMaterialRules ?? {}, material) ? event.beamMaterialRules[material]
+      : event.beamMode === 'reflect' ? 'reflect' : 'stop';
+    const reflected = rule === 'reflect' && index < bounces && Boolean(hit.normal);
+    contacts.push({ point: to, normal: hit.normal, material, reflected, branch });
+    if (!reflected) break;
+    const along = vector.x * hit.normal.x + vector.y * hit.normal.y;
+    vector = { x: vector.x - 2 * along * hit.normal.x, y: vector.y - 2 * along * hit.normal.y };
+    const epsilon = 0.01;
+    start = { x: to.x + vector.x * epsilon, y: to.y + vector.y * epsilon };
+    remaining = remaining * (1 - hit.ratio) - epsilon;
+  }
+  return { segments, contacts };
+}
+
+export function beamPath(from, to, event, obstacles) {
+  const length = Math.hypot(to.x - from.x, to.y - from.y);
+  if (!length) return { segments: [], contacts: [] };
+  const range = event.beamRange ?? length;
+  const branches = event.beamBranches ?? 0;
+  const bounces = event.beamMode === 'reflect' ? event.beamBounces ?? 1 : 0;
+  const allowed = (obstacles ?? []).filter(({ material }) => !Object.hasOwn(event.beamMaterialRules ?? {}, material) ||
+    event.beamMaterialRules[material] !== 'pass');
+  const vector = { x: (to.x - from.x) / length, y: (to.y - from.y) / length };
+  const trace = traceRay(from, vector, bounces ? range : Math.min(length, range), event, allowed, bounces);
+  const first = trace.segments[0];
+  if (!first || !branches) return trace;
+  const branchPoint = position(first.from, first.to, (event.beamBranchAt ?? 70) / 100);
+  const branchRange = Math.min(range * 0.38, Math.hypot(first.to.x - first.from.x, first.to.y - first.from.y));
+  for (let index = 0; index < branches; index++) {
+    const angle = (index % 2 ? 1 : -1) * (1 + Math.floor(index / 2)) * (event.beamBranchAngle ?? 24) * radians;
+    const direction = rotate(vector.x, vector.y, angle);
+    const branch = traceRay(branchPoint, direction, branchRange, event, allowed, 0, true);
+    trace.contacts.push(...branch.contacts);
+    trace.segments.push(...branch.segments);
+  }
+  return trace;
+}
+
+export function breathAxis(event, progress, origin, obstacles) {
+  const { size, flameLength = size * 3.8, flameWidth = size * 0.65, flameBend = 0, breathCone = 0 } = event;
+  const phase = event.sweepMode === 'return' ? Math.sin(progress * Math.PI)
+    : event.sweepMode === 'pulse' ? Math.sin(progress * Math.PI * (event.breathPulses ?? 3)) ** 2 : progress;
+  const wave = event.sweepMode === 'pulse' ? 0.65 + 0.35 * phase : 1;
+  const angle = ((event.direction ?? 0) + (event.breathSweep ?? 0) * phase) * radians;
+  const length = flameLength * Math.min(1, 0.14 + progress * 9) * wave;
+  const width = Math.min(260, flameWidth * wave + Math.tan(breathCone * radians / 2) * length * 0.24);
+  const at = (u) => ({ x: u * length, y: flameBend * u * u });
+  let end = 1, contact;
+  if (event.breathCollision) {
+    let previous = origin;
+    const steps = 20;
+    for (let i = 1; i <= steps; i++) {
+      const point = at(i / steps);
+      const offset = rotate(point.x, point.y, angle);
+      const next = { x: origin.x + offset.x, y: origin.y + offset.y };
+      const hit = firstSweep(previous, next, obstacles ?? []);
+      if (hit) {
+        end = (i - 1 + hit.ratio) / steps;
+        contact = { point: position(previous, next, hit.ratio), material: hit.rectangle.material, normal: hit.normal };
+        break;
+      }
+      previous = next;
+    }
+  }
+  return { angle, length, width, at, end, contact };
+}

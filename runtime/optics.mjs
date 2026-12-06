@@ -1,0 +1,37 @@
+import { beamThickness, breathAxis } from './beam-path.mjs';
+import { beamAt } from './fields.mjs';
+import { motionPoint } from './motion.mjs';
+import { impactAt, valueAt, visibilityAt } from './timeline.mjs';
+
+export function opticFields(event, age) {
+  const keys = event.visual === 'beam' ? ['thickness', 'beamRange', 'beamPulse'] : ['flameLength', 'flameWidth', 'flameBend', 'breathCone', 'breathSweep'];
+  const values = {};
+  for (const key of keys) if (event.curves?.[key]) values[key] = valueAt(event, key, age);
+  return values;
+}
+
+export function opticsAt(plan, time) {
+  const impact = impactAt(plan, time);
+  const motionTime = impact.motionTime ?? impact.time;
+  const stats = visibilityAt(plan, impact.time, plan.camera, time);
+  return stats.visible.filter(({ event }) => event.visual === 'flame' || event.visual === 'beam').map(({ event, age }) => {
+    const adjusted = { ...event, ...opticFields(event, age), size: valueAt(event, 'size', age),
+      direction: valueAt(event, 'direction', age, event.direction ?? 0) + (event.facingOffset ?? 0),
+      color: valueAt(event, 'color', age), coreColor: valueAt(event, 'coreColor', age) };
+    const progress = age / event.lifetime;
+    const appearance = { name: event.name, color: adjusted.color, coreColor: adjusted.coreColor, opacity: valueAt(event, 'opacity', age) };
+    if (event.visual === 'beam') return { ...appearance, visual: 'beam', thickness: beamThickness(adjusted, progress),
+      ...beamAt(plan, adjusted, motionTime) };
+    const joint = event.follows && plan.joints?.get(event.entity);
+    const attachment = joint ? motionPoint(plan.motionByName.get(joint.motion), motionTime, joint) : null;
+    const origin = attachment ? { x: event.x + attachment.x - event.anchorX, y: event.y + attachment.y - event.anchorY } : { x: event.x, y: event.y };
+    const { angle, end, width, length, at, contact } = breathAxis(adjusted, progress, origin, plan.beamScene?.beamObstacles);
+    const points = Array.from({ length: 21 }, (_, index) => {
+      const point = at(end * index / 20);
+      return { x: origin.x + point.x * Math.cos(angle) - point.y * Math.sin(angle),
+        y: origin.y + point.x * Math.sin(angle) + point.y * Math.cos(angle) };
+    });
+    return { ...appearance, visual: 'flame', profile: adjusted.breathProfile ?? 'flame', angle, length: length * end, width, points,
+      ...(contact && { contact }) };
+  });
+}

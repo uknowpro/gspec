@@ -249,6 +249,14 @@ Use `target=annulus innerRadius=24px spread=80px` for a ring-shaped area. `areaI
 
 `visual=beam` connects two positions named by `beamFrom` and `beamTo`. Endpoints can be `origin`, `impact`, `target`, scene anchors, or motion joints. `beamMode=blocked` stops at the first `beamObstacles` rectangle. `breathSweep` turns a flame through a signed angle, and `sweepMode=return` sweeps back before the cue ends.
 
+For a reflecting beam, set `beamMode=reflect` and `beamBounces`. Host obstacles can include a `material`. Use `beamMaterialRules=metal:reflect/stone:stop/glass:pass` to choose the behavior of each surface. `beamBranches`, `beamBranchAt`, and `beamBranchAngle` split the first segment. Set `beamPulse` in percent and `beamPulseRate` in Hz. Thickness, range, and pulse intensity accept keyframes.
+
+Pass `sampleAtMs` to the engine planner alongside the current event. The returned `optics` array includes active beam segments with contact normals and materials, or the active breath path with its clipped tip. Update the event anchors and obstacles when sampling a later frame.
+
+For a breath, select `breathProfile=flame`, `frost`, `poison`, or `steam`. `breathCollision=true` clips the moving centerline at the first obstacle and draws a contact highlight. Attach the cue to a motion joint to follow a nozzle or mouth. Keyframe `flameLength`, `flameWidth`, `flameBend`, `breathCone`, and `breathSweep`. `sweepMode=pulse` uses `breathPulses` to cycle the plume.
+
+A ribbon can use `ribbonSpacing` for distance-based samples and `ribbonBreak` to drop the tail after turns beyond an angle. Set `ribbonStyle` to `ribbon`, `thin`, `energy`, or `echo` to compare shapes on the same route. [Refracted Breath](../examples/refracted_breath.gspec) includes staged emissions, medium presets, a reflecting beam, and trail variants.
+
 Use `target=chain` with `chainRange` for the maximum hop and `chainRule=nearest|farthest|sequence` to choose its order. Sequence uses entity IDs. With `target=propagate tileResponse=true`, scene `tileResponses` can change a material's delay, color, gain multiplier, or lifetime multiplier. Cues sharing a `waveGroup` emit once per tile or pixel position within the configured `mergeWindow`.
 
 `field name=storm at=180ms warning=320ms activeFor=700ms linger=400ms` defines three consecutive windows. A cue with `field=storm fieldPhase=warning|active|linger` starts relative to its window and ends when that phase closes. The runtime exposes these spans as `areaPhases`. [Fieldcraft Lab](../examples/fieldcraft_lab.gspec)

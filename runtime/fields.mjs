@@ -1,5 +1,6 @@
 import { containsPoint, firstSweep } from './geometry.mjs';
 import { motionPoint } from './motion.mjs';
+import { beamPath } from './beam-path.mjs';
 
 const radians = Math.PI / 180;
 const distance = (from, to) => Math.hypot(to.x - from.x, to.y - from.y);
@@ -79,6 +80,12 @@ export function beamAt(plan, event, time, anchors) {
   let to = endpoint(event.beamTo ?? 'target', { x: event.x, y: event.y });
   const length = distance(from, to);
   const range = event.beamRange ?? length;
+  if (event.beamMode === 'reflect' || event.beamBranches || event.beamMaterialRules) {
+    const trace = beamPath(from, to, event, scene.beamObstacles);
+    const main = trace.segments.filter(({ branch }) => !branch);
+    const contact = trace.contacts.find(({ branch }) => !branch);
+    return { from, to: main.at(-1)?.to ?? from, ...trace, ...(contact && { blocked: true, normal: contact.normal }) };
+  }
   if (length > range) to = { x: from.x + (to.x - from.x) * range / length, y: from.y + (to.y - from.y) * range / length };
   const hit = event.beamMode === 'blocked' && firstSweep(from, to, scene.beamObstacles ?? []);
   if (!hit) return { from, to };
