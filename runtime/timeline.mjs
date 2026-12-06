@@ -1,6 +1,6 @@
 import { resolveFields, resolveMotionFields, variantCues } from './spec.mjs';
 import { eventSeed } from './game-event.mjs';
-import { resolveParameters } from './parameters.mjs';
+import { curveAt, reference, resolveParameters } from './parameters.mjs';
 import { indexTerrainTiles, propagationPoints } from './terrain-wave.mjs';
 import { easings, motionPoint, planMotions } from './motion.mjs';
 import { clockElapsed, planClocks, wallDuration } from './clocks.mjs';
@@ -108,7 +108,10 @@ function pointsFor(cue, count, scene, random, facing, spriteMasks, terrainIndex)
 
 export function planTimeline(effect, scene = {}, values = {}, { variant, spriteClips, spriteMasks } = {}) {
   const context = { width: 360, height: 200, origin: { x: 180, y: 122 }, terrain: [], entities: [], ...scene };
-  const random = seededRandom(eventSeed(effect.timeline.seed, context.sourceId));
+  const scope = effect.timeline.seedScope ?? 'source';
+  const sourceSeed = eventSeed(effect.timeline.seed, scope === 'asset' ? undefined : context.sourceId);
+  const seed = scope === 'cast' ? eventSeed(sourceSeed, context.castId) : sourceSeed;
+  const sharedRandom = seededRandom(seed);
   const listener = context.listener ?? context.camera ?? context.origin;
   const lookup = resolveParameters(effect, values, context);
   const events = [];
@@ -132,7 +135,10 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     && (!context.speaker || !cue.speaker || cue.speaker === 'any' || cue.speaker === context.speaker)
     && (!Number.isFinite(context.impactSpeed) || context.impactSpeed >= (cue.minImpact ?? 0))
     && (!Number.isFinite(context.stressRatio) || context.stressRatio * 100 >= (cue.minStress ?? 0));
-  const definitions = variantCues(effect, variant).map((cue) => resolveFields(cue, lookup));
+  const selectedCues = variantCues(effect, variant);
+  const definitions = selectedCues.map((cue) => resolveFields(cue, lookup));
+  const bindings = selectedCues.flatMap((cue, index) => Object.entries(cue).filter(([, value]) => typeof value === 'string' && reference.test(value))
+    .map(([field, input]) => ({ cue: cue.name || String(index + 1), field, input, value: definitions[index][field] })));
   const authored = new Map((effect.markers ?? []).map((marker) => [marker.name, resolveFields(marker, lookup).at]));
   const flight = effect.flight && planFlight(resolveFields(effect.flight, lookup), context, authored, length);
   if (flight) {
@@ -210,6 +216,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   for (const [cueIndex, cue] of definitions.entries()) {
     if (cue.visual === 'none' && cue.audio === 'none') continue;
     if (!visibleToScene(cue)) continue;
+    const random = scope === 'layer' ? seededRandom(eventSeed(seed, cue.name || String(cueIndex))) : sharedRandom;
     const normal = context.surfaceNormal;
     const facing = cue.facing === 'surface' && normal ? Math.atan2(normal.y, normal.x) * 180 / Math.PI
       : cue.facing === 'relative' && Number.isFinite(context.direction) ? context.direction : 0;
@@ -321,10 +328,18 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
       zones: (effect.zones ?? []).filter((zone) => motionByName.has(zone.motion)).flatMap((zone) => spansFor(zone).flatMap((span) => {
         const at = cueStart(zone, span);
         return at < span.end ? [{ ...zone, at, lifetime: zone.onState || zone.onPhase ? Math.min(zone.lifetime, span.end - at) : zone.lifetime }] : [];
-      })) }) };
+      })) }), ...(bindings.length && { parameterBindings: bindings }), ...(Object.keys(effect.inputs ?? {}).length && { parameterValues: lookup.trace() }) };
 }
 
 export function valueAt(event, property, age, fallback = event[property]) {
+  const initial = keyedValue(event, property, age, fallback);
+  const curve = property === 'gain' ? event.gainCurve : property === 'opacity' ? event.opacityCurve : property === 'size' ? event.sizeCurve : undefined;
+  if (!curve || initial === undefined) return initial;
+  const value = initial * curveAt(curve, age / event.lifetime);
+  return property === 'size' ? value : Math.max(0, Math.min(1, value));
+}
+
+function keyedValue(event, property, age, fallback) {
   const keys = event.curves?.[property];
   if (!keys?.length) return fallback;
   const units = property === 'opacity' || property === 'gain' ? 0.01 : 1;

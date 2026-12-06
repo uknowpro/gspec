@@ -497,10 +497,10 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     const offsetY = anchor ? anchor.y - event.anchorY : 0;
     context.translate(event.x + offsetX, event.y + offsetY);
     context.globalCompositeOperation = blendModes[event.blend] ?? blendModes[sprite?.clip.blend] ?? (transparent ? 'source-over' : 'screen');
-    const adjusted = event.curves || event.facingOffset ? { ...event, size: valueAt(event, 'size', age),
+    const adjusted = event.curves || event.sizeCurve || event.facingOffset ? { ...event, size: valueAt(event, 'size', age),
       direction: valueAt(event, 'direction', age, event.direction ?? 0) + (event.facingOffset ?? 0),
       bloom: valueAt(event, 'bloom', age) } : event;
-    context.globalAlpha = event.curves?.opacity ? valueAt(event, 'opacity', age)
+    context.globalAlpha = event.curves?.opacity || event.opacityCurve ? valueAt(event, 'opacity', age)
       : sprite || (event.visual === 'particles' && event.endOpacity !== undefined) ? event.opacity : event.opacity * (1 - t) ** 0.8;
     if (event.visual === 'flash') context.globalAlpha *= flashStrength;
     if (sprite) drawSprite(context, sprite, adjusted, frame);

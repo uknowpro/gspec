@@ -1,0 +1,21 @@
+gspec 1
+effect parameter_lab {
+  timeline length=2s fps=30 seed=8093 seedScope=layer
+  input name=center type=vector default=12:-24 min=-70 max=70 unit=px label="Burst offset"
+  input name=colors type=palette default=core:#FFE7AB/rim:#F3AA56/dust:#ED7742 label="Bank colors"
+  input name=bloom_shape type=curve default=0:0.3/0.25:1.0/1:0.55 label="Bloom envelope"
+  input name=details type=boolean default=true label="Show detailed controls"
+  input name=scale default=58 min=0 max=100 unit=% visibleWhen=details:true label="Power"
+  derive name=radius unit=px value=map($scale,0%,100%,24px,118px)
+  derive name=halo unit=px value=$radius*1.3
+  require name=outline_covers_offset left=$center.x op=lte right=$radius
+  marker name=ignition at=12f
+  cue name=core at=0ms sync=@ignition target=impact visual=glow offsetX=$center.x offsetY=$center.y
+    color=$colors.core size=$halo sizeCurve=$bloom_shape lifetime=0.9s opacity=80%
+  cue name=rim at=0ms sync=@ignition target=impact visual=ring offsetX=$center.x offsetY=$center.y
+    color=$colors.rim size=$radius opacity=70% lifetime=0.75s
+  cue name=dust at=14f target=impact visual=particles offsetX=$center.x offsetY=$center.y
+    color=$colors.dust size=$radius amount=42 cone=155deg direction=-90deg shape=dot lifetime=1s gravity=45px/s2
+  preset name=embers
+  preset name=moonlight inputs=colors:core:#E0F7FF/rim:#7AC6FC/dust:#7594F0,scale:77,center:15:-15
+}

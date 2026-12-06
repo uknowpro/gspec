@@ -11,7 +11,7 @@ import { cueFields, keyProperties, materials, variantCues } from '../runtime/spe
 import { buildFingerprint, exportEffect, layoutFrames, zipFiles } from './export-assets.mjs';
 import { namedPreset, runtimeMarkers, serializeRuntime } from '../runtime/runtime.mjs';
 import { formatInputValue, readInputValue, reference as parameterReference } from '../runtime/parameters.mjs';
-import { componentImports, parseComposedSpec, projectBundleFiles } from '../runtime/components.mjs';
+import { componentImports, expandedSource, parseComposedSpec, projectBundleFiles } from '../runtime/components.mjs';
 import { drawSampleScene, examples, sampleScene } from './samples.mjs';
 import { decodeSpritePages, importSpriteFiles, readPng, replaceSpriteSource, spritePath, spriteStore } from './sprite-project.mjs';
 import { spriteGenStates } from './sprite-gen.mjs';
@@ -699,6 +699,7 @@ function updateTimeline() {
     },
   });
   showCameraTime();
+  showParameterTrace();
   drawWaveform();
   render();
   if (get('frame-review').open) updateFrameReview();
@@ -986,6 +987,7 @@ function updateControls() {
   scrub.disabled = !valid;
   get('timeline-position').disabled = !valid;
   get('undo-source').disabled = !editHistory.canUndo();
+  get('save-expanded-source').hidden = !valid || !hasComponents(source.value);
   get('redo-source').disabled = !editHistory.canRedo();
   get('save-timing').hidden = !timeline;
   get('save-timing').disabled = !valid || preparingAudio || preparingSprites;
@@ -1265,10 +1267,23 @@ function jumpToCode(line, column = 1, endColumn = column) {
   syncScroll();
 }
 
+function showParameterTrace() {
+  const values = timeline?.parameterValues;
+  const details = get('parameter-details');
+  details.hidden = !values;
+  if (!values || !details.open) return;
+  const sources = { input: '편집값', default: '기본값', scene: '게임 이벤트', formula: '계산식' };
+  const inputRows = Object.entries(values).map(([name, { value, from, formula }]) =>
+    `${name} = ${formatInputValue(value)} · ${sources[from]}${formula ? ` (${formula})` : ''}`);
+  const bindingRows = (timeline.parameterBindings ?? []).map(({ cue, field, input, value }) => `${cue}.${field} ← ${input} = ${formatInputValue(value)}`);
+  get('parameter-values').textContent = [...inputRows, ...bindingRows].join('\n');
+}
+
 function showInputs() {
   const fields = document.createDocumentFragment();
   const groups = new Map();
   const status = get('preview-input-status');
+  const dependencies = new Set(Object.values(effect.inputs ?? {}).flatMap((input) => input.visibleWhen ? [input.visibleWhen.name] : []));
   status.value = '';
   const restore = (group) => {
     const previous = inputValues;
@@ -1295,6 +1310,7 @@ function showInputs() {
     return button;
   };
   for (const [name, input] of Object.entries(effect.inputs ?? {})) {
+    if (input.visibleWhen && String(inputValues[input.visibleWhen.name] ?? effect.inputs[input.visibleWhen.name].default) !== input.visibleWhen.value) continue;
     let current;
     try { current = readInputValue(input, inputValues[name] ?? input.default, false); }
     catch { current = input.default; }
@@ -1309,7 +1325,9 @@ function showInputs() {
     }
     const section = groups.get(group) ?? fields;
     const range = input.type === 'range';
-    const values = range ? [...current] : [current];
+    const vector = input.type === 'vector';
+    const compound = ['palette', 'curve'].includes(input.type);
+    const values = range || vector ? [...current] : [compound ? formatInputValue(current) : current];
     const controls = [];
     const outputs = [];
     const updateDisplay = () => {
@@ -1331,17 +1349,18 @@ function showInputs() {
       const label = document.createElement('label');
       if (input.description) label.title = input.description;
       const control = document.createElement(input.type === 'choice' ? 'select' : 'input');
-      const numeric = !input.type || range;
+      const numeric = !input.type || range || vector;
       if (input.type === 'choice') control.replaceChildren(...input.choices.map((choice) => new Option(choice, choice)));
       else if (input.type === 'boolean') control.type = 'checkbox';
       else if (input.type === 'color') control.type = 'color';
+      else if (compound) control.type = 'text';
       else {
         control.type = 'range';
         control.min = String(input.min);
         control.max = String(input.max);
         control.step = 'any';
       }
-      const title = (input.label ?? name) + (range ? (index ? ' 상한' : ' 하한') : '');
+      const title = (input.label ?? name) + (range ? (index ? ' 상한' : ' 하한') : vector ? (index ? ' Y' : ' X') : '');
       const row = document.createElement('div');
       row.className = 'parameter-row';
       const exact = numeric ? document.createElement('input') : undefined;
@@ -1368,12 +1387,13 @@ function showInputs() {
         const before = values[index];
         values[index] = input.type === 'boolean' ? editor.checked : numeric ? editor.valueAsNumber : editor.value;
         if (values[index] === before) return;
-        inputValues[name] = range ? [...values] : values[0];
         try {
+          inputValues[name] = readInputValue(input, range || vector ? [...values] : values[0]);
           refreshPreview(false);
           activePreset = undefined;
           get('preset-picker').value = '';
           status.value = '';
+          if (dependencies.has(name)) showInputs();
         } catch (error) {
           if (previous === undefined) delete inputValues[name];
           else inputValues[name] = previous;
@@ -1967,6 +1987,10 @@ if (batchMode) window.gspecExportJob = async (job) => {
 source.addEventListener('input', () => {
   editHistory.record(source.value);
   compile();
+});
+get('parameter-details').addEventListener('toggle', showParameterTrace);
+get('save-expanded-source').addEventListener('click', () => {
+  if (valid) download(expandedSource(source.value, (path) => componentSources.get(path)), 'text/plain', `${effect.name}.expanded.gspec`);
 });
 for (const [id, action] of [['undo-source', 'undo'], ['redo-source', 'redo']]) {
   get(id).addEventListener('click', () => {

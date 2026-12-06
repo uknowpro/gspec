@@ -55,7 +55,7 @@ export function sceneFromGameEvent(event, scene = {}) {
     if (!['authored', 'inPlace'].includes(event.rootMotion)) throw new TypeError('Invalid root motion mode.');
     result.rootMotion = event.rootMotion;
   }
-  for (const name of ['event', 'material', 'sourceId', 'speaker', 'sceneId']) {
+  for (const name of ['event', 'material', 'sourceId', 'castId', 'speaker', 'sceneId']) {
     if (event[name] == null) continue;
     if (typeof event[name] !== 'string' || !id.test(event[name])) throw new TypeError(`Invalid game event ${name}.`);
     result[name] = event[name];

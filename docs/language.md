@@ -41,6 +41,10 @@ effect puzzle_chain {
 
 Numeric cue fields accept a literal with its unit or `$inputName`. Input values are clamped to the declared input range and the setting's range. For a count binding, zero suppresses the cue.
 
+Use `type=vector default=12:-24` with numeric bounds and read its components as `$origin.x` and `$origin.y`. A `type=palette` defines slash-separated colors such as `core:#FFFFFF/rim:#458AFF`, addressed as `$colors.core`. A `type=curve` uses slash-separated progress and multiplier pairs such as `0:0/0.25:1/1:0` and binds to `sizeCurve`, `opacityCurve`, or `gainCurve`. Time literals accept `ms`, `s`, and `f`, with frame values scaled by the timeline's `fps` setting, which defaults to 60.
+
+Map a shared input to a new range with `derive name=radius unit=px value=map($power,0%,100%,20px,120px)`. Use `visibleWhen=mode:advanced` for controls that depend on a choice or boolean. A `require` row validates relationships with `left`, `op`, and `right`, for example `require name=coverage left=$origin.x op=lte right=$radius`. Set `seedScope=asset|source|cast|layer` on the timeline to choose which inputs contribute to random variation. The editor shows resolved bindings and can save an expanded `.gspec` with component uses inlined.
+
 The editor pairs numeric sliders with exact values and lets you restore a parameter group to its defaults. Shift-select layers to set a shared property or change each value by the same amount in one undo step. Moving selected marker-linked cues changes their offsets. Use the shared-marker action to move every cue and pose bound to that marker. Flight landing markers follow the path and host contact.
 
 Load a local PNG, JPEG, or WebP behind the preview and open the frame comparison to inspect nearby poses, including both sides of an active preset comparison. The image stays local to the preview.

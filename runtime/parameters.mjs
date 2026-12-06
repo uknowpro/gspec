@@ -1,10 +1,10 @@
 import { gameParameters } from './game-event.mjs';
 
-export const reference = /^\$([a-z][\w-]*)(?:\.(min|max))?$/i;
+export const reference = /^\$([a-z][\w-]*)(?:\.([a-z][\w-]*))?$/i;
 export const colorValue = /^#[\da-f]{6}$/i;
 const identifier = /^[a-z][\w-]*$/i;
 const number = /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i;
-export const inputTypes = ['number', 'choice', 'boolean', 'color', 'range'];
+export const inputTypes = ['number', 'choice', 'boolean', 'color', 'range', 'vector', 'palette', 'curve'];
 
 const scalar = [0, 0, 0, 0, 0];
 const units = new Map([
@@ -22,6 +22,13 @@ function readNumber(value) {
 
 export function readInputValue(input, raw, strict = true) {
   const type = input.type ?? 'number';
+  if (type === 'curve') return readCurve(raw);
+  if (type === 'palette') {
+    const rawPairs = typeof raw === 'string' ? raw.split('/').map((entry) => entry.split(':')) : raw && typeof raw === 'object' && Object.entries(raw);
+    if (!rawPairs?.length || rawPairs.length > 16 || rawPairs.some(([name, color, extra]) => !identifier.test(name) || !colorValue.test(color) || extra !== undefined)
+        || new Set(rawPairs.map(([name]) => name)).size !== rawPairs.length) throw new RangeError('Expected 1–16 distinct name:#RRGGBB colors separated by /.');
+    return Object.fromEntries(rawPairs);
+  }
   if (type === 'boolean') {
     if (raw === true || raw === 'true') return true;
     if (raw === false || raw === 'false') return false;
@@ -42,35 +49,56 @@ export function readInputValue(input, raw, strict = true) {
     }
     return Math.max(input.min, Math.min(input.max, parsed));
   };
-  if (type === 'range') {
+  if (type === 'range' || type === 'vector') {
     const pair = typeof raw === 'string' ? raw.split(':') : raw;
-    if (!Array.isArray(pair) || pair.length !== 2) throw new RangeError('Expected min:max.');
+    if (!Array.isArray(pair) || pair.length !== 2) throw new RangeError(type === 'range' ? 'Expected min:max.' : 'Expected x:y.');
     const low = numeric(pair[0]);
     const high = numeric(pair[1]);
-    if (low > high) throw new RangeError('The lower bound must be no greater than the upper bound.');
+    if (type === 'range' && low > high) throw new RangeError('The lower bound must be no greater than the upper bound.');
     return [low, high];
   }
   return numeric(raw);
 }
 
-export function declareInput({ type = 'number', default: raw, min, max, unit, choices, label, description, group }) {
-  const numeric = type === 'number' || type === 'range';
+export function readCurve(raw) {
+  const points = typeof raw === 'string' ? raw.split('/').map((entry) => entry.split(':').map(readNumber)) : raw;
+  if (!Array.isArray(points) || points.length < 2 || points.length > 16 || points.some((point, index) => !Array.isArray(point) || point.length !== 2 ||
+    !point.every(Number.isFinite) || point[0] < 0 || point[0] > 1 || point[1] < 0 || point[1] > 4 || index && point[0] <= points[index - 1][0])) {
+    throw new RangeError('Expected 2–16 increasing progress:value points separated by /. Progress is 0–1 and values are 0–4.');
+  }
+  return points.map((point) => [...point]);
+}
+
+export function curveAt(points, progress) {
+  const index = points.findIndex(([at]) => at > progress);
+  if (index < 0) return points.at(-1)[1];
+  if (index === 0) return points[0][1];
+  const [from, a] = points[index - 1];
+  const [to, b] = points[index];
+  return a + (b - a) * (progress - from) / (to - from);
+}
+
+export function declareInput({ type = 'number', default: raw, min, max, unit, choices, label, description, group, visibleWhen }) {
+  const numeric = ['number', 'range', 'vector'].includes(type);
   const low = readNumber(min);
   const high = readNumber(max);
   if (numeric && (!Number.isFinite(low) || !Number.isFinite(high) || low > high)) throw new RangeError('Expected ordered min and max bounds.');
-  if (!numeric && (unit || min !== undefined || max !== undefined)) throw new RangeError('Only numeric and range inputs use a unit or bounds.');
+  if (!numeric && (unit || min !== undefined || max !== undefined)) throw new RangeError('Only numeric, range and vector inputs use a unit or bounds.');
   if (choices && type !== 'choice') throw new RangeError('Only choice inputs use choices.');
   const options = choices?.split(',');
   if (type === 'choice' && (!options || options.length > 24 || options.some((item) => !identifier.test(item)) || new Set(options).size !== options.length)) {
     throw new RangeError('Provide up to 24 distinct choice identifiers.');
   }
+  const visibility = visibleWhen && /^([a-z][\w-]*):([\w-]+)$/i.exec(visibleWhen);
+  if (visibleWhen && !visibility) throw new RangeError('visibleWhen expects input:value.');
   const input = { ...(numeric && { min: low, max: high }), ...(type !== 'number' && { type }), ...(unit && { unit }),
+    ...(visibility && { visibleWhen: { name: visibility[1], value: visibility[2] } }),
     ...(options && { choices: options }), ...(label && { label }), ...(description && { description }), ...(group && { group }) };
   return { ...input, default: readInputValue(input, raw) };
 }
 
 const unitNames = inputUnits.map((unit) => unit.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).sort((a, b) => b.length - a.length).join('|');
-const formulaToken = new RegExp(`\\s*(?:\\$([a-z][\\w]*(?:-[\\w]+)*)(?:\\.(min|max))?|(\\d+(?:\\.\\d+)?)(` + unitNames + `)?|([()+*/-]))`, 'iy');
+const formulaToken = new RegExp(`\\s*(?:\\$([a-z][\\w]*(?:-[\\w]+)*)(?:\\.([a-z][\\w-]*))?|(\\d+(?:\\.\\d+)?)(` + unitNames + `)?|([()+*/-]))`, 'iy');
 const sameDimension = (a, b) => a.every((part, i) => part === b[i]);
 
 function quantity(value, unit) {
@@ -88,6 +116,14 @@ function convert(value, unit) {
 
 function calculate(source, lookup) {
   if (typeof source !== 'string' || source.length > 320) throw new RangeError('Expected a formula with at most 320 characters.');
+  const mapping = /^map\(([^,()]+),([^,()]+),([^,()]+),([^,()]+),([^,()]+)\)$/.exec(source.trim());
+  if (mapping) {
+    const [input, low, high, first, last] = mapping.slice(1).map((part) => calculate(part, lookup));
+    if (!sameDimension(input.dimension, low.dimension) || !sameDimension(input.dimension, high.dimension) ||
+        !sameDimension(first.dimension, last.dimension) || !(high.value > low.value)) throw new RangeError('map expects ascending input bounds and compatible units.');
+    const t = Math.max(0, Math.min(1, (input.value - low.value) / (high.value - low.value)));
+    return { ...first, value: first.value + (last.value - first.value) * t };
+  }
   const tokens = [];
   let index = 0;
   for (const text = source.trim(); index < text.length;) {
@@ -141,19 +177,22 @@ export function resolveParameters(effect, values = {}, scene = {}) {
   const authored = new Map(Object.entries(effect.inputs ?? {}));
   const derived = new Map((effect.derived ?? []).map((entry) => [entry.name, entry]));
   const resolved = new Map();
+  const origin = new Map();
   const visiting = new Set();
   for (const [name, input] of authored) {
     const live = gameParameters.includes(name) && Number.isFinite(scene[name]) ? scene[name] : input.default;
     const fallback = input.type && input.type !== 'number' ? input.default : live;
     // Historical numeric inputs ignore strings supplied to the runtime API.
-    const raw = Object.hasOwn(values, name) && (input.type || Number.isFinite(values[name])) ? values[name] : fallback;
-    try { resolved.set(name, readInputValue(input, raw, false)); }
-    catch { resolved.set(name, readInputValue(input, fallback, false)); }
+    const overridden = Object.hasOwn(values, name) && (input.type || Number.isFinite(values[name]));
+    const raw = overridden ? values[name] : fallback;
+    const baseOrigin = Object.is(fallback, live) && gameParameters.includes(name) && Number.isFinite(scene[name]) ? 'scene' : 'default';
+    try { resolved.set(name, readInputValue(input, raw, false)); origin.set(name, overridden ? 'input' : baseOrigin); }
+    catch { resolved.set(name, readInputValue(input, fallback, false)); origin.set(name, baseOrigin); }
   }
   function lookup(name, edge) {
     const input = authored.get(name) ?? derived.get(name);
     if (!input) throw new RangeError(`Unknown parameter $${name}.`);
-    if (edge && input.type !== 'range') throw new RangeError(`$${name} is not a range.`);
+    if (edge && !['range', 'vector', 'palette'].includes(input.type)) throw new RangeError(`$${name} has no component .${edge}.`);
     if (!edge && input.type === 'range') throw new RangeError(`Select $${name}.min or $${name}.max.`);
     if (!resolved.has(name)) {
       if (visiting.has(name)) throw new RangeError(`Circular formula at $${name}.`);
@@ -164,12 +203,30 @@ export function resolveParameters(effect, values = {}, scene = {}) {
         return quantity(parameter.value, parameter.unit);
       });
       resolved.set(name, convert(result, input.unit));
+      origin.set(name, 'formula');
       visiting.delete(name);
     }
     const value = resolved.get(name);
-    return { value: edge ? value[edge === 'min' ? 0 : 1] : value, unit: input.unit, choices: input.choices };
+    let selected = value;
+    if (edge) {
+      const parts = input.type === 'range' ? ['min', 'max'] : input.type === 'vector' ? ['x', 'y'] : [];
+      const index = parts.indexOf(edge);
+      if (index >= 0) selected = value[index];
+      else if (input.type === 'palette' && Object.hasOwn(value, edge)) selected = value[edge];
+      else throw new RangeError(`Unknown component $${name}.${edge}.`);
+    }
+    return { value: selected, unit: input.unit, choices: input.choices, type: edge ? undefined : input.type };
   }
   for (const name of derived.keys()) lookup(name);
+  for (const { name, left, op, right } of effect.constraints ?? []) {
+    const a = calculate(left, (key, edge) => { const part = lookup(key, edge); return quantity(part.value, part.unit); });
+    const b = calculate(right, (key, edge) => { const part = lookup(key, edge); return quantity(part.value, part.unit); });
+    if (!sameDimension(a.dimension, b.dimension)) throw new RangeError(`Incompatible units in constraint ${name}.`);
+    const passed = { lt: a.value < b.value, lte: a.value <= b.value, eq: a.value === b.value, gte: a.value >= b.value, gt: a.value > b.value }[op];
+    if (!Number.isFinite(a.value) || !Number.isFinite(b.value) || !passed) throw new RangeError(`Constraint ${name} failed: ${left} ${op} ${right}.`);
+  }
+  lookup.trace = () => Object.fromEntries([...resolved].map(([name, value]) => [name, { value, from: origin.get(name),
+    ...(derived.has(name) && { formula: derived.get(name).value }) }]));
   return lookup;
 }
 
@@ -177,4 +234,8 @@ export function convertParameter(parameter, unit) {
   return parameter.unit ? convert(quantity(parameter.value, parameter.unit), unit) : parameter.value;
 }
 
-export const formatInputValue = (value) => Array.isArray(value) ? value.join(':') : String(value);
+export function formatInputValue(value) {
+  if (Array.isArray(value)) return Array.isArray(value[0]) ? value.map((point) => point.join(':')).join('/') : value.join(':');
+  if (value && typeof value === 'object') return Object.entries(value).map((pair) => pair.join(':')).join('/');
+  return String(value);
+}

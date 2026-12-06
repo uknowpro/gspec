@@ -73,9 +73,9 @@ function componentRows(source, part) {
   });
 }
 
-export function parseComposedSpec(source, loadCached) {
+function expand(source, loadCached) {
   const imports = componentImports(source);
-  if (!imports.length) return parseSpec(source);
+  if (!imports.length) return { text: source, blocks: [] };
   const { footer } = readSpecCommands(source);
   const lines = source.split(/\r?\n/);
   const blocks = [];
@@ -94,14 +94,23 @@ export function parseComposedSpec(source, loadCached) {
     }
   }
   lines.splice(footer.number - 1, 0, ...expanded);
+  return { text: lines.join('\n'), blocks };
+}
+
+export function expandedSource(source, loadCached) {
+  return expand(source, loadCached).text;
+}
+
+export function parseComposedSpec(source, loadCached) {
+  const { text, blocks } = expand(source, loadCached);
   let effect;
-  try { effect = parseSpec(lines.join('\n')); }
+  try { effect = parseSpec(text); }
   catch (error) {
     const imported = blocks.find(({ start, end }) => error.line >= start && error.line < end);
     if (imported) throw new SpecError(imported.part.line, imported.part.path + ': ' + error.message);
     throw error;
   }
-  for (const row of [...effect.cues, ...(effect.keyframes ?? []), ...(effect.segments ?? [])]) {
+  for (const row of [...(effect.cues ?? []), ...(effect.keyframes ?? []), ...(effect.segments ?? [])]) {
     const imported = blocks.find(({ start, end }) => row.line >= start && row.line < end);
     if (imported) row.component = imported.part;
   }

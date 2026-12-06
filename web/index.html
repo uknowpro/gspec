@@ -160,6 +160,7 @@
           <div class="header-actions">
             <button class="button subtle compact" id="undo-source" type="button" disabled>되돌리기</button>
             <button class="button subtle compact" id="redo-source" type="button" disabled>다시 실행</button>
+            <button class="button subtle compact" id="save-expanded-source" type="button" hidden>확장 코드 저장</button>
             <button class="button subtle compact" id="reset" type="button">원본 복원</button>
           </div>
         </header>
@@ -265,6 +266,10 @@
           </div>
           <div class="inspector-inputs" id="preview-inputs"></div>
           <output id="preview-input-status" class="input-status" aria-live="polite"></output>
+          <details id="parameter-details" class="advanced-fields" hidden>
+            <summary>파라미터 적용값</summary>
+            <pre id="parameter-values" class="input-status"></pre>
+          </details>
           <form id="game-event-form" class="inspector-settings">
             <label>게임 이벤트 JSON <textarea id="game-event-input" rows="2" placeholder='{"event":"hit","material":"metal","strength":42}'></textarea></label>
             <button class="button subtle compact" type="submit">이벤트 적용</button>

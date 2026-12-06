@@ -7,11 +7,11 @@ import { echoFields } from './spec.mjs';
 const withoutSourceLine = ({ line, component, ...item }) => item;
 const v3Cue = (cue) => ['force', 'fire', 'frost', 'lightning'].includes(cue.audio) || ['ribbon', 'flame', 'smear'].includes(cue.visual)
   || cue.target === 'mask' || ['drive', 'soundStage', 'sampleCrossfade', 'sampleChannels', 'sampleRepeat', 'emission', 'density',
-    'endScale', 'endColor', 'endOpacity', 'swirl', ...echoFields].some((field) => cue[field] != null);
+    'endScale', 'endColor', 'endOpacity', 'swirl', 'opacityCurve', 'sizeCurve', 'gainCurve', ...echoFields].some((field) => cue[field] != null);
 
 export function serializeRuntime(effect, { variant, preset, inputs = {}, scene = {}, spriteClips, spriteFiles, spriteMasks, audioFiles, channels = 'both' } = {}) {
   const equipment = preset === undefined ? undefined : namedPreset(effect, preset);
-  const parameterized = channels !== 'both' || effect.flight || effect.derived?.length || Object.keys(spriteMasks ?? {}).length || Object.values(effect.inputs ?? {}).some(({ type, unit }) => type || unit) ||
+  const parameterized = channels !== 'both' || effect.flight || effect.derived?.length || effect.constraints?.length || effect.timeline.seedScope || Object.keys(spriteMasks ?? {}).length || Object.values(effect.inputs ?? {}).some(({ type, unit }) => type || unit) ||
     effect.roots?.length || effect.phases?.length || effect.motionMarks?.length || effect.motions?.some(({ stride }) => stride) ||
     effect.joints?.some(({ mirrorAnchor }) => mirrorAnchor) || effect.transitions?.some(({ priority, blendTime, enterAt }) => priority || blendTime || enterAt) ||
     effect.cues.some(v3Cue) || effect.variants?.some(({ overrides }) => v3Cue(overrides)) ||
@@ -25,6 +25,7 @@ export function serializeRuntime(effect, { variant, preset, inputs = {}, scene =
       scene, ...(preset && { preset }), ...(channels !== 'both' && { channels }) },
     ...(effect.presets?.length && { presets: effect.presets.map(withoutSourceLine) }),
     ...(effect.derived?.length && { derived: effect.derived.map(withoutSourceLine) }),
+    ...(effect.constraints?.length && { constraints: effect.constraints.map(withoutSourceLine) }),
     ...(effect.flight && { flight: withoutSourceLine(effect.flight) }),
     ...(effect.markers?.length && { markers: effect.markers.map(withoutSourceLine) }),
     ...(effect.motions?.length && { motions: effect.motions.map(withoutSourceLine), poses: effect.poses.map(withoutSourceLine) }),
