@@ -617,12 +617,15 @@ async function measurePreview() {
   canvas.height = terrain.height;
   const context = canvas.getContext('2d', { willReadFrequently: true });
   const sampleCount = 36;
+  const minimumSamples = 6;
+  const targetMilliseconds = 1500;
   try {
     for (const [profile, name] of [['authored', '원본'], ['balanced', '균형'], ['economy', '경량']]) {
       const samples = [];
       let peak = 0;
       let culled = 0;
       drawPreview(canvas, plan, position, 'all', profile);
+      const deadline = performance.now() + targetMilliseconds;
       for (let index = 0; index < sampleCount; index++) {
         if (index % 6 === 0) {
           await new Promise((resolve) => setTimeout(resolve, 0));
@@ -632,15 +635,17 @@ async function measurePreview() {
           }
         }
         const from = performance.now();
-        const { active, culled: excluded = 0 } = drawPreview(canvas, plan, index * end / sampleCount, 'all', profile);
+        const time = (index * 13 % sampleCount) * end / sampleCount;
+        const { active, culled: excluded = 0 } = drawPreview(canvas, plan, time, 'all', profile);
         context.getImageData(0, 0, 1, 1);
         samples.push(performance.now() - from);
         peak = Math.max(peak, active);
         culled += excluded;
+        if (samples.length >= minimumSamples && performance.now() >= deadline) break;
       }
       samples.sort((a, b) => a - b);
       const p95 = samples[Math.ceil(samples.length * 0.95) - 1];
-      measures.push(`${name} p95 ${p95.toFixed(2)}ms · 레이어 최대 ${peak} · 화면 밖 ${culled}`);
+      measures.push(`${name} p95 ${p95.toFixed(2)}ms · ${samples.length}프레임 · 레이어 최대 ${peak} · 화면 밖 평균 ${(culled / samples.length).toFixed(1)}`);
     }
     let bytes = 0;
     for (const { images } of spriteAssets.values()) for (const image of images) bytes += image.width * image.height * 4;

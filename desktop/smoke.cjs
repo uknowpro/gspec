@@ -209,8 +209,8 @@ async function verifyMotion(window) {
         get(id).value = value;
         get(id).dispatchEvent(new Event('change'));
       };
-      const waitFor = async (predicate, name) => {
-        const deadline = performance.now() + 7000;
+      const waitFor = async (predicate, name, timeout = 7000) => {
+        const deadline = performance.now() + timeout;
         while (!predicate()) {
           if (performance.now() > deadline) throw new Error('Motion review timed out: ' + name);
           await new Promise((resolve) => setTimeout(resolve, 35));
