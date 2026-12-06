@@ -7,10 +7,22 @@ A `pack "name"` document defines several separately playable assets in one file.
 | `effect "strike"` | An inline effect with the same commands as a standalone effect file. |
 | `sound "thunder"` | An inline audio timeline that can be used independently from an effect. |
 | `asset "residue"` | A project-relative link to a standalone `.gspec`. Set `path` and optionally `kind = "sound"`. |
+| `texture "glow"` | A standalone RGBA image generated from a linear or radial gradient or seeded, seamless noise. |
+| `sprite "icon"` | A standalone image composed of rectangles, ellipses, and polygons. Includes a pixel pivot and optional nine-slice borders. |
 
 Use distinct asset names inside a pack. Each asset retains its own local cues and duration. The shared runtime can resolve an asset through `compileDocument` and `packAsset` in [pack.mjs](../runtime/pack.mjs).
 
 [Thunder Kit example](../examples/thunder_kit.gspec)
+
+## Generated images
+
+See [Ember Breath Kit](../examples/ember_breath_kit.gspec) for a texture, icon, cast-gauge skin, and synchronized visual and sound effect in the same file. Switch to `blue_ember` to change the shared palette. A texture sets `width`, `height`, and `mode` (`linear`, `radial`, or `noise`). Set `from` and `to` to hex colors, shared color inputs, or named palette entries such as `$palette.ember`. Noise accepts `seed` and `cells`. The maximum image size is 512 × 512.
+
+A sprite defines named `layer` blocks in back-to-front order. Set `shape` to `rect`, `ellipse`, or `polygon`. Rectangles and ellipses take `x`, `y`, `width`, and `height`; rectangles also take `radius`. A polygon takes `points` as quoted `"x,y x,y ..."` pairs. Each layer takes `fill` and may sample a pack `texture`. Set `pivot` as `"x,y"` from the top left and `border` as `"left,top,right,bottom"`. Borders mark a nine-slice skin. Use `sprite=pack-sprites/glow.sprite.json` inside a pack cue to display an authored `glow` image or use the same path on a mask cue to sample it.
+
+Export a single image to get its PNG and `.image.json` sidecar. A bundle puts those files in `images/` and lists them in the pack inventory. Preview and export use the same pixel renderer. The live event planner schedules timed assets, while games can load generated images from the inventory.
+
+In Unity, copy [GSpecImageImporter.cs](../integrations/unity/GSpecImageImporter.cs) to an `Editor` folder and place the PNG and `.image.json` together under `Assets`. Select the descriptor and choose **Assets → GSpec → Configure Generated Image**. In Godot, place both files under `res://` and call `load_asset()` on [gspec_image.gd](../integrations/godot/gspec_image.gd) with the sidecar path. It returns a `Texture2D`, a `Sprite2D`, or a `NinePatchRect` for a bordered sprite.
 
 ## Sequence playback
 

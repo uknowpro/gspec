@@ -3,7 +3,9 @@ import { drawTerrain, ground, tile } from '../runtime/terrain.mjs';
 import { boardPositions } from '../runtime/game-event.mjs';
 
 export const examples = {
+  ember_breath_kit: { title: '불꽃 브레스 애셋 팩', description: '브레스와 효과음, 아이콘, 시전 게이지, 절차적 텍스처를 묶고 색상을 함께 바꿉니다.', scene: 'range', poster: 490 },
   thunder_kit: { title: '광역 번개 팩', description: '경고·낙뢰·천둥을 각각 선택하거나 시퀀스로 재생합니다.', scene: 'range', poster: 360 },
+  flame_breath_spell: { title: '파이어 브레스', description: '짧은 분사와 지속 분사, 좌우 훑기, 잔불을 비교합니다.', scene: 'range', poster: 1310 },
   nested_surge: { title: '중첩 블록 실험실', description: '타이밍·시각·오디오와 입자 설정을 여러 층으로 나눠 작성합니다.', scene: 'range', poster: 603 },
   thunder_domain: { title: '천뢰 폭풍', description: '먹구름에 전하가 모이면 번개가 지형을 연달아 강타합니다.' },
   violet_rift: { title: '잔향의 균열', description: '칼날에 모인 힘을 발동해 바닥을 따라 빛의 균열을 냅니다.' },
@@ -20,7 +22,6 @@ export const examples = {
   element_sound_lab: { title: '충격·불·얼음·번개 효과음', description: '네 가지 효과음에서 첫 타격, 중심 음색, 잔향을 차례로 비교합니다.', poster: 150 },
   guided_fire_arrow: { title: '파이어 애로우', description: '단발·분열·관통·곡사를 프리셋에서 선택합니다.', scene: 'range', poster: 610 },
   frost_spell: { title: '블리자드 주문', description: '즉시 빙결, 이동하는 냉기 전선, 반복 타격을 비교합니다.', scene: 'range', poster: 780 },
-  flame_breath_spell: { title: '파이어 브레스', description: '짧은 분사와 지속 분사, 좌우 훑기, 잔불을 비교합니다.', scene: 'range', poster: 1310 },
   storm_patterns: { title: '낙뢰 패턴', description: '한 지점, 연쇄, 지형 전파, 여러 지점 낙뢰를 선택합니다.', scene: 'mine', poster: 745 },
   snowfall_environment: { title: '환경용 눈보라', description: '눈송이와 지면 눈안개를 잔눈, 돌풍, 화이트아웃으로 비교합니다.', scene: 'weather', poster: 2900 },
   shooter_ricochet: { title: '탄환 반사와 관통', description: '표면 방향에 맞춘 도탄과 관통을 확인합니다.', scene: 'range', poster: 670 },

@@ -12,3 +12,8 @@ contextBridge.exposeInMainWorld('gspecUpdates', {
   },
   open: () => ipcRenderer.send('desktop-update:open'),
 });
+
+contextBridge.exposeInMainWorld('gspecWindowMenu', {
+  items: () => ipcRenderer.invoke('window-menu:items'),
+  open: (id, left, bottom) => ipcRenderer.invoke('window-menu:open', id, left, bottom),
+});

@@ -1,11 +1,12 @@
 import { missingComponentPaths, parseComposedSpec } from './components.mjs';
 import { parseSpec, readSpecCommands, SpecError } from './spec.mjs';
-import { readInputValue } from './parameters.mjs';
+import { readInputValue, resolveParameters } from './parameters.mjs';
 import { sourceRows } from './spec-structure.mjs';
+import { generatedSpriteName, imageAssetKinds, rasterizePackImage, readPackImage } from './pack-images.mjs';
 
 const headerPattern = /^([a-z]+)\s+(?:"([a-z][\w-]*)"|([a-z][\w-]*))\s*\{$/i;
 const assetPath = /^(?:[a-z\d][\w.-]*\/)*[a-z\d][\w.-]*\.gspec$/i;
-const assetTypes = new Set(['effect', 'sound', 'asset']);
+const assetTypes = new Set(['effect', 'sound', 'asset', ...imageAssetKinds]);
 const sharedCommands = new Set(['input', 'derive', 'require']);
 
 export function isPack(source) {
@@ -85,7 +86,7 @@ function readSequence(block, assets, pools) {
     if (play.type !== 'play' || plays.has(name) || plays.size >= 64) throw new SpecError(line, 'Use up to 64 uniquely named play blocks.');
     const fields = packSettings(play.body, ['asset', 'at', 'after', 'on', 'offset', 'stop', 'material', 'gain', 'tune']);
     const { asset, at, after, on, stop, material } = fields;
-    if (!assets.get(asset)?.effect.timeline && !pools.has(asset)) throw new SpecError(line, 'Play needs a known cue-based asset or sound pool.');
+    if (!assets.get(asset)?.effect?.timeline && !pools.has(asset)) throw new SpecError(line, 'Play needs a known cue-based asset or sound pool.');
     if ([at, after, on].filter((value) => value !== undefined).length !== 1) {
       throw new SpecError(line, 'Choose one start rule: at, after, or on.');
     }
@@ -159,12 +160,15 @@ function declarations(source, blocks) {
         throw new SpecError(line, 'Provide a project-relative .gspec path and a kind of effect or sound.');
       }
       assets.set(name, { name, kind, path, line, end });
+    } else if (imageAssetKinds.has(type)) {
+      if (name.length > 64) throw new SpecError(line, 'Image asset names can use up to 64 characters.');
+      assets.set(name, { name, kind: type, line, end, block });
     } else {
       const body = lines.slice(line, end);
       assets.set(name, { name, kind: type, line, end, source: '\n'.repeat(line - 1) + 'effect "' + name + '" {\n' + body.join('\n') });
     }
   }
-  if (!assets.size) throw new SpecError(1, 'A pack needs at least one effect, sound, or linked asset.');
+  if (!assets.size) throw new SpecError(1, 'A pack needs at least one asset.');
   return assets;
 }
 
@@ -226,10 +230,10 @@ function readPackPreset(block, assets, inputs) {
       throw new SpecError(entry.line, 'Override each existing asset at most once.');
     }
     const { inputs: raw, variant } = packSettings(entry.body, ['inputs', 'variant']);
-    if (variant && variant !== 'base' && !asset.effect.variants?.some(({ name }) => name === variant)) {
+    if (variant && (!asset.effect || variant !== 'base' && !asset.effect.variants?.some(({ name }) => name === variant))) {
       throw new SpecError(entry.line, 'Unknown variant on ' + entry.name + ': ' + variant + '.');
     }
-    overrides.set(entry.name, { inputs: presetValues(raw, asset.effect.inputs ?? {}, entry.line), variant });
+    overrides.set(entry.name, { inputs: presetValues(raw, asset.effect ? asset.effect.inputs ?? {} : inputs, entry.line), variant });
   }
   return { name: block.name, inputs: presetValues(settings.inputs, inputs, block.line), overrides };
 }
@@ -239,7 +243,21 @@ export function parsePack(source, read = () => undefined) {
   const { name, blocks } = root;
   const shared = sharedSettings(source, root);
   const assets = declarations(source, blocks);
+  let imageWork = 0;
   for (const asset of assets.values()) {
+    if (asset.block) {
+      const { body } = asset.block;
+      const first = body.findIndex(({ text }) => headerPattern.test(text.trim()));
+      const layers = first < 0 ? [] : namedBlocks(body.slice(first));
+      if (layers.some(({ type }) => type !== 'layer') || asset.kind === 'texture' && layers.length) throw new SpecError(asset.line, 'Only sprites accept layer blocks.');
+      const tags = asset.kind === 'texture' ? ['width', 'height', 'mode', 'from', 'to', 'seed', 'cells'] : ['width', 'height', 'pivot', 'border'];
+      asset.image = readPackImage(asset.block, packSettings(first < 0 ? body : body.slice(0, first), tags),
+        layers.map((layer) => ({ ...layer, fields: packSettings(layer.body, ['shape', 'x', 'y', 'width', 'height', 'radius', 'fill', 'texture', 'points']) })), shared.inputs);
+      imageWork += asset.image.width * asset.image.height * (asset.image.layers?.length ?? 1);
+      if (imageWork > 16_000_000) throw new SpecError(asset.line, 'Generated images exceed the pack pixel budget.');
+      delete asset.block;
+      continue;
+    }
     const text = asset.path ? read(asset.path) : asset.source;
     if (typeof text !== 'string') throw new SpecError(asset.line, 'Pack asset not found: ' + asset.path + '.');
     try {
@@ -254,6 +272,19 @@ export function parsePack(source, read = () => undefined) {
     } catch (error) {
       if (asset.path) throw new SpecError(asset.line, asset.path + ': ' + error.message);
       throw error;
+    }
+  }
+  for (const asset of assets.values()) {
+    for (const { texture } of asset.image?.layers ?? []) {
+      if (texture !== undefined && assets.get(texture)?.kind !== 'texture') throw new SpecError(asset.line, 'Unknown pack texture: ' + texture + '.');
+    }
+    const effect = asset.effect;
+    if (!effect) continue;
+    for (const fields of [...effect.cues ?? [], ...effect.motions ?? [], ...(effect.variants ?? []).map(({ overrides }) => overrides)]) {
+      for (const path of [fields.sprite, fields.maskWith]) {
+        const name = generatedSpriteName(path);
+        if (name && !assets.get(name)?.image) throw new SpecError(asset.line, 'Unknown generated image: ' + name + '.');
+      }
     }
   }
   const sequences = new Map();
@@ -282,6 +313,7 @@ export function packDependencies(source, read = () => undefined) {
   const assets = declarations(source, blocks);
   const paths = new Set();
   for (const asset of assets.values()) {
+    if (asset.block) continue;
     const text = asset.path ? read(asset.path) : asset.source;
     if (typeof text !== 'string') paths.add(asset.path);
     else if (!isPack(text)) for (const path of missingComponentPaths(text, read)) paths.add(path);
@@ -302,9 +334,24 @@ export function resolvePackAsset(pack, name, { preset, inputs, overrides } = {})
   const shared = { ...named?.inputs, ...validateValues(inputs, pack.inputs, asset.line) };
   const specific = named?.overrides.get(name);
   const explicit = overrides?.[name];
-  const settings = { ...Object.fromEntries(Object.entries(shared).filter(([key]) => Object.hasOwn(asset.effect.inputs ?? {}, key))),
+  const definitions = asset.effect ? asset.effect.inputs ?? {} : pack.inputs;
+  const settings = { ...Object.fromEntries(Object.entries(shared).filter(([key]) => Object.hasOwn(definitions, key))),
     ...specific?.inputs, ...explicit?.inputs };
-  return { asset, inputs: validateValues(settings, asset.effect.inputs ?? {}, asset.line), variant: explicit?.variant ?? specific?.variant };
+  return { asset, inputs: validateValues(settings, definitions, asset.line), variant: explicit?.variant ?? specific?.variant };
+}
+
+export function packImageRenderer(pack, settings = {}) {
+  const cache = new Map();
+  return function render(name) {
+    if (cache.has(name)) return cache.get(name);
+    const { asset, inputs } = resolvePackAsset(pack, name, settings);
+    if (!asset.image) throw new RangeError('Choose a texture or sprite asset.');
+    const data = rasterizePackImage(asset.image, resolveParameters({ inputs: pack.inputs }, inputs), render);
+    const { width, height, pivot, border } = asset.image;
+    const result = { ...data, metadata: { version: 1, name, kind: asset.kind, width, height, ...(pivot && { pivot, border }) } };
+    cache.set(name, result);
+    return result;
+  };
 }
 
 export function renamePackAsset(source, before, after) {
@@ -314,11 +361,20 @@ export function renamePackAsset(source, before, after) {
   if (!target || blocks.some(({ type, name }) => [...assetTypes, 'pool', 'sequence'].includes(type) && name === after)) {
     throw new RangeError('Use a unique name for an existing asset.');
   }
+  if (imageAssetKinds.has(target.type) && after.length > 64) throw new RangeError('Image asset names can use up to 64 characters.');
   const lines = source.split(/\r?\n/);
   const renameLabel = ({ line }) => {
     lines[line - 1] = lines[line - 1].replace(/^(\s*[a-z]+\s+)(\"?)[a-z][\w-]*\2(?=\s*\{)/i, (_, prefix, quote) => prefix + quote + after + quote);
   };
   renameLabel(target);
+  if (imageAssetKinds.has(target.type)) for (const block of blocks) {
+    for (const { number } of block.body) {
+      lines[number - 1] = lines[number - 1].replace(/\b((?:sprite|maskWith)\s*=\s*"?pack-sprites\/)([a-z][\w-]*)(\.sprite\.json)\b/gi,
+        (match, prefix, name, suffix) => name === before ? prefix + after + suffix : match);
+      if (block.type === 'sprite') lines[number - 1] = lines[number - 1].replace(/^(\s*texture\s*=\s*)("?)([a-z][\w-]*)\2(\s*(?:(?:\/\/|#).*)?)$/i,
+        (match, prefix, quote, name, tail) => name === before ? prefix + quote + after + quote + tail : match);
+    }
+  }
   for (const block of blocks) {
     if (!['sequence', 'pool', 'preset'].includes(block.type)) continue;
     const first = block.body.findIndex(({ text }) => headerPattern.test(text.trim()));

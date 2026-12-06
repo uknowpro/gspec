@@ -1,4 +1,6 @@
 import { buildPackPreview, packMedia, paintPackPreview } from './pack-preview.mjs';
+import { generatedSpriteName } from '../runtime/pack-images.mjs';
+import { packBrowserImages } from './generated-pack-images.mjs';
 
 const rate = 44100;
 
@@ -13,14 +15,16 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
   const status = get('status');
   const seek = get('seek');
   let pack, preview, player, audioContext, animation;
+  let previewSprites;
   let nextSelection;
   let generation = 0;
   let playing = false;
 
   function paint(time = seek.valueAsNumber) {
     if (!preview) return;
-    paintPackPreview(canvas, preview, time, sprites, layer);
-    get('time').value = Math.round(time) + ' / ' + preview.duration + ' ms';
+    paintPackPreview(canvas, preview, time, previewSprites, layer);
+    const image = preview.image?.metadata;
+    get('time').value = image ? image.width + ' × ' + image.height + ' px' : Math.round(time) + ' / ' + preview.duration + ' ms';
   }
 
   function stop() {
@@ -55,6 +59,8 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     for (const [label, type, values] of [
       ['이펙트', 'asset', [...pack.assets.values()].filter(({ kind }) => kind === 'effect')],
       ['사운드', 'asset', [...pack.assets.values()].filter(({ kind }) => kind === 'sound')],
+      ['텍스처', 'asset', [...pack.assets.values()].filter(({ kind }) => kind === 'texture')],
+      ['스프라이트', 'asset', [...pack.assets.values()].filter(({ kind }) => kind === 'sprite')],
       ['시퀀스', 'sequence', [...pack.sequences.values()]],
     ]) {
       const group = document.createElement('optgroup');
@@ -83,7 +89,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       const assets = type === 'sequence' ? [...pack.assets.values()] : [pack.assets.get(name)];
       const paths = packMedia(assets);
       const results = await Promise.allSettled([
-        ...[...paths.sprites].filter((path) => !sprites.has(path)).map(async (path) => {
+        ...[...paths.sprites].filter((path) => !generatedSpriteName(path) && !sprites.has(path)).map(async (path) => {
           const data = await loadSprite(path);
           if (current === generation) sprites.set(path, data);
           else for (const image of data.images) image.close();
@@ -94,10 +100,13 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
         }),
       ]);
       if (current !== generation) return;
-      preview = buildPackPreview(pack, { type, name }, requestSettings(), { sprites, audio, masks });
+      const settings = requestSettings();
+      const images = packBrowserImages(pack, settings);
+      previewSprites = images.sprites(paths.sprites, sprites);
+      preview = buildPackPreview(pack, { type, name }, settings, { sprites: previewSprites, audio, masks, images });
       seek.max = preview.duration;
       seek.value = 0;
-      get('play').disabled = false;
+      get('play').disabled = seek.disabled = Boolean(preview.image);
       get('export').disabled = !exportSelection;
       get('bundle').disabled = !exportSelection;
       const table = get('markers');
@@ -113,7 +122,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       }));
       get('trace').value = (preview.sequence?.parameterBindings ?? preview.plan?.parameterBindings ?? [])
         .map((entry) => [entry.step ?? entry.cue, entry.field, entry.input, '=', String(entry.value)].join(' ')).join('\n');
-      status.value = results.some(({ status }) => status === 'rejected') ? '일부 미디어 파일을 열지 못했습니다.' : name + ' · ' + preview.duration + 'ms';
+      status.value = results.some(({ status }) => status === 'rejected') ? '일부 미디어 파일을 열지 못했습니다.' : preview.image ? name + ' · PNG' : name + ' · ' + preview.duration + 'ms';
       paint();
     } catch (error) {
       if (current === generation) status.value = error.message;
@@ -150,7 +159,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
   seek.addEventListener('input', () => { stop(); paint(); });
   get('play').addEventListener('click', async () => {
     if (playing) { stop(); return; }
-    if (!preview) return;
+    if (!preview || preview.image) return;
     const current = generation;
     let from = seek.valueAsNumber;
     if (from >= preview.duration) from = 0;
@@ -202,6 +211,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       generation++;
       stop();
       preview = undefined;
+      previewSprites = undefined;
       pack = undefined;
       picker.replaceChildren();
       for (const data of sprites.values()) for (const image of data.images) image.close();

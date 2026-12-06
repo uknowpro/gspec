@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, nativeTheme, shell } = require('electron');
 const { resolve, join } = require('node:path');
 const { mkdirSync, readFileSync, writeFileSync, renameSync } = require('node:fs');
 const { startBackend } = require('./backend.cjs');
@@ -23,6 +23,7 @@ if (installProbe) {
 const batchArgument = process.argv.indexOf('--batch-export');
 const batch = batchArgument >= 0;
 const windowsUpdates = app.isPackaged && process.platform === 'win32' && process.arch === 'x64' && !smoke && !batch;
+const windowChrome = { color: '#14141f', symbolColor: '#ecebf5', height: 32 };
 let backend;
 let editor;
 let switching = false;
@@ -217,14 +218,14 @@ async function canUpdate(window) {
 function applicationMenu() {
   return Menu.buildFromTemplate([
     ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
-    { label: 'File', submenu: [
+    { id: 'file', label: 'File', submenu: [
       { label: 'Open Project…', accelerator: 'CmdOrCtrl+O', click: openProject },
       { type: 'separator' }, { role: 'close' },
     ] },
-    { role: 'editMenu' },
-    { role: 'viewMenu', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'togglefullscreen' }] },
+    { id: 'edit', role: 'editMenu' },
+    { id: 'view', role: 'viewMenu', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'togglefullscreen' }] },
     ...(windowsUpdates ? [
-      { label: 'Help', submenu: [
+      { id: 'help', label: 'Help', submenu: [
         { label: 'Check for Updates…', click: () => checkForUpdate() },
         { label: 'Automatically Check for Updates', type: 'checkbox', checked: updatePreferences.autoCheck, click(item) {
           updatePreferences.autoCheck = item.checked;
@@ -242,6 +243,25 @@ function applicationMenu() {
   ]);
 }
 
+function configureWindowMenu() {
+  const menu = applicationMenu();
+  Menu.setApplicationMenu(menu);
+  ipcMain.handle('window-menu:items', (event) => editorSender(event) && editor.customChrome
+    ? menu.items.map(({ id, label }) => ({ id, label })) : []);
+  ipcMain.handle('window-menu:open', (event, id, left, bottom) => {
+    if (!editorSender(event) || !editor.customChrome || typeof id !== 'string' || !Number.isFinite(left) || !Number.isFinite(bottom)) return;
+    const submenu = menu.getMenuItemById(id)?.submenu;
+    if (!submenu) return;
+    const window = editor;
+    const zoom = window.webContents.getZoomFactor();
+    const [width, height] = window.getContentSize();
+    const x = Math.round(left * zoom);
+    const y = Math.round(bottom * zoom);
+    if (x < 0 || x >= width || y < 0 || y >= height) return;
+    return new Promise((resolve) => submenu.popup({ window, x, y, callback: resolve }));
+  });
+}
+
 async function showEditor(directory) {
   if (switching) return;
   switching = true;
@@ -250,11 +270,16 @@ async function showEditor(directory) {
     replacement = await startBackend(backendPath(), directory);
     pendingOrigin = replacement.origin;
     if (!editor) {
+      const customChrome = process.platform === 'win32' && !batch && !installProbe && !nativeTheme.shouldUseHighContrastColors;
+      if (customChrome) nativeTheme.themeSource = 'dark';
       editor = new BrowserWindow({
         title: 'GSpec', width: 1330, height: 880, minWidth: 430, minHeight: 480, show: !smoke && !batch,
         backgroundColor: '#101018',
+        ...(customChrome ? { titleBarStyle: 'hidden', titleBarOverlay: windowChrome } : {}),
         webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, preload: join(__dirname, 'preload.cjs') },
       });
+      editor.customChrome = customChrome;
+      if (customChrome) editor.setMenuBarVisibility(false);
       editor.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
       editor.webContents.on('will-navigate', (event, destination) => {
         if (![backend?.origin, pendingOrigin].includes(new URL(destination).origin)) event.preventDefault();
@@ -300,6 +325,7 @@ app.whenReady().then(async () => {
   if (!primaryInstance) return;
   ipcMain.handle('desktop-update:status', (event) => windowsUpdates && editorSender(event) ? updateStatus() : null);
   if (batch) {
+    ipcMain.handle('window-menu:items', () => []);
     const plan = await readBatch(process.argv[batchArgument + 1]);
     await showEditor(plan.project);
     const exitCode = await exportBatch(editor, plan.jobs);
@@ -312,7 +338,7 @@ app.whenReady().then(async () => {
     availableUpdate = savedRelease(updatePreferences.release, app.getVersion());
     ipcMain.on('desktop-update:open', (event) => { if (editorSender(event)) void presentUpdate(); });
   }
-  Menu.setApplicationMenu(applicationMenu());
+  configureWindowMenu();
   setupPreferences();
   const requestedProject = installProbe ? undefined : process.env.GSPEC_PROJECT;
   const restored = (!smoke || sessionSmoke) && !requestedProject ? restoreProject(app.getPath('userData')) : undefined;

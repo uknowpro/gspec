@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { compileDocument, isPack, packAsset, packDependencies, parsePack, renamePackAsset, resolvePackAsset } from '../runtime/pack.mjs';
+import { compileDocument, isPack, packAsset, packDependencies, packImageRenderer, parsePack, renamePackAsset, resolvePackAsset } from '../runtime/pack.mjs';
 import { planTimeline } from '../runtime/timeline.mjs';
 import { planPackSequence } from '../runtime/pack-runtime.mjs';
 import { choosePackSound, mixPackSequence, sequenceAudioPlan } from '../runtime/pack-audio.mjs';
@@ -11,6 +11,7 @@ import { planEngineEvent, planEngineJSON } from '../runtime/engine-plan.mjs';
 const sample = await readFile(new URL('../examples/thunder_kit.gspec', import.meta.url), 'utf8');
 const residue = await readFile(new URL('../examples/part_tail_embers.gspec', import.meta.url), 'utf8');
 const read = (path) => path === 'examples/part_tail_embers.gspec' ? residue : undefined;
+const images = await readFile(new URL('../examples/ember_breath_kit.gspec', import.meta.url), 'utf8');
 
 test('a pack compiles inline and linked assets into independent effect plans', () => {
   assert.ok(isPack(sample));
@@ -125,4 +126,36 @@ test('serialized packs expose isolated assets and live sequences to engine calle
   assert.ok(planned.markers.some(({ name }) => name === 'strike.contact'));
   assert.ok(planned.events.some(({ asset, timeMs }) => asset === 'residue' && timeMs === 370));
   assert.ok(planned.events.every(({ timeMs, durationMs }) => timeMs + durationMs <= 440));
+});
+
+test('image packs render repeatable source images and share a palette with timed effects', () => {
+  assert.deepEqual(packDependencies(images), []);
+  const pack = parsePack(images);
+  const defaults = packImageRenderer(pack);
+  const blue = packImageRenderer(pack, { preset: 'blue_ember' });
+  const icon = blue('breath_icon');
+  assert.deepEqual(icon.metadata.pivot, { x: 24, y: 24 });
+  assert.deepEqual([...icon.pixels.slice(0, 4)], [0, 0, 0, 0]);
+  assert.notDeepEqual(icon.pixels, defaults('breath_icon').pixels);
+  assert.deepEqual(icon.pixels, packImageRenderer(pack, { preset: 'blue_ember' })('breath_icon').pixels);
+  const noise = defaults('cinder_noise');
+  for (let y = 0; y < noise.height; y++) {
+    const start = y * noise.width * 4;
+    assert.deepEqual(noise.pixels.subarray(start, start + 4), noise.pixels.subarray(start + (noise.width - 1) * 4, start + noise.width * 4));
+  }
+  assert.deepEqual(blue('cast_gauge').metadata.border, { left: 7, top: 6, right: 7, bottom: 6 });
+  const cast = planPackSequence(pack, 'cast', { preset: 'blue_ember' });
+  assert.ok(cast.instances[0].plan.events.some(({ name, color }) => name === 'jet' && color === '#73CBFF'));
+  assert.equal(cast.instances[1].at, 200);
+});
+
+test('generated image dependencies follow renames and static images cannot play as cues', () => {
+  const renamed = renamePackAsset(images, 'flame_mask', 'heat_texture');
+  const pack = parsePack(renamed);
+  assert.ok(pack.assets.get('breath_icon').image.layers.some(({ texture }) => texture === 'heat_texture'));
+  assert.ok(pack.assets.get('breath').effect.cues.some(({ sprite }) => sprite === 'pack-sprites/heat_texture.sprite.json'));
+  assert.throws(() => parsePack(images.replace('asset = breath', 'asset = breath_icon')), /cue-based asset/);
+  assert.throws(() => parsePack(images.replace('texture = cinder_noise', 'texture = breath_icon')), /Unknown pack texture/);
+  assert.throws(() => parsePack(images.replace('pack-sprites/flame_mask', 'pack-sprites/missing')), /Unknown generated image/);
+  assert.throws(() => parsePack(images.replace('7,6,7,6', '7,8,7,8')), /nonempty center/);
 });

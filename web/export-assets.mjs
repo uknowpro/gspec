@@ -172,7 +172,7 @@ export function zipFiles(files) {
   return new Blob([...local, ...directory, end.buffer], { type: 'application/zip' });
 }
 
-function asPNG(canvas) {
+export function asPNG(canvas) {
   return new Promise((resolve, reject) => canvas.toBlob((blob) => {
     if (blob) resolve(blob.arrayBuffer());
     else reject(new Error('PNG 파일을 생성할 수 없습니다.'));

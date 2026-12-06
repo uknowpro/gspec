@@ -3,7 +3,7 @@ import { serializeRuntime } from './runtime.mjs';
 export function serializeRuntimePack(pack, makePayload = ({ effect }) => serializeRuntime(effect)) {
   return {
     version: 1, kind: 'gspec-pack', name: pack.name, inputs: pack.inputs, buses: pack.buses,
-    assets: Object.fromEntries([...pack.assets].filter(([, { effect }]) => effect.timeline)
+    assets: Object.fromEntries([...pack.assets].filter(([, { effect }]) => effect?.timeline)
       .map(([name, asset]) => [name, { kind: asset.kind, payload: makePayload(asset) }])),
     sequences: Object.fromEntries(pack.sequences),
     pools: Object.fromEntries(pack.pools),

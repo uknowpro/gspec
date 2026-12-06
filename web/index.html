@@ -8,9 +8,11 @@
   <link rel="stylesheet" href="/web/styles.css">
   <script src="/web/app.mjs" type="module"></script>
   <script src="/web/desktop-updates.mjs" type="module"></script>
+  <script src="/web/window-menu.mjs" type="module"></script>
 </head>
 <body>
   <header class="topbar">
+    <nav class="window-menu" id="window-menu" aria-label="앱 메뉴" hidden></nav>
     <div class="topbar-inner">
       <a class="brand" href="/" aria-label="GSpec 홈"><span class="brand-mark" aria-hidden="true"></span>GSpec</a>
       <span class="topbar-divider" aria-hidden="true"></span>

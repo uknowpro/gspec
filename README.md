@@ -43,12 +43,14 @@ Windows desktop checks for stable updates at startup, at most once per day. **He
 | `key`, `impact`, `variant`, `preset` | Animate layers, time impacts, and reuse named settings. |
 | `pulse`, `sound`, `cinematic`, `storm` | Author terrain pulses and cinematic area effects. |
 | `pack`, `effect`, `sound`, `sequence`, `pool` | Group reusable assets and trigger them with markers, game events, and material-specific sound choices. |
+| `texture`, `sprite` | Generate standalone textures, icons, and nine-slice skins in a pack. |
 
 ## Cue-based examples
 
 The editor includes the files in [examples/](examples/).
 
 - [Thunder Kit](examples/thunder_kit.gspec) uses a visual and sound pack with independent asset previews, sequences, and presets. [Pack authoring and engine playback](docs/packs.md)
+- [Ember Breath Kit](examples/ember_breath_kit.gspec) shares a palette across a flame effect, textures, an icon, and a cast-gauge skin. [Generated images](docs/packs.md#generated-images)
 - The spell presets cover [Fire Arrow](examples/guided_fire_arrow.gspec), [Fireball](examples/guided_fireball.gspec), [Blizzard](examples/frost_spell.gspec), [Fire Breath](examples/flame_breath_spell.gspec), and [Lightning](examples/storm_patterns.gspec).
 - Visual-only templates include [Snowfall](examples/snowfall_environment.gspec), [Ricochet](examples/shooter_ricochet.gspec), [Platform Contacts](examples/platform_contacts.gspec), and [Reward Reveal](examples/reward_reveal.gspec).
 - [Element Sound Lab](examples/element_sound_lab.gspec) compares staged force, fire, frost, and lightning recipes and exports them to WAV.

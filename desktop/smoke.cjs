@@ -39,6 +39,26 @@ async function verifyEditor(window) {
         input.dispatchEvent(new Event('change'));
       };
       await waitFor(() => !get('play').disabled && !get('project-controls').hidden, 'opening the editor');
+      const nativeMenus = await window.gspecWindowMenu.items();
+      if (nativeMenus.length) {
+        await waitFor(() => !get('window-menu').hidden, 'showing the themed window menu');
+        if (!window.navigator.windowControlsOverlay ||
+          get('window-menu').querySelectorAll('button').length !== nativeMenus.length ||
+          getComputedStyle(get('window-menu')).appRegion !== 'drag') {
+          throw new Error('The themed title bar should keep the native controls and menus.');
+        }
+      }
+      if (!get('example-picker').querySelector('option[value="flame_breath_spell"]')) {
+        throw new Error('Fire Breath is missing from the first page of examples.');
+      }
+      select('example-category', 'breath');
+      select('example-picker', 'flame_breath_spell');
+      await waitFor(() => get('filename').textContent === 'flame_breath_spell.gspec' && !get('play').disabled, 'opening Fire Breath');
+      select('preset-picker', 'sweeping_breath');
+      if (get('preset-picker').value !== 'sweeping_breath' || get('variant-picker').value !== 'sweeping') {
+        throw new Error('The Fire Breath sweep preset was not applied.');
+      }
+      select('example-category', '');
       if (get('go-to-error').getClientRects().length) throw new Error('Successful compile exposes the error shortcut.');
       if (get('project-files').querySelector('option[value="crlf.gspec"]')) {
         select('project-files', 'crlf.gspec');

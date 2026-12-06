@@ -1,0 +1,130 @@
+gspec 1
+
+pack "ember_breath_kit" {
+  input "palette" {
+    type = palette
+    default = ember:#FF7840/core:#FFE4AD
+  }
+
+  texture "flame_mask" {
+    width = 96
+    height = 48
+    mode = radial
+    from = $palette.ember
+    to = #FFFFFF00
+  }
+
+  texture "cinder_noise" {
+    width = 48
+    height = 48
+    mode = noise
+    from = #252130
+    to = #64403B
+    seed = 91
+    cells = 7
+  }
+
+  sprite "breath_icon" {
+    width = 48
+    height = 48
+    pivot = "24,24"
+    layer "rim" {
+      shape = rect
+      x = 1
+      y = 1
+      width = 46
+      height = 46
+      radius = 8
+      fill = $palette.ember
+    }
+    layer "background" {
+      shape = rect
+      x = 3
+      y = 3
+      width = 42
+      height = 42
+      radius = 7
+      texture = cinder_noise
+    }
+    layer "halo" {
+      shape = ellipse
+      x = 2
+      y = 2
+      width = 44
+      height = 44
+      texture = flame_mask
+      fill = #FFFFFF70
+    }
+    layer "flame" {
+      shape = polygon
+      points = "8,33 16,25 11,26 21,17 20,23 34,8 32,17 39,13 36,22 41,19 37,29 27,36 17,38"
+      fill = $palette.ember
+    }
+    layer "core" {
+      shape = polygon
+      points = "12,33 23,25 22,28 34,21 29,30 20,34"
+      fill = $palette.core
+    }
+  }
+
+  sprite "cast_gauge" {
+    width = 72
+    height = 16
+    pivot = "36,8"
+    border = "7,6,7,6"
+    layer "edge" {
+      shape = rect
+      radius = 6
+      fill = $palette.ember
+    }
+    layer "inner" {
+      shape = rect
+      x = 2
+      y = 2
+      width = 68
+      height = 12
+      radius = 4
+      fill = #211923
+    }
+    layer "highlight" {
+      shape = rect
+      x = 7
+      y = 3
+      width = 58
+      height = 2
+      radius = 1
+      fill = #FFF5D85A
+    }
+  }
+
+  effect "breath" {
+    timeline length=1600ms seed=91
+    marker name=ignite at=200ms
+    cue name=charge at=35ms visual=glow color=$palette.ember size=20px lifetime=250ms
+    cue name=heat at=0ms sync=@ignite visual=sprite sprite=pack-sprites/flame_mask.sprite.json offsetX=62px size=126px lifetime=750ms blend=screen
+    cue name=jet at=0ms sync=@ignite visual=flame direction=-8deg breathSweep=16deg flameLength=136px flameWidth=23px color=$palette.ember coreColor=$palette.core lifetime=700ms
+    cue name=embers at=0ms sync=@ignite visual=particles shape=streak count=26 every=21ms color=$palette.ember speedMin=78px/s speedMax=280px/s cone=22deg size=31px lifetime=460ms
+  }
+
+  sound "whoosh" {
+    timeline length=1400ms seed=91
+    cue name=ignition at=0ms audio=fire gain=43% lifetime=410ms
+    cue name=jet at=80ms audio=fire gain=31% lifetime=940ms
+  }
+
+  sequence "cast" {
+    length = 1750ms
+    play "plume" {
+      asset = breath
+      at = 0ms
+    }
+    play "sound" {
+      asset = whoosh
+      after = plume.ignite
+    }
+  }
+
+  preset "blue_ember" {
+    inputs = palette:ember:#73CBFF/core:#DEFAFF
+  }
+}

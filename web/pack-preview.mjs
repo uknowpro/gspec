@@ -5,7 +5,7 @@ import { resolvePackAsset } from '../runtime/pack.mjs';
 import { planRuntime, runtimeMarkers, serializeRuntime } from '../runtime/runtime.mjs';
 import { drawCueEffects } from '../runtime/visuals.mjs';
 
-export function buildPackPreview(pack, selection, settings, { scene, sprites, audio, masks, preparePayload }) {
+export function buildPackPreview(pack, selection, settings, { scene, sprites, audio, masks, preparePayload, images }) {
   const makePayload = preparePayload ?? (({ effect, kind }) => {
     return serializeRuntime(effect, { scene, spriteClips: Object.fromEntries([...sprites].map(([name, item]) => [name, item.clip])),
       spriteMasks: masks(effect, sprites), channels: kind === 'sound' ? 'audio' : 'both' });
@@ -16,6 +16,7 @@ export function buildPackPreview(pack, selection, settings, { scene, sprites, au
       mix: (rate, options) => mixPackSequence(sequence, rate, audio, options) };
   }
   const { asset, inputs, variant } = resolvePackAsset(pack, selection.name, settings);
+  if (asset.image) return { image: images.image(asset.name), markers: [], duration: 0 };
   if (!asset.effect.timeline) throw new RangeError('Open this legacy effect in the standalone preview.');
   const payload = makePayload(asset);
   const plan = planRuntime(payload, { scene, inputs, variant, event: settings.event });
@@ -24,6 +25,16 @@ export function buildPackPreview(pack, selection, settings, { scene, sprites, au
 }
 
 export function paintPackPreview(canvas, preview, time, sprites, layer) {
+  if (preview.image) {
+    const context = canvas.getContext('2d');
+    const source = preview.image.canvas;
+    const scale = Math.min(canvas.width / source.width, canvas.height / source.height);
+    const width = Math.max(1, Math.floor(source.width * scale)), height = Math.max(1, Math.floor(source.height * scale));
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    context.imageSmoothingEnabled = false;
+    context.drawImage(source, Math.floor((canvas.width - width) / 2), Math.floor((canvas.height - height) / 2), width, height);
+    return;
+  }
   if (preview.plan) return drawCueEffects(canvas, preview.plan, time, { transparent: true, sprites, shake: false });
   const context = canvas.getContext('2d');
   context.clearRect(0, 0, canvas.width, canvas.height);
@@ -40,6 +51,7 @@ export function packMedia(assets) {
   const sprites = new Set();
   const audio = new Set();
   for (const { effect } of assets) {
+    if (!effect) continue;
     const fields = [...(effect.cues ?? []), ...(effect.motions ?? []), ...(effect.variants ?? []).map(({ overrides }) => overrides)];
     for (const { sprite, maskWith, sample, sampleSet, farSample } of fields) {
       for (const path of [sprite, maskWith].filter(Boolean)) sprites.add(path);

@@ -34,6 +34,7 @@ import { isPack, packDependencies, parsePack, renamePackAsset } from '../runtime
 import { packEditor } from './pack-editor.mjs';
 import { packMedia } from './pack-preview.mjs';
 import { preparePackExport } from './pack-export.mjs';
+import { generatedSpriteName } from '../runtime/pack-images.mjs';
 
 const get = (id) => document.getElementById(id);
 const batchMode = new URLSearchParams(window.location.search).get('batch') === '1';
@@ -78,9 +79,10 @@ const builtInComponents = [
   ['part_lightning_arc', '전격과 저음 울림', 'sound impact lightning 효과음'],
 ];
 const sampleGroups = {
-  pack: ['멀티 자산', ['thunder_kit']],
+  pack: ['멀티 자산', ['ember_breath_kit', 'thunder_kit']],
   impact: ['충돌', ['ground_impact', 'projectile_lab', 'material_lab', 'counter_step', 'mine_resonance', 'load_test']],
   projectile: ['투사체', ['prism_repeater', 'flight_response_lab', 'guided_fireball', 'guided_fire_arrow', 'projectile_lab', 'range_patterns', 'shooter_ricochet']],
+  breath: ['브레스', ['flame_breath_spell', 'ember_breath_kit', 'fieldcraft_lab']],
   area: ['광역', ['aurora_bastion', 'fieldcraft_lab', 'frost_spell', 'flame_breath_spell', 'storm_patterns', 'pressure_front', 'thunder_domain', 'violet_rift', 'arc_circuit', 'crowd_pulse', 'mine_resonance']],
   environment: ['환경', ['dusk_rainline', 'snowfall_environment', 'after_the_rain', 'load_test', 'window_hours']],
   interface: ['UI 피드백', ['soft_ui_sound', 'reward_reveal', 'puzzle_chain', 'screen_alert', 'board_feedback', 'window_hours']],
@@ -207,13 +209,13 @@ async function loadPackAudio(path) {
 async function savePackExport(pack, selection, settings, loaded = {}, options = {}) {
   const assets = selection.type === 'asset' ? [pack.assets.get(selection.name)] : [...pack.assets.values()];
   if (assets.some((asset) => !asset)) throw new RangeError('Unknown asset: ' + selection.name);
-  const paths = packMedia(assets.filter(({ effect }) => effect.timeline));
+  const paths = packMedia(assets.filter(({ effect }) => effect?.timeline));
   const selectedSprites = new Map(loaded.sprites);
   const selectedAudio = new Map(loaded.audio);
   const transient = [];
   try {
     const results = await Promise.allSettled([
-      ...[...paths.sprites].filter((path) => !selectedSprites.has(path)).map(async (path) => {
+      ...[...paths.sprites].filter((path) => !generatedSpriteName(path) && !selectedSprites.has(path)).map(async (path) => {
         const sprite = await loadPackSprite(path);
         selectedSprites.set(path, sprite);
         transient.push(sprite);

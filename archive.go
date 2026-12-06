@@ -89,7 +89,11 @@ func checkArchive(archive *zip.Reader, requireAssets bool) (archiveReport, error
 				Version   int
 				Kind      string
 				Inventory []struct{ Files []string }
-				Assets    map[string]struct {
+				Images    map[string]struct {
+					File, Descriptor, Kind string
+					Width, Height          int
+				}
+				Assets map[string]struct {
 					Payload struct {
 						SpriteFiles map[string][]string
 						AudioFiles  map[string]string
@@ -121,6 +125,33 @@ func checkArchive(archive *zip.Reader, requireAssets bool) (archiveReport, error
 					if entries[file] == nil {
 						return report, fmt.Errorf("pack sample is missing: %q", file)
 					}
+				}
+			}
+			for _, asset := range pack.Images {
+				entry := entries[asset.File]
+				if entry == nil || !strings.HasSuffix(asset.File, ".png") || !strings.HasSuffix(asset.Descriptor, ".image.json") ||
+					(asset.Kind != "texture" && asset.Kind != "sprite") || asset.Width < 1 || asset.Width > 512 || asset.Height < 1 || asset.Height > 512 {
+					return report, fmt.Errorf("invalid generated image %q", asset.File)
+				}
+				var descriptor struct {
+					Version, Width, Height int
+					File, Kind             string
+				}
+				if err := readJSON(asset.Descriptor, &descriptor); err != nil {
+					return report, err
+				}
+				if descriptor.Version != 1 || descriptor.Width != asset.Width || descriptor.Height != asset.Height || descriptor.Kind != asset.Kind ||
+					path.Base(descriptor.File) != descriptor.File || path.Join(path.Dir(asset.Descriptor), descriptor.File) != asset.File {
+					return report, fmt.Errorf("generated image descriptor differs from manifest: %q", asset.Descriptor)
+				}
+				reader, err := entry.Open()
+				if err != nil {
+					return report, err
+				}
+				dimensions, err := png.DecodeConfig(reader)
+				reader.Close()
+				if err != nil || dimensions.Width != asset.Width || dimensions.Height != asset.Height {
+					return report, fmt.Errorf("PNG dimensions differ from manifest for %q", asset.File)
 				}
 			}
 			assets++

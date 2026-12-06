@@ -3,6 +3,8 @@ import { serializeRuntimePack } from '../runtime/pack-payload.mjs';
 import { serializeRuntime } from '../runtime/runtime.mjs';
 import { buildFingerprint, effectFiles, layoutFrames, zipFiles } from './export-assets.mjs';
 import { buildPackPreview, packMedia, paintPackPreview } from './pack-preview.mjs';
+import { packBrowserImages } from './generated-pack-images.mjs';
+import { generatedSpriteName } from '../runtime/pack-images.mjs';
 
 const encoder = new TextEncoder();
 const rate = 44100;
@@ -11,7 +13,7 @@ function base64Bytes(data) {
   return Uint8Array.from(atob(data), (value) => value.charCodeAt(0));
 }
 
-async function mediaIndex(assets, { sprites, audio, masks }, scene) {
+async function mediaIndex(assets, { sprites, audio, masks }, scene, imageFiles) {
   const files = new Map();
   async function intern(bytes, ext) {
     const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((byte) => byte.toString(16).padStart(2, '0')).join('');
@@ -24,9 +26,10 @@ async function mediaIndex(assets, { sprites, audio, masks }, scene) {
   const audioPathsToFiles = new Map();
   for (const path of spritePaths) {
     const sprite = sprites.get(path);
-    if (!sprite?.raw) throw new Error('Missing pack sprite: ' + path);
+    if (!sprite?.raw && !sprite?.bytes) throw new Error('Missing pack sprite: ' + path);
     const pages = [];
-    for (const data of sprite.raw) pages.push(await intern(base64Bytes(data), 'png'));
+    if (sprite.bytes) pages.push(imageFiles.get(generatedSpriteName(path)) ?? await intern(await sprite.bytes(), 'png'));
+    else for (const data of sprite.raw) pages.push(await intern(base64Bytes(data), 'png'));
     spritePathsToFiles.set(path, pages);
   }
   for (const path of samplePaths) {
@@ -55,23 +58,42 @@ export async function preparePackExport(pack, selection, settings, resources, op
   const { scene } = settings;
   const group = selection.type === 'asset' ? [pack.assets.get(selection.name)] : [...pack.assets.values()];
   if (group.some((asset) => !asset)) throw new RangeError('Unknown asset: ' + selection.name);
-  const supported = group.filter(({ effect }) => effect.timeline);
-  if (!supported.length) throw new RangeError('Export a cue-based pack asset.');
-  const media = await mediaIndex(supported, resources, scene);
-  const payloads = new Map(supported.map((asset) => [asset.name, media.payload(asset)]));
+  const timed = group.filter(({ effect }) => effect?.timeline);
+  const staticAssets = selection.type === 'sequence' ? [] : group.filter(({ image }) => image);
+  if (!timed.length && !staticAssets.length) throw new RangeError('Export a cue-based asset, texture, or sprite.');
+  const images = packBrowserImages(pack, settings);
+  const imageFiles = new Map();
+  const staticFiles = [];
+  const staticInventory = [];
+  const descriptors = {};
+  for (const asset of staticAssets) {
+    const image = images.image(asset.name);
+    const prefix = selection.type === 'bundle' ? 'images/' : '';
+    const file = asset.name + '.png';
+    const descriptor = prefix + asset.name + '.image.json';
+    const png = prefix + file;
+    imageFiles.set(asset.name, png);
+    staticFiles.push({ name: png, bytes: await image.bytes() },
+      { name: descriptor, bytes: encoder.encode(JSON.stringify({ ...image.metadata, file }, null, 2)) });
+    staticInventory.push({ type: 'asset', name: asset.name, files: [png, descriptor] });
+    descriptors[asset.name] = { ...image.metadata, file: png, descriptor };
+  }
+  resources = { ...resources, images, sprites: images.sprites(packMedia(timed).sprites, resources.sprites) };
+  const media = await mediaIndex(timed, resources, scene, imageFiles);
+  const payloads = new Map(timed.map((asset) => [asset.name, media.payload(asset)]));
   const scope = selection.type === 'asset' ? { ...pack, assets: new Map([[selection.name, group[0]]]), sequences: new Map(), pools: new Map() } : pack;
-  const manifest = serializeRuntimePack(scope, ({ name }) => payloads.get(name));
+  const manifest = { ...serializeRuntimePack(scope, ({ name }) => payloads.get(name)), ...(staticAssets.length && { images: descriptors }) };
   const fingerprint = incremental ? await buildFingerprint({ manifest, selection, settings, width, height, fps, wavFormat, stems,
-    renderer: options.renderer }, media.files) : undefined;
+    renderer: options.renderer }, [...media.files, ...staticFiles]) : undefined;
   const filename = name + (fingerprint ? '--' + fingerprint.slice(0, 20) : '') + '.zip';
   async function render() {
-    const files = [...media.files];
-    const inventory = [];
+    const files = [...media.files, ...staticFiles];
+    const inventory = [...staticInventory];
     const layer = document.createElement('canvas');
     const selections = selection.type === 'bundle' ? [
-      ...supported.map(({ name }) => ({ type: 'asset', name })),
+      ...timed.map(({ name }) => ({ type: 'asset', name })),
       ...[...pack.sequences.keys()].map((name) => ({ type: 'sequence', name })),
-    ] : [selection];
+    ] : staticAssets.length ? [] : [selection];
     for (const item of selections) {
       const preview = buildPackPreview(pack, item, settings, { ...resources, scene, preparePayload: ({ name }) => payloads.get(name) });
       const asset = item.type === 'asset' ? pack.assets.get(item.name) : undefined;

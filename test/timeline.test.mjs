@@ -196,8 +196,9 @@ test('all bundled examples parse and the projectile and material previews select
     const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
     const effect = compileDocument(read(`examples/${name}.gspec`), read);
     if (effect.kind === 'pack') {
-      const preview = planPackSequence(effect, 'storm', { scene: sampleScene(effect, 15) });
-      assert.ok(preview.instances.some(({ asset }) => asset === 'strike'));
+      const [sequence] = effect.sequences.values();
+      const preview = planPackSequence(effect, sequence.name, { scene: sampleScene(effect, 15) });
+      assert.ok(preview.instances.some(({ asset }) => asset === sequence.plays[0].asset), name);
       continue;
     }
     if (!effect.timeline) continue;

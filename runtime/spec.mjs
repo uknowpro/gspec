@@ -502,7 +502,7 @@ function parseValue(key, value, line, column, allowReference = false, fps = 60) 
     return Object.fromEntries(entries);
   }
   if (key === 'sprite' || key === 'maskWith') {
-    if (/^(sprites|sprite-samples)\/[A-Za-z][\w-]{0,63}\.sprite\.json$/.test(value)) return value;
+    if (/^(sprites|sprite-samples|pack-sprites)\/[A-Za-z][\w-]{0,63}\.sprite\.json$/.test(value)) return value;
     throw invalid('sprite에는 sprites/<이름>.sprite.json을 입력하세요.');
   }
   if (key === 'launch' || key === 'land') {
