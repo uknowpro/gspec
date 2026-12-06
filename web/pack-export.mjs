@@ -1,0 +1,106 @@
+import { encodeWav } from '../runtime/effect.mjs';
+import { serializeRuntimePack } from '../runtime/pack-payload.mjs';
+import { serializeRuntime } from '../runtime/runtime.mjs';
+import { buildFingerprint, effectFiles, layoutFrames, zipFiles } from './export-assets.mjs';
+import { buildPackPreview, packMedia, paintPackPreview } from './pack-preview.mjs';
+
+const encoder = new TextEncoder();
+const rate = 44100;
+
+function base64Bytes(data) {
+  return Uint8Array.from(atob(data), (value) => value.charCodeAt(0));
+}
+
+async function mediaIndex(assets, { sprites, audio, masks }, scene) {
+  const files = new Map();
+  async function intern(bytes, ext) {
+    const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+    const name = 'media/' + hash + '.' + ext;
+    files.set(name, { name, bytes });
+    return name;
+  }
+  const { sprites: spritePaths, audio: samplePaths } = packMedia(assets);
+  const spritePathsToFiles = new Map();
+  const audioPathsToFiles = new Map();
+  for (const path of spritePaths) {
+    const sprite = sprites.get(path);
+    if (!sprite?.raw) throw new Error('Missing pack sprite: ' + path);
+    const pages = [];
+    for (const data of sprite.raw) pages.push(await intern(base64Bytes(data), 'png'));
+    spritePathsToFiles.set(path, pages);
+  }
+  for (const path of samplePaths) {
+    const source = audio.get(path);
+    if (!source) throw new Error('Missing pack sample: ' + path);
+    audioPathsToFiles.set(path, await intern(new Uint8Array(source.bytes), 'wav'));
+  }
+  return {
+    files: [...files.values()],
+    payload(asset) {
+      const links = packMedia([asset]);
+      const spriteFiles = Object.fromEntries([...links.sprites].map((path) => [path, spritePathsToFiles.get(path)]));
+      const audioFiles = Object.fromEntries([...links.audio].map((path) => [path, audioPathsToFiles.get(path)]));
+      const spriteClips = Object.fromEntries([...links.sprites].map((path) => [path, sprites.get(path).clip]));
+      return serializeRuntime(asset.effect, {
+        scene, spriteFiles, spriteClips, spriteMasks: masks(asset.effect, sprites), audioFiles,
+        channels: asset.kind === 'sound' ? 'audio' : 'both',
+      });
+    },
+  };
+}
+
+export async function preparePackExport(pack, selection, settings, resources, options = {}) {
+  const { width = 360, height = 200, fps = 30, wavFormat = 'pcm16', stems = false, incremental = false } = options;
+  const name = pack.name + (selection.type === 'bundle' ? '--pack' : '--' + selection.name);
+  const { scene } = settings;
+  const group = selection.type === 'asset' ? [pack.assets.get(selection.name)] : [...pack.assets.values()];
+  if (group.some((asset) => !asset)) throw new RangeError('Unknown asset: ' + selection.name);
+  const supported = group.filter(({ effect }) => effect.timeline);
+  if (!supported.length) throw new RangeError('Export a cue-based pack asset.');
+  const media = await mediaIndex(supported, resources, scene);
+  const payloads = new Map(supported.map((asset) => [asset.name, media.payload(asset)]));
+  const scope = selection.type === 'asset' ? { ...pack, assets: new Map([[selection.name, group[0]]]), sequences: new Map(), pools: new Map() } : pack;
+  const manifest = serializeRuntimePack(scope, ({ name }) => payloads.get(name));
+  const fingerprint = incremental ? await buildFingerprint({ manifest, selection, settings, width, height, fps, wavFormat, stems,
+    renderer: options.renderer }, media.files) : undefined;
+  const filename = name + (fingerprint ? '--' + fingerprint.slice(0, 20) : '') + '.zip';
+  async function render() {
+    const files = [...media.files];
+    const inventory = [];
+    const layer = document.createElement('canvas');
+    const selections = selection.type === 'bundle' ? [
+      ...supported.map(({ name }) => ({ type: 'asset', name })),
+      ...[...pack.sequences.keys()].map((name) => ({ type: 'sequence', name })),
+    ] : [selection];
+    for (const item of selections) {
+      const preview = buildPackPreview(pack, item, settings, { ...resources, scene, preparePayload: ({ name }) => payloads.get(name) });
+      const asset = item.type === 'asset' ? pack.assets.get(item.name) : undefined;
+      const channels = asset?.kind === 'sound' ? 'audio' : 'both';
+      const layout = layoutFrames({
+        name: item.name, width, height, fps, duration: preview.duration / 1000, mode: 'atlas',
+        padding: 2, pivot: { x: Math.round((scene?.origin?.x ?? 180) / (scene?.width ?? 360) * width),
+          y: Math.round((scene?.origin?.y ?? 122) / (scene?.height ?? 200) * height) },
+      });
+      layout.markers = preview.markers.map((marker) => marker.step ? { ...marker, name: marker.step + '.' + marker.name } : marker);
+      const mix = preview.mix(rate, { includeStems: stems });
+      const wav = mix.left.length ? encodeWav(mix.left, rate, mix.right, wavFormat) : undefined;
+      if (!wav && channels === 'audio') throw new RangeError('No active sound layers in ' + item.name + '.');
+      if (wav && channels !== 'audio') layout.audio = item.name + '.wav';
+      const tracks = [...(mix.stems ?? [])].map(([key, track]) => ({
+        name: 'audio/stems/' + key + '.wav', bytes: new Uint8Array(encodeWav(track.left, rate, track.right, wavFormat)),
+      }));
+      const entries = await effectFiles(layout, (canvas, time) => paintPackPreview(canvas, preview, time * 1000, resources.sprites, layer),
+        { channels, audio: wav, timeline: preview.plan, files: tracks });
+      const prefix = selection.type === 'bundle' ? (item.type === 'asset' ? 'assets/' : 'sequences/') + item.name + '/' : '';
+      const names = entries.map(({ name }) => prefix + name);
+      files.push(...entries.map((entry) => ({ ...entry, name: prefix + entry.name })));
+      inventory.push({ type: item.type, name: item.name, files: names });
+    }
+    files.push({ name: name + '.pack.json', bytes: encoder.encode(JSON.stringify({ ...manifest, selection, inventory }, null, 2)) });
+    if (fingerprint) files.push({ name: 'gspec-build.json', bytes: encoder.encode(JSON.stringify({ version: 1, fingerprint })) });
+    const size = files.reduce((sum, file) => sum + file.bytes.length + file.name.length * 2 + 76, 22);
+    if (size > 128 * 1024 * 1024) throw new RangeError('Pack output is over 128 MiB. Export a smaller selection.');
+    return zipFiles(files);
+  }
+  return { filename, fingerprint, render };
+}

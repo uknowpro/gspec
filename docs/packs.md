@@ -33,3 +33,11 @@ A play can set `gain` and `tune` for that instance. The sequence's `voiceLimit` 
 ## Editor
 
 Open a pack through the project browser or the Thunder Kit example. Filter the asset list, switch between a single effect, sound, or sequence, and apply a pack preset. The preview shows actual play starts, markers, and resolved parameter bindings. Use the event panel to preview live signals. The rename action updates play, sound-pool, and preset references in one editable change.
+
+## Export and games
+
+Use **Export selection** for one asset or sequence, or **Export pack** for the cue-based assets and sequences together. A full bundle contains `assets/`, `sequences/`, and a `.pack.json` inventory. Identical source textures and WAVs share one entry under `media/`. Rendered frames and mixes remain separate outputs. Run `gspec verify archive.zip` to check the inventory, files, and timing metadata.
+
+A batch job selects `asset: "thunder"`, `sequence: "storm"`, or `bundle: true`. It also accepts `signals`, `scene`, shared `inputs`, a pack `preset`, `wavFormat`, `stems`, and `incremental`.
+
+Pass the exported `.pack.json` to the Godot or Unity live adapter with `{"asset":"thunder"}` or `{"sequence":"storm","signals":[...]}` as its options. Returned events carry the asset and step names and markers use `step.marker` names. Pass the returned `soundHistory` back on later calls to preserve take selection history across plays. Native hosts use the same JSON planner as the web adapters.

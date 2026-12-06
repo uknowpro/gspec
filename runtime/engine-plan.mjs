@@ -1,14 +1,49 @@
 import { planRuntime, runtimeMarkers } from './runtime.mjs';
+import { planPackSequence } from './pack-runtime.mjs';
+import { resolvePackAsset } from './pack.mjs';
+import { readRuntimePack } from './pack-payload.mjs';
+
+function engineEvent({ name, time, delay, activeFor, stateEnd, visual, audio, x, y, fromX, fromY, gain, gainScale, color, size, seed }) {
+  return { name, timeMs: time, audioAtMs: time + (delay ?? 0), durationMs: Math.min(activeFor, (stateEnd ?? Infinity) - time),
+    visual, audio, x, y, fromX, fromY, gain: gain * (gainScale ?? 1), color, size, seed };
+}
+
+function enginePack(payload, options) {
+  const pack = readRuntimePack(payload);
+  if (options.asset) {
+    const { asset, inputs, variant } = resolvePackAsset(pack, options.asset, options);
+    return planEngineEvent(asset.effect, { ...options, inputs, variant, preset: undefined });
+  }
+  if (!options.sequence) throw new RangeError('Choose a named pack asset or sequence.');
+  const soundHistory = options.soundHistory instanceof Map ? options.soundHistory : new Map(
+    (Array.isArray(options.soundHistory) ? options.soundHistory : [])
+      .filter(({ pool, takes }) => pack.pools.has(pool) && Array.isArray(takes))
+      .map(({ pool, takes }) => [pool, takes.filter((name) => typeof name === 'string').slice(-32)]),
+  );
+  const sequence = planPackSequence(pack, options.sequence, {
+    ...options, makePayload: (asset) => asset.effect, bindings: options.overrides, soundHistory,
+  });
+  const events = sequence.instances.flatMap((instance) => instance.plan.events.flatMap((cue) => {
+    const time = cue.time + instance.at;
+    if (time >= instance.end) return [];
+    const event = engineEvent({ ...cue, time, gain: cue.gain * instance.gain * (sequence.buses[cue.audioGroup]?.gain ?? 100) / 100,
+      stateEnd: Math.min(instance.end, instance.at + (cue.stateEnd ?? Infinity)) });
+    if (event.audioAtMs >= instance.end || sequence.buses[cue.audioGroup]?.mute || instance.plan.buses?.[cue.audioGroup]?.mute) event.audio = 'none';
+    return [{ ...event, asset: instance.asset, step: instance.step, instance: instance.id, tune: instance.tune }];
+  })).sort((a, b) => a.timeMs - b.timeMs);
+  const markers = sequence.markers.map((marker) => ({ ...marker, name: marker.step + '.' + marker.name }));
+  return { version: 1, durationMs: sequence.duration, width: options.scene?.width ?? 360, height: options.scene?.height ?? 200,
+    loop: false, markers, events, voiceLimit: sequence.voiceLimit, buses: sequence.buses,
+    soundHistory: [...soundHistory].map(([pool, takes]) => ({ pool, takes })) };
+}
 
 export function planEngineEvent(payload, options = {}) {
+  if (payload?.kind === 'gspec-pack') return enginePack(payload, options);
   const plan = planRuntime(payload, options);
   return {
     version: 1, durationMs: plan.duration, width: plan.width, height: plan.height, loop: plan.loop,
     markers: runtimeMarkers(plan, payload.spriteClips),
-    events: plan.events.map(({ name, time, delay, activeFor, stateEnd, visual, audio, x, y, fromX, fromY, gain, gainScale, color, size, seed }) => ({
-      name, timeMs: time, audioAtMs: time + (delay ?? 0), durationMs: Math.min(activeFor, (stateEnd ?? Infinity) - time),
-      visual, audio, x, y, fromX, fromY, gain: gain * (gainScale ?? 1), color, size, seed,
-    })),
+    events: plan.events.map(engineEvent),
     ...(plan.flight && { flight: plan.flight }),
     ...(plan.areaPhases && { areaPhases: plan.areaPhases }),
     ...(plan.states && { states: plan.states }),

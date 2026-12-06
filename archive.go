@@ -84,7 +84,48 @@ func checkArchive(archive *zip.Reader, requireAssets bool) (archiveReport, error
 	}
 	assets := 0
 	for name := range entries {
-		if path.Base(name) == name && strings.HasSuffix(name, ".wav") {
+		if strings.HasSuffix(name, ".pack.json") {
+			var pack struct {
+				Version   int
+				Kind      string
+				Inventory []struct{ Files []string }
+				Assets    map[string]struct {
+					Payload struct {
+						SpriteFiles map[string][]string
+						AudioFiles  map[string]string
+					}
+				}
+			}
+			if err := readJSON(name, &pack); err != nil {
+				return report, err
+			}
+			if pack.Version != 1 || pack.Kind != "gspec-pack" || len(pack.Inventory) == 0 {
+				return report, errors.New("invalid pack manifest")
+			}
+			for _, item := range pack.Inventory {
+				for _, file := range item.Files {
+					if entries[file] == nil {
+						return report, fmt.Errorf("pack output is missing: %q", file)
+					}
+				}
+			}
+			for _, asset := range pack.Assets {
+				for _, pages := range asset.Payload.SpriteFiles {
+					for _, file := range pages {
+						if entries[file] == nil {
+							return report, fmt.Errorf("pack sprite is missing: %q", file)
+						}
+					}
+				}
+				for _, file := range asset.Payload.AudioFiles {
+					if entries[file] == nil {
+						return report, fmt.Errorf("pack sample is missing: %q", file)
+					}
+				}
+			}
+			assets++
+		}
+		if strings.HasSuffix(name, ".wav") {
 			reader, err := entries[name].Open()
 			if err != nil {
 				return report, err
@@ -126,11 +167,12 @@ func checkArchive(archive *zip.Reader, requireAssets bool) (archiveReport, error
 		}
 		pages := make(map[string][2]int, len(manifest.Pages))
 		for _, page := range manifest.Pages {
-			if pages[page.File] != [2]int{} || entries[page.File] == nil || !strings.HasSuffix(page.File, ".png") ||
+			file := path.Join(path.Dir(name), page.File)
+			if pages[page.File] != [2]int{} || entries[file] == nil || path.Base(page.File) != page.File || !strings.HasSuffix(page.File, ".png") ||
 				page.Width < 1 || page.Height < 1 || page.Width > 4096 || page.Height > 4096 {
 				return report, fmt.Errorf("invalid atlas page %q", page.File)
 			}
-			reader, err := entries[page.File].Open()
+			reader, err := entries[file].Open()
 			if err != nil {
 				return report, err
 			}
@@ -152,7 +194,8 @@ func checkArchive(archive *zip.Reader, requireAssets bool) (archiveReport, error
 			}
 			end = frame.TimeMs + frame.DurationMs
 		}
-		if manifest.Audio != "" && (entries[manifest.Audio] == nil || !strings.HasSuffix(manifest.Audio, ".wav")) {
+		if manifest.Audio != "" && (entries[path.Join(path.Dir(name), manifest.Audio)] == nil ||
+			path.Base(manifest.Audio) != manifest.Audio || !strings.HasSuffix(manifest.Audio, ".wav")) {
 			return report, errors.New("manifest audio is missing")
 		}
 		report.Frames += len(manifest.Frames)

@@ -5,11 +5,11 @@ import { resolvePackAsset } from '../runtime/pack.mjs';
 import { planRuntime, runtimeMarkers, serializeRuntime } from '../runtime/runtime.mjs';
 import { drawCueEffects } from '../runtime/visuals.mjs';
 
-export function buildPackPreview(pack, selection, settings, { scene, sprites, audio, masks }) {
-  function makePayload({ effect, kind }) {
+export function buildPackPreview(pack, selection, settings, { scene, sprites, audio, masks, preparePayload }) {
+  const makePayload = preparePayload ?? (({ effect, kind }) => {
     return serializeRuntime(effect, { scene, spriteClips: Object.fromEntries([...sprites].map(([name, item]) => [name, item.clip])),
       spriteMasks: masks(effect, sprites), channels: kind === 'sound' ? 'audio' : 'both' });
-  }
+  });
   if (selection.type === 'sequence') {
     const sequence = planPackSequence(pack, selection.name, { scene, ...settings, makePayload });
     return { sequence, duration: sequence.duration, markers: sequence.markers,

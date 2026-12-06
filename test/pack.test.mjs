@@ -5,6 +5,8 @@ import { compileDocument, isPack, packAsset, packDependencies, parsePack, rename
 import { planTimeline } from '../runtime/timeline.mjs';
 import { planPackSequence } from '../runtime/pack-runtime.mjs';
 import { choosePackSound, mixPackSequence, sequenceAudioPlan } from '../runtime/pack-audio.mjs';
+import { serializeRuntimePack } from '../runtime/pack-payload.mjs';
+import { planEngineEvent, planEngineJSON } from '../runtime/engine-plan.mjs';
 
 const sample = await readFile(new URL('../examples/thunder_kit.gspec', import.meta.url), 'utf8');
 const residue = await readFile(new URL('../examples/part_tail_embers.gspec', import.meta.url), 'utf8');
@@ -107,4 +109,20 @@ test('renaming an asset updates its pool, plays, and preset overrides without ch
   assert.equal(pack.sequences.get('storm').plays.find(({ name }) => name === 'rumble').asset, 'low_roll');
   assert.equal(pack.presets.get('crystal').overrides.get('low_roll').inputs.intensity, 57);
   assert.throws(() => renamePackAsset(sample, 'thunder', 'strike'), /unique/);
+});
+
+test('serialized packs expose isolated assets and live sequences to engine callers', () => {
+  const pack = parsePack(sample, read);
+  const payload = JSON.parse(JSON.stringify(serializeRuntimePack(pack)));
+  const isolated = planEngineEvent(payload, { asset: 'thunder', preset: 'crystal' });
+  assert.equal(isolated.durationMs, 1150);
+  assert.equal(isolated.events[0].gain, 0.57);
+  assert.ok(isolated.events.every(({ visual }) => visual === 'none'));
+  const planned = JSON.parse(planEngineJSON(JSON.stringify(payload), JSON.stringify({ sequence: 'storm', signals: [
+    { name: 'impact', at: 370, data: { direction: 22, impact: { x: 203, y: 80 } } },
+    { name: 'cancel', at: 440 },
+  ] })));
+  assert.ok(planned.markers.some(({ name }) => name === 'strike.contact'));
+  assert.ok(planned.events.some(({ asset, timeMs }) => asset === 'residue' && timeMs === 370));
+  assert.ok(planned.events.every(({ timeMs, durationMs }) => timeMs + durationMs <= 440));
 });

@@ -32,6 +32,8 @@ import { comparePixels, markerDependencies, motionReadout, pathEditor } from './
 import { audioOnsets } from '../runtime/quality.mjs';
 import { isPack, packDependencies, parsePack, renamePackAsset } from '../runtime/pack.mjs';
 import { packEditor } from './pack-editor.mjs';
+import { packMedia } from './pack-preview.mjs';
+import { preparePackExport } from './pack-export.mjs';
 
 const get = (id) => document.getElementById(id);
 const batchMode = new URLSearchParams(window.location.search).get('batch') === '1';
@@ -178,14 +180,10 @@ const projectFiles = projectEditor(source, async (text) => {
 }, defaultExamplePath);
 const sprites = spriteStore(projectFiles.hasProject);
 const packWorkspace = packEditor(get('pack-workspace'), {
-  loadSprite: async (path) => decodeSpritePages((await sprites.load(path)).data),
-  loadAudio: async (path) => {
-    const response = await fetch('/api/project/audio?path=' + encodeURIComponent(path));
-    if (!response.ok) throw new Error('Could not load sample: ' + path);
-    const bytes = await response.arrayBuffer();
-    return { ...decodePCM16Wav(bytes), bytes };
-  },
+  loadSprite: loadPackSprite,
+  loadAudio: loadPackAudio,
   masks: spriteMaskMap,
+  exportSelection: async (pack, selection, settings, media) => (await savePackExport(pack, selection, settings, media)).output,
   rename(before, after) {
     const text = renamePackAsset(source.value, before, after);
     parsePack(text, (path) => componentSources.get(path));
@@ -193,6 +191,60 @@ const packWorkspace = packEditor(get('pack-workspace'), {
     source.dispatchEvent(new Event('input'));
   },
 });
+
+async function loadPackSprite(path) {
+  const { data } = await sprites.load(path, { refresh: batchMode });
+  return { ...await decodeSpritePages(data), raw: data.images };
+}
+
+async function loadPackAudio(path) {
+  const response = await fetch('/api/project/audio?path=' + encodeURIComponent(path));
+  if (!response.ok) throw new Error('Could not load sample: ' + path);
+  const bytes = await response.arrayBuffer();
+  return { ...decodePCM16Wav(bytes), bytes };
+}
+
+async function savePackExport(pack, selection, settings, loaded = {}, options = {}) {
+  const assets = selection.type === 'asset' ? [pack.assets.get(selection.name)] : [...pack.assets.values()];
+  if (assets.some((asset) => !asset)) throw new RangeError('Unknown asset: ' + selection.name);
+  const paths = packMedia(assets.filter(({ effect }) => effect.timeline));
+  const selectedSprites = new Map(loaded.sprites);
+  const selectedAudio = new Map(loaded.audio);
+  const transient = [];
+  try {
+    const results = await Promise.allSettled([
+      ...[...paths.sprites].filter((path) => !selectedSprites.has(path)).map(async (path) => {
+        const sprite = await loadPackSprite(path);
+        selectedSprites.set(path, sprite);
+        transient.push(sprite);
+      }),
+      ...[...paths.audio].filter((path) => !selectedAudio.has(path)).map(async (path) => selectedAudio.set(path, await loadPackAudio(path))),
+    ]);
+    const failure = results.find(({ status }) => status === 'rejected');
+    if (failure) throw failure.reason;
+    let renderer;
+    if (options.incremental) {
+      const response = await fetch('/api/renderer');
+      if (!response.ok) throw new Error('Could not identify the renderer.');
+      renderer = await response.text();
+    }
+    const { filename, fingerprint, render } = await preparePackExport(pack, selection, settings,
+      { sprites: selectedSprites, audio: selectedAudio, masks: spriteMaskMap }, { ...options, renderer });
+    const path = projectFiles.outputPath(filename) ?? filename;
+    if (fingerprint && await projectFiles.hasBuild(filename, fingerprint)) return { output: path, cached: true };
+    const archive = await render();
+    try {
+      if (!await projectFiles.saveBundle(filename, archive, undefined, options.keepExisting)) download(archive, 'application/zip', filename);
+    } catch (error) {
+      if (!fingerprint || error.status !== 412) throw error;
+      if (await projectFiles.hasBuild(filename, fingerprint)) return { output: path, cached: true };
+      await projectFiles.saveBundle(filename, archive);
+    }
+    return { output: path, ...(fingerprint && { cached: false }) };
+  } finally {
+    for (const sprite of transient) for (const image of sprite.images) image.close();
+  }
+}
 const toolForm = get('sprite-tool-form');
 toolForm.addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -2183,6 +2235,19 @@ if (batchMode) window.gspecExportJob = async (job) => {
     }
     if (!job?.file || !await projectFiles.openProjectFile(job.file)) throw new Error('Project file not found.');
     if (!valid) throw new Error(get('status-text').textContent);
+    if (isPack(source.value)) {
+      if (job.asset && job.sequence || job.bundle === true && (job.asset || job.sequence)) {
+        throw new RangeError('Select one pack asset, sequence, or bundle.');
+      }
+      const pack = parsePack(source.value, (path) => componentSources.get(path));
+      const selection = job.asset ? { type: 'asset', name: job.asset }
+        : job.sequence ? { type: 'sequence', name: job.sequence } : { type: 'bundle' };
+      return await savePackExport(pack, selection, {
+        scene: { width: 360, height: 200, origin: { x: 84, y: 122 }, impact: { x: 192, y: 105 }, ...job.scene },
+        event: job.event, signals: job.signals, inputs: job.inputs, preset: job.preset,
+      }, {}, { width: job.width, height: job.height, fps: job.fps, wavFormat: job.wavFormat, stems: job.stems === true,
+        incremental: job.incremental === true, keepExisting: true });
+    }
     const preset = job.preset === undefined ? undefined : namedPreset(effect, job.preset);
     const variant = job.variant ?? preset?.variant ?? 'base';
     if (variant !== 'base' && !effect.variants?.some(({ name }) => name === variant)) throw new Error(`Unknown variant: ${variant}`);

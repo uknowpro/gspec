@@ -199,6 +199,10 @@ function recordMotionPoints(frame, plan) {
 }
 
 export async function exportEffect(layout, draw, options = {}) {
+  return zipFiles(await effectFiles(layout, draw, options));
+}
+
+export async function effectFiles(layout, draw, options = {}) {
   const { audio, runtime, timeline, channels = 'both', files: extraFiles = [], signal, progress = () => {} } = options;
   const files = [];
   if (channels !== 'audio') await renderPages(layout, draw, { timeline, signal, progress }, files);
@@ -209,7 +213,7 @@ export async function exportEffect(layout, draw, options = {}) {
   for (const file of extraFiles) files.push(file);
   const size = files.reduce((sum, file) => sum + file.bytes.length + file.name.length * 2 + 76, 22);
   if (size > 128 * 1024 * 1024) throw new RangeError('출력 ZIP이 너무 큽니다. 해상도나 FPS를 줄여 주세요.');
-  return zipFiles(files);
+  return files;
 }
 
 async function renderPages(layout, draw, { timeline, signal, progress }, files) {

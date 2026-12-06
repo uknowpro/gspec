@@ -73,6 +73,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     get('rename').disabled = type !== 'asset';
     get('play').disabled = true;
     get('export').disabled = true;
+    get('bundle').disabled = true;
     if (!name) {
       status.value = '자산을 선택하세요.';
       return;
@@ -98,6 +99,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       seek.value = 0;
       get('play').disabled = false;
       get('export').disabled = !exportSelection;
+      get('bundle').disabled = !exportSelection;
       const table = get('markers');
       const markers = preview.markers.map(({ name, timeMs, step }) => [timeMs, step ? step + '.' + name : name]);
       for (const instance of preview.sequence?.instances ?? []) markers.push([instance.at, instance.step + ' → ' + instance.asset]);
@@ -136,14 +138,15 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       status.value = error.message;
     }
   });
-  get('export').addEventListener('click', async () => {
+  async function save(selection) {
     if (!preview || !exportSelection) return;
-    const control = get('export');
-    control.disabled = true;
-    try { status.value = await exportSelection(pack, selected(), requestSettings(), { sprites, audio }); }
+    get('export').disabled = get('bundle').disabled = true;
+    try { status.value = await exportSelection(pack, selection, requestSettings(), { sprites: new Map(sprites), audio: new Map(audio) }); }
     catch (error) { status.value = error.message; }
-    finally { control.disabled = !preview; }
-  });
+    finally { get('export').disabled = get('bundle').disabled = !preview; }
+  }
+  get('export').addEventListener('click', () => save(selected()));
+  get('bundle').addEventListener('click', () => save({ type: 'bundle' }));
   seek.addEventListener('input', () => { stop(); paint(); });
   get('play').addEventListener('click', async () => {
     if (playing) { stop(); return; }
