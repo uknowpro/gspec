@@ -391,6 +391,14 @@ Use `gspec export --progress --report build.jsonl jobs.json` to get a report as 
 
 `gspec builds bundle --output project-packs.zip first.zip second.zip` stores identical entries once while retaining each pack's layout. Verify it with `gspec verify project-packs.zip` and restore the individual archives with `gspec builds unpack --into folder project-packs.zip`.
 
+### Unity import
+
+Copy the Unity integration scripts and an extracted GSpec export into `Assets`. Select a pack, image, animation, or audio file and choose **Assets → GSpec → Import Export**. The importer saves a report, reusable import profile, and generated assets. A pack with visible assets also gets a preview scene. Reimport at the same path to keep its GUIDs and prefab links.
+
+Image metadata can set `pixelsPerUnit`, `filter`, and `compression` in the asset's `meta` block. The Unity import profile can override these and save tint, playback speed, and level adjustments. World and UI prefabs share artwork. World sprites use their pixels per unit, and bordered UI sprites use a sliced Image.
+
+The playback prefab dispatches authored animation markers to `GSpecMarkerRelay`. Configure a route to emit particles, play a sound, invoke a hit callback, spawn another effect, or pulse a light. Assign a camera transform to the shake rig for camera motion. Use the import report to check pipeline support. The material importer uses a live shader in URP Forward, with Camera Opaque Texture for scene refraction, and a baked PNG in URP 2D and Built-in. [Unity prefab reimport](https://docs.unity3d.com/ScriptReference/PrefabUtility.SaveAsPrefabAsset.html)
+
 Copy the Unity material shader and importer into a URP project or the Godot shader and loader into a Godot project. Unity refraction uses a Universal Renderer with Opaque Texture enabled. Godot refraction reads the screen texture. Use the same `.material.json` to set textures and parameters in both engines. [Unity URP shader structure](https://docs.unity3d.com/6000.0/Documentation/Manual/urp/writing-shaders-urp-basic-unlit-structure.html), [Godot screen-reading shaders](https://docs.godotengine.org/en/stable/tutorials/shaders/screen-reading_shaders.html)
 
 ## Contact and screen feedback

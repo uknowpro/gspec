@@ -12,6 +12,8 @@ public sealed class GSpecPlayback : MonoBehaviour
     public TextAsset manifest;
     public Sprite[] sprites;
     public AudioSource audioSource;
+    [Range(.25f, 4)] public float playbackSpeed = 1;
+    public bool emitStartMarker;
 
     public event Action<string, float> MarkerReached;
     public event Action Finished;
@@ -36,13 +38,18 @@ public sealed class GSpecPlayback : MonoBehaviour
         target = GetComponent<SpriteRenderer>();
         data = loaded;
         if (data.markers == null) data.markers = Array.Empty<Marker>();
+        if (data.markers.Length == 0 && emitStartMarker) data.markers = new[] { new Marker { name = "start" } };
         Array.Sort(data.markers, (first, next) => first.timeMs.CompareTo(next.timeMs));
         var last = data.frames[data.frames.Length - 1];
         lengthMs = last.timeMs + last.durationMs;
         frameIndex = markerIndex = 0;
         target.sprite = sprites[0];
         start = AudioSettings.dspTime + Math.Max(0.02, delay);
-        if (audioSource != null && audioSource.clip != null) audioSource.PlayScheduled(start);
+        if (audioSource != null && audioSource.clip != null)
+        {
+            audioSource.pitch = Mathf.Clamp(playbackSpeed, .25f, 4);
+            audioSource.PlayScheduled(start);
+        }
         playing = true;
     }
 
@@ -70,7 +77,7 @@ public sealed class GSpecPlayback : MonoBehaviour
     private void Update()
     {
         if (!playing) return;
-        var milliseconds = (AudioSettings.dspTime - start) * 1000;
+        var milliseconds = (AudioSettings.dspTime - start) * 1000 * Mathf.Clamp(playbackSpeed, .25f, 4);
         if (milliseconds < 0) return;
         Advance(milliseconds);
     }

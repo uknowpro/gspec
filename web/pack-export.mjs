@@ -117,7 +117,8 @@ export async function preparePackExport(pack, selection, settings, resources, op
     const png = prefix + file;
     imageFiles.set(asset.name, png);
     const files = [png, descriptor];
-    const metadata = { ...image.metadata, file };
+    const profile = pack.assetMetadata.get(asset.name) ?? {};
+    const metadata = { ...image.metadata, file, pixelsPerUnit: profile.pixelsPerUnit, filter: profile.filter, compression: profile.compression };
     if (textureFormat === 'webp') {
       const compact = await new Promise((resolve) => image.canvas.toBlob(resolve, 'image/webp', textureQuality));
       if (compact?.type !== 'image/webp') throw new Error('The renderer could not encode WebP.');

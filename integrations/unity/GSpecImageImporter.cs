@@ -8,7 +8,8 @@ public static class GSpecImageImporter
     [Serializable] private class Manifest
     {
         public int version, width, height;
-        public string kind, file, mode;
+        public string kind, file, mode, filter, compression;
+        public float pixelsPerUnit;
         public bool repeatX, repeatY;
         public Pivot pivot;
         public Border border;
@@ -28,7 +29,7 @@ public static class GSpecImageImporter
         catch (Exception error) { Debug.LogError(error.Message); }
     }
 
-    public static UnityEngine.Object Import(string descriptorPath)
+    public static UnityEngine.Object Import(string descriptorPath, GSpecImportProfile profile = null)
     {
         if (string.IsNullOrEmpty(descriptorPath) || !descriptorPath.StartsWith("Assets/", StringComparison.Ordinal) ||
             !descriptorPath.EndsWith(".image.json", StringComparison.OrdinalIgnoreCase))
@@ -56,12 +57,17 @@ public static class GSpecImageImporter
             throw new InvalidDataException("Invalid GSpec sprite pivot or border.");
 
         bool isMask = descriptor.kind == "mask";
+        var useProfile = profile != null && profile.overrideImageSettings;
         importer.textureType = isSprite ? TextureImporterType.Sprite
             : isMask && descriptor.mode == "normal" ? TextureImporterType.NormalMap : TextureImporterType.Default;
-        importer.mipmapEnabled = false;
-        importer.filterMode = descriptor.kind == "texture" || isMask ? FilterMode.Bilinear : FilterMode.Point;
+        importer.filterMode = useProfile ? profile.imageFilter : descriptor.filter == "point" ? FilterMode.Point
+            : descriptor.filter == "trilinear" ? FilterMode.Trilinear
+            : descriptor.filter == "linear" || descriptor.kind == "texture" || isMask ? FilterMode.Bilinear : FilterMode.Point;
+        importer.mipmapEnabled = importer.filterMode == FilterMode.Trilinear;
         importer.npotScale = TextureImporterNPOTScale.None;
-        importer.textureCompression = TextureImporterCompression.Uncompressed;
+        importer.textureCompression = useProfile ? Compression(profile.imageCompression) : descriptor.compression == "normal"
+            ? TextureImporterCompression.Compressed : descriptor.compression == "high" ? TextureImporterCompression.CompressedHQ
+            : TextureImporterCompression.Uncompressed;
         importer.wrapModeU = descriptor.repeatX ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
         importer.wrapModeV = descriptor.repeatY ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
         importer.sRGBTexture = descriptor.mode != "channels" && !isMask;
@@ -75,9 +81,21 @@ public static class GSpecImageImporter
             settings.spriteMeshType = SpriteMeshType.FullRect;
             settings.spritePivot = new Vector2(pivot.x / width, 1f - pivot.y / height);
             settings.spriteBorder = new Vector4(border.left, border.bottom, border.right, border.top);
+            settings.spritePixelsPerUnit = useProfile ? Mathf.Max(1, profile.pixelsPerUnit)
+                : descriptor.pixelsPerUnit > 0 ? descriptor.pixelsPerUnit : 100;
             importer.SetTextureSettings(settings);
         }
         importer.SaveAndReimport();
         return isSprite ? (UnityEngine.Object)AssetDatabase.LoadAssetAtPath<Sprite>(path) : AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+    }
+
+    private static TextureImporterCompression Compression(GSpecImportProfile.ImageCompression setting)
+    {
+        switch (setting)
+        {
+            case GSpecImportProfile.ImageCompression.Normal: return TextureImporterCompression.Compressed;
+            case GSpecImportProfile.ImageCompression.High: return TextureImporterCompression.CompressedHQ;
+            default: return TextureImporterCompression.Uncompressed;
+        }
     }
 }

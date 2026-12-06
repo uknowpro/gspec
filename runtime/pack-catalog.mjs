@@ -7,7 +7,7 @@ import { tileResources } from './tileset.mjs';
 import { kitResources } from './game-kit.mjs';
 import { motionSpriteDefinitions } from './actor-rig.mjs';
 
-export const catalogFields = ['tags', 'preset', 'width', 'height', 'fps', 'stems', 'bakeCamera'];
+export const catalogFields = ['tags', 'preset', 'width', 'height', 'fps', 'stems', 'bakeCamera', 'pixelsPerUnit', 'filter', 'compression'];
 const rgbFields = ['from', 'to', 'color', 'fill', 'select', 'outlineColor', 'edgeLight', 'endColor', 'particleColorCurve'];
 
 export function readAssetMetadata(block, settings, number, pack) {
@@ -26,6 +26,12 @@ export function readAssetMetadata(block, settings, number, pack) {
   for (const key of ['stems', 'bakeCamera']) if (values[key] !== undefined) {
     if (!['true', 'false'].includes(values[key])) throw new SpecError(block.line, 'Use true or false for ' + key + '.');
     config[key] = values[key] === 'true';
+  }
+  if (values.pixelsPerUnit !== undefined) config.pixelsPerUnit = number(values.pixelsPerUnit, '', 1, 10000, block.line);
+  for (const [key, options] of [['filter', ['point', 'linear', 'trilinear']], ['compression', ['lossless', 'normal', 'high']]]) {
+    if (values[key] === undefined) continue;
+    if (!options.includes(values[key])) throw new SpecError(block.line, 'Choose ' + options.join(', ') + ' for ' + key + '.');
+    config[key] = values[key];
   }
   return config;
 }
