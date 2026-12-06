@@ -44,6 +44,10 @@ export function packBrowserImages(pack, settings, sources) {
   }
   return {
     image,
+    raster(name, time) {
+      const { metadata, pixels } = image(name, time);
+      return { width: metadata.width, height: metadata.height, pixels };
+    },
     sprites(paths, imported) {
       const assets = new Map(imported);
       for (const path of paths) {

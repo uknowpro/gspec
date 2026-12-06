@@ -8,6 +8,7 @@ import { generatedSpriteName } from '../runtime/pack-images.mjs';
 import { buildSpriteAtlas, spriteAtlasFiles } from './pack-atlas.mjs';
 import { directorExport } from '../runtime/director.mjs';
 import { progressMask, skinResources } from '../runtime/ui-skin.mjs';
+import { materialResources, materialSupport, paintSpriteMaterial } from '../runtime/sprite-material.mjs';
 
 const encoder = new TextEncoder();
 const rate = 44100;
@@ -63,8 +64,12 @@ export async function preparePackExport(pack, selection, settings, resources, op
   if (selection.type === 'skin' && !skin) throw new RangeError('Unknown UI skin: ' + selection.name);
   const skins = skin ? [skin] : selection.type === 'bundle' ? [...(pack.skins?.values() ?? [])] : [];
   const selected = skin && skinResources(skin);
+  const material = selection.type === 'material' ? pack.materials.get(selection.name) : undefined;
+  if (selection.type === 'material' && !material) throw new RangeError('Unknown material: ' + selection.name);
+  const materials = material ? [material] : selection.type === 'bundle' ? [...(pack.materials?.values() ?? [])] : [];
   const group = selection.type === 'asset' ? [pack.assets.get(selection.name)] : selection.type === 'atlas' ? []
-    : selected ? [...selected.images, ...selected.timed].map((name) => pack.assets.get(name)) : [...pack.assets.values()];
+    : selected ? [...selected.images, ...selected.timed].map((name) => pack.assets.get(name))
+      : material ? [...materialResources(material)].map((name) => pack.assets.get(name)) : [...pack.assets.values()];
   if (group.some((asset) => !asset)) throw new RangeError('Unknown asset: ' + selection.name);
   const timed = group.filter(({ effect }) => effect?.timeline);
   const staticAssets = selection.type === 'sequence' ? [] : group.filter(({ image }) => image);
@@ -147,13 +152,31 @@ export async function preparePackExport(pack, selection, settings, resources, op
     staticFiles.push({ name: file, bytes: encoder.encode(JSON.stringify({ version: 1, kind: 'gspec-ui', name: skin.name, images, widgets }, null, 2)) });
     staticInventory.push({ type: 'skin', name: skin.name, files: [file, ...files] });
   }
+  const materialFiles = {};
+  for (const item of materials) {
+    const { materialTimeMs = 0, materialDissolve = item.dissolve, materialBackground = Boolean(item.backdrop) } = settings;
+    if (!Number.isFinite(materialTimeMs) || materialTimeMs < 0 || materialTimeMs > 120000 || !Number.isFinite(materialDissolve) || materialDissolve < 0 || materialDissolve > 100)
+      throw new RangeError('Material bake needs a time from 0 to 120000ms and a dissolve from 0 to 100.');
+    const picture = paintSpriteMaterial(item, images.raster, { time: materialTimeMs, dissolve: materialDissolve, background: materialBackground });
+    const baked = item.name + '.material.png', file = item.name + '.material.json';
+    const textures = ['sprite', 'normalMap', 'emissionMap', 'noise', 'backdrop'].flatMap((slot) => {
+      const ref = item[slot] && descriptors[item[slot]];
+      return ref ? [{ slot, file: ref.file, descriptor: ref.descriptor }] : [];
+    });
+    const data = { version: 1, kind: 'gspec-sprite-material', ...item, textures, support: materialSupport(item),
+      bake: { file: baked, timeMs: materialTimeMs, dissolve: materialDissolve, background: materialBackground } };
+    staticFiles.push({ name: baked, bytes: await rgbaPNG(picture.width, picture.height, picture.pixels) },
+      { name: file, bytes: encoder.encode(JSON.stringify(data, null, 2)) });
+    staticInventory.push({ type: 'material', name: item.name, files: [file, baked] });
+    materialFiles[item.name] = file;
+  }
   resources = { ...resources, images, sprites: images.sprites(packMedia(timed).sprites, resources.sprites) };
   const media = await mediaIndex(timed, resources, scene, imageFiles);
   const payloads = new Map(timed.map((asset) => [asset.name, media.payload(asset)]));
-  const scope = ['asset', 'atlas', 'skin'].includes(selection.type)
+  const scope = ['asset', 'atlas', 'skin', 'material'].includes(selection.type)
     ? { ...pack, assets: new Map(group.map((asset) => [asset.name, asset])), sequences: new Map(), pools: new Map() } : pack;
   const manifest = { ...serializeRuntimePack(scope, ({ name }) => payloads.get(name)), ...(staticAssets.length && { images: descriptors }),
-    ...(skins.length && { skins: uiFiles }) };
+    ...(skins.length && { skins: uiFiles }), ...(materials.length && { materials: materialFiles }) };
   const fingerprint = incremental || texture !== undefined ? await buildFingerprint({ manifest, selection, settings, width, height, fps, wavFormat, stems, texture, bakeCamera,
     renderer: options.renderer }, [...media.files, ...staticFiles]) : undefined;
   const filename = name + (fingerprint ? '--' + fingerprint.slice(0, 20) : '') + '.zip';

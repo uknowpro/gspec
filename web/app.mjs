@@ -102,7 +102,7 @@ const builtInComponents = [
   ['part_lightning_arc', '전격과 저음 울림', 'sound impact lightning 효과음'],
 ];
 const sampleGroups = {
-  pack: ['멀티 자산', ['ember_breath_kit', 'thunder_kit', 'palette_foundry', 'prism_reef', 'furnace_seal', 'relay_tokens', 'relay_console', 'survey_fixtures', 'particle_pressure']],
+  pack: ['멀티 자산', ['ember_breath_kit', 'thunder_kit', 'palette_foundry', 'prism_reef', 'furnace_seal', 'ion_materials', 'relay_tokens', 'relay_console', 'survey_fixtures', 'particle_pressure']],
   impact: ['충돌', ['surface_response', 'ground_impact', 'projectile_lab', 'material_lab', 'counter_step', 'mine_resonance', 'load_test']],
   projectile: ['투사체', ['prism_repeater', 'flight_corridor', 'flight_response_lab', 'guided_fireball', 'guided_fire_arrow', 'projectile_lab', 'range_patterns', 'shooter_ricochet']],
   breath: ['브레스', ['flame_breath_spell', 'refracted_breath', 'ember_breath_kit', 'fieldcraft_lab']],
@@ -2411,16 +2411,17 @@ if (batchMode) window.gspecExportJob = async (job) => {
     if (!job?.file || !await projectFiles.openProjectFile(job.file)) throw new Error('Project file not found.');
     if (!valid) throw new Error(get('status-text').textContent);
     if (isPackDocument(source.value)) {
-      if ([Boolean(job.asset), Boolean(job.sequence), Boolean(job.atlas), Boolean(job.skin), job.bundle === true].filter(Boolean).length > 1) {
-        throw new RangeError('Select one pack asset, sequence, atlas, UI skin, or bundle.');
+      if ([Boolean(job.asset), Boolean(job.sequence), Boolean(job.atlas), Boolean(job.skin), Boolean(job.shaderMaterial), job.bundle === true].filter(Boolean).length > 1) {
+        throw new RangeError('Select one pack asset, sequence, atlas, material, UI skin, or bundle.');
       }
       const pack = parsePack(source.value, (path) => componentSources.get(path));
       const selection = job.asset ? { type: 'asset', name: job.asset }
         : job.sequence ? { type: 'sequence', name: job.sequence } : job.atlas ? { type: 'atlas', name: job.atlas }
-          : job.skin ? { type: 'skin', name: job.skin } : { type: 'bundle' };
+          : job.skin ? { type: 'skin', name: job.skin } : job.shaderMaterial ? { type: 'material', name: job.shaderMaterial } : { type: 'bundle' };
       return await savePackExport(pack, selection, {
         scene: { width: 360, height: 200, origin: { x: 84, y: 122 }, impact: { x: 192, y: 105 }, ...job.scene },
         event: job.event, signals: job.signals, inputs: job.inputs, preset: job.preset,
+        materialTimeMs: job.materialTimeMs, materialDissolve: job.materialDissolve, materialBackground: job.materialBackground,
       }, {}, { width: job.width, height: job.height, fps: job.fps, wavFormat: job.wavFormat, stems: job.stems === true, texture: job.texture,
         incremental: job.incremental === true, bakeCamera: job.bakeCamera === true, keepExisting: true });
     }

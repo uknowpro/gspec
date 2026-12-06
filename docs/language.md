@@ -335,6 +335,16 @@ The pack preview switches button states, resizes panels at different scale facto
 
 Unity `GSpecUIImporter.Create` builds a UGUI widget with sprite states or a sliced image. Godot `GSpecUI.create` builds a `TextureButton`, `NinePatchRect`, `TextureProgressBar`, or `TextureRect`. Button sounds can be connected from the included WAV. [Unity sprite states](https://docs.unity3d.com/Packages/com.unity.ugui@2.0/api/UnityEngine.UI.SpriteState.html), [Godot TextureButton](https://docs.godotengine.org/en/stable/classes/class_texturebutton.html), [Godot NinePatchRect](https://docs.godotengine.org/en/stable/classes/class_ninepatchrect.html)
 
+## Sprite materials
+
+Use `material` inside a pack to shade a sprite. Set `outlineWidth`, `outlineFeather`, and `outlinePosition` for inside, outside, or combined edges. Map palettes by their named slots with `paletteFrom` and `paletteTo`, and control hue, saturation and brightness independently. `dissolveAngle` and an optional `noise` texture shape the dissolve, while the edge has its own width, color and gain.
+
+`flash`, `blink`, and `shine` control feedback. `scrollX`, `scrollY`, `wave` and `waveRate` animate the UV coordinates. Add normal and emission maps for lighting and glow. Refraction samples a generated backdrop when baked and the scene texture when running in an engine.
+
+The pack preview scrubs material time, varies dissolve, and toggles the baked backdrop. A material archive contains the source textures, a `.material.json` descriptor, and a PNG at the chosen time. Batch with `"shaderMaterial":"hot_glass"` and `"materialTimeMs":400`. The descriptor lists the shader features and how to supply the background. [Ion Materials](../examples/ion_materials.gspec) includes a palette outline, a luminous dissolve, and heat refraction.
+
+Copy the Unity material shader and importer into a URP project or the Godot shader and loader into a Godot project. Unity refraction uses a Universal Renderer with Opaque Texture enabled. Godot refraction reads the screen texture. Use the same `.material.json` to set textures and parameters in both engines. [Unity URP shader structure](https://docs.unity3d.com/6000.0/Documentation/Manual/urp/writing-shaders-urp-basic-unlit-structure.html), [Godot screen-reading shaders](https://docs.godotengine.org/en/stable/tutorials/shaders/screen-reading_shaders.html)
+
 ## Contact and screen feedback
 
 Use `visual=hitwash motion=shield` to tint the current pose. `washKind` can be `solid`, `rim`, or `sweep`. `flashRepeat` and `flashRecovery` shape each flash independently of color keyframes. `flashFallback=outline` keeps a silhouette when reducing the preview flash level. Use layer order and scene occluders to place the feedback in front of or behind world geometry.

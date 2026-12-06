@@ -6,8 +6,14 @@ import { planRuntime, runtimeMarkers, serializeRuntime } from '../runtime/runtim
 import { drawCueEffects } from '../runtime/visuals.mjs';
 import { motionSpriteDefinitions } from '../runtime/actor-rig.mjs';
 import { paintUISkin } from './ui-skin-preview.mjs';
+import { materialSupport, paintSpriteMaterial } from '../runtime/sprite-material.mjs';
 
 export function buildPackPreview(pack, selection, settings, { scene, sprites, audio, masks, preparePayload, images }) {
+  if (selection.type === 'material') {
+    const material = pack.materials.get(selection.name);
+    if (!material) throw new RangeError('Unknown sprite material.');
+    return { material, support: materialSupport(material), images, duration: 1800, markers: [] };
+  }
   if (selection.type === 'skin') {
     const skin = pack.skins.get(selection.name);
     if (!skin) throw new RangeError('Unknown UI skin.');
@@ -43,6 +49,19 @@ export function buildPackPreview(pack, selection, settings, { scene, sprites, au
 }
 
 export function paintPackPreview(canvas, preview, time, sprites, layer, view = {}) {
+  if (preview.material) {
+    const product = paintSpriteMaterial(preview.material, preview.images.raster, { time, dissolve: view.dissolve, background: view.background });
+    layer.width = product.width;
+    layer.height = product.height;
+    layer.getContext('2d').putImageData(new ImageData(product.pixels, product.width, product.height), 0, 0);
+    const context = canvas.getContext('2d');
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    context.imageSmoothingEnabled = false;
+    const scale = Math.min(canvas.width / product.width, canvas.height / product.height) * 0.83;
+    const width = Math.round(scale * product.width), height = Math.round(scale * product.height);
+    context.drawImage(layer, Math.round((canvas.width - width) / 2), Math.round((canvas.height - height) / 2), width, height);
+    return;
+  }
   if (preview.skin) {
     const widget = preview.skin.widgets[view.uiWidget] ?? Object.values(preview.skin.widgets)[0];
     paintUISkin(canvas, widget, preview.images, layer, view);

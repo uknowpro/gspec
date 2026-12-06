@@ -1,0 +1,158 @@
+gspec 1
+pack ion_materials {
+  palette origin {
+    colors = core:#43B7AE/shell:#245873/dark:#182C43/light:#8AF2D7
+  }
+  palette charged {
+    colors = core:#B067DD/shell:#533981/dark:#241D45/light:#FFE198
+  }
+  texture interruption {
+    width = 96
+    height = 96
+    mode = noise
+    from = #1B1B1B
+    to = #EAEAEA
+    cells = 13
+    seed = 3718
+    detail = 4
+  }
+  texture bulkhead {
+    width = 96
+    height = 96
+    mode = checker
+    from = #182F4E
+    to = #4D96A4
+    cells = 8
+  }
+  sprite ion_core {
+    width = 96
+    height = 96
+    layer casing {
+      shape = rect
+      x = 17
+      y = 19
+      width = 62
+      height = 58
+      radius = 12
+      fill = $origin.dark
+    }
+    layer shell {
+      shape = rect
+      x = 21
+      y = 23
+      width = 54
+      height = 50
+      radius = 10
+      fill = $origin.shell
+    }
+    layer core {
+      shape = ellipse
+      x = 30
+      y = 30
+      width = 36
+      height = 36
+      fill = $origin.core
+    }
+    layer emitter {
+      shape = ellipse
+      x = 40
+      y = 40
+      width = 16
+      height = 16
+      fill = $origin.light
+    }
+    layer western_contact {
+      shape = rect
+      x = 17
+      y = 44
+      width = 13
+      height = 8
+      radius = 2
+      fill = $origin.light
+    }
+  }
+  mask crown_normal {
+    width = 96
+    height = 96
+    mode = normal
+    spread = 11px
+    strength = 124%
+    layer front {
+      shape = rect
+      x = 20
+      y = 22
+      width = 56
+      height = 52
+      radius = 11
+    }
+    layer dome {
+      shape = ellipse
+      x = 35
+      y = 35
+      width = 26
+      height = 26
+      operation = subtract
+    }
+  }
+  mask core_emission {
+    width = 96
+    height = 96
+    feather = 5px
+    layer emitter {
+      shape = ellipse
+      x = 40
+      y = 40
+      width = 16
+      height = 16
+    }
+  }
+  material polarity_rim {
+    sprite = ion_core
+    paletteFrom = origin
+    paletteTo = charged
+    outlinePosition = both
+    outlineWidth = 3px
+    outlineFeather = 1px
+    outlineColor = #1C1533
+    brightness = 9%
+    saturation = 19%
+    shine = 12%
+  }
+  material fractured_core {
+    sprite = ion_core
+    noise = interruption
+    normalMap = crown_normal
+    emissionMap = core_emission
+    outlinePosition = inside
+    outlineWidth = 2px
+    outlineColor = #183A52
+    dissolve = 39%
+    dissolveAngle = 23deg
+    edgeWidth = 10%
+    edgeGlow = 120%
+    edgeColor = #FF9B49
+    depth = 83%
+    emissionGain = 35%
+    emissionColor = #C8FFF8
+  }
+  material hot_glass {
+    sprite = ion_core
+    backdrop = bulkhead
+    normalMap = crown_normal
+    emissionMap = core_emission
+    depth = 52%
+    emissionGain = 17%
+    outlineWidth = 2.4px
+    outlineFeather = 0.7px
+    outlineColor = #365573
+    refraction = 13px
+    wave = 4px
+    waveRate = 1.7Hz
+    scrollX = 3px/s
+    scrollY = -1px/s
+    flash = 17%
+    flashColor = #FFD8A0
+    blink = 2Hz
+    shine = 28%
+  }
+}

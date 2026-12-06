@@ -31,7 +31,8 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     if (!preview) return;
     paintPackPreview(canvas, preview, time, previewSprites, layer, { tile: get('tile').checked, channel: get('channel').value, matte: get('matte').value,
       ...(preview.skin && { uiWidget: get('ui-widget').value, uiState: get('ui-state').value, uiWidth: get('ui-width').valueAsNumber,
-        uiHeight: get('ui-height').valueAsNumber, uiScale: Number(get('ui-scale').value), uiProgress: get('ui-progress').valueAsNumber }) });
+        uiHeight: get('ui-height').valueAsNumber, uiScale: Number(get('ui-scale').value), uiProgress: get('ui-progress').valueAsNumber }),
+      ...(preview.material && { dissolve: get('material-dissolve').valueAsNumber, background: get('material-background').checked }) });
     const image = preview.image?.metadata;
     const progress = preview.duration ? Math.round(time) + ' / ' + preview.duration + ' ms' : '';
     get('time').value = [image && image.width + ' × ' + image.height + ' px', progress].filter(Boolean).join(' · ');
@@ -75,7 +76,9 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     const scene = { width: 360, height: 200, origin: { x: 84, y: 122 }, impact: { x: 192, y: 105 }, ...parsed.scene };
     const signals = parsed.signals ?? (pack.name === 'thunder_kit'
       ? [{ name: 'impact', at: 360, data: { impact: scene.impact, material: 'glass', impactSpeed: 180 } }] : []);
-    return { scene, event: parsed.event, signals, inputs: parsed.inputs, preset: preset.value || undefined };
+    return { scene, event: parsed.event, signals, inputs: parsed.inputs, preset: preset.value || undefined,
+      ...(preview?.material && { materialTimeMs: seek.valueAsNumber, materialDissolve: get('material-dissolve').valueAsNumber,
+        materialBackground: get('material-background').checked }) };
   }
 
   function showChoices(current) {
@@ -91,6 +94,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       ['마스크', 'asset', [...pack.assets.values()].filter(({ kind }) => kind === 'mask')],
       ['팔레트', 'asset', [...pack.assets.values()].filter(({ kind }) => kind === 'palette')],
       ['게임 UI', 'skin', [...(pack.skins?.values() ?? [])]],
+      ['2D 재질', 'material', [...(pack.materials?.values() ?? [])]],
       ['아틀라스', 'atlas', [...pack.atlases.values()]],
       ['시퀀스', 'sequence', [...pack.sequences.values()]],
     ]) {
@@ -117,6 +121,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     get('compare').hidden = true;
     get('tile-field').hidden = get('channel-field').hidden = get('matte-field').hidden = get('atlas-field').hidden = true;
     get('ui-controls').hidden = true;
+    get('material-controls').hidden = true;
     get('tile').checked = false;
     get('channel').value = '';
     if (!name) {
@@ -163,6 +168,14 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
         get('ui-widget').replaceChildren(...Object.values(skin.widgets).map(({ name }) => new Option(name)));
         get('ui-state').replaceChildren(...uiButtonStates.map((name) => new Option(name)));
         selectWidget();
+      }
+      if (preview.material) {
+        get('material-controls').hidden = false;
+        get('material-dissolve').value = preview.material.dissolve;
+        get('material-background').checked = Boolean(preview.material.backdrop);
+        get('material-background-field').hidden = !preview.material.refraction || !preview.material.backdrop;
+        get('material-support').value = preview.support.background
+          ? '배경 왜곡 · Unity URP Opaque Texture · Godot Screen Texture' : '색상·알파 · Unity URP · Godot';
       }
       const image = preview.image?.metadata;
       get('tile-field').hidden = !(image?.repeatX || image?.repeatY);
@@ -323,6 +336,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
   get('atlas-page').addEventListener('change', selectAtlasPage);
   get('ui-widget').addEventListener('change', selectWidget);
   for (const key of ['ui-state', 'ui-width', 'ui-height', 'ui-scale', 'ui-progress']) get(key).addEventListener('input', () => paint());
+  for (const key of ['material-dissolve', 'material-background']) get(key).addEventListener('input', () => paint());
   get('play').addEventListener('click', async () => {
     if (playing) { stop(); return; }
     if (!preview?.duration) return;
@@ -368,7 +382,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       pack = document;
       element.hidden = false;
       showChoices(nextSelection ?? (picker.value || (pack.skins?.size ? 'skin:' + pack.skins.keys().next().value
-        : pack.sequences.size ? 'sequence:' + pack.sequences.keys().next().value : '')));
+        : pack.materials?.size ? 'material:' + pack.materials.keys().next().value : pack.sequences.size ? 'sequence:' + pack.sequences.keys().next().value : '')));
       nextSelection = undefined;
       const previous = preset.value;
       preset.replaceChildren(new Option('기본', ''), ...[...pack.presets.keys()].map((name) => new Option(name, name)));
