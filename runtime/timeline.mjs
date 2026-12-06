@@ -50,7 +50,8 @@ function pointsFor(cue, count, scene, random, facing, spriteMasks, terrainIndex)
       return (scene.flight?.branches ?? []).slice(0, count);
     case 'flight-contacts':
       return (scene.flight?.contacts ?? []).filter(({ kind }) => !cue.flightContact || cue.flightContact === 'any' || cue.flightContact === kind)
-        .slice(0, count).map(({ at, point, normal }) => ({ ...point, at, normal }));
+        .slice(0, count).map(({ at, point, normal, material, source, kind, branch }) =>
+          ({ ...point, at, normal, material, contact: { source, kind, branch } }));
     case 'board-line':
       return (scene.boardLine ?? []).slice(0, count);
     case 'propagate':
@@ -110,7 +111,8 @@ function pointsFor(cue, count, scene, random, facing, spriteMasks, terrainIndex)
       }
       return Array(count).fill(target ?? origin);
     case 'impact':
-      return Array(count).fill(impact ?? target ?? origin);
+      return Array(count).fill(scene.flight ? { ...(impact ?? target ?? origin), material: scene.flight.material, normal: scene.flight.normal }
+        : impact ?? target ?? origin);
     case 'screen':
       return Array(count).fill({ x: width / 2, y: height / 2 });
     default:
@@ -129,7 +131,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const events = [];
   let indexedTerrain;
   const terrainIndex = () => indexedTerrain ??= indexTerrainTiles(context.terrainGraph);
-  const { length, loop, visualLimit = 500, voiceLimit = 48, particleLimit, lodNear = 0, lodFar = 0 } = effect.timeline;
+  const { length, loop, visualLimit = 500, voiceLimit = 48, particleLimit, flashLimit, lodNear = 0, lodFar = 0 } = effect.timeline;
   const curvesByCue = new Map();
   const segmentsByCue = new Map();
   for (const key of effect.keyframes ?? []) {
@@ -335,6 +337,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
           ...(cue.soundMaterial === 'scene' && { soundMaterial: target.material ?? scene.material }),
           ...(cue.farCutoff != null && { cutoff: cutoff + distanceMix * (cue.farCutoff - cutoff) }),
           opacity: cue.opacity / 100, lifetime: eventLifetime, activeFor: eventLifetime, seed,
+          ...(target.contact && { flightHit: { ...target.contact, normal: target.normal, material: target.material } }),
           ...((cue.onState || cue.onPhase || cue.field) && { stateStart: span.start }),
           ...((cue.stopWithState || cue.flightOnly || cue.field) && { stateEnd: span.end }),
         };
@@ -368,7 +371,8 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     ...(visualEvents.some(({ visual, breathCollision }) => visual === 'beam' || visual === 'flame' && breathCollision) && { beamScene: { origin: context.origin, target: context.target,
       impact: context.impact, anchors: context.anchors, beamObstacles: context.beamObstacles } }),
     ...(impacts.length && { visualHolds, motionHolds }),
-    visualLimit, voiceLimit, visualEvents, visualWindow, particleLimit, lodNear, lodFar, camera: context.camera ?? context.origin,
+    visualLimit, voiceLimit, visualEvents, visualWindow, particleLimit, ...(flashLimit !== undefined && { flashLimit: flashLimit / 100 }),
+    lodNear, lodFar, camera: context.camera ?? context.origin,
     ...(events.some(({ target }) => target === 'world-field') && { worldField: true }),
     ...(context.occluders?.length && { occluders: context.occluders }),
     sceneId: context.sceneId, ...(cameraTrack && { cameraTrack }), ...(Object.keys(clocks).length && { clocks }),

@@ -6,6 +6,7 @@ import { activeMotionTime } from '../runtime/motion-state.mjs';
 import { parseSpec } from '../runtime/spec.mjs';
 import { planRuntime, serializeRuntime } from '../runtime/runtime.mjs';
 import { impactAt, planTimeline, visibilityAt } from '../runtime/timeline.mjs';
+import { planEngineEvent } from '../runtime/engine-plan.mjs';
 
 const source = `gspec 1
 effect aimed {
@@ -26,6 +27,34 @@ effect aimed {
 }`;
 const scene = { origin: { x: 20, y: 100 }, target: { x: 220, y: 100 } };
 const pivot = { x: 0, y: 0 };
+
+test('spiral routes, pass-through contacts, and independently timed child shots survive export', () => {
+  const fx = parseSpec(source
+    .replace('choices=straight,arc,curve', 'choices=straight,arc,curve,spiral')
+    .replace('  flight motion=', '  motion name=child\n  cue name=pierce at=0ms target=flight-contacts flightContact=pierce visual=particles\n  flight motion=')
+    .replace('arcHeight=$height', 'arcHeight=$height spiralTurns=2.5 spiralRadius=22px flightRadius=2px branches=child splitBy=contact branchSpeed=150px/s branchRange=90px branchSpeedCurve=0:1.5/1:0.5'));
+  const obstacles = [
+    { x: 68, y: 66, width: 2, height: 90, kind: 'pierce', material: 'glass' },
+    { x: 175, y: 82, width: 2, height: 45, kind: 'impact', material: 'stone' },
+  ];
+  const runtime = serializeRuntime(fx, { scene });
+  const event = { flightObstacles: obstacles };
+  const result = planEngineEvent(runtime, { event });
+  const [pierce, impact] = result.flight.contacts.filter(({ branch }) => !branch);
+  assert.deepEqual([pierce.kind, pierce.source, pierce.material, pierce.point.x], ['pierce', 'scene', 'glass', 66]);
+  assert.deepEqual([impact.kind, impact.source, impact.material, impact.point.x], ['impact', 'scene', 'stone', 173]);
+  assert.equal(result.flight.branches.length, 1);
+  assert.ok(result.flight.branches[0].at !== result.flight.end);
+  assert.equal(result.events.find(({ name }) => name === 'pierce').flightHit.material, 'glass');
+  const spiralling = planRuntime(runtime, { inputs: { route: 'spiral' } });
+  const line = spiralling.motionByName.get('orb').poses;
+  assert.ok(Math.min(...line.map(({ y }) => y)) < 86);
+  assert.ok(Math.max(...line.map(({ y }) => y)) > 114);
+  const authoritative = planEngineEvent(runtime, { event: { flightContacts: [{ at: 360, point: { x: 74, y: 99 }, kind: 'pierce' },
+    { at: 860, point: { x: 161, y: 110 }, normal: { x: -1, y: 0 }, kind: 'impact' }] } });
+  assert.equal(authoritative.flight.end, 860);
+  assert.equal(authoritative.events.find(({ name }) => name === 'pierce').flightHit.source, 'host');
+});
 
 test('flight distance and speed control the path, its trail, and the impact marker', () => {
   const spec = parseSpec(source);

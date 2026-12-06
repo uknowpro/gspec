@@ -36,6 +36,7 @@ import { packEditor } from './pack-editor.mjs';
 import { packMedia } from './pack-preview.mjs';
 import { preparePackExport } from './pack-export.mjs';
 import { generatedSpriteName } from '../runtime/pack-images.mjs';
+import { flightInspector } from './flight-inspector.mjs';
 
 const get = (id) => document.getElementById(id);
 const batchMode = new URLSearchParams(window.location.search).get('batch') === '1';
@@ -47,6 +48,7 @@ const terrain = get('terrain');
 const closedTrackFolders = new Set();
 const pathPanel = get('authoring-path');
 const pathView = pathEditor(get('authoring-path-view'), commitPathKey);
+const flightDetails = flightInspector(get('flight-inspector'), commitFlightSettings, (time) => seekTime(time, false));
 let referencePixels;
 const previewBuffer = document.createElement('canvas');
 let localBackground;
@@ -82,7 +84,7 @@ const builtInComponents = [
 const sampleGroups = {
   pack: ['멀티 자산', ['ember_breath_kit', 'thunder_kit', 'palette_foundry', 'prism_reef', 'furnace_seal', 'relay_tokens', 'particle_pressure']],
   impact: ['충돌', ['ground_impact', 'projectile_lab', 'material_lab', 'counter_step', 'mine_resonance', 'load_test']],
-  projectile: ['투사체', ['prism_repeater', 'flight_response_lab', 'guided_fireball', 'guided_fire_arrow', 'projectile_lab', 'range_patterns', 'shooter_ricochet']],
+  projectile: ['투사체', ['prism_repeater', 'flight_corridor', 'flight_response_lab', 'guided_fireball', 'guided_fire_arrow', 'projectile_lab', 'range_patterns', 'shooter_ricochet']],
   breath: ['브레스', ['flame_breath_spell', 'refracted_breath', 'ember_breath_kit', 'fieldcraft_lab']],
   area: ['광역', ['aurora_bastion', 'fieldcraft_lab', 'frost_spell', 'flame_breath_spell', 'storm_patterns', 'pressure_front', 'thunder_domain', 'violet_rift', 'arc_circuit', 'crowd_pulse', 'mine_resonance']],
   environment: ['환경', ['dusk_rainline', 'snowfall_environment', 'after_the_rain', 'load_test', 'window_hours']],
@@ -672,6 +674,7 @@ function render() {
     const { active, total, particles, omittedParticles, culled } = drawPreview(terrain, timeline, position, focus);
     if (comparisonTimeline) drawPreview(get('comparison-canvas'), comparisonTimeline,
       Math.max(0, Math.min(comparisonTimeline.duration / 1000, position + comparisonOffset)), focus);
+    flightDetails.paint(position * 1000, spriteAssets);
     const particleMetric = particles == null ? '' : ` · 파편 ${particles}/${particles + omittedParticles}`;
     const rms = audition.rms ? `${(20 * Math.log10(audition.rms)).toFixed(1)} dBFS` : '−∞ dBFS';
     const stats = `시각 ${active}/${total}${particleMetric}${culled ? ` · 화면 밖 ${culled}` : ''} · 최대 동시 발음 ${audition.voices}/${timeline.voiceLimit} · 생략 ${audition.dropped} · 합친 반복음 ${audition.merged ?? 0} · 보정 전 피크 ${Math.round(audition.peak * 100)}% · RMS ${rms} · 초과 샘플 ${audition.clipped ?? 0}`;
@@ -874,6 +877,15 @@ function commitPathKey(row, point) {
     get('authoring-readout').value = error.message;
     updatePathKeys();
   }
+}
+
+function commitFlightSettings(line, fields) {
+  if (!valid || !Number.isInteger(line)) throw new Error('편집할 flight 코드가 없습니다.');
+  let updated = source.value;
+  for (const [key, value] of Object.entries(fields)) updated = writeStatementSetting(updated, line, key, value);
+  editorSpec(updated);
+  source.value = updated;
+  source.dispatchEvent(new Event('input'));
 }
 
 get('authoring-review').addEventListener('toggle', () => {
@@ -1140,6 +1152,7 @@ function prepareScene(draft = effect, nextOrigin = origin, fetchSprites = true) 
     const { launch, end, landing } = timeline.flight;
     flightStats.value = `비행 ${Math.round(end - launch)}ms · 착탄 (${landing.x.toFixed(1)}, ${landing.y.toFixed(1)}) px`;
   }
+  flightDetails.update(timeline, draft.flight, previewScene);
   updateComparison();
   updateAudition();
   scheduleBusMeters();

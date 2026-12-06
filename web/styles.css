@@ -259,6 +259,11 @@ summary { min-height: 27px; align-content: center; }
 .cue-properties label { display: grid; min-width: 0; gap: 4px; color: #d5cbe6; }
 .cue-properties input, .cue-properties select { width: 100%; min-width: 0; font: inherit; padding: 4px 6px; color: inherit; background: #141421; border: 1px solid var(--line); border-radius: 5px; }
 .advanced-fields, .audio-diagnostics { margin-top: 6px; font-size: 12px; color: #c6bfd7; }
+[data-flight-lenses]:not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 8px 0; }
+[data-flight-lenses] figure { margin: 0; }
+[data-flight-lenses] canvas { display: block; width: 100%; height: auto; border-radius: 6px; }
+[data-flight-contacts] { padding-inline-start: 20px; }
+[data-flight-contacts] li { margin-bottom: 4px; overflow-wrap: anywhere; }
 #variant-diff li, #export-list li { padding: 4px 2px; overflow-wrap: anywhere; font: 12px var(--mono); }
 #export-list { max-height: 180px; overflow: auto; }
 #export-summary { font-size: 12px; }

@@ -4,9 +4,9 @@ import { resolvePackAsset } from './pack.mjs';
 import { readRuntimePack } from './pack-payload.mjs';
 import { opticsAt } from './optics.mjs';
 
-function engineEvent({ name, time, delay, activeFor, stateEnd, visual, audio, x, y, fromX, fromY, gain, gainScale, color, size, seed }) {
+function engineEvent({ name, time, delay, activeFor, stateEnd, visual, audio, x, y, fromX, fromY, gain, gainScale, color, size, seed, flightHit }) {
   return { name, timeMs: time, audioAtMs: time + (delay ?? 0), durationMs: Math.min(activeFor, (stateEnd ?? Infinity) - time),
-    visual, audio, x, y, fromX, fromY, gain: gain * (gainScale ?? 1), color, size, seed };
+    visual, audio, x, y, fromX, fromY, gain: gain * (gainScale ?? 1), color, size, seed, ...(flightHit && { flightHit }) };
 }
 
 function enginePack(payload, options) {

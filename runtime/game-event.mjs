@@ -87,7 +87,7 @@ export function sceneFromGameEvent(event, scene = {}) {
       const rectangle = eventRectangle(entry, field);
       if (field === 'flightRegions') return { ...rectangle, force: eventPoint(entry.force, 'flight force') };
       const { kind = 'impact', material } = entry;
-      if (!['impact', 'bounce'].includes(kind) || material != null && (typeof material !== 'string' || !id.test(material))) {
+      if (!flightContactKinds.includes(kind) || material != null && (typeof material !== 'string' || !id.test(material))) {
         throw new TypeError('Invalid flight obstacle response.');
       }
       return { ...rectangle, kind, ...(material && { material }) };

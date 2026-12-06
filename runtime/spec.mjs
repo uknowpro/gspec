@@ -103,10 +103,15 @@ const ranges = {
   visualLimit: [1, 2000, ''],
   voiceLimit: [1, 128, ''],
   particleLimit: [1, 40000, ''],
+  flashLimit: [0, 1000, '%'],
   lodNear: [0, 4096, 'px'],
   lodFar: [0, 4096, 'px'],
   flightSpeed: [1, 6000, 'px/s'],
   flightRadius: [0, 128, 'px'],
+  spiralTurns: [0.25, 8, ''],
+  spiralRadius: [0, 360, 'px'],
+  branchSpeed: [1, 6000, 'px/s'],
+  branchRange: [1, 4096, 'px'],
   homingDelay: [0, 10000, 'ms'],
   turnRate: [1, 1440, 'deg/s'],
   shakeAngle: [-360, 360, 'deg'],
@@ -254,7 +259,7 @@ const parameters = {
   input: ['name', 'default', 'min', 'max', 'type', 'unit', 'choices', 'label', 'description', 'group', 'visibleWhen'],
   derive: ['name', 'unit', 'value'],
   require: ['name', 'left', 'op', 'right'],
-  timeline: ['length', 'loop', 'seed', 'seedScope', 'fps', 'visualLimit', 'voiceLimit', 'particleLimit', 'lodNear', 'lodFar'],
+  timeline: ['length', 'loop', 'seed', 'seedScope', 'fps', 'visualLimit', 'voiceLimit', 'particleLimit', 'flashLimit', 'lodNear', 'lodFar'],
   template: ['phase', 'tags', 'requires'],
   cue: ['name', ...cueSettings],
   variant: ['name', 'cue', ...cueSettings],
@@ -270,7 +275,7 @@ const parameters = {
   motionmark: ['name', 'motion', 'motionEvent', 'occurrence'],
   flight: ['motion', 'launch', 'land', 'flightSpeed', 'flightRange', 'flightPath', 'arcHeight', 'curveOffset', 'orient',
     'control1x', 'control1y', 'control2x', 'control2y', 'branches', 'splitBy', 'splitDistance', 'splitTime', 'branchAngle',
-    'flightSpeedCurve', 'flightRadius', 'turnRate', 'homingDelay'],
+    'flightSpeedCurve', 'flightRadius', 'turnRate', 'homingDelay', 'spiralTurns', 'spiralRadius', 'branchSpeed', 'branchRange', 'branchSpeedCurve'],
   joint: ['name', 'motion', 'x', 'y', 'anchor', 'mirrorAnchor'],
   zone: ['name', 'motion', 'x', 'y', 'radius', 'at', 'sync', 'lifetime', 'role', 'onState', 'onPhase'],
   clock: ['channel', 'at', 'length', 'rate', 'ramp', 'pitchMode', 'variant'],
@@ -290,7 +295,7 @@ const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playb
   'beamMode', 'chainRule', 'sweepMode', 'breathProfile', 'ribbonStyle', 'surfaceMode', 'particleHeading', 'maskChannel', 'maskMode', 'maskOp', 'flashFallback', 'soundMaterial', 'audioClock', 'sampleChannels',
   'echoMode', 'echoClock', 'echoFadeClock', 'echoHold', 'echoFade', 'echoSpace']);
 const colorFields = new Set(['color', 'endColor', 'tailColor', 'coreColor', 'echoTint']);
-const curveFields = new Set(['sizeCurve', 'opacityCurve', 'gainCurve', 'flightSpeedCurve', 'emitterCurve', 'stressCurve',
+const curveFields = new Set(['sizeCurve', 'opacityCurve', 'gainCurve', 'flightSpeedCurve', 'branchSpeedCurve', 'emitterCurve', 'stressCurve',
   'particleScaleCurve', 'particleOpacityCurve', 'particleSpinCurve', 'particleColorCurve']);
 const booleanSettings = new Set(['loop', 'sampleLoop', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow', 'flightOnly', 'orient', 'tileResponse', 'pixelSnap', 'removeDC', 'breathCollision']);
 const enumValues = {
@@ -328,7 +333,7 @@ const enumValues = {
   flightOnly: ['true', 'false'],
   orient: ['true', 'false'],
   flightContact: ['any', ...flightContactKinds],
-  flightPath: ['straight', 'arc', 'curve', 'homing'],
+  flightPath: ['straight', 'arc', 'curve', 'homing', 'spiral'],
   holdPolicy: ['max', 'extend', 'replace'],
   freeze: ['both', 'visual', 'motion', 'none'],
   splitBy: ['distance', 'time', 'contact'],

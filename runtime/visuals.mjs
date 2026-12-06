@@ -565,6 +565,11 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     ? { ...viewport, x: viewport.x - impact.offsetX * shake, y: viewport.y - impact.offsetY * shake } : viewport;
   const stats = visibility ?? visibilityAt(plan, impact.time, camera, milliseconds, onlyVisual,
     { profile, viewport: cullingViewport, countParticles });
+  if (plan.flashLimit !== undefined) {
+    const total = stats.visible.reduce((sum, { event, age }) => event.visual !== 'flash' ? sum
+      : sum + (event.curves?.opacity || event.opacityCurve ? valueAt(event, 'opacity', age) : event.opacity * (1 - age / event.lifetime) ** 0.8), 0);
+    if (total > plan.flashLimit) flashStrength = Math.min(flashStrength, plan.flashLimit / total);
+  }
   const blurCap = renderBlurCap(profile);
   if (shake && !transparent && (impact.offsetX || impact.offsetY)) context.translate(impact.offsetX * shake, impact.offsetY * shake);
   const motionTime = impact.motionTime ?? impact.time;

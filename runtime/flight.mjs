@@ -9,18 +9,24 @@ const turnBetween = (from, to) => ((to - from) % 360 + 540) % 360 - 180;
 const speedFactor = (curve, progress) => curve ? Math.max(0.05, curveAt(curve, progress)) : 1;
 
 function samplePath(from, to, path, { arcHeight = 0, curveOffset = 0, control1x = 0, control1y = curveOffset,
-  control2x = 0, control2y = -curveOffset } = {}) {
+  control2x = 0, control2y = -curveOffset, spiralTurns = 2, spiralRadius = 28 } = {}) {
   const span = distance(from, to);
   const axis = span ? { x: (to.x - from.x) / span, y: (to.y - from.y) / span } : { x: 1, y: 0 };
   const sideways = { x: -axis.y, y: axis.x };
   const control1 = moved(moved(mixPoint(from, to, 1 / 3), axis, control1x), sideways, control1y);
   const control2 = moved(moved(mixPoint(from, to, 2 / 3), axis, control2x), sideways, control2y);
   const points = [{ ...from, distance: 0 }];
-  const steps = path === 'straight' || !span ? 1 : 80;
+  const steps = path === 'straight' || !span ? 1 : path === 'spiral' ? Math.max(80, Math.ceil(spiralTurns * 24)) : 80;
   for (let i = 1; i <= steps; i++) {
     const t = i / steps;
     let position = mixPoint(from, to, t);
     if (path === 'arc' && span) position.y -= 4 * t * (1 - t) * arcHeight;
+    if (path === 'spiral' && span) {
+      const wave = (1 - Math.cos(2 * Math.PI * spiralTurns * t)) * 0.5;
+      const radius = Math.sin(t * Math.PI) * spiralRadius;
+      position = moved(position, sideways, Math.sin(2 * Math.PI * spiralTurns * t) * radius);
+      position = moved(position, axis, wave * radius * 0.4);
+    }
     if (path === 'curve' && span) {
       const middle = mixPoint(control1, control2, t);
       position = mixPoint(mixPoint(mixPoint(from, control1, t), middle, t),
@@ -55,7 +61,7 @@ function guidedPath(guide, config, scene, start, launch, speed, remaining, homin
   const step = length / steps;
   const targets = scene.flightTargets ?? [];
   const regions = scene.flightRegions ?? [];
-  const points = [{ ...guide.points[0] }];
+  const points = [{ ...guide.points[0], elapsed: 0 }];
   let time = start;
   let angle = homing ? scene.direction ?? pointAt(guide, 0).angle : 0;
   let targetIndex = -1;
@@ -73,11 +79,31 @@ function guidedPath(guide, config, scene, start, launch, speed, remaining, homin
     const reached = homing && target && toTarget <= step && Math.abs(turnBetween(angle, heading(previous, target))) < 24;
     if (reached) position = { ...target };
     for (const region of regions) if (containsPoint(region, previous)) position = moved(position, region.force, seconds);
-    points.push({ ...position, distance: previous.distance + distance(previous, position) });
-    time += seconds * 1000;
+    const ratio = reached ? toTarget / step : 1;
+    time += seconds * ratio * 1000;
+    points.push({ ...position, distance: previous.distance + distance(previous, position), elapsed: time - start });
     if (reached) break;
   }
   return { points, length: points.at(-1).distance };
+}
+
+function timedProfile(points) {
+  const last = points.at(-1);
+  function interpolate(field, output, value) {
+    if (value <= 0) return 0;
+    if (value >= last[field]) return last[output];
+    let low = 0, high = points.length - 1;
+    while (high - low > 1) {
+      const midpoint = Math.floor((low + high) / 2);
+      if (points[midpoint][field] < value) low = midpoint;
+      else high = midpoint;
+    }
+    const left = points[low], right = points[high];
+    const ratio = (value - left[field]) / (right[field] - left[field]);
+    return left[output] + ratio * (right[output] - left[output]);
+  }
+  return { duration: last.elapsed, distanceAt: (time) => interpolate('elapsed', 'distance', time),
+    timeAt: (length) => interpolate('distance', 'elapsed', length) };
 }
 
 function speedProfile(length, speed, curve) {
@@ -142,7 +168,7 @@ function firstPathContact(path, limit, obstacles, radius) {
       if (along <= limit) {
         const { kind = 'impact', material } = hit.rectangle;
         return { along, point: mixPoint(from, to, hit.ratio), kind: hit.normal ? kind : 'impact',
-          normal: hit.normal, ...(material && { material }) };
+          normal: hit.normal, rectangle: hit.rectangle, ...(material && { material }) };
       }
     }
     if (to.distance >= limit) break;
@@ -168,7 +194,7 @@ function trackFlight(config, scene, launch, deadline, branch) {
     current = contact?.point ?? pointAt(path, limit);
     if (limit) angle = pointAt(path, limit).angle;
     if (!contact) return;
-    trace.push({ ...contact, at: end, ...(branch && { branch }) });
+    trace.push({ ...contact, at: end, source: contact.source ?? 'scene', ...(branch && { branch }) });
     if (contact.kind === 'bounce') {
       const material = contact.material && Object.hasOwn(scene.bounceMaterials ?? {}, contact.material) && scene.bounceMaterials[contact.material];
       hasBounced = true;
@@ -179,7 +205,7 @@ function trackFlight(config, scene, launch, deadline, branch) {
   for (const contact of provided) {
     const path = pathTo(contact.point);
     const profile = config.flightSpeedCurve && speedProfile(path.length, speed || config.flightSpeed, config.flightSpeedCurve);
-    advance(path, contact, path.length, contact.at, profile);
+    advance(path, { ...contact, source: 'host' }, path.length, contact.at, profile);
     if (contact.kind === 'impact') break;
   }
   for (let bounce = 0; bounce <= 8 && trace.at(-1)?.kind !== 'impact'; bounce++) {
@@ -189,11 +215,18 @@ function trackFlight(config, scene, launch, deadline, branch) {
     const homing = !hasBounced && config.flightPath === 'homing';
     const path = speed > 0 && (homing || scene.flightRegions?.length)
       ? guidedPath(guide, config, { ...scene, direction: hasBounced ? angle : scene.direction }, time, launch, speed, remaining, homing) : guide;
-    const profile = speedProfile(path.length, speed || config.flightSpeed, config.flightSpeedCurve);
+    const profile = path.points.at(-1).elapsed === undefined ? speedProfile(path.length, speed || config.flightSpeed, config.flightSpeedCurve) : timedProfile(path.points);
     const limit = speed > 0 ? Math.min(path.length, profile.distanceAt(deadline - time)) : 0;
-    const hit = !provided.length && firstPathContact(path, limit, scene.flightObstacles, config.flightRadius);
+    let obstacles = !provided.length ? scene.flightObstacles : undefined;
+    let hit = firstPathContact(path, limit, obstacles, config.flightRadius);
+    while (hit?.kind === 'pierce') {
+      const { along, rectangle, ...contact } = hit;
+      trace.push({ ...contact, at: round(time + profile.timeAt(along)), source: 'scene', ...(branch && { branch }) });
+      obstacles = obstacles.filter((entry) => entry !== rectangle);
+      hit = firstPathContact(path, limit, obstacles, config.flightRadius);
+    }
     if (hit) {
-      const { along, ...contact } = hit;
+      const { along, rectangle, ...contact } = hit;
       if (bounce === 8) contact.kind = 'impact';
       advance(path, contact, along, round(time + profile.timeAt(along)), profile);
       if (contact.kind === 'bounce' && time < deadline && speed && remaining > along) {
@@ -243,21 +276,25 @@ export function planFlight(config, scene, markers, duration) {
     for (const [index, name] of config.branches.entries()) {
       const offset = Math.ceil((index + 1) / 2) * config.branchAngle * (index % 2 ? 1 : -1);
       const direction = pivot.angle + offset;
-      const independent = scene.flightObstacles?.length || scene.flightContacts?.some(({ branch }) => branch === name);
+      const independent = config.branchSpeed || config.branchRange || config.branchSpeedCurve ||
+        scene.flightObstacles?.length || scene.flightContacts?.some(({ branch }) => branch === name);
       const deadline = independent ? lastTime : time;
-      const range = independent ? config.flightRange : (time - splitTime) / 1000 * config.flightSpeed;
+      const speed = config.branchSpeed ?? config.flightSpeed;
+      const range = config.branchRange ?? (independent ? config.flightRange : (time - splitTime) / 1000 * speed);
       const target = moved(pivot, fromAngle(direction), range);
-      const branchFlight = trackFlight({ ...config, flightPath: 'straight', flightRange: range },
+      const branchFlight = trackFlight({ ...config, flightPath: 'straight', flightRange: range, flightSpeed: speed,
+        flightSpeedCurve: config.branchSpeedCurve ?? config.flightSpeedCurve },
         { ...scene, origin: pivot, target, direction }, splitTime, deadline, name);
       tracks.set(name, poseTrack(branchFlight.segments, config.orient));
       branches.push({ x: branchFlight.current.x, y: branchFlight.current.y, id: name,
-        ...(independent && { at: branchFlight.time, normal: branchFlight.trace.at(-1)?.normal }) });
+        ...(independent && { at: branchFlight.time, normal: branchFlight.trace.at(-1)?.normal, material: branchFlight.trace.at(-1)?.material }) });
       contacts.push(...branchFlight.trace);
     }
   }
   contacts.sort((a, b) => a.at - b.at);
+  const finalContact = trace.at(-1)?.kind === 'impact' ? trace.at(-1) : undefined;
   return { launch, end: time, landing, landingName, tracks, branches, contacts,
-    normal: trace.at(-1)?.kind === 'impact' ? trace.at(-1).normal : undefined };
+    normal: finalContact?.normal, material: finalContact?.material };
 }
 import { containsPoint, firstSweep } from './geometry.mjs';
 import { curveAt } from './parameters.mjs';

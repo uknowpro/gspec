@@ -315,6 +315,26 @@
             <output id="flight-preview-stats" hidden></output>
           </div>
           <div class="inspector-inputs" id="preview-inputs"></div>
+          <details id="flight-inspector" class="advanced-fields" hidden>
+            <summary>투사체 궤적과 충돌</summary>
+            <form class="inspector-settings">
+              <label>경로 <select name="flightPath"><option value="straight">직선</option><option value="arc">포물선</option>
+                <option value="curve">곡선</option><option value="homing">유도</option><option value="spiral">나선</option></select></label>
+              <label data-flight-setting="arcHeight" hidden>포물선 높이 (px) <input name="arcHeight"></label>
+              <label data-flight-setting="curveOffset" hidden>곡선 굽힘 (px) <input name="curveOffset"></label>
+              <label data-flight-setting="turnRate" hidden>최대 회전 (deg/s) <input name="turnRate"></label>
+              <label data-flight-setting="spiralRadius" hidden>나선 반경 (px) <input name="spiralRadius"></label>
+              <label data-flight-setting="spiralTurns" hidden>나선 회전 수 <input name="spiralTurns"></label>
+              <button class="button subtle compact" type="submit">궤적 적용</button>
+              <output role="status"></output>
+            </form>
+            <label><input type="checkbox" data-flight-compare> 근거리·원거리 비교</label>
+            <div data-flight-lenses hidden>
+              <figure><canvas width="280" height="156" aria-label="근거리 투사체 미리보기"></canvas><figcaption>근거리 1.75×</figcaption></figure>
+              <figure><canvas width="280" height="156" aria-label="원거리 투사체 미리보기"></canvas><figcaption>원거리 0.72×</figcaption></figure>
+            </div>
+            <ol data-flight-contacts aria-label="충돌 이벤트와 이어진 효과" hidden></ol>
+          </details>
           <output id="preview-input-status" class="input-status" aria-live="polite"></output>
           <details id="parameter-details" class="advanced-fields" hidden>
             <summary>파라미터 적용값</summary>

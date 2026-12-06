@@ -44,6 +44,7 @@ export const examples = {
   parameter_lab: { title: '팔레트와 파라미터 실험실', description: '벡터·색상 세트·커브를 공유하고, 하나의 강도로 빛과 파편 크기를 바꿉니다.', scene: 'range', poster: 638 },
   component_lab: { title: '중첩 구성요소 실험실', description: '착탄·잔불·공명음을 연결하고, 파라미터와 프리셋을 따로 겹쳐 봅니다.', scene: 'range', poster: 960 },
   flight_response_lab: { title: '유도·도탄 실험실', description: '속도 곡선, 가속 구역, 재질별 반사와 분열탄의 개별 착탄을 비교합니다.', scene: 'range', poster: 646 },
+  flight_corridor: { title: '협로 투사체 실험실', description: '좁은 벽과 모서리에서 관통·도탄·착탄을 비교하고, 엔진 충돌 기록을 타임라인에서 확인합니다.', scene: 'range', poster: 744 },
   fieldcraft_lab: { title: '광역·광선 실험실', description: '안전 구역, 광선 차단, 이동 전선, 재질별 타일 반응과 예고·잔류 시간을 비교합니다.', scene: 'mine', poster: 1020 },
   particle_foundry: { title: '입자 주조 실험실', description: '방출 속도, 이동 소용돌이, 경사면의 반사와 마찰, 텍스처 가장자리 마스크를 비교합니다.', scene: 'range', poster: 772 },
   surface_audio_lab: { title: '재질·이동 효과음 실험실', description: '발걸음, 표면 마찰, 파열, 통과음, 전기와 얼음의 레이어를 들어 봅니다.', scene: 'surface', poster: 1010 },
@@ -90,7 +91,11 @@ export function sampleScene(effect, origin, inputs = {}) {
   const impact = intercept ? { x: 205, y: 116 } : scene === 'relay' ? { x: 226, y: 92 } : scene === 'range' ? { x: 155 + origin * 6, y: 98 }
     : scene === 'mine' ? { x: origin * tile + 6, y: 119 } : { x: origin * tile + 6, y: 115 };
   const contactPreset = inputs.preview_contact ?? effect.inputs?.preview_contact?.default;
-  const flightContacts = contactPreset === 'bounce' ? [
+  const flightContacts = effect.name === 'flight_corridor' && contactPreset === 'host' ? [
+    { at: 370, kind: 'pierce', point: { x: 121, y: 98 }, normal: { x: -1, y: 0 }, material: 'glass' },
+    { at: 560, kind: 'bounce', point: { x: 181, y: 118 }, normal: { x: 0, y: -1 }, material: 'metal' },
+    { at: 805, kind: 'impact', point: { x: 239, y: 67 }, normal: { x: 0, y: 1 }, material: 'stone' },
+  ] : contactPreset === 'bounce' ? [
     { at: 560, kind: 'bounce', point: { x: 128, y: 145 }, normal: { x: 0, y: -1 } },
     { at: 994, kind: 'impact', point: { x: impact.x, y: impact.y } },
   ] : contactPreset === 'pierce' ? [
@@ -129,6 +134,15 @@ export function sampleScene(effect, origin, inputs = {}) {
       flightObstacles: [{ x: 176, y: 98, width: 7, height: 70, kind: 'bounce', material: 'alloy' },
         { x: 258, y: 50, width: 10, height: 30, kind: 'impact' }],
       bounceMaterials: { alloy: { restitution: 0.64, deflection: 17 } },
+    }),
+    ...(effect.name === 'flight_corridor' && {
+      target: { x: 272, y: 100 },
+      flightTargets: [{ at: 415, point: { x: 204, y: 123 } }, { at: 625, point: { x: 240, y: 69 } }],
+      flightObstacles: [{ x: 118, y: 64, width: 3, height: 78, kind: 'pierce', material: 'glass' },
+        { x: 179, y: 118, width: 39, height: 5, kind: 'bounce', material: 'metal' },
+        { x: 213, y: 62, width: 42, height: 5, kind: 'impact', material: 'stone' },
+        { x: 249, y: 71, width: 8, height: 70, kind: 'impact', material: 'stone' }],
+      bounceMaterials: { metal: { restitution: 0.76, deflection: 10 } },
     }),
     ...(scene === 'weather' && { worldBounds: { x: -180, y: 0, width: 720, height: 200 } }),
     ...(intercept && { relayNodes: true, anchors: { pad: { x: 184, y: 143 }, bank: { x: 175, y: 96 } } }),
