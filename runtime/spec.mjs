@@ -90,6 +90,17 @@ const ranges = {
   sampleEnd: [1, 120000, 'ms'],
   sampleCrossfade: [0, 5000, 'ms'],
   drive: [0, 100, '%'],
+  attackLevel: [0, 200, '%'],
+  bodyLevel: [0, 200, '%'],
+  tailLevel: [0, 200, '%'],
+  attackSpan: [4, 1200, 'ms'],
+  bodySpan: [12, 3600, 'ms'],
+  tailSpan: [16, 8000, 'ms'],
+  toneMix: [0, 100, '%'],
+  noiseMix: [0, 100, '%'],
+  textureGain: [0, 150, '%'],
+  textureGrain: [6, 160, 'ms'],
+  textureTune: [-24, 24, 'st'],
   minSpeed: [0, 6000, 'px/s'],
   lock: [0, 120000, 'ms'],
   buffer: [0, 3000, 'ms'],
@@ -235,6 +246,9 @@ const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness'
 const audioFields = ['audio', 'audioGroup', 'gain', 'gainCurve', 'gainJitter', 'pitch', 'pitchJitter', 'sample', 'sampleSet', 'sampleStart', 'sampleEnd',
   'delay', 'thunderDistance', 'thunderSpeed', 'attack', 'release',
   'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'sampleCrossfade', 'sampleChannels', 'sampleRepeat', 'soundStage', 'drive',
+  'attackLevel', 'bodyLevel', 'tailLevel', 'attackSpan', 'bodySpan', 'tailSpan', 'attackCurve', 'bodyCurve', 'tailCurve',
+  'toneMix', 'noiseMix', 'toneCurve', 'noiseCurve', 'resonanceCurve', 'partials',
+  'textureSample', 'textureStage', 'textureGain', 'textureGrain', 'textureTune', 'textureCurve',
   'soundMaterial', 'resonanceMix', 'impactScale', 'impactReference', 'stressCurve', 'crackle', 'electricHum', 'iceCrystal', 'iceAir', 'doppler', 'scrape',
   'trimSnap', 'removeDC', 'noiseGate', 'eqLow', 'eqHigh', 'compression', 'compressAt', 'occlusion', 'occlusionCutoff', 'audioClock',
   'mute', 'duck', 'duckGroups', 'cooldown', 'audioDistance', 'farGain', 'farCutoff', 'farSample'];
@@ -322,10 +336,11 @@ const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'root', '
 const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playback', 'facing', 'flightPath', 'splitBy', 'emission', 'density',
   'beamMode', 'chainRule', 'sweepMode', 'breathProfile', 'ribbonStyle', 'surfaceMode', 'particleHeading', 'maskChannel', 'maskMode', 'maskOp', 'flashFallback', 'soundMaterial', 'audioClock', 'sampleChannels',
   'echoMode', 'echoClock', 'echoFadeClock', 'echoHold', 'echoFade', 'echoSpace', 'stencilMode', 'waveMerge', 'weatherKind',
-  'washKind', 'decalKind', 'screenKind', 'space', 'lightRole']);
+  'washKind', 'decalKind', 'screenKind', 'space', 'lightRole', 'soundStage', 'textureStage']);
 const colorFields = new Set(['color', 'endColor', 'tailColor', 'coreColor', 'echoTint']);
 const curveFields = new Set(['sizeCurve', 'opacityCurve', 'gainCurve', 'flightSpeedCurve', 'branchSpeedCurve', 'emitterCurve', 'stressCurve',
-  'particleScaleCurve', 'particleOpacityCurve', 'particleSpinCurve', 'particleColorCurve', 'weatherDensity', 'flashRecovery']);
+  'particleScaleCurve', 'particleOpacityCurve', 'particleSpinCurve', 'particleColorCurve', 'weatherDensity', 'flashRecovery',
+  'attackCurve', 'bodyCurve', 'tailCurve', 'toneCurve', 'noiseCurve', 'resonanceCurve', 'textureCurve']);
 const booleanSettings = new Set(['loop', 'sampleLoop', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow', 'flightOnly',
   'orient', 'tileResponse', 'pixelSnap', 'removeDC', 'breathCollision', 'clipArea', 'weatherWorld', 'weatherSplash']);
 const enumValues = {
@@ -403,6 +418,7 @@ const enumValues = {
   emission: ['steady', 'single', 'pulse'],
   audio: ['none', 'impact', 'thunder', 'bell', 'rain', 'whoosh', 'sample', 'force', 'fire', 'frost', 'lightning', 'breakage', 'friction', 'step', 'flyby'],
   soundStage: ['full', 'attack', 'body', 'tail'],
+  textureStage: ['attack', 'body', 'tail'],
   sampleChannels: ['mono', 'stereo', 'left', 'right', 'swap', 'side'],
   sampleRepeat: ['allow', 'avoid'],
   audioGroup: ['fx', 'ambience', 'voice', 'ui'],
@@ -554,6 +570,12 @@ function parseValue(key, value, line, column, allowReference = false, fps = 60) 
       new Set(entries.map((entry) => entry[1])).size !== entries.length) throw invalid('Use distinct material:mode pairs separated by /.');
     return Object.fromEntries(entries.map(([, name, mode]) => [name, mode]));
   }
+  if (key === 'partials') {
+    const entries = value.split('/').map((part) => /^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)%:(\d+(?:\.\d+)?)ms$/.exec(part));
+    if (entries.length > 12 || entries.some((part) => !part || +part[1] < 0.25 || +part[1] > 16 || +part[2] > 100 ||
+      +part[3] < 5 || +part[3] > 6000)) throw invalid('Use up to 12 ratio:gain%:decayMs partials separated by /.');
+    return entries.map(([, ratio, gain, decay]) => [Number(ratio), Number(gain), Number(decay)]);
+  }
   if (key === 'audioDistance') {
     const pair = value.split(':');
     if (pair.length !== 2) throw invalid('audioDistance에는 30px:300px 형식으로 입력하세요.');
@@ -645,7 +667,7 @@ function parseValue(key, value, line, column, allowReference = false, fps = 60) 
     if (new Set(groups).size !== groups.length) throw invalid('duckGroups의 그룹은 한 번만 입력하세요.');
     return groups.map((group) => parseValue('audioGroup', group, line, column));
   }
-  if (key === 'sample' || key === 'farSample') {
+  if (key === 'sample' || key === 'farSample' || key === 'textureSample') {
     if (/^[\w./-]+\.wav$/i.test(value) && !value.startsWith('/') && !value.split('/').some((part) => !part || part === '..')) return value;
     throw invalid(`${key}에는 프로젝트 기준 WAV 경로를 입력하세요.`);
   }

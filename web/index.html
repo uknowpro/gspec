@@ -557,6 +557,16 @@
             <button class="button subtle compact" id="sample-set-start" type="button">시작점 지정</button>
             <button class="button subtle compact" id="sample-set-end" type="button">종료점 지정</button>
           </details>
+          <details id="synth-stages" class="audio-diagnostics" hidden>
+            <summary>합성음의 첫 타격·본체·잔향</summary>
+            <label>구간 <select>
+              <option value="full">전체</option><option value="attack">첫 타격</option><option value="body">본체</option><option value="tail">잔향</option>
+            </select></label>
+            <canvas width="480" height="76" aria-label="선택한 합성음 구간의 파형"></canvas>
+            <output role="status"></output>
+            <button type="button" class="button subtle compact" disabled>구간 듣기</button>
+            <button type="button" class="button subtle compact" disabled>선택 큐에 적용</button>
+          </details>
         </section>
     </div>
   </main>

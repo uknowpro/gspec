@@ -267,6 +267,14 @@ Use `visual=weather` with `weatherKind=rain|snow|dust|leaves|embers|fog`. Weathe
 
 Exclude indoor areas with `areaExclude`. Add rectangular `weatherSurfaces` to the scene or game event and mark each `kind` as `water`, `roof`, `ground`, or `ledge`. Enable `weatherSplash` for rain contacts and `weatherAccumulation` for snow or dust. `weatherFogHeight` confines fog to the specified percentage of the view measured upward from its bottom. Add `thunderDistance` and `thunderSpeed` on an audio cue synced to a flash to delay the sound by distance divided by propagation speed in project coordinates. [Stormglass Weather](../examples/stormglass_weather.gspec)
 
+## Designed sound layers
+
+Designed voices support separate `attackSpan`, `bodySpan`, and `tailSpan` durations and their matching level and curve fields. Use `soundStage` to isolate a component or inspect the three waveforms before applying a setting to the cue. Pitch keyframes can slide independently of the amplitude envelopes. Use `partials` such as `1:48%:146ms/2.04:21%:205ms` for ascending or inharmonic components with their own decay times.
+
+Add noise, tone, or resonance with their mix and curve controls. A `textureSample` WAV can sit under a synthetic voice. `textureStage`, `textureGrain`, `textureGain`, `textureTune`, and `textureCurve` control its timing, level, and repeated fragments. The bundled [Harmonic Workbench](../examples/harmonic_workbench.gspec) plays force, combustion, frost, and lightning with independent envelopes and a procedural texture sample.
+
+The stage inspector reports silence, abrupt starts, high-band energy, and clipped samples. The export diagnostics include those measurements and onset timing. Use the equal-level option in comparisons to align perceived energy with a frequency-weighted meter.
+
 ## Contact and screen feedback
 
 Use `visual=hitwash motion=shield` to tint the current pose. `washKind` can be `solid`, `rim`, or `sweep`. `flashRepeat` and `flashRecovery` shape each flash independently of color keyframes. `flashFallback=outline` keeps a silhouette when reducing the preview flash level. Use layer order and scene occluders to place the feedback in front of or behind world geometry.

@@ -27,6 +27,7 @@ export const examples = {
   range_patterns: { title: '투사체 패턴', description: '단발, 연사, 관통, 범위 충돌을 변형으로 비교합니다.', scene: 'range', poster: 245 },
   guided_fireball: { title: '가변 궤적 파이어볼', description: '궤적과 사거리, 속도, 폭발 범위를 바꾸면 실제 착탄점과 시간이 함께 바뀝니다.', scene: 'range', poster: 890 },
   element_sound_lab: { title: '충격·불·얼음·번개 효과음', description: '네 가지 효과음에서 첫 타격, 중심 음색, 잔향을 차례로 비교합니다.', poster: 150 },
+  harmonic_workbench: { title: '질감 합성음 공방', description: '충격, 화염, 서리, 번개의 어택·본체·잔향 파형과 질감 샘플을 따로 비교합니다.', poster: 140 },
   guided_fire_arrow: { title: '파이어 애로우', description: '단발·분열·관통·곡사를 프리셋에서 선택합니다.', scene: 'range', poster: 610 },
   frost_spell: { title: '블리자드 주문', description: '즉시 빙결, 이동하는 냉기 전선, 반복 타격을 비교합니다.', scene: 'range', poster: 780 },
   storm_patterns: { title: '낙뢰 패턴', description: '한 지점, 연쇄, 지형 전파, 여러 지점 낙뢰를 선택합니다.', scene: 'mine', poster: 745 },

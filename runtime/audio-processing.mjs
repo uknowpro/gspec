@@ -85,3 +85,46 @@ export function waveformStats(samples, from = 0, to = samples.length) {
   const rms = Math.sqrt(energy / count);
   return { peak, rms, dc: dc / count, clipped };
 }
+
+export function auditSound(samples, rate) {
+  const stats = waveformStats(samples);
+  const filter = 1 - Math.exp(-tau * 3100 / rate);
+  let low = 0, highEnergy = 0, openingStep = Math.abs(samples[0] ?? 0);
+  const early = Math.max(1, Math.round(rate * 0.0007));
+  for (let i = 0; i < samples.length; i++) {
+    const value = samples[i];
+    low += (value - low) * filter;
+    highEnergy += (value - low) ** 2;
+    if (i && i < early) openingStep = Math.max(openingStep, Math.abs(value - samples[i - 1]));
+  }
+  const highResponse = 2 * (1 - filter) / (2 - filter);
+  const highShare = stats.rms && highResponse > 0 ? Math.min(1, highEnergy / ((stats.rms * highResponse) ** 2 * samples.length)) : 0;
+  return { ...stats, samples: samples.length, durationMs: samples.length * 1000 / rate, highShare, openingStep,
+    silent: stats.peak < 0.0001, sharpStart: openingStep > 0.18, bright: highShare > 0.45 };
+}
+
+export function audibleEnergy(mix, rate) {
+  const channels = mix.right ? [mix.left, mix.right] : [mix.left];
+  const width = Math.max(1, Math.floor(rate * 0.04));
+  const highPass = 1 - Math.exp(-tau * Math.min(72, rate * 0.10) / rate);
+  const highShelf = 1 - Math.exp(-tau * Math.min(1480, rate * 0.23) / rate);
+  const states = channels.map(() => ({ dc: 0, mid: 0 }));
+  let energy = 0, total = 0;
+  for (let start = 0; start < mix.left.length; start += width) {
+    const end = Math.min(start + width, mix.left.length);
+    const count = (end - start) * channels.length;
+    let sum = 0;
+    for (const [index, channel] of channels.entries()) {
+      const state = states[index];
+      for (let i = start; i < end; i++) {
+        const value = channel[i];
+        state.dc += (value - state.dc) * highPass;
+        const band = value - state.dc;
+        state.mid += (band - state.mid) * highShelf;
+        sum += (band + (band - state.mid) * 0.45) ** 2;
+      }
+    }
+    if (sum / count > 1e-5) { energy += sum; total += count; }
+  }
+  return total ? Math.sqrt(energy / total) : 0;
+}

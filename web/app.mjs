@@ -6,7 +6,7 @@ import { projectEditor } from './project-ui.mjs';
 import { planTimeline } from '../runtime/timeline.mjs';
 import { drawCueEffects, projectWorldView } from '../runtime/visuals.mjs';
 import { decodePCM16Wav, mixTimelineChannels } from '../runtime/audio.mjs';
-import { sampleChannels, snapSampleIndex, waveformStats } from '../runtime/audio-processing.mjs';
+import { auditSound, sampleChannels, snapSampleIndex, waveformStats } from '../runtime/audio-processing.mjs';
 import { completionAt, editSelectedCues, formatStructuredSource, insertStatement, moveSharedMarkers, offsetAt, retimeCues, sectionNames, setFirstColor, snapPlayhead, statementNames, stepFrame, writeStatementSetting } from './editor-tools.mjs';
 import { cueFields, keyProperties, materials, readSpecCommands, variantCues } from '../runtime/spec.mjs';
 import { buildFingerprint, exportEffect, layoutFrames, zipFiles } from './export-assets.mjs';
@@ -38,6 +38,7 @@ import { preparePackExport } from './pack-export.mjs';
 import { generatedSpriteName } from '../runtime/pack-images.mjs';
 import { flightInspector } from './flight-inspector.mjs';
 import { activeCaptions, directorExport } from '../runtime/director.mjs';
+import { synthInspector } from './synth-inspector.mjs';
 
 const get = (id) => document.getElementById(id);
 const batchMode = new URLSearchParams(window.location.search).get('batch') === '1';
@@ -68,6 +69,9 @@ const mute = get('mute');
 const status = get('compile-status');
 const audioStatus = get('audio-status');
 const sampleRate = 44100;
+const synthDetails = synthInspector(get('synth-stages'), {
+  rate: sampleRate, apply: (stage) => editVariantCue(effect.cues[selectedCue], 'soundStage', stage), stopTimeline: stopPlayback,
+});
 const examplePath = (name) => `/examples/${name}.gspec`;
 const defaultExamplePath = examplePath('thunder_domain');
 const builtInComponents = [
@@ -90,7 +94,7 @@ const sampleGroups = {
   area: ['광역', ['aurora_bastion', 'faultline_watch', 'fieldcraft_lab', 'frost_spell', 'flame_breath_spell', 'storm_patterns', 'pressure_front', 'thunder_domain', 'violet_rift', 'arc_circuit', 'crowd_pulse', 'mine_resonance']],
   environment: ['환경', ['stormglass_weather', 'beacon_director', 'dusk_rainline', 'snowfall_environment', 'after_the_rain', 'load_test', 'window_hours']],
   interface: ['UI 피드백', ['soft_ui_sound', 'reward_reveal', 'puzzle_chain', 'screen_alert', 'board_feedback', 'window_hours']],
-  audio: ['효과음', ['soft_ui_sound', 'surface_audio_lab', 'mix_bridge_lab', 'element_sound_lab', 'projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
+  audio: ['효과음', ['harmonic_workbench', 'soft_ui_sound', 'surface_audio_lab', 'mix_bridge_lab', 'element_sound_lab', 'projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
   motion: ['모션', ['motion_trace_lab', 'motion_route_lab', 'platform_contacts', 'relay_intercept', 'signal_relay', 'inspection_cycle', 'recovery_drill', 'landing_profile', 'counter_step', 'range_patterns']],
 };
 get('example-category').replaceChildren(new Option('전체', ''), ...Object.entries(sampleGroups).map(([key, [label]]) => new Option(label, key)));
@@ -207,8 +211,9 @@ async function loadPackSprite(path) {
   return { ...await decodeSpritePages(data), raw: data.images };
 }
 
-async function loadPackAudio(path) {
-  const response = await fetch('/api/project/audio?path=' + encodeURIComponent(path));
+async function loadPackAudio(path, signal) {
+  let response = await fetch('/api/project/audio?path=' + encodeURIComponent(path), { signal });
+  if (!response.ok && /^examples\/media\/[\w.-]+\.wav$/i.test(path)) response = await fetch('/' + path, { signal });
   if (!response.ok) throw new Error('Could not load sample: ' + path);
   const bytes = await response.arrayBuffer();
   return { ...decodePCM16Wav(bytes), bytes };
@@ -1215,8 +1220,8 @@ async function loadSprites(generation) {
 }
 
 async function loadAudioAssets(generation) {
-  const samplePaths = (plan) => new Set((plan?.events ?? []).filter(({ audio, sample }) => audio === 'sample' && sample)
-    .map(({ sample }) => sample));
+  const samplePaths = (plan) => new Set((plan?.events ?? []).filter(({ audio }) => audio !== 'none')
+    .flatMap(({ audio, sample, textureSample }) => [audio === 'sample' ? sample : undefined, textureSample].filter(Boolean)));
   const primary = samplePaths(timeline);
   const secondary = samplePaths(comparisonTimeline);
   const paths = [...new Set([...primary, ...secondary])].filter((path) => !audioAssets.has(path));
@@ -1226,10 +1231,8 @@ async function loadAudioAssets(generation) {
   showAuditionNotice();
   if (!preparingAudio) return;
   const results = await Promise.allSettled(paths.map(async (path) => {
-    const response = await fetch(`/api/project/audio?path=${encodeURIComponent(path)}`);
-    if (!response.ok) throw new Error(path);
-    const bytes = await response.arrayBuffer();
-    if (generation === audioLoad) audioAssets.set(path, { ...decodePCM16Wav(bytes), bytes });
+    const data = await loadPackAudio(path);
+    if (generation === audioLoad) audioAssets.set(path, data);
   }));
   if (generation !== audioLoad) return;
   const missing = paths.filter((_, index) => results[index].status === 'rejected');
@@ -1260,6 +1263,8 @@ function showPreviewFrame() {
 function updateControls() {
   play.disabled = !valid || preparingAudio || preparingSprites;
   saveAudio.disabled = !valid || preparingAudio || !samples?.length;
+  synthDetails.update(!valid || preparingAudio ? undefined : timeline?.events.find(({ id, audio }) => id.startsWith(selectedCue + ':') && audio !== 'none'),
+    audioAssets, Boolean(effect?.cues?.[selectedCue] && !effect.cues[selectedCue].component));
   get('save-audio-recipe').disabled = saveAudio.disabled || !timeline;
   scrub.disabled = !valid;
   get('timeline-position').disabled = !valid;
@@ -1391,7 +1396,9 @@ function showCueProperties() {
       control.step = field.integer ? '1' : 'any';
     }
     control.dataset.field = field.key;
-    control.value = cue[field.key] == null ? '' : formatInputValue(cue[field.key]);
+    const value = cue[field.key];
+    control.value = value == null ? '' : field.key === 'partials' && Array.isArray(value)
+      ? value.map(([ratio, amount, decay]) => ratio + ':' + amount + '%:' + decay + 'ms').join('/') : formatInputValue(value);
     control.disabled = Boolean(cue.component) || activeVariant !== 'base' && !cue.name;
     label.append(`${field.key}${field.unit ? ` (${field.unit})` : ''}`, control);
     control.addEventListener('change', () => {
@@ -1967,6 +1974,7 @@ function seekTime(seconds, snap = true) {
 }
 
 async function togglePlayback() {
+  synthDetails.stop();
   if (play.disabled) return;
   if (playing) {
     stopPlayback();
@@ -2134,7 +2142,8 @@ function mediaReferences(effect) {
   const definitions = [...effect.cues, ...(effect.motions ?? []), ...(effect.variants ?? []).map(({ overrides }) => overrides)];
   return {
     spritePaths: new Set(definitions.flatMap(({ sprite, maskWith, areaStencil }) => [sprite, maskWith, areaStencil]).filter(Boolean)),
-    soundPaths: new Set(definitions.flatMap(({ sample, sampleSet, farSample }) => [sample, ...(sampleSet ?? []), farSample]).filter(Boolean)),
+    soundPaths: new Set(definitions.flatMap(({ sample, sampleSet, farSample, textureSample }) =>
+      [sample, ...(sampleSet ?? []), farSample, textureSample]).filter(Boolean)),
   };
 }
 
@@ -2183,9 +2192,7 @@ async function runtimeMedia(effect, assets, sources, signal, channels) {
   for (const path of channels === 'visual' ? [] : soundPaths) {
     let bytes = sources.get(path)?.bytes;
     if (!bytes) {
-      const response = await fetch(`/api/project/audio?path=${encodeURIComponent(path)}`, { signal });
-      if (!response.ok) throw new Error(`WAV 파일을 열 수 없습니다 · ${path}`);
-      bytes = await response.arrayBuffer();
+      ({ bytes } = await loadPackAudio(path, signal));
     }
     const name = `media/wav/${path}`;
     audioFiles[path] = name;
@@ -2225,7 +2232,8 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
     if (runtime && (runtime.spriteClips || current.timeline.markers?.length)) layout.markers = runtimeMarkers(current.timeline, runtime.spriteClips);
     if (hasAudio) layout.audio = `${layout.name}.wav`;
     if (layout.measure && runtime && hasAudio) {
-      runtime.audioMetrics = { onsetsMs: audioOnsets(current.samples, current.rightSamples, sampleRate), sampleRate };
+      runtime.audioMetrics = { onsetsMs: audioOnsets(current.samples, current.rightSamples, sampleRate), sampleRate,
+        left: auditSound(current.samples, sampleRate), ...(current.rightSamples && { right: auditSound(current.rightSamples, sampleRate) }) };
     }
     const outputPath = (file) => projectFiles.outputPath(file) ?? file;
     let fingerprint;

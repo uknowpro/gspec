@@ -24,7 +24,7 @@ import (
 	"time"
 )
 
-//go:embed web/index.html web/styles.css web/*.mjs runtime/*.mjs sprite-samples/*.sprite.json sprite-samples/*.png examples/*.gspec
+//go:embed web/index.html web/styles.css web/*.mjs runtime/*.mjs sprite-samples/*.sprite.json sprite-samples/*.png examples/*.gspec examples/media/*.wav
 var frontend embed.FS
 
 //go:embed VERSION

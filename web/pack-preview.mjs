@@ -96,9 +96,9 @@ export function packMedia(assets) {
   for (const { effect } of assets) {
     if (!effect) continue;
     const fields = [...(effect.cues ?? []), ...(effect.motions ?? []), ...(effect.variants ?? []).map(({ overrides }) => overrides)];
-    for (const { sprite, maskWith, areaStencil, sample, sampleSet, farSample } of fields) {
+    for (const { sprite, maskWith, areaStencil, sample, sampleSet, farSample, textureSample } of fields) {
       for (const path of [sprite, maskWith, areaStencil].filter(Boolean)) sprites.add(path);
-      for (const path of [sample, ...sampleSet ?? [], farSample].filter(Boolean)) audio.add(path);
+      for (const path of [sample, ...sampleSet ?? [], farSample, textureSample].filter(Boolean)) audio.add(path);
     }
   }
   return { sprites, audio };

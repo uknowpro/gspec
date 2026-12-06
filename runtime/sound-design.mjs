@@ -14,16 +14,22 @@ const materials = {
   water: [127, 1.56, 0.12, 13, 1200], glass: [755, 1.48, 0.23, 7, 2550],
 };
 
-export function designedLength({ audio, soundStage }) {
-  const stages = lengths[audio];
+function stageTimes(event) {
+  const stages = lengths[event.audio];
   if (!stages) return undefined;
-  return stages[{ attack: 0, body: 1, tail: 2 }[soundStage]] ?? stages[2];
+  return ['attackSpan', 'bodySpan', 'tailSpan'].map((field, index) => (event[field] ?? stages[index] * 1000) / 1000);
+}
+
+export function designedLength(event) {
+  const stages = stageTimes(event);
+  if (!stages) return undefined;
+  return stages[{ attack: 0, body: 1, tail: 2 }[event.soundStage]] ?? Math.max(...stages);
 }
 
 export function designedVoice(event, rate) {
   const { audio, soundStage = 'full', drive = 50, seed, resonanceMix, stressCurve, crackle = 50,
     electricHum, iceCrystal, iceAir, doppler = 7, scrape = 54 } = event;
-  const stages = lengths[audio];
+  const stages = stageTimes(event);
   if (!stages) return undefined;
   const [attackLength, bodyLength, tailLength] = stages;
   const color = drive / 100;
@@ -40,10 +46,12 @@ export function designedVoice(event, rate) {
   let turbulence = 0;
   const model = materials[event.soundMaterial] ?? materials.stone;
   const materialBand = 1 - Math.exp(-tau * model[4] / rate);
-  const grains = resonanceMix || event.crackle !== undefined || ['breakage', 'friction', 'step'].includes(audio);
+  const grains = resonanceMix || event.resonanceCurve || event.crackle !== undefined || ['breakage', 'friction', 'step'].includes(audio);
   const grainDecay = Math.exp(-(crackle > 65 ? 140 : 215) / rate);
   const damping = 1 - Math.exp(-tau * (46 + 38 * color) / rate);
   const tone = 1 - Math.exp(-tau * (460 + 1200 * color) / rate);
+  const partials = event.partials ?? [];
+  const strength = (curve, level, ratio) => (level ?? 100) / 100 * (curve ? curveAt(curve, Math.min(1, ratio)) : 1);
   return (time, noise, pitch) => {
     low += (noise - low) * damping;
     mid += (noise - mid) * tone;
@@ -136,9 +144,25 @@ export function designedVoice(event, rate) {
         break;
       }
     }
-    if (resonanceMix) {
-      body += Math.exp(-time * model[3]) * (Math.sin(resPhase) + 0.48 * Math.sin(resPhase * model[1])) * model[2] * resonanceMix / 42;
+    if (resonanceMix || event.resonanceCurve) {
+      const level = strength(event.resonanceCurve, resonanceMix ?? 50, time / bodyLength);
+      body += Math.exp(-time * model[3]) * (Math.sin(resPhase) + 0.48 * Math.sin(resPhase * model[1])) * model[2] * level * 100 / 42;
     }
+    if (event.toneMix !== undefined || event.toneCurve) {
+      const level = strength(event.toneCurve, event.toneMix ?? 50, time / bodyLength);
+      body += resonance * bloom * Math.sin(phase) * level * 0.34;
+    }
+    if (event.noiseMix !== undefined || event.noiseCurve) {
+      const level = strength(event.noiseCurve, event.noiseMix ?? 50, time / tailLength);
+      tail += decay * (mid * 0.33 + crunch * 0.2) * level;
+    }
+    for (const [ratio, gain, decays] of partials) {
+      if (pitch * ratio > rate * 0.45) continue;
+      body += Math.sin(phase * ratio) * Math.exp(-time * 4000 / decays) * gain / 100 * 0.35;
+    }
+    attack *= strength(event.attackCurve, event.attackLevel, time / attackLength);
+    body *= strength(event.bodyCurve, event.bodyLevel, time / bodyLength);
+    tail *= strength(event.tailCurve, event.tailLevel, time / tailLength);
     switch (soundStage) {
       case 'attack': return attack;
       case 'body': return body;

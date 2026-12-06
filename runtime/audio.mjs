@@ -3,6 +3,7 @@ import { clockElapsed, wallDuration } from './clocks.mjs';
 import { stretchWithPitch } from './audio-stretch.mjs';
 import { designedLength, designedVoice } from './sound-design.mjs';
 import { sampleChannels, snapSampleIndex, voiceProcessor } from './audio-processing.mjs';
+import { grainTexture } from './sound-texture.mjs';
 
 const tau = Math.PI * 2;
 const voiceLength = { impact: 0.34, thunder: 1.45, bell: 0.43, rain: 2, whoosh: 0.52 };
@@ -52,7 +53,7 @@ function sampleValue(samples, { start, end, length, crossfade }, time, loop) {
   return value + (following - value) * overlap / crossfade;
 }
 
-function makeVoice(event, rate, source, seconds, samples = source?.samples, subtract) {
+function makeVoice(event, rate, source, seconds, samples = source?.samples, subtract, textureSource) {
   const speed = 2 ** (((event.tune ?? 0) + (event.pitchOffset ?? 0)) / 12);
   const pitchScale = 2 ** ((event.pitchOffset ?? 0) / 12);
   const voice = new Float32Array(Math.round(seconds * rate));
@@ -66,6 +67,7 @@ function makeVoice(event, rate, source, seconds, samples = source?.samples, subt
   const filterCoefficient = 1 - Math.exp(-tau * (event.cutoff ?? 1800) / rate);
   const window = source && sampleWindow(event, source);
   const designed = !source && designedVoice(event, rate);
+  const texture = grainTexture(event, textureSource, rate);
   const process = voiceProcessor(event, rate);
 
   for (let index = 0; index < voice.length; index++) {
@@ -103,6 +105,7 @@ function makeVoice(event, rate, source, seconds, samples = source?.samples, subt
       }
     }
     phaseRadians += tau * pitch / rate;
+    if (texture) value += texture(index, phase);
     low += (value - low) * filterCoefficient;
     if (event.filter === 'lowpass') value = low;
     if (event.filter === 'highpass') value -= low;
@@ -115,6 +118,14 @@ function makeVoice(event, rate, source, seconds, samples = source?.samples, subt
 export function mixTimelineAudio(plan, rate = 44100, assets = new Map()) {
   const { left, right } = mixTimelineChannels(plan, rate, assets);
   return right ? left.map((value, index) => (value + right[index]) / 2) : left;
+}
+
+export function synthStageSamples(event, stage, rate = 44100, assets = new Map()) {
+  const { delay, stateEnd, time } = event;
+  const staying = Math.min(event.activeFor ?? event.lifetime, (stateEnd ?? Infinity) - time) - (delay ?? 0);
+  const voice = { ...event, delay: 0, stateEnd: undefined, activeFor: staying, soundStage: stage };
+  const seconds = voiceSeconds(voice, undefined, undefined, 0);
+  return makeVoice(voice, rate, undefined, seconds, undefined, undefined, assets.get(event.textureSample));
 }
 
 export function eventAudioDuration(event, assets, plan) {
@@ -265,8 +276,9 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), {
   const stemTracks = [...(stems?.values() ?? []), ...(groupStems?.values() ?? [])];
   for (const { event, spans, count, start, source, seconds, clock } of accepted) {
     const channels = sampleChannels(event, source);
-    const voice = makeVoice(event, rate, source, seconds, channels.main, channels.subtract);
-    const secondVoice = channels.second && makeVoice(event, rate, source, seconds, channels.second);
+    const texture = assets.get(event.textureSample);
+    const voice = makeVoice(event, rate, source, seconds, channels.main, channels.subtract, texture);
+    const secondVoice = channels.second && makeVoice(event, rate, source, seconds, channels.second, undefined, texture);
     const groupName = audioGroupName(event);
     const tracks = [stems?.get(stemName(event)), groupStems?.get(groupName)].filter(Boolean);
     const groupMix = limited.get(groupName);

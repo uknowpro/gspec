@@ -290,7 +290,8 @@ export async function inspectDependencyLock(lock, readFile) {
 export async function projectBundleFiles(effect, source, { readComponent, readSprite, readAudio, lock = false }) {
   const media = [...effect.cues, ...(effect.motions ?? []), ...(effect.variants ?? []).map(({ overrides }) => overrides)];
   const sprites = new Set(media.map(({ sprite }) => sprite).filter(Boolean));
-  const audio = new Set(media.flatMap(({ sample, sampleSet, farSample }) => [sample, farSample, ...(sampleSet ?? [])]).filter(Boolean));
+  const audio = new Set(media.flatMap(({ sample, sampleSet, farSample, textureSample }) =>
+    [sample, farSample, textureSample, ...(sampleSet ?? [])]).filter(Boolean));
   const encoder = new TextEncoder();
   const files = [];
   const aliases = new Map();
