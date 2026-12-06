@@ -13,7 +13,7 @@ export function componentImports(source) {
   const parts = commands.filter(({ name }) => name === 'use');
   const aliases = new Set();
   if (parts.length > 24) throw new SpecError(parts[24].line, '최대 24개의 구성요소를 연결하세요.');
-  return parts.map(({ line, assignments }) => {
+  return parts.map(({ line, assignments, block, end }) => {
     const settings = new Map();
     for (const { word, line: row, column } of assignments) {
       const pair = /^([a-z]+)=([^\s=]+)$/i.exec(word);
@@ -37,7 +37,7 @@ export function componentImports(source) {
       if (!pair || Object.hasOwn(inputs, pair[1])) throw new SpecError(line, 'use inputs에는 서로 다른 이름:값을 지정하세요.');
       Object.defineProperty(inputs, pair[1], { value: pair[2], enumerable: true });
     }
-    return { line, lastLine: assignments.at(-1).line, path, alias, sync, anchor, ...(Object.keys(inputs).length && { inputs }) };
+    return { line, lastLine: block?.end ?? end, path, alias, sync, anchor, ...(Object.keys(inputs).length && { inputs }) };
   });
 }
 

@@ -107,6 +107,7 @@ summary { min-height: 27px; align-content: center; }
 .syntax-keyword { color: #c09afa; }
 .syntax-config { color: #a5c7fa; }
 .syntax-value { color: #f3bd91; }
+.syntax-reference { color: #91ddc9; }
 .syntax-comment { color: #858199; }
 .editor-footer { min-height: 42px; padding: 8px 12px 8px 15px; display: flex; justify-content: space-between; align-items: center; gap: 8px; border-top: 1px solid var(--line); }
 .status { display: flex; align-items: baseline; gap: 7px; color: var(--muted); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }

@@ -1,4 +1,5 @@
 import { contactKinds, flightContactKinds } from './game-event.mjs';
+import { readStructure, sourceRows } from './spec-structure.mjs';
 import { triangulateOutline } from './area.mjs';
 import { colorValue, convertParameter, declareInput, inputTypes, inputUnits, readCurve, readInputValue, reference, resolveParameters } from './parameters.mjs';
 
@@ -197,6 +198,30 @@ const extendedParticleFields = ['emitterTime', 'emitterCurve', 'particleLife', '
   'vortexRadius', 'vortexStrength', 'surfaceAngle', 'surfaceMode', 'contactEmit', 'expireEmit', 'sparkLife',
   'pixelSnap', 'edgeLight', 'maskChannel', 'maskMode', 'maskWith', 'maskOp', 'maskThreshold', 'flashFallback'];
 cueSettings.push(...extendedParticleFields);
+const particleSettings = ['amount', 'shape', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread',
+  'floor', 'bounce', 'friction', 'impactSparks', 'endColor', 'endOpacity', 'endScale', 'swirl', 'swirlRate',
+  ...extendedParticleFields.filter((key) => !key.startsWith('mask') && key !== 'flashFallback')];
+const scopes = {
+  cue: {
+    timing: ['at', 'sync', 'offset', 'count', 'every', 'lifetime', 'emission', 'burstSize', 'overlap', 'onState', 'onPhase',
+      'stopWithState', 'field', 'fieldPhase', 'flightOnly', 'priority'],
+    placement: ['target', 'anchor', 'offsetX', 'offsetY', 'spread', 'areaWidth', 'areaHeight', 'outline', 'facing', 'follow',
+      'frontSpeed', 'innerRadius', 'areaInclude', 'areaExclude', 'chainRange', 'chainRule', 'waveGroup', 'mergeWindow', 'tileResponse',
+      'throughWalls', 'throughLevels', 'tileMaterial', 'density', 'flightContact'],
+    visual: [...visualFields, ...extendedParticleFields, 'beamFrom', 'beamTo', 'beamRange', 'beamMode', 'breathSweep', 'sweepMode'],
+    audio: audioFields,
+  },
+  visual: {
+    particles: particleSettings,
+    mask: ['sprite', ...extendedParticleFields.filter((key) => key.startsWith('mask'))],
+  },
+  audio: {
+    envelope: ['attack', 'delay', 'release', 'gainCurve'],
+    sample: ['sample', 'sampleSet', 'sampleStart', 'sampleEnd', 'sampleLoop', 'sampleCrossfade', 'sampleChannels', 'sampleRepeat',
+      'trimSnap', 'tune'],
+  },
+};
+scopes.override = scopes.cue;
 export const materials = ['stone', 'metal', 'wood', 'dirt', 'water', 'glass'];
 
 const parameters = {
@@ -593,16 +618,14 @@ function parseValue(key, value, line, column, allowReference = false, fps = 60) 
 }
 
 export function readSpecCommands(source) {
-  const lines = source.split(/\r?\n/)
-    .map((text, index) => ({ text: text.replace(/"[^"]*"|(^|\s)\/\/.*$/g, (part, comment) => comment === undefined ? part : '').trimEnd(), number: index + 1 }))
-    .filter((line) => line.text);
+  const lines = sourceRows(source);
   const versionLine = lines[0];
   if (/^\s*gspec\b/i.test(versionLine?.text ?? '')) {
     if (versionLine.text.trim() !== 'gspec 1') throw new SpecError(versionLine.number, '지원하는 문법 버전은 gspec 1입니다.');
     lines.shift();
   }
   const header = lines.shift();
-  const match = header?.text.trim().match(/^effect\s+([a-z][\w-]*)\s*\{$/i);
+  const match = header?.text.trim().match(/^effect\s+("[a-z][\w-]*"|[a-z][\w-]*)\s*\{$/i);
 
   if (!match) throw new SpecError(header?.number ?? 1, '첫 줄에 effect 이름 { 을 입력하세요.');
 
@@ -612,20 +635,7 @@ export function readSpecCommands(source) {
     throw new SpecError(footer?.number ?? header.number, '끝에 닫는 중괄호 } 가 필요합니다.');
   }
 
-  const commands = [];
-  for (const { text, number } of lines) {
-    if ((text.match(/"/g)?.length ?? 0) % 2) throw new SpecError(number, '따옴표를 닫으세요.');
-    const words = [...text.matchAll(/(?:[^\s"]|"[^"]*")+/g)].map(({ 0: word, index }) => ({ word, line: number, column: index + 1 }));
-    if (!words.length) throw new SpecError(number, '따옴표를 닫으세요.');
-    if (/^\w+=/.test(words[0].word) && commands.length) {
-      commands.at(-1).assignments.push(...words);
-    } else {
-      const [{ word: name }, ...assignments] = words;
-      commands.push({ name, line: number, assignments });
-    }
-  }
-
-  return { name: match[1], header, footer, commands };
+  return { name: match[1].replace(/^"|"$/g, ''), header, footer, commands: readStructure(lines, parameters, scopes, SpecError) };
 }
 
 export function parseSpec(source) {
@@ -665,14 +675,14 @@ export function parseSpec(source) {
 
     const values = {};
 
-    for (const { word, line: number, column } of assignments) {
+    for (const { word, line: number, column, source } of assignments) {
       const pair = word.match(/^(\w+)=((?:"[^"]*"|[^="])+)$/);
       if (!pair) throw new SpecError(number, '설정은 이름=값 형식으로 입력하세요.', column);
 
       const [, key, value] = pair;
       if (!expected.includes(key)) throw new SpecError(number, `${command}에 ${key} 설정은 없습니다.`, column);
       if (Object.hasOwn(values, key)) throw new SpecError(number, `${key}는 한 번만 설정하세요.`, column);
-      values[key] = parseValue(key, value, number, column + key.length + 1, parameterCommands.has(command), fps);
+      values[key] = parseValue(key, value, number, source ? source.start + 1 : column + key.length + 1, parameterCommands.has(command), fps);
     }
 
     const resolved = { ...optional[command], ...values };

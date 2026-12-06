@@ -1,6 +1,62 @@
 # GSpec language
 
-`gspec 1` selects version 1. Older files without the declaration use version 1. Comments start with `//`. Settings may continue on lines that begin with an assignment.
+`gspec 1` selects version 1. Older files without the declaration use version 1. Use `//` for line comments or a standalone `#` comment line.
+
+## Nested blocks
+
+Use named blocks to group declarations, then place one setting on each line. A cue can contain `timing`, `placement`, `visual`, and `audio` blocks. Put specific controls in `visual → particles`, `visual → mask`, `audio → envelope`, or `audio → sample`. The parser checks which settings belong in each block.
+
+```gspec
+gspec 1
+
+effect "burst" {
+  timeline {
+    length = 1.2s
+  }
+
+  input "power" {
+    default = 60
+    min     = 0
+    max     = 100
+    unit    = "%"
+  }
+
+  marker "hit" {
+    at = 280ms
+  }
+
+  cue "burst" {
+    timing {
+      at       = 0ms
+      sync     = marker.hit
+      lifetime = 500ms
+    }
+
+    visual "particles" {
+      color = "#80CDFF"
+      particles {
+        amount   = 28
+        speedMax = 150px/s
+      }
+    }
+
+    audio "impact" {
+      gain = input.power
+      envelope {
+        attack = 5ms
+      }
+    }
+  }
+}
+```
+
+`input.power` and `derived.radius` reference values, and `marker.hit` references a timeline marker. They resolve the same way as `$power`, `$radius`, and `@hit`. Use `visual { … }` and `audio { … }` inside a variant to override settings while keeping the selected visual or sound type. A `variant "dusk"` can contain several named `cue` blocks. A motion can own `pose`, `root`, `joint`, `phase`, `zone`, `motionmark`, and `flight` blocks. Cues can own `key "opacity"` and `segment` blocks. Use a `use "alias"` block for a reusable component. For supported list fields, use a single-line list such as `choices = ["calm", "storm"]`.
+
+The editor can align block assignments and write inspector changes back to the original scope. The same file can mix blocks with compact commands. Existing source files, presets, and runtime JSON use the same planner. [Nested Surge](../examples/nested_surge.gspec) · [Terraform block syntax](https://developer.hashicorp.com/terraform/language/syntax/configuration)
+
+## Compact commands
+
+Settings in a compact command may continue on lines that begin with an assignment.
 
 The existing `pulse`, `sound`, `cinematic`, and `storm` commands keep their original behavior. A cue-based effect declares a timeline and one or more cues.
 

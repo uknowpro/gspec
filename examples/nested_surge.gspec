@@ -1,0 +1,137 @@
+gspec 1
+
+effect "nested_surge" {
+  timeline {
+    length = 1.8s
+    seed   = 271
+  }
+
+  input "power" {
+    default = 62
+    min     = 15
+    max     = 100
+    unit    = "%"
+    label   = "Surge intensity"
+  }
+
+  derive "radius" {
+    unit  = "px"
+    value = map(input.power, 15%, 100%, 18px, 60px)
+  }
+
+  marker "strike" {
+    at = 420ms
+  }
+
+  motion "core" {
+    size  = 8px
+    color = "#E8F8FF"
+    layer = 1
+
+    pose {
+      at = 0ms
+      y  = -25px
+    }
+
+    pose {
+      sync = marker.strike
+      y    = 0px
+      ease = "in"
+    }
+
+    joint "ember" {
+      x = 5px
+      y = -3px
+    }
+  }
+
+  bus "fx" {
+    gain    = 86%
+    ceiling = 74%
+  }
+
+  cue "surge" {
+    timing {
+      at       = 0ms
+      sync     = marker.strike
+      lifetime = 720ms
+    }
+
+    placement {
+      target = "attached"
+      anchor = "ember"
+      follow = false
+    }
+
+    visual "particles" {
+      color    = "#88D6FF"
+      size     = derived.radius
+      opacity  = 95%
+      endColor = "#FFD29A"
+
+      particles {
+        amount   = 52
+        speedMin = 48px/s
+        speedMax = 182px/s
+        gravity  = 240px/s2
+        cone     = 147deg
+        direction = -91deg
+        edgeLight = 55%
+      }
+    }
+
+    audio "force" {
+      audioGroup  = "fx"
+      soundMaterial = "glass"
+      gain = input.power
+
+      envelope {
+        attack  = 7ms
+        release = 76ms
+      }
+    }
+  }
+
+  cue "ring" {
+    timing {
+      at       = 0ms
+      sync     = marker.strike
+      lifetime = 500ms
+    }
+
+    visual "ring" {
+      color     = "#BDE8FF"
+      size      = derived.radius
+      thickness = 2px
+      opacity   = 78%
+    }
+
+    key "opacity" {
+      at    = 270ms
+      value = 24%
+      ease  = "out"
+    }
+  }
+
+  variant "dusk" {
+    cue "surge" {
+      visual {
+        color = "#E5A5FF"
+        particles {
+          amount = 31
+        }
+      }
+    }
+
+    cue "ring" {
+      visual {
+        color = "#FFE7AC"
+      }
+    }
+  }
+
+  preset "dusk" {
+    variant = "dusk"
+    inputs  = "power:81"
+  }
+}

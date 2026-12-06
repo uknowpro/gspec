@@ -7,8 +7,8 @@ import { planTimeline } from '../runtime/timeline.mjs';
 import { drawCueEffects, projectWorldView } from '../runtime/visuals.mjs';
 import { decodePCM16Wav, mixTimelineChannels } from '../runtime/audio.mjs';
 import { sampleChannels, snapSampleIndex, waveformStats } from '../runtime/audio-processing.mjs';
-import { completionAt, editSelectedCues, insertStatement, moveSharedMarkers, offsetAt, retimeCues, setFirstColor, snapPlayhead, statementNames, stepFrame, writeStatementSetting } from './editor-tools.mjs';
-import { cueFields, keyProperties, materials, variantCues } from '../runtime/spec.mjs';
+import { completionAt, editSelectedCues, formatStructuredSource, insertStatement, moveSharedMarkers, offsetAt, retimeCues, sectionNames, setFirstColor, snapPlayhead, statementNames, stepFrame, writeStatementSetting } from './editor-tools.mjs';
+import { cueFields, keyProperties, materials, readSpecCommands, variantCues } from '../runtime/spec.mjs';
 import { buildFingerprint, exportEffect, layoutFrames, zipFiles } from './export-assets.mjs';
 import { namedPreset, runtimeMarkers, serializeRuntime } from '../runtime/runtime.mjs';
 import { formatInputValue, readInputValue, reference as parameterReference } from '../runtime/parameters.mjs';
@@ -324,16 +324,18 @@ function syncScroll() {
 }
 
 function highlightSource() {
-  const tokenPattern = new RegExp(`//[^\\n]*|\\b(?:${statementNames.join('|')})\\b|\\b\\w+(?==)|#[\\da-f]{6}\\b|\\$[\\w-]+|\\b\\d+(?:\\.\\d+)?(?:tiles/s|tiles|ms|Hz|px(?:/s2?)?|deg(?:/s)?|%)?|\\b(?:sine|triangle)\\b`, 'gi');
+  const names = [...statementNames, ...sectionNames];
+  const tokenPattern = new RegExp(`//[^\\n]*|(?<=^|[\\n])[ \\t]*#[ \\t][^\\n]*|"[^"\\n]*"|\\b\\w+(?=[ \\t]*=)|[\\$@][\\w.-]+|\\b(?:input|derived|marker)\\.[\\w.-]+|\\b(?:${names.join('|')})\\b|#[\\da-f]{6}\\b|\\b\\d+(?:\\.\\d+)?(?:tiles/s|tiles|ms|Hz|px(?:/s2?)?|deg(?:/s)?|%)?`, 'gim');
   const fragment = document.createDocumentFragment();
   let previous = 0;
 
   for (const token of source.value.matchAll(tokenPattern)) {
     const value = token[0];
     const span = document.createElement('span');
-    if (value.startsWith('//')) span.className = 'syntax-comment';
-    else if (statementNames.includes(value)) span.className = 'syntax-keyword';
-    else if (source.value[token.index + value.length] === '=') span.className = 'syntax-config';
+    if (value.startsWith('//') || /^\s*#[ \t]/.test(value)) span.className = 'syntax-comment';
+    else if (/^[\$@]|^(input|derived|marker)\./.test(value)) span.className = 'syntax-reference';
+    else if (/^[ \t]*=/.test(source.value.slice(token.index + value.length))) span.className = 'syntax-config';
+    else if (names.includes(value)) span.className = 'syntax-keyword';
     else span.className = 'syntax-value';
 
     span.textContent = value;
@@ -1277,8 +1279,10 @@ function showCueProperties() {
         }
         let updated = source.value;
         const value = control.value + suffix;
-        for (const row of rows) {
-          const override = activeVariant === 'base' ? row : effect.variants.find(({ name, cue: target }) => name === activeVariant && row.name === target);
+        const edits = rows.map((row) => ({ row, override: activeVariant === 'base' ? row
+          : effect.variants.find(({ name, cue: target }) => name === activeVariant && row.name === target) }));
+        edits.sort((a, b) => (b.override?.line ?? 0) - (a.override?.line ?? 0));
+        for (const { row, override } of edits) {
           updated = override ? writeStatementSetting(updated, override.line, field.key, value)
             : insertStatement(updated, `variant name=${activeVariant} cue=${row.name} ${field.key}=${value}`);
         }
@@ -1659,6 +1663,7 @@ function compile(newDocument = false) {
     prepareScene(parsed, nextOrigin);
     valid = true;
     diagnostic = undefined;
+    get('format-source').hidden = !readSpecCommands(text).commands.some(({ block }) => block);
     projectFiles.updateFilename(`${effect.name}.gspec`);
     get('effect-title').textContent = examples[effect.name]?.title ?? effect.name;
     get('effect-description').textContent = examples[effect.name]?.description ?? '이펙트와 소리를 코드로 정의하고 타임라인에서 확인합니다.';
@@ -1670,6 +1675,7 @@ function compile(newDocument = false) {
   } catch (error) {
     valid = false;
     diagnostic = error instanceof SpecError ? error : undefined;
+    get('format-source').hidden = true;
     const message = error instanceof SpecError ? `${error.line}:${error.column} · ${error.message}` : error.message;
     setStatus('error', effect ? `${message} · 이전 정상 프리뷰 표시 중` : message);
     get('example-copy').disabled = true;
@@ -2191,6 +2197,14 @@ source.addEventListener('input', () => {
   editHistory.record(source.value);
   compile();
 });
+get('format-source').addEventListener('click', () => {
+  if (!valid) return;
+  const formatted = formatStructuredSource(source.value);
+  if (formatted !== source.value) {
+    source.value = formatted;
+    source.dispatchEvent(new Event('input'));
+  }
+});
 get('parameter-details').addEventListener('toggle', showParameterTrace);
 get('save-expanded-source').addEventListener('click', () => {
   if (valid) download(expandedSource(source.value, (path) => componentSources.get(path)), 'text/plain', `${effect.name}.expanded.gspec`);
@@ -2542,11 +2556,15 @@ get('cue-to-code').addEventListener('click', () => {
 function selectCueAtCursor() {
   if (!valid || !timeline) return;
   const line = source.value.slice(0, source.selectionStart).split('\n').length;
-  const statementLine = source.value.split('\n').slice(0, line).findLastIndex((row) => /^\s*(cue|variant|key)\b/.test(row)
-    || (/^\s*\w+/.test(row) && !/^\s*\w+=/.test(row))) + 1;
+  let commands;
+  try { ({ commands } = readSpecCommands(source.value)); }
+  catch { return; }
+  const statement = commands.findLast((entry) => entry.line <= line && line <= (entry.block?.end ?? entry.end));
+  const statementLine = statement?.line;
   const target = effect.variants?.find((row) => row.line === statementLine)?.cue
     ?? effect.keyframes?.find((row) => row.line === statementLine)?.cue;
-  const index = effect.cues.findIndex((cue) => cue.line === statementLine || (target && cue.name === target));
+  const index = effect.cues.findIndex((cue) => !cue.component && cue.line === statementLine ||
+    statement?.name === 'use' && cue.component?.line === statementLine || (target && cue.name === target));
   if (index >= 0 && index !== selectedCue) selectCue(index, false);
 }
 source.addEventListener('click', selectCueAtCursor);

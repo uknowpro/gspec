@@ -3,6 +3,7 @@ import { drawTerrain, ground, tile } from '../runtime/terrain.mjs';
 import { boardPositions } from '../runtime/game-event.mjs';
 
 export const examples = {
+  nested_surge: { title: '중첩 블록 실험실', description: '타이밍·시각·오디오와 입자 설정을 여러 층으로 나눠 작성합니다.', scene: 'range', poster: 603 },
   thunder_domain: { title: '천뢰 폭풍', description: '먹구름에 전하가 모이면 번개가 지형을 연달아 강타합니다.' },
   violet_rift: { title: '잔향의 균열', description: '칼날에 모인 힘을 발동해 바닥을 따라 빛의 균열을 냅니다.' },
   ground_impact: { title: '지형 충돌', description: '충돌점에서 양쪽으로 퍼지는 파동과 짧은 합성음을 조절합니다.' },
