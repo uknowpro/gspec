@@ -80,7 +80,7 @@ const builtInComponents = [
   ['part_lightning_arc', '전격과 저음 울림', 'sound impact lightning 효과음'],
 ];
 const sampleGroups = {
-  pack: ['멀티 자산', ['ember_breath_kit', 'thunder_kit', 'palette_foundry', 'prism_reef']],
+  pack: ['멀티 자산', ['ember_breath_kit', 'thunder_kit', 'palette_foundry', 'prism_reef', 'furnace_seal']],
   impact: ['충돌', ['ground_impact', 'projectile_lab', 'material_lab', 'counter_step', 'mine_resonance', 'load_test']],
   projectile: ['투사체', ['prism_repeater', 'flight_response_lab', 'guided_fireball', 'guided_fire_arrow', 'projectile_lab', 'range_patterns', 'shooter_ricochet']],
   breath: ['브레스', ['flame_breath_spell', 'ember_breath_kit', 'fieldcraft_lab']],

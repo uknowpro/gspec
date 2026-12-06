@@ -93,6 +93,7 @@ func checkArchive(archive *zip.Reader, requireAssets bool) (archiveReport, error
 					File, Descriptor, Kind string
 					Width, Height          int
 					Animation              *struct{ Frames string }
+					Auxiliary              map[string]string
 				}
 				Assets map[string]struct {
 					Payload struct {
@@ -131,13 +132,14 @@ func checkArchive(archive *zip.Reader, requireAssets bool) (archiveReport, error
 			for _, asset := range pack.Images {
 				entry := entries[asset.File]
 				if entry == nil || !strings.HasSuffix(asset.File, ".png") || !strings.HasSuffix(asset.Descriptor, ".image.json") ||
-					(asset.Kind != "texture" && asset.Kind != "sprite" && asset.Kind != "palette") || asset.Width < 1 || asset.Width > 512 || asset.Height < 1 || asset.Height > 512 {
+					(asset.Kind != "texture" && asset.Kind != "sprite" && asset.Kind != "palette" && asset.Kind != "mask") || asset.Width < 1 || asset.Width > 512 || asset.Height < 1 || asset.Height > 512 {
 					return report, fmt.Errorf("invalid generated image %q", asset.File)
 				}
 				var descriptor struct {
 					Version, Width, Height int
 					File, Kind             string
 					Animation              *struct{ Frames string }
+					Auxiliary              map[string]string
 				}
 				if err := readJSON(asset.Descriptor, &descriptor); err != nil {
 					return report, err
@@ -152,6 +154,16 @@ func checkArchive(archive *zip.Reader, requireAssets bool) (archiveReport, error
 						!strings.HasSuffix(asset.Animation.Frames, ".frames.json") ||
 						entries[path.Join(path.Dir(asset.Descriptor), asset.Animation.Frames)] == nil {
 						return report, fmt.Errorf("invalid texture flipbook for %q", asset.Descriptor)
+					}
+				}
+				if len(asset.Auxiliary) != len(descriptor.Auxiliary) {
+					return report, fmt.Errorf("generated image mask list differs for %q", asset.Descriptor)
+				}
+				for role, file := range asset.Auxiliary {
+					if asset.Kind != "sprite" || (role != "emission" && role != "silhouette") || !fs.ValidPath(file) ||
+						!strings.HasSuffix(file, ".png") || descriptor.Auxiliary[role] != file ||
+						entries[path.Join(path.Dir(asset.Descriptor), file)] == nil {
+						return report, fmt.Errorf("invalid auxiliary mask for %q", asset.Descriptor)
 					}
 				}
 				reader, err := entry.Open()

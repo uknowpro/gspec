@@ -18,7 +18,7 @@ export function isPack(source) {
 }
 
 export function isPackDocument(source) {
-  return /^(?:pack|texture|sprite|palette)\s/i.test(sourceRows(source).find(({ text }) => !/^\s*gspec\b/i.test(text))?.text.trim() ?? '');
+  return /^(?:pack|texture|sprite|palette|mask)\s/i.test(sourceRows(source).find(({ text }) => !/^\s*gspec\b/i.test(text))?.text.trim() ?? '');
 }
 
 export function readPackBlocks(source) {
@@ -356,9 +356,10 @@ function parsePackTree(source, read, active, compiled) {
       const first = body.findIndex(({ text }) => headerPattern.test(text.trim()));
       const layers = first < 0 ? [] : namedBlocks(body.slice(first));
       const entry = asset.kind === 'texture' ? 'stop' : 'layer';
+      const entryFields = asset.kind === 'mask' ? packFields.maskLayer : packFields[entry];
       if (layers.some(({ type }) => type !== entry)) throw new SpecError(asset.line, 'Expected ' + entry + ' blocks in ' + asset.kind + '.');
       asset.image = readPackImage(asset.block, packSettings(first < 0 ? body : body.slice(0, first), packFields[asset.kind]),
-        layers.map((layer) => ({ ...layer, fields: packSettings(layer.body, packFields[entry]) })), shared.inputs, packTime);
+        layers.map((layer) => ({ ...layer, fields: packSettings(layer.body, entryFields) })), shared.inputs, packTime, packNumber);
       const animation = asset.image.animation;
       imageWork += asset.image.width * asset.image.height * (asset.image.layers?.length ?? (animation ? Math.ceil(animation.durationMs * animation.fps / 1000) : 1));
       if (imageWork > 16_000_000) throw new SpecError(asset.line, 'Generated images exceed the pack pixel budget.');
@@ -382,22 +383,25 @@ function parsePackTree(source, read, active, compiled) {
     }
   }
   const checkedSources = new Set();
-  function checkTextureSources(asset, active) {
-    if (!asset || checkedSources.has(asset.name) || asset.imported || !asset.image?.sources) return;
-    if (active.includes(asset.name)) throw new SpecError(asset.line, 'Texture channels form a cycle: ' + [...active, asset.name].join(' → ') + '.');
-    for (const source of Object.values(asset.image.sources)) {
-      if (typeof source === 'number') continue;
-      const input = assets.get(source.name);
-      if (input?.kind !== 'texture') throw new SpecError(asset.line, 'Unknown channel texture: ' + source.name + '.');
-      checkTextureSources(input, [...active, asset.name]);
+  function checkImageSources(asset, active) {
+    const { image } = asset;
+    if (checkedSources.has(asset.name) || asset.imported || !image) return;
+    if (active.includes(asset.name)) throw new SpecError(asset.line, 'Image dependencies form a cycle: ' + [...active, asset.name].join(' → ') + '.');
+    const references = [
+      ...Object.values(image.sources ?? {}).map((source) => source?.name),
+      ...(image.layers ?? []).flatMap(({ texture, mask }) => [texture, mask]),
+      image.emission,
+    ];
+    for (const name of references) {
+      if (name === undefined) continue;
+      const input = assets.get(name);
+      if (!['texture', 'mask'].includes(input?.kind)) throw new SpecError(asset.line, 'Unknown pack texture or mask: ' + name + '.');
+      checkImageSources(input, [...active, asset.name]);
     }
     checkedSources.add(asset.name);
   }
   for (const asset of assets.values()) {
-    checkTextureSources(asset, []);
-    for (const { texture } of asset.imported ? [] : asset.image?.layers ?? []) {
-      if (texture !== undefined && assets.get(texture)?.kind !== 'texture') throw new SpecError(asset.line, 'Unknown pack texture: ' + texture + '.');
-    }
+    checkImageSources(asset, []);
     const effect = asset.effect;
     if (!effect) continue;
     for (const fields of [...effect.cues ?? [], ...effect.motions ?? [], ...(effect.variants ?? []).map(({ overrides }) => overrides)]) {
@@ -536,7 +540,8 @@ export function packImageRenderer(pack, settings = {}) {
     const { width, height, pivot, border } = image;
     const result = { ...data, metadata: { version: 1, name, kind: asset.kind, width, height, ...(pivot && { pivot, border }),
       ...(colors && { swatches: Object.entries(colors).map(([name, color]) => ({ name, color })) }),
-      ...(image.mode && { mode: image.mode, repeatX: image.repeatX, repeatY: image.repeatY }),
+      ...(image.mode && { mode: image.mode }), ...(asset.kind === 'texture' && { repeatX: image.repeatX, repeatY: image.repeatY }),
+      ...(asset.kind === 'mask' && { expand: image.expand, feather: image.feather, ...(image.mode === 'distance' && { spread: image.spread }) }),
       ...(['noise', 'cells'].includes(image.mode) && { seed: image.seed }),
       ...(image.animation && { animation: image.animation }), ...(image.sources && { channels: image.sources }) } };
     cache.set(name, { time, result });
@@ -561,7 +566,7 @@ export function renamePackAsset(source, before, after) {
     for (const { number } of block.body) {
       lines[number - 1] = lines[number - 1].replace(/\b((?:sprite|maskWith)\s*=\s*"?pack-sprites\/)([a-z][\w-]*)(\.sprite\.json)\b/gi,
         (match, prefix, name, suffix) => name === before ? prefix + after + suffix : match);
-      if (block.type === 'sprite') lines[number - 1] = lines[number - 1].replace(/^(\s*texture\s*=\s*)("?)([a-z][\w-]*)\2(\s*(?:(?:\/\/|#).*)?)$/i,
+      if (block.type === 'sprite' || block.type === 'mask') lines[number - 1] = lines[number - 1].replace(/^(\s*(?:texture|mask|emission)\s*=\s*)("?)([a-z][\w-]*)\2(\s*(?:(?:\/\/|#).*)?)$/i,
         (match, prefix, quote, name, tail) => name === before ? prefix + quote + after + quote + tail : match);
       if (block.type === 'texture') lines[number - 1] = lines[number - 1].replace(/^(\s*[rgba]\s*=\s*"?)([a-z][\w-]*)(\.[rgba](?="|\s|$))/i,
         (match, prefix, name, suffix) => name === before ? prefix + after + suffix : match);

@@ -1,12 +1,16 @@
 import { cueFields } from './spec.mjs';
 import { sourceRows } from './spec-structure.mjs';
 
+const geometry = ['shape', 'x', 'y', 'width', 'height', 'radius', 'fill', 'texture', 'points'];
+
 export const packFields = Object.freeze({
   asset: ['path', 'kind', 'source'],
   texture: ['width', 'height', 'mode', 'from', 'to', 'seed', 'cells', 'angle', 'detail', 'roughness', 'warp', 'thickness', 'repeatX', 'repeatY', 'loop', 'fps', 'scrollX', 'scrollY', 'turns', 'r', 'g', 'b', 'a'],
   stop: ['at', 'color'],
-  sprite: ['width', 'height', 'pivot', 'border'],
-  layer: ['shape', 'x', 'y', 'width', 'height', 'radius', 'fill', 'texture', 'points', 'mapFrom', 'mapTo'],
+  sprite: ['width', 'height', 'pivot', 'border', 'emission', 'silhouette'],
+  layer: [...geometry, 'mapFrom', 'mapTo', 'mask', 'select', 'tolerance', 'brightness', 'hue', 'saturation'],
+  mask: ['width', 'height', 'mode', 'expand', 'feather', 'spread', 'strength'],
+  maskLayer: [...geometry, 'operation', 'channel', 'select', 'tolerance'],
   palette: ['colors', 'base'],
   shade: ['from', 'to', 'amount'],
   ramp: ['from', 'to', 'steps', 'positions'],
@@ -47,11 +51,12 @@ export function packFieldHint(source, caret) {
     if (line.endsWith('{')) stack.push(line.split(/\s/)[0]);
   }
   const type = stack.at(-1);
+  if (type === 'layer' && stack.at(-2) === 'mask') return packFields.maskLayer.join(' · ');
   if (Object.hasOwn(packFields, type)) return packFields[type].join(' · ');
   if (type === 'effect' || type === 'sound') return 'timeline · input · marker · cue · variant · preset';
   if (['cue', 'visual', 'audio'].includes(type)) return cueFields(type === 'cue' ? undefined : type)
     .filter(({ key }) => !stack.includes('sound') || !['sprite', 'visual'].includes(key))
     .map(({ key, unit }) => unit ? `${key} (${unit})` : key).join(' · ');
-  if (type === 'pack') return 'asset · effect · sound · texture · sprite · palette · input · pool · sequence · preset · export';
+  if (type === 'pack') return 'asset · effect · sound · texture · sprite · mask · palette · input · pool · sequence · preset · export';
   return '';
 }

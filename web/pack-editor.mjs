@@ -24,7 +24,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
 
   function paint(time = seek.valueAsNumber) {
     if (!preview) return;
-    paintPackPreview(canvas, preview, time, previewSprites, layer, { tile: get('tile').checked, channel: get('channel').value });
+    paintPackPreview(canvas, preview, time, previewSprites, layer, { tile: get('tile').checked, channel: get('channel').value, matte: get('matte').value });
     const image = preview.image?.metadata;
     const progress = preview.duration ? Math.round(time) + ' / ' + preview.duration + ' ms' : '';
     get('time').value = [image && image.width + ' × ' + image.height + ' px', progress].filter(Boolean).join(' · ');
@@ -64,6 +64,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       ['사운드', 'asset', [...pack.assets.values()].filter(({ kind }) => kind === 'sound')],
       ['텍스처', 'asset', [...pack.assets.values()].filter(({ kind }) => kind === 'texture')],
       ['스프라이트', 'asset', [...pack.assets.values()].filter(({ kind }) => kind === 'sprite')],
+      ['마스크', 'asset', [...pack.assets.values()].filter(({ kind }) => kind === 'mask')],
       ['팔레트', 'asset', [...pack.assets.values()].filter(({ kind }) => kind === 'palette')],
       ['시퀀스', 'sequence', [...pack.sequences.values()]],
     ]) {
@@ -85,7 +86,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     get('export').disabled = true;
     get('bundle').disabled = true;
     get('compare').hidden = true;
-    get('tile-field').hidden = get('channel-field').hidden = true;
+    get('tile-field').hidden = get('channel-field').hidden = get('matte-field').hidden = true;
     get('tile').checked = false;
     get('channel').value = '';
     if (!name) {
@@ -119,6 +120,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       const image = preview.image?.metadata;
       get('tile-field').hidden = !(image?.repeatX || image?.repeatY);
       get('channel-field').hidden = !image?.channels;
+      get('matte-field').hidden = !image;
       get('export').disabled = !exportSelection;
       get('bundle').disabled = !exportSelection;
       const table = get('markers');
@@ -206,6 +208,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
   seek.addEventListener('input', () => { stop(); paint(); });
   get('tile').addEventListener('change', () => paint());
   get('channel').addEventListener('change', () => paint());
+  get('matte').addEventListener('change', () => paint());
   get('play').addEventListener('click', async () => {
     if (playing) { stop(); return; }
     if (!preview?.duration) return;

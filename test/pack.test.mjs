@@ -289,7 +289,7 @@ test('procedural textures support repeat axes, seed and size overrides, and peri
   assert.deepEqual([...packed.pixels.slice(0, 4)], [origin.pixels[0], origin.pixels[2], orb.pixels[0], 255]);
   const renamed = renamePackAsset(source, 'caustics', 'floodlight');
   assert.deepEqual(packImageRenderer(parsePack(renamed))('reef_data').pixels, packed.pixels);
-  assert.throws(() => parsePack(source.replace('caustics.r', 'reef_data.b')), /channels form a cycle/);
+  assert.throws(() => parsePack(source.replace('caustics.r', 'reef_data.b')), /Image dependencies form a cycle/);
 });
 
 test('pattern modes generate distinct texels and packed PNG keeps hidden color data', async () => {
@@ -303,4 +303,35 @@ test('pattern modes generate distinct texels and packed PNG keeps hidden color d
   const view = new DataView(png.buffer);
   const idatLength = view.getUint32(33);
   assert.deepEqual([...inflateSync(png.slice(41, 41 + idatLength))], [0, 255, 14, 9, 0, 7, 58, 201, 1]);
+});
+
+test('coverage masks combine geometry, morphology, height channels, and selective recoloring', async () => {
+  const source = await readFile(new URL('../examples/furnace_seal.gspec', import.meta.url), 'utf8');
+  const render = packImageRenderer(parsePack(source));
+  const rgba = (image, x, y) => [...image.pixels.slice((y * image.width + x) * 4, (y * image.width + x) * 4 + 4)];
+  const stencil = render('crest');
+  assert.equal(rgba(stencil, 64, 55)[3], 0);
+  assert.equal(rgba(stencil, 64, 32)[3], 255);
+  assert.ok(stencil.pixels.some((value, index) => index % 4 === 3 && value > 0 && value < 255));
+  const expanded = packImageRenderer(parsePack(source.replace('feather = 2px', 'feather = 2px\n    expand = 4px')))('crest');
+  const eroded = packImageRenderer(parsePack(source.replace('feather = 2px', 'expand = -4px')))('crest');
+  const area = ({ pixels }) => pixels.reduce((sum, value, index) => sum + (index % 4 === 3 ? value : 0), 0);
+  assert.ok(area(expanded) > area(stencil) && area(stencil) > area(eroded));
+  const distance = render('crest_distance');
+  assert.ok(rgba(distance, 64, 55)[0] < 128 && rgba(distance, 64, 32)[0] > 128);
+  const normal = render('normal');
+  const flow = render('heat_flow');
+  assert.ok(normal.pixels.some((value, index) => index % 4 === 2 && value < 250));
+  assert.ok(flow.pixels.some((value, index) => index % 4 === 0 && value !== 128));
+  const sprite = render('seal');
+  assert.equal(rgba(sprite, 1, 1)[3], 0);
+  const pixel = (32 * sprite.width + 64) * 4 + 3;
+  assert.equal(sprite.auxiliary.silhouette[pixel], sprite.pixels[pixel]);
+  assert.ok(sprite.auxiliary.emission[pixel] > 0 && sprite.auxiliary.emission[pixel] < sprite.pixels[pixel]);
+  const unchanged = packImageRenderer(parsePack(source.replace('hue = 12deg', 'hue = 0deg')))('seal');
+  assert.ok(sprite.pixels.some((value, index) => index % 4 < 3 && value !== unchanged.pixels[index]));
+  assert.deepEqual([...sprite.pixels.filter((_, index) => index % 4 === 3)], [...unchanged.pixels.filter((_, index) => index % 4 === 3)]);
+  assert.throws(() => parsePack(source.replace('texture = crest', 'texture = ember_shards')), /ember_shards → ember_shards/);
+  const renamed = renamePackAsset(source, 'crest', 'rim');
+  assert.deepEqual(packImageRenderer(parsePack(renamed))('seal').pixels, sprite.pixels);
 });

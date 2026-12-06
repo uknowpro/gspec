@@ -50,13 +50,23 @@ export function paintPackPreview(canvas, preview, time, sprites, layer, view = {
     }
     const columns = view.tile && metadata.repeatX ? 2 : 1;
     const rows = view.tile && metadata.repeatY ? 2 : 1;
-    const scale = Math.min(canvas.width / (source.width * columns), canvas.height / (source.height * rows));
+    const compare = view.matte === 'compare';
+    const panelWidth = compare ? Math.floor(canvas.width / 2) : canvas.width;
+    const scale = Math.min(panelWidth / (source.width * columns), canvas.height / (source.height * rows));
     const width = Math.max(1, Math.floor(source.width * scale)), height = Math.max(1, Math.floor(source.height * scale));
-    const left = Math.floor((canvas.width - width * columns) / 2), top = Math.floor((canvas.height - height * rows) / 2);
+    const left = Math.floor((panelWidth - width * columns) / 2), top = Math.floor((canvas.height - height * rows) / 2);
     context.clearRect(0, 0, canvas.width, canvas.height);
     context.imageSmoothingEnabled = false;
-    for (let row = 0; row < rows; row++) for (let column = 0; column < columns; column++) {
-      context.drawImage(source, left + column * width, top + row * height, width, height);
+    const backgrounds = compare ? ['#F4F5F8', '#101724'] : [view.matte];
+    for (const [panel, background] of backgrounds.entries()) {
+      const offset = panel * panelWidth;
+      if (background) {
+        context.fillStyle = background;
+        context.fillRect(offset, 0, panelWidth + (panel ? canvas.width % 2 : 0), canvas.height);
+      }
+      for (let row = 0; row < rows; row++) for (let column = 0; column < columns; column++) {
+        context.drawImage(source, offset + left + column * width, top + row * height, width, height);
+      }
     }
     return;
   }

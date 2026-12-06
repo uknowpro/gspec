@@ -1,7 +1,7 @@
 import { encodeWav } from '../runtime/effect.mjs';
 import { serializeRuntimePack } from '../runtime/pack-payload.mjs';
 import { serializeRuntime } from '../runtime/runtime.mjs';
-import { buildFingerprint, effectFiles, layoutFrames, zipFiles } from './export-assets.mjs';
+import { buildFingerprint, effectFiles, layoutFrames, rgbaPNG, zipFiles } from './export-assets.mjs';
 import { buildPackPreview, packMedia, paintPackPreview } from './pack-preview.mjs';
 import { packBrowserImages } from './generated-pack-images.mjs';
 import { generatedSpriteName } from '../runtime/pack-images.mjs';
@@ -75,6 +75,12 @@ export async function preparePackExport(pack, selection, settings, resources, op
     imageFiles.set(asset.name, png);
     const files = [png, descriptor];
     const metadata = { ...image.metadata, file };
+    for (const [role, pixels] of Object.entries(image.auxiliary)) {
+      const relative = asset.name + '/' + role + '.png';
+      (metadata.auxiliary ??= {})[role] = relative;
+      files.push(prefix + relative);
+      staticFiles.push({ name: prefix + relative, bytes: await rgbaPNG(metadata.width, metadata.height, pixels) });
+    }
     if (metadata.animation) {
       const { fps, durationMs } = metadata.animation;
       const { width, height } = metadata;

@@ -9,6 +9,7 @@ A `pack "name"` document defines several separately playable assets in one file.
 | `asset "residue"` | A project-relative link to a standalone `.gspec`. Set `path` and optionally `kind = "sound"`. |
 | `texture "glow"` | An RGBA gradient, procedural pattern, looping flipbook, or packed data texture. |
 | `sprite "icon"` | A standalone image composed of rectangles, ellipses, and polygons. Includes a pixel pivot and optional nine-slice borders. |
+| `mask "outline"` | A composited coverage image, signed distance map, normal map, or two-channel vector field. |
 
 Use distinct asset names inside a pack. Each asset retains its own local cues and duration. The shared runtime can resolve an asset through `compileDocument` and `packAsset` in [pack.mjs](../runtime/pack.mjs).
 
@@ -49,6 +50,14 @@ A sprite defines named `layer` blocks in back-to-front order. Set `shape` to `re
 Export a single image to get its PNG and `.image.json` sidecar. A bundle puts those files in `images/` and lists them in the pack inventory. Preview and export use the same pixel renderer. The live event planner schedules timed assets, while games can load generated images from the inventory.
 
 In Unity, copy [GSpecImageImporter.cs](../integrations/unity/GSpecImageImporter.cs) to an `Editor` folder and place the PNG and `.image.json` together under `Assets`. Select the descriptor and choose **Assets → GSpec → Configure Generated Image**. In Godot, place both files under `res://` and call `load_asset()` on [gspec_image.gd](../integrations/godot/gspec_image.gd) with the sidecar path. It returns a `Texture2D`, a `Sprite2D`, or a `NinePatchRect` for a bordered sprite.
+
+## Masks and compositing
+
+A `mask` can stand alone or live in a pack. Layer geometry matches sprites. Start with a `union` layer and set later layers to `union`, `subtract`, or `intersect` as needed. Sample the selected `channel` from a `texture` or another mask. Channels include alpha, RGB components, luma, and color. Select a hex color or palette value with `select` and set percentage `tolerance`. A layer without a source image uses its geometry and fill opacity.
+
+Use signed pixel `expand` and pixel `feather` to adjust the edge. `mode = distance` writes distance to grayscale, with 0.5 at the boundary and `spread` defining the range in pixels. `normal` generates an RGB tangent-space normal, and `vector` stores signed horizontal and vertical gradients in R and G. Set `strength` with a percentage. Sample luma from a height texture to produce either derivative map. Unity imports the normal as a normal map and the other mask modes as linear textures.
+
+On a sprite layer, set `mask` to multiply its alpha by a full-canvas stencil. `brightness`, `hue`, and `saturation` can apply to the whole layer or to colors selected by `select` and `tolerance`. Set `silhouette = true` and `emission = mask_name` on a sprite to export corresponding alpha PNGs and links in the image sidecar. Compare light and dark backgrounds side by side in the pack editor. [Furnace Seal](../examples/furnace_seal.gspec) combines these settings.
 
 ## Sequence playback
 

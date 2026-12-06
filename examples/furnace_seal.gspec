@@ -1,0 +1,117 @@
+gspec 1
+
+pack "furnace_seal" {
+  texture "slag" {
+    width = 128
+    height = 128
+    mode = cells
+    seed = 112
+    cells = 8
+    detail = 2
+    warp = 16%
+    stop "crack" {
+      at = 0%
+      color = #FFB455
+    }
+    stop "ember" {
+      at = 27%
+      color = #BA472D
+    }
+    stop "stone" {
+      at = 62%
+      color = #37445B
+    }
+    stop "iron" {
+      at = 100%
+      color = #697C8E
+    }
+  }
+  mask "crest" {
+    width = 128
+    height = 128
+    feather = 2px
+    layer "outer" {
+      shape = ellipse
+      x = 9
+      y = 9
+      width = 110
+      height = 110
+    }
+    layer "crown" {
+      shape = polygon
+      points = "14,41 48,39 64,21 80,39 114,41 101,99 64,118 27,99"
+      operation = intersect
+    }
+    layer "relief" {
+      shape = ellipse
+      x = 53
+      y = 48
+      width = 22
+      height = 31
+      operation = subtract
+    }
+  }
+  mask "ember_shards" {
+    width = 128
+    height = 128
+    layer "cutout" {
+      texture = crest
+    }
+    layer "fissures" {
+      texture = slag
+      channel = red
+      operation = intersect
+    }
+  }
+  mask "heat_flow" {
+    width = 128
+    height = 128
+    mode = vector
+    strength = 460%
+    layer "coals" {
+      texture = slag
+      channel = luma
+    }
+  }
+  mask "normal" {
+    width = 128
+    height = 128
+    mode = normal
+    strength = 500%
+    layer "stone" {
+      texture = slag
+      channel = luma
+    }
+  }
+  mask "crest_distance" {
+    width = 128
+    height = 128
+    mode = distance
+    spread = 12px
+    layer "cutout" {
+      texture = crest
+    }
+  }
+  sprite "seal" {
+    width = 128
+    height = 128
+    pivot = "64,64"
+    silhouette = true
+    emission = ember_shards
+    layer "stone" {
+      texture = slag
+      mask = crest
+      select = #FFB455
+      tolerance = 18%
+      hue = 12deg
+      brightness = 9%
+      saturation = 12%
+    }
+    layer "crown_inlay" {
+      shape = polygon
+      points = "62,33 66,33 74,43 68,46 64,40 60,46 54,43"
+      fill = #FFE7B8
+      mask = crest
+    }
+  }
+}

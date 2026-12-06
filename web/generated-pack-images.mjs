@@ -8,13 +8,13 @@ export function packBrowserImages(pack, settings) {
   const images = new Map();
   function image(name, time = 0) {
     if (images.get(name)?.time !== time) {
-      const { width, height, pixels, metadata } = render(name, time);
+      const { width, height, pixels, metadata, auxiliary } = render(name, time);
       const canvas = document.createElement('canvas');
       canvas.width = width;
       canvas.height = height;
       canvas.getContext('2d').putImageData(new ImageData(pixels, width, height), 0, 0);
       let png;
-      images.set(name, { canvas, metadata, pixels, time, bytes: () => png ??= metadata.mode === 'channels'
+      images.set(name, { canvas, metadata, pixels, time, auxiliary, bytes: () => png ??= metadata.mode === 'channels' || metadata.kind === 'mask'
         ? rgbaPNG(width, height, pixels) : asPNG(canvas).then((bytes) => new Uint8Array(bytes)) });
     }
     return images.get(name);

@@ -36,7 +36,7 @@ public static class GSpecImageImporter
 
         var descriptor = JsonUtility.FromJson<Manifest>(File.ReadAllText(descriptorPath));
         if (descriptor == null || descriptor.version != 1 || descriptor.width < 1 || descriptor.width > 512 ||
-            descriptor.height < 1 || descriptor.height > 512 || (descriptor.kind != "texture" && descriptor.kind != "sprite" && descriptor.kind != "palette") ||
+            descriptor.height < 1 || descriptor.height > 512 || (descriptor.kind != "texture" && descriptor.kind != "sprite" && descriptor.kind != "palette" && descriptor.kind != "mask") ||
             string.IsNullOrEmpty(descriptor.file) || Path.GetFileName(descriptor.file) != descriptor.file ||
             !descriptor.file.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Invalid GSpec image descriptor.");
@@ -55,14 +55,16 @@ public static class GSpecImageImporter
             (long)border.left + border.right >= width || (long)border.top + border.bottom >= height))
             throw new InvalidDataException("Invalid GSpec sprite pivot or border.");
 
-        importer.textureType = isSprite ? TextureImporterType.Sprite : TextureImporterType.Default;
+        bool isMask = descriptor.kind == "mask";
+        importer.textureType = isSprite ? TextureImporterType.Sprite
+            : isMask && descriptor.mode == "normal" ? TextureImporterType.NormalMap : TextureImporterType.Default;
         importer.mipmapEnabled = false;
-        importer.filterMode = descriptor.kind == "texture" ? FilterMode.Bilinear : FilterMode.Point;
+        importer.filterMode = descriptor.kind == "texture" || isMask ? FilterMode.Bilinear : FilterMode.Point;
         importer.npotScale = TextureImporterNPOTScale.None;
         importer.textureCompression = TextureImporterCompression.Uncompressed;
         importer.wrapModeU = descriptor.repeatX ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
         importer.wrapModeV = descriptor.repeatY ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
-        importer.sRGBTexture = descriptor.mode != "channels";
+        importer.sRGBTexture = descriptor.mode != "channels" && !isMask;
         importer.alphaIsTransparency = isSprite;
         if (isSprite)
         {
