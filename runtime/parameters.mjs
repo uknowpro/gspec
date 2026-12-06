@@ -62,9 +62,10 @@ export function readInputValue(input, raw, strict = true) {
 
 export function readCurve(raw) {
   const points = typeof raw === 'string' ? raw.split('/').map((entry) => entry.split(':').map(readNumber)) : raw;
-  if (!Array.isArray(points) || points.length < 2 || points.length > 16 || points.some((point, index) => !Array.isArray(point) || point.length !== 2 ||
-    !point.every(Number.isFinite) || point[0] < 0 || point[0] > 1 || point[1] < 0 || point[1] > 4 || index && point[0] <= points[index - 1][0])) {
-    throw new RangeError('Expected 2–16 increasing progress:value points separated by /. Progress is 0–1 and values are 0–4.');
+  if (!Array.isArray(points) || points.length < 2 || points.length > 16 || points.some((point, index) => !Array.isArray(point) ||
+    ![2, 3].includes(point.length) || !point.every(Number.isFinite) || point[0] < 0 || point[0] > 1 || point[1] < 0 || point[1] > 4 ||
+    Math.abs(point[2] ?? 0) > 32 || index && point[0] <= points[index - 1][0])) {
+    throw new RangeError('Expected 2–16 sorted progress:value[:slope] points separated by /. Progress is 0–1, value is 0–4, and slope is −32 to 32.');
   }
   return points.map((point) => [...point]);
 }
@@ -73,9 +74,15 @@ export function curveAt(points, progress) {
   const index = points.findIndex(([at]) => at > progress);
   if (index < 0) return points.at(-1)[1];
   if (index === 0) return points[0][1];
-  const [from, a] = points[index - 1];
-  const [to, b] = points[index];
-  return a + (b - a) * (progress - from) / (to - from);
+  const [from, a, left] = points[index - 1];
+  const [to, b, right] = points[index];
+  const span = to - from;
+  const t = (progress - from) / span;
+  if (left === undefined && right === undefined) return a + (b - a) * t;
+  const step = b - a;
+  const m0 = left === undefined ? step : left * span;
+  const m1 = right === undefined ? step : right * span;
+  return Math.max(0, Math.min(4, a + t * (m0 + t * (3 * step - 2 * m0 - m1 + t * (m0 + m1 - 2 * step)))));
 }
 
 export function declareInput({ type = 'number', default: raw, min, max, unit, choices, label, description, group, visibleWhen }) {

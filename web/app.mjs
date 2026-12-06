@@ -7,7 +7,7 @@ import { planTimeline } from '../runtime/timeline.mjs';
 import { drawCueEffects, projectWorldView } from '../runtime/visuals.mjs';
 import { decodePCM16Wav, mixTimelineChannels } from '../runtime/audio.mjs';
 import { sampleChannels, snapSampleIndex, waveformStats } from '../runtime/audio-processing.mjs';
-import { completionAt, editSelectedCues, insertStatement, moveSharedMarkers, offsetAt, setFirstColor, snapPlayhead, statementNames, stepFrame, writeStatementSetting } from './editor-tools.mjs';
+import { completionAt, editSelectedCues, insertStatement, moveSharedMarkers, offsetAt, retimeCues, setFirstColor, snapPlayhead, statementNames, stepFrame, writeStatementSetting } from './editor-tools.mjs';
 import { cueFields, keyProperties, materials, variantCues } from '../runtime/spec.mjs';
 import { buildFingerprint, exportEffect, layoutFrames, zipFiles } from './export-assets.mjs';
 import { namedPreset, runtimeMarkers, serializeRuntime } from '../runtime/runtime.mjs';
@@ -28,6 +28,7 @@ import { cameraAt } from '../runtime/camera.mjs';
 import { referenceVideo } from './reference-video.mjs';
 import { busMeters } from './bus-meters.mjs';
 import { alignComparisonAudio, matchComparisonAudio } from './comparison.mjs';
+import { comparePixels, markerDependencies, motionReadout, pathEditor } from './authoring.mjs';
 
 const get = (id) => document.getElementById(id);
 const batchMode = new URLSearchParams(window.location.search).get('batch') === '1';
@@ -36,6 +37,10 @@ const batchStartup = batchMode ? new Promise((resolve) => { finishBatchStartup =
 const source = get('source');
 const editHistory = sourceHistory();
 const terrain = get('terrain');
+const closedTrackFolders = new Set();
+const pathPanel = get('authoring-path');
+const pathView = pathEditor(get('authoring-path-view'), commitPathKey);
+let referencePixels;
 const previewBuffer = document.createElement('canvas');
 let localBackground;
 let backgroundLoad = 0;
@@ -691,6 +696,12 @@ function updateTimeline() {
   get('cue-markers').replaceChildren(...marks);
   markerSnapTimes = drawLayerTracks({ tracks: get('layer-tracks'), markers: get('marker-track'), cues: effect ? variantCues(effect, activeVariant) : [],
     timeline, duration, selection: cueSelection, sprites: spriteClipMap(spriteAssets), audioAssets, onCue: selectCue, seek: seekTime,
+    folders: closedTrackFolders, onFolder(folder) {
+      if (closedTrackFolders.has(folder)) closedTrackFolders.delete(folder);
+      else closedTrackFolders.add(folder);
+      updateTimeline();
+      [...get('layer-tracks').querySelectorAll('.track-folder')].find((item) => item.textContent.startsWith(folder + ' · '))?.focus();
+    },
     onMarker(name, time) {
       get('motion-markers').open = true;
       get('motion-marker-name').value = name;
@@ -707,10 +718,124 @@ function updateTimeline() {
   });
   showCameraTime();
   showParameterTrace();
+  if (get('authoring-review').open) updateAuthoring();
   drawWaveform();
   render();
   if (get('frame-review').open) updateFrameReview();
 }
+
+function updateAuthoring() {
+  const { motion, track } = pathPanel.elements;
+  const selected = motion.value;
+  motion.replaceChildren(...(effect?.motions ?? []).map(({ name }) => new Option(name, name)));
+  if ([...motion.options].some(({ value }) => value === selected)) motion.value = selected;
+  for (const id of ['authoring-dependencies', 'authoring-resources']) get(id).replaceChildren();
+  if (valid && effect) {
+    const { spritePaths, soundPaths } = mediaReferences(effect);
+    const modules = new Set();
+    function addModules(text) {
+      for (const { path } of componentImports(text)) {
+        if (modules.has(path)) continue;
+        modules.add(path);
+        if (componentSources.has(path)) addModules(componentSources.get(path));
+      }
+    }
+    addModules(source.value);
+    const resources = [...new Set([...modules, ...spritePaths, ...soundPaths])].sort();
+    const list = (id, values) => get(id).replaceChildren(...values.map((value) => {
+      const li = document.createElement('li');
+      li.textContent = value;
+      return li;
+    }));
+    list('authoring-dependencies', [...markerDependencies(effect)].map(([name, bindings]) => `${name} · ${bindings.join(', ')}`));
+    list('authoring-resources', resources);
+  }
+  track.disabled = !motion.value;
+  updatePathKeys();
+}
+
+function updatePathKeys() {
+  const { motion, track, key, x, y } = pathPanel.elements;
+  const selected = key.value;
+  const rows = (effect?.[track.value] ?? []).filter((row) => row.motion === motion.value && !row.component && Number.isFinite(row.x) && Number.isFinite(row.y));
+  key.replaceChildren(...rows.map((row) => new Option(row.sync ?? `${row.at}ms`, row.line)));
+  if (rows.some(({ line }) => String(line) === selected)) key.value = selected;
+  const row = rows.find(({ line }) => line === Number(key.value));
+  x.value = row?.x ?? '';
+  y.value = row?.y ?? '';
+  for (const control of [key, x, y, pathPanel.querySelector('button')]) control.disabled = !row;
+  pathView.update(rows);
+}
+
+function commitPathKey(row, point) {
+  if (!valid || !row || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
+  const length = (value) => `${Number(value.toFixed(3))}px`;
+  const updated = writeStatementSetting(writeStatementSetting(source.value, row.line, 'x', length(point.x)), row.line, 'y', length(point.y));
+  try {
+    editorSpec(updated);
+    source.value = updated;
+    source.dispatchEvent(new Event('input'));
+  } catch (error) {
+    get('authoring-readout').value = error.message;
+    updatePathKeys();
+  }
+}
+
+get('authoring-review').addEventListener('toggle', () => {
+  if (get('authoring-review').open) updateAuthoring();
+});
+for (const name of ['motion', 'track', 'key']) pathPanel.elements[name].addEventListener('change', updatePathKeys);
+pathPanel.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const { key, x, y } = pathPanel.elements;
+  commitPathKey({ line: Number(key.value) }, { x: x.valueAsNumber, y: y.valueAsNumber });
+});
+get('authoring-measure').addEventListener('click', () => {
+  const x = get('authoring-pivot-x').valueAsNumber;
+  const y = get('authoring-pivot-y').valueAsNumber;
+  const result = timeline && Number.isFinite(x) && Number.isFinite(y) && motionReadout(timeline, pathPanel.elements.motion.value, position * 1000, { x, y });
+  const point = (values) => `${values.x.toFixed(1)}, ${values.y.toFixed(1)}`;
+  get('authoring-readout').value = result ? [`피벗 ${point(result)} · 차이 ${point(result.offset)} px`,
+    ...result.trails.map(({ name, count, gap }) => `${name ?? '잔상'} ${count}개 · 평균 간격 ${gap.toFixed(1)} px`)].join(' | ') : '모션과 기준점을 선택하세요.';
+});
+get('authoring-reference').addEventListener('change', async (event) => {
+  referencePixels = undefined;
+  const file = event.target.files[0];
+  get('authoring-diff-view').hidden = true;
+  if (!file) return;
+  const status = get('authoring-diff-status');
+  try {
+    if (file.size > 16_000_000) throw new RangeError('16 MB 이하의 PNG를 선택하세요.');
+    const bitmap = await createImageBitmap(file);
+    if (event.target.files[0] !== file) { bitmap.close(); return; }
+    const canvas = document.createElement('canvas');
+    canvas.width = 360;
+    canvas.height = 200;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    context.imageSmoothingEnabled = false;
+    if (bitmap.width * 200 !== bitmap.height * 360) { bitmap.close(); throw new RangeError('9:5 비율의 전체 프레임 PNG를 선택하세요.'); }
+    context.drawImage(bitmap, 0, 0, 360, 200);
+    bitmap.close();
+    referencePixels = context.getImageData(0, 0, 360, 200).data;
+    status.value = file.name;
+  } catch (error) {
+    status.value = error.message;
+  }
+});
+get('authoring-diff').addEventListener('click', () => {
+  const status = get('authoring-diff-status');
+  if (!referencePixels || !timeline) { status.value = '효과와 비교 PNG를 선택하세요.'; return; }
+  const canvas = get('authoring-diff-view');
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  drawCueEffects(canvas, timeline, position * 1000, { transparent: true, sprites: spriteAssets, shake: false });
+  const current = context.getImageData(0, 0, canvas.width, canvas.height);
+  const output = context.createImageData(canvas.width, canvas.height);
+  const tolerance = get('authoring-tolerance').valueAsNumber || 0;
+  const result = comparePixels(current.data, referencePixels, output.data, Math.min(255, Math.max(0, tolerance)));
+  context.putImageData(output, 0, 0);
+  canvas.hidden = false;
+  status.value = `${result.changed.toLocaleString()} / ${result.count.toLocaleString()} px · 평균 차이 ${result.average.toFixed(2)}`;
+});
 
 function updateFrameReview() {
   const list = get('frame-review-list');
@@ -1090,6 +1215,7 @@ function showCueProperties() {
   selector.replaceChildren(...cues.map((cue, index) => new Option(cueName(cue, index), index)));
   selector.value = String(selectedCue);
   const cue = cues[selectedCue];
+  get('apply-cue-selection-field').hidden = cueSelection.size < 2;
   showCueSegments(cue);
   const variants = [...new Set((effect.variants ?? []).map(({ name }) => name))];
   const picker = get('variant-picker');
@@ -1131,13 +1257,33 @@ function showCueProperties() {
       control.step = field.integer ? '1' : 'any';
     }
     control.dataset.field = field.key;
-    control.value = cue[field.key] ?? '';
+    control.value = cue[field.key] == null ? '' : formatInputValue(cue[field.key]);
     control.disabled = Boolean(cue.component) || activeVariant !== 'base' && !cue.name;
     label.append(`${field.key}${field.unit ? ` (${field.unit})` : ''}`, control);
     control.addEventListener('change', () => {
       if (!control.value || !control.reportValidity()) return;
       const suffix = control.type === 'number' ? field.unit ?? '' : '';
-      editVariantCue(cue, field.key, control.value + suffix);
+      if (cueSelection.size > 1 && get('apply-cue-selection').checked) {
+        const rows = [...cueSelection].map((index) => cues[index]);
+        if (rows.some((item) => item.component || activeVariant !== 'base' && !item.name)) {
+          get('cue-values-status').value = '직접 작성한 레이어를 선택하세요.';
+          return;
+        }
+        let updated = source.value;
+        const value = control.value + suffix;
+        for (const row of rows) {
+          const override = activeVariant === 'base' ? row : effect.variants.find(({ name, cue: target }) => name === activeVariant && row.name === target);
+          updated = override ? writeStatementSetting(updated, override.line, field.key, value)
+            : insertStatement(updated, `variant name=${activeVariant} cue=${row.name} ${field.key}=${value}`);
+        }
+        try {
+          editorSpec(updated);
+          source.value = updated;
+          source.dispatchEvent(new Event('input'));
+        } catch (error) {
+          status.value = error.message;
+        }
+      } else editVariantCue(cue, field.key, control.value + suffix);
     });
     return [field.key, label];
   }));
@@ -2121,6 +2267,21 @@ get('edit-cue-values').addEventListener('submit', (event) => {
   try {
     const updated = editSelectedCues(source.value, rows, batchCueFields.find(({ key }) => key === field.value), value.valueAsNumber,
       { relative: mode.value === 'relative' });
+    editorSpec(updated);
+    source.value = updated;
+    source.dispatchEvent(new Event('input'));
+    status.value = `${rows.length}개 레이어에 적용`;
+  } catch (error) {
+    status.value = error.message;
+  }
+});
+get('retime-cues').addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (!valid || activeVariant !== 'base') return;
+  const rows = [...cueSelection].map((index) => effect.cues[index]);
+  const status = get('cue-time-status');
+  try {
+    const updated = retimeCues(source.value, rows, event.currentTarget.elements.factor.valueAsNumber, position * 1000, timeline.duration);
     editorSpec(updated);
     source.value = updated;
     source.dispatchEvent(new Event('input'));

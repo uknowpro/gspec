@@ -13,13 +13,14 @@ effect motion_trace_lab {
   pose motion=runner at=1100ms x=184px y=0px frame=2 ease=out
   joint name=wake motion=runner x=-11px y=3px
   impact at=0ms sync=@stop motion=runner hold=86ms
-  cue name=echo at=0ms sync=@launch visual=afterimage motion=runner echoMode=distance
+  cue name=echo at=0ms sync=@launch visual=afterimage motion=runner echoMode=distance folder=trails
     echoDistance=19px echoCount=7 echoLife=255ms echoBreakDistance=70px echoFade=out echoTint=#83D6FF
     echoFadeClock=wall opacity=67% layer=-1 lifetime=810ms
-  cue name=shape at=0ms sync=@launch visual=smear motion=runner smearWindow=28ms smearStretch=210% layer=1 lifetime=470ms opacity=0%
-  cue name=continuous at=0ms sync=@launch visual=ribbon target=attached anchor=wake trailWidth=9px tailWidth=0px ribbonTime=230ms
+  cue name=shape at=0ms sync=@launch visual=smear motion=runner smearWindow=28ms smearStretch=210% layer=1 lifetime=470ms opacity=0% folder=trails
+  cue name=continuous at=0ms sync=@launch visual=ribbon target=attached anchor=wake trailWidth=9px tailWidth=0px ribbonTime=230ms folder=trails
     color=#F5B75D tailColor=#EA6042 opacity=0% layer=-2 lifetime=590ms
-  cue name=stop_wave at=0ms sync=@stop visual=ring target=attached anchor=wake follow=false color=#C7ECFF size=18px opacity=62% lifetime=230ms
+  cue name=stop_wave at=0ms sync=@stop visual=ring target=attached anchor=wake follow=false color=#C7ECFF size=18px opacity=62% lifetime=230ms folder=feedback
+    opacityCurve=0:1:0/1:0:0
   variant name=sampled_cels cue=echo echoMode=cel echoFade=step echoTint=#AFA1FF
   variant name=wall_time cue=echo echoMode=time echoClock=wall echoHold=continue echoGap=46ms echoTint=#B5F3B5
   variant name=smear cue=echo opacity=18%

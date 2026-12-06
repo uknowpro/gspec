@@ -1,4 +1,4 @@
-export const statementNames = ['gspec', 'effect', 'pulse', 'sound', 'cinematic', 'storm', 'timeline', 'input', 'derive', 'require', 'template', 'use', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'root', 'phase', 'motionmark', 'flight', 'joint', 'zone', 'clock', 'bus', 'machine', 'state', 'transition', 'camera', 'segment'];
+export const statementNames = ['gspec', 'effect', 'pulse', 'sound', 'cinematic', 'storm', 'timeline', 'input', 'derive', 'require', 'template', 'use', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'root', 'phase', 'field', 'motionmark', 'flight', 'joint', 'zone', 'clock', 'bus', 'machine', 'state', 'transition', 'camera', 'segment'];
 
 export function offsetAt(text, line, column) {
   const lines = text.split('\n');
@@ -74,6 +74,29 @@ export function moveSharedMarkers(text, effect, cues, delta) {
   if (markers.has(effect.flight?.land)) throw new RangeError('착탄 마커는 궤적, 속도 및 게임 이벤트로 이동합니다.');
   const rows = effect.markers.filter(({ name }) => markers.has('@' + name));
   return editSelectedCues(text, rows, { key: 'at', unit: 'ms', min: 0, max: effect.timeline.length - 0.001 }, delta, { relative: true });
+}
+
+export function retimeCues(text, rows, factor, origin, duration) {
+  if (!rows.length || !Number.isFinite(origin) || !Number.isFinite(factor) || factor < 0.1 || factor > 10) {
+    throw new RangeError('Choose authored cues and a scale from 0.1 to 10.');
+  }
+  const write = (row, field, number) => {
+    if (!Number.isFinite(number)) throw new RangeError('Edit linked inputs before retiming.');
+    text = writeStatementSetting(text, row.line, field, `${Number(number.toFixed(6))}ms`);
+  };
+  for (const row of rows) {
+    if (row.component || row.field || row.onState || row.onPhase) throw new RangeError('Select cues on the main timeline.');
+    if (row.sync) write(row, 'offset', (row.offset ?? 0) * factor);
+    else {
+      const at = origin + (row.at - origin) * factor;
+      if (at < 0 || at >= duration) throw new RangeError('Retimed cue falls outside the timeline.');
+      write(row, 'at', at);
+    }
+    write(row, 'lifetime', row.lifetime * factor);
+    if (row.every) write(row, 'every', row.every * factor);
+    if (row.delay) write(row, 'delay', row.delay * factor);
+  }
+  return text;
 }
 
 export function stepFrame(seconds, direction, duration, fps = 60) {

@@ -260,3 +260,28 @@ summary { min-height: 27px; align-content: center; }
   .panel-header { padding-inline: 10px; }
   .tracks { --label-width: 80px; }
 }
+.authoring-controls {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.authoring-controls canvas {
+  display: block;
+  width: min(100%, 360px);
+  height: auto;
+  background: #151d2a;
+  border-radius: 6px;
+}
+
+.authoring-controls [hidden] {
+  display: none;
+}
+
+#authoring-path-view {
+  touch-action: none;
+}
+
+#layer-tracks .track-folder {
+  grid-column: 1 / -1;
+  justify-self: start;
+}

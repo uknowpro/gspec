@@ -321,6 +321,35 @@
             <output id="bus-status" role="status"></output>
           </form>
         </details>
+        <details class="effect-inspector" id="authoring-review">
+          <summary>경로·리소스·픽셀 점검</summary>
+          <div class="authoring-controls">
+            <form id="authoring-path" class="inspector-settings">
+              <label>모션 <select name="motion"></select></label>
+              <label>트랙 <select name="track"><option value="poses">포즈</option><option value="roots">루트</option></select></label>
+              <label>키 <select name="key"></select></label>
+              <label>X <input name="x" type="number" step="any"></label>
+              <label>Y <input name="y" type="number" step="any"></label>
+              <button class="button subtle compact" type="submit">좌표 적용</button>
+            </form>
+            <canvas id="authoring-path-view" width="320" height="125" aria-label="드래그하여 모션 경로 편집"></canvas>
+            <div class="inspector-settings">
+              <label>기준 피벗 X <input id="authoring-pivot-x" type="number" value="0" step="any"></label>
+              <label>기준 피벗 Y <input id="authoring-pivot-y" type="number" value="0" step="any"></label>
+              <button class="button subtle compact" id="authoring-measure" type="button">현재 프레임 측정</button>
+            </div>
+            <output id="authoring-readout" role="status"></output>
+            <div class="inspector-settings">
+              <label>비교 PNG <input id="authoring-reference" type="file" accept="image/png"></label>
+              <label>허용 오차 <input id="authoring-tolerance" type="number" min="0" max="255" value="5"></label>
+              <button class="button subtle compact" id="authoring-diff" type="button">픽셀 비교</button>
+            </div>
+            <canvas id="authoring-diff-view" width="360" height="200" aria-label="PNG 비교 결과" hidden></canvas>
+            <output id="authoring-diff-status" role="status"></output>
+            <details><summary>마커 연결</summary><ul id="authoring-dependencies"></ul></details>
+            <details><summary>리소스 목록</summary><ul id="authoring-resources"></ul></details>
+          </div>
+        </details>
         <details id="timeline-edit" class="effect-inspector" hidden>
           <summary>선택 큐 시간 편집</summary>
           <form id="edit-cue-time" class="timeline-tools">
@@ -337,6 +366,10 @@
             <label>값 <input type="number" name="value" step="any" required></label>
             <button class="button outline compact" type="submit">선택에 일괄 적용</button>
             <output id="cue-values-status" role="status"></output>
+          </form>
+          <form id="retime-cues" class="timeline-tools">
+            <label>시간 배율 <input name="factor" type="number" min="0.1" max="10" step="any" value="1" required></label>
+            <button class="button outline compact" type="submit">재생 위치 기준으로 조절</button>
           </form>
           <div id="cue-segments" class="cue-properties"></div>
         </details>
@@ -366,6 +399,7 @@
             </div>
           </div>
           <div id="cue-properties" class="cue-properties"></div>
+          <label id="apply-cue-selection-field" hidden><input id="apply-cue-selection" type="checkbox"> 선택한 레이어에 함께 적용</label>
           <details id="advanced-fields" class="advanced-fields"><summary>고급 속성</summary><div id="cue-advanced" class="cue-properties"></div></details>
           <details id="variant-create-panel" class="advanced-fields" hidden>
             <summary>변형 만들기</summary>

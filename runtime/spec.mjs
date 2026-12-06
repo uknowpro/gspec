@@ -189,7 +189,7 @@ const audioFields = ['audio', 'audioGroup', 'gain', 'gainCurve', 'gainJitter', '
   'mute', 'duck', 'duckGroups', 'cooldown', 'audioDistance', 'farGain', 'farCutoff', 'farSample'];
 const sharedFields = ['at', 'offset', 'every', 'count', 'target', 'anchor', 'spread', 'areaWidth', 'areaHeight', 'outline', 'lifetime', 'when', 'material', 'contact', 'minImpact', 'minStress', 'flightOnly', 'flightContact',
   'innerRadius', 'frontSpeed', 'areaInclude', 'areaExclude', 'chainRange', 'chainRule', 'tileResponse', 'waveGroup', 'mergeWindow',
-  'field', 'fieldPhase', 'beamFrom', 'beamTo', 'beamRange', 'beamMode', 'breathSweep', 'sweepMode',
+  'field', 'fieldPhase', 'beamFrom', 'beamTo', 'beamRange', 'beamMode', 'breathSweep', 'sweepMode', 'folder',
   'density', 'emission', 'burstSize',
   'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority', 'throughWalls', 'throughLevels', 'tileMaterial', 'speaker', 'onState', 'onPhase', 'stopWithState', 'follow'];
 const cueSettings = [...sharedFields, ...visualFields, ...audioFields];
@@ -352,7 +352,8 @@ export class SpecError extends Error {
 }
 
 export function cueFields(group) {
-  const fields = group === 'visual' ? [...sharedFields, ...visualFields] : group === 'audio' ? [...sharedFields, ...audioFields] : parameters.cue;
+  const fields = group === 'visual' ? [...sharedFields, ...visualFields, ...extendedParticleFields]
+    : group === 'audio' ? [...sharedFields, ...audioFields] : parameters.cue;
   return fields.filter((key) => key !== 'name').map((key) => {
     const [min, max, unit] = ranges[key] ?? [];
     return { key, min, max, unit, choices: enumValues[key], integer: integerSettings.has(key), defaultValue: optional.cue[key] };
@@ -497,6 +498,10 @@ function parseValue(key, value, line, column, allowReference = false, fps = 60) 
   }
   if (['field', 'beamFrom', 'beamTo', 'waveGroup'].includes(key)) {
     if (!/^[a-z][\w-]*$/i.test(value)) throw invalid('Expected a named field, endpoint, or wave group.');
+    return value;
+  }
+  if (key === 'folder') {
+    if (!/^[a-z][\w-]*(?:\/[a-z][\w-]*){0,3}$/i.test(value)) throw invalid('Expected a folder path of up to four names.');
     return value;
   }
   if (key === 'branches') {
