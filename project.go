@@ -107,6 +107,18 @@ func (p *project) handler(fallback http.Handler) http.Handler {
 			w.Header().Set("Cache-Control", "no-store")
 			w.Header().Set("X-Content-Type-Options", "nosniff")
 		}
+		if r.Method == http.MethodGet {
+			switch r.URL.Path {
+			case "/api/project/file", "/api/project/audio", "/api/project/image", "/api/project/sprite":
+				name := r.URL.Query().Get("path")
+				if _, err := projectPath(name); err == nil {
+					if err := checkPathSpelling(p.root.FS(), name); err != nil {
+						http.Error(w, err.Error(), http.StatusConflict)
+						return
+					}
+				}
+			}
+		}
 		router.ServeHTTP(w, r)
 	})
 }
@@ -300,9 +312,9 @@ func (p *project) saveSourceEdits(w http.ResponseWriter, r *http.Request) {
 
 func (p *project) writeOutput(w http.ResponseWriter, r *http.Request) {
 	filename := r.URL.Query().Get("path")
-	local, err := projectPath(filename)
+	local, err := outputFilePath(filename)
 	extension := strings.ToLower(path.Ext(filename))
-	if err != nil || path.Base(filename) != filename || (extension != ".wav" && extension != ".zip" && !strings.HasSuffix(strings.ToLower(filename), ".sound.json")) {
+	if err != nil || (extension != ".wav" && extension != ".zip" && !strings.HasSuffix(strings.ToLower(filename), ".sound.json")) {
 		http.Error(w, "Expected a .wav, .zip or .sound.json output filename", http.StatusBadRequest)
 		return
 	}
@@ -318,6 +330,10 @@ func (p *project) writeOutput(w http.ResponseWriter, r *http.Request) {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if err := checkPathSpelling(p.root.FS(), path.Join(p.output, filename)); err != nil {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
 	name := filepath.Join(output, local)
 	if r.Header.Get("If-None-Match") == "*" {
 		err = p.writeAtomically(name, data, p.root.Link)
@@ -337,9 +353,13 @@ func (p *project) writeOutput(w http.ResponseWriter, r *http.Request) {
 
 func (p *project) readOutputFingerprint(w http.ResponseWriter, r *http.Request) {
 	filename := r.URL.Query().Get("path")
-	local, err := projectPath(filename)
-	if err != nil || path.Base(filename) != filename || !strings.HasSuffix(filename, ".zip") {
+	local, err := outputFilePath(filename)
+	if err != nil || !strings.HasSuffix(filename, ".zip") {
 		http.Error(w, "Expected a .zip output filename", http.StatusBadRequest)
+		return
+	}
+	if err := checkPathSpelling(p.root.FS(), path.Join(p.output, filename)); err != nil {
+		http.Error(w, err.Error(), http.StatusConflict)
 		return
 	}
 	file, err := p.root.Open(filepath.Join(p.output, local))

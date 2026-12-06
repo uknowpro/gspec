@@ -381,6 +381,16 @@ Use `meta "asset_name"` to set comma-separated `tags`, a default pack `preset`, 
 
 Changing a palette swatch previews the color across matching assets. Direct local palettes can write that change back to code. Code edits, batch edits, authored terrain painting, and game-kit geometry edits use the same undo history. The last successful pack preview stays visible when a new edit has an error.
 
+### Build profiles and archives
+
+A batch can define named `profiles` with shared output dimensions, frame rate, WAV format, and texture format. Select a profile with `"profile":"web"` on a job. Job properties take precedence. Set `outputDir` to a subfolder or use `"pack"` to group outputs under the pack name. `"textureFormat":"webp"` adds compressed versions of generated pack textures alongside PNGs. `textureQuality` takes a value from 0 to 1.
+
+Set `"incremental":true` to reuse verified outputs. Named asset jobs track the resources they use. The build provenance records the source, preset, profile, and output settings. Set `"includeSources":true` to include the source tree, referenced media, and an import guide.
+
+Use `gspec export --progress --report build.jsonl jobs.json` to get a report as jobs finish. Ctrl+C cancels the remaining work. After fixing failed jobs, run `gspec export --retry build.jsonl jobs.json` with the same plan. `gspec builds list --project .` inspects managed builds. `gspec builds clean --project . --keep 2` reports older managed versions, and `--apply` removes them.
+
+`gspec builds bundle --output project-packs.zip first.zip second.zip` stores identical entries once while retaining each pack's layout. Verify it with `gspec verify project-packs.zip` and restore the individual archives with `gspec builds unpack --into folder project-packs.zip`.
+
 Copy the Unity material shader and importer into a URP project or the Godot shader and loader into a Godot project. Unity refraction uses a Universal Renderer with Opaque Texture enabled. Godot refraction reads the screen texture. Use the same `.material.json` to set textures and parameters in both engines. [Unity URP shader structure](https://docs.unity3d.com/6000.0/Documentation/Manual/urp/writing-shaders-urp-basic-unlit-structure.html), [Godot screen-reading shaders](https://docs.godotengine.org/en/stable/tutorials/shaders/screen-reading_shaders.html)
 
 ## Contact and screen feedback

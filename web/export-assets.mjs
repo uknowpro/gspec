@@ -148,6 +148,12 @@ function crc32(data) {
 }
 
 export function zipFiles(files) {
+  const names = new Map();
+  for (const { name } of files) {
+    const lower = name.toLowerCase();
+    if (names.has(lower)) throw new RangeError('Output filenames conflict: ' + names.get(lower) + ' and ' + name + '.');
+    names.set(lower, name);
+  }
   const local = [];
   const directory = [];
   let offset = 0;

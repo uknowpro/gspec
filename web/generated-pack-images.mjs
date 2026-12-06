@@ -9,7 +9,7 @@ export async function loadPackImages(pack) {
   for (const path of packPNGReferences(pack)) {
     try {
       let response = await fetch('/api/project/image?path=' + encodeURIComponent(path));
-      if (!response.ok && /^sprite-samples\/[\w.-]+\.png$/i.test(path)) response = await fetch('/' + path);
+      if (response.status === 404 && /^sprite-samples\/[\w.-]+\.png$/i.test(path)) response = await fetch('/' + path);
       if (!response.ok) throw new Error('Could not read PNG layer: ' + path + '.');
       const bitmap = await createImageBitmap(await response.blob(), { colorSpaceConversion: 'none' });
       try {

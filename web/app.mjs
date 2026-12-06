@@ -44,6 +44,7 @@ import { preparePackExport } from './pack-export.mjs';
 import { environmentResources } from '../runtime/environment.mjs';
 import { kitResources } from '../runtime/game-kit.mjs';
 import { batchPackMetadata, replacePackField } from './catalog-source.mjs';
+import { buildGuide, buildTrace, outputNameInFolder } from './build-provenance.mjs';
 import { generatedSpriteName } from '../runtime/pack-images.mjs';
 import { flightInspector } from './flight-inspector.mjs';
 import { activeCaptions, directorExport } from '../runtime/director.mjs';
@@ -250,6 +251,14 @@ async function loadPackAudio(path, signal) {
   return { ...decodePCM16Wav(bytes), bytes };
 }
 
+async function readSourceMedia(path, signal) {
+  const endpoint = path.endsWith('.wav') ? 'audio' : path.endsWith('.sprite.json') ? 'sprite' : 'image';
+  let response = await fetch('/api/project/' + endpoint + '?path=' + encodeURIComponent(path), { signal });
+  if (response.status === 404 && /^(?:sprite-samples|examples\/media)\//.test(path)) response = await fetch('/' + path, { signal });
+  if (!response.ok) throw new Error('Could not package media ' + path + ' · ' + (await response.text()).trim());
+  return new Uint8Array(await response.arrayBuffer());
+}
+
 async function savePackExport(pack, selection, settings, loaded = {}, options = {}) {
   const environment = selection.type === 'environment' ? pack.environments.get(selection.name) : undefined;
   if (selection.type === 'environment' && !environment) throw new RangeError('Unknown environment: ' + selection.name);
@@ -281,19 +290,26 @@ async function savePackExport(pack, selection, settings, loaded = {}, options = 
       if (!response.ok) throw new Error('Could not identify the renderer.');
       renderer = await response.text();
     }
+    const defaults = pack.assetMetadata.get(selection.name);
+    const provenance = buildTrace(source.value, options.buildSource ?? projectFiles.documentKey(), pack,
+      (path) => componentSources.get(path), { ...settings, preset: settings.preset ?? defaults?.preset },
+      { profile: options.profile, options: { selection, width: options.width ?? defaults?.width, height: options.height ?? defaults?.height,
+        fps: options.fps ?? defaults?.fps, format: options.textureFormat, wavFormat: options.wavFormat } });
     const { filename, fingerprint, render } = await preparePackExport(pack, selection, settings,
-      { sprites: selectedSprites, audio: selectedAudio, masks: spriteMaskMap }, { ...options, renderer });
+      { sprites: selectedSprites, audio: selectedAudio, masks: spriteMaskMap }, { ...options, renderer, provenance, readSourceMedia });
     const path = projectFiles.outputPath(filename) ?? filename;
-    if (fingerprint && await projectFiles.hasBuild(filename, fingerprint)) return { output: path, cached: true };
+    if (fingerprint && await projectFiles.hasBuild(filename, fingerprint)) return { output: path, cached: true,
+      ...(options.explainCache && { cacheReason: 'verified-fingerprint' }) };
     const archive = await render();
     try {
-      if (!await projectFiles.saveBundle(filename, archive, undefined, options.keepExisting)) download(archive, 'application/zip', filename);
+      if (!await projectFiles.saveBundle(filename, archive, undefined, options.keepExisting)) download(archive, 'application/zip', filename.split('/').at(-1));
     } catch (error) {
       if (!fingerprint || error.status !== 412) throw error;
       if (await projectFiles.hasBuild(filename, fingerprint)) return { output: path, cached: true };
       await projectFiles.saveBundle(filename, archive);
     }
-    return { output: path, ...(fingerprint && { cached: false }) };
+    return { output: path, ...(fingerprint && { cached: false }),
+      ...(options.explainCache && { cacheReason: fingerprint ? 'no-verified-archive-for-fingerprint' : 'incremental-disabled' }) };
   } finally {
     for (const sprite of transient) for (const image of sprite.images) image.close();
   }
@@ -2307,7 +2323,8 @@ async function runtimeMedia(effect, assets, sources, signal, channels) {
   return { spriteClips: Object.fromEntries([...spritePaths].map((path) => [path, clips[path]])), spriteFiles, audioFiles, files };
 }
 
-async function exportCurrent({ includeStems, includeGroupStems, keepExisting = false, incremental = false, explainCache = false, suffix = '' }) {
+async function exportCurrent({ includeStems, includeGroupStems, keepExisting = false, incremental = false, explainCache = false, suffix = '',
+  profile, outputDir, buildSource, includeSources = false }) {
   if (!valid || preparingAudio || preparingSprites || exportJob) throw new Error('이펙트 준비가 끝나지 않았습니다.');
   const output = get('export-status');
   const button = get('export-run');
@@ -2329,6 +2346,10 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
   const controller = new AbortController();
   try {
     const layout = exportLayout(suffix);
+    const trace = buildTrace(current.source, buildSource ?? projectFiles.documentKey(), undefined, (path) => componentSources.get(path),
+      { preset: current.preset }, { profile, effect: current.effect, options: { width: layout.width, height: layout.height, fps: layout.fps,
+        variant: current.variant, wavFormat } });
+    const traceFiles = await buildGuide(trace, includeSources, (path) => readSourceMedia(path, controller.signal));
     exportJob = controller;
     button.disabled = true;
     const oggEncoder = controls.vorbis.checked && hasAudio ? await vorbisEncoder(controller.signal) : undefined;
@@ -2368,13 +2389,13 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
     }
     const outputPath = (file) => projectFiles.outputPath(file) ?? file;
     let fingerprint;
-    let name = `${layout.name}.zip`;
+    let name = outputNameInFolder(`${layout.name}.zip`, outputDir, current.effect.name);
     if (incremental) {
       const revision = await fetch('/api/renderer', { signal: controller.signal });
       if (!revision.ok) throw new Error('Could not identify the local renderer.');
-      fingerprint = await buildFingerprint({ renderer: await revision.text(), source: current.source, runtime, layout, channels,
-        includeStems, includeGroupStems, wavFormat, oggEncoder }, media.files);
-      name = `${layout.name}--${fingerprint.slice(0, 20)}.zip`;
+      fingerprint = await buildFingerprint({ renderer: await revision.text(), source: current.source, sourcePath: trace.source, profile, runtime, layout, channels,
+        includeStems, includeGroupStems, wavFormat, oggEncoder }, [...media.files, ...(includeSources ? traceFiles : [])]);
+      name = outputNameInFolder(`${layout.name}--${fingerprint.slice(0, 20)}.zip`, outputDir, current.effect.name);
       if (await projectFiles.hasBuild(name, fingerprint, controller.signal)) return { output: outputPath(name), cached: true,
         ...(explainCache && { cacheReason: 'verified-fingerprint' }) };
       media.files.push({ name: 'gspec-build.json', bytes: new TextEncoder().encode(JSON.stringify({ version: 1, fingerprint })) });
@@ -2393,12 +2414,12 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
       runtime,
       channels,
       timeline: current.timeline,
-      files: media.files,
+      files: [...media.files, ...traceFiles],
       signal: controller.signal,
       progress: (completed, total) => { output.value = `렌더링 ${completed} / ${total}`; },
     });
     try {
-      if (!await projectFiles.saveBundle(name, archive, controller.signal, keepExisting)) download(archive, 'application/zip', name);
+      if (!await projectFiles.saveBundle(name, archive, controller.signal, keepExisting)) download(archive, 'application/zip', name.split('/').at(-1));
     } catch (error) {
       if (!fingerprint || error.status !== 412) throw error;
       if (await projectFiles.hasBuild(name, fingerprint, controller.signal)) {
@@ -2438,7 +2459,10 @@ if (batchMode) window.gspecExportJob = async (job) => {
       for (const image of asset.images) image.close();
       spriteAssets.delete(path);
     }
-    if (!job?.file || !await projectFiles.openProjectFile(job.file)) throw new Error('Project file not found.');
+    if (!job?.file || !await projectFiles.openProjectFile(job.file)) {
+      const spelling = typeof job?.file === 'string' && projectFiles.fileSpelling(job.file);
+      throw new Error(spelling && spelling !== job.file ? 'Project path casing differs: ' + job.file + ' → ' + spelling : 'Project file not found.');
+    }
     if (!valid) throw new Error(get('status-text').textContent);
     if (isPackDocument(source.value)) {
       if ([Boolean(job.asset), Boolean(job.sequence), Boolean(job.atlas), Boolean(job.skin), Boolean(job.shaderMaterial), Boolean(job.tileset),
@@ -2459,7 +2483,9 @@ if (batchMode) window.gspecExportJob = async (job) => {
         environmentTarget: job.environment, environmentTimeMs: job.environmentTimeMs, environmentPan: job.environmentPan,
         environmentPhase: job.environmentPhase, environmentLighting: job.environmentLighting,
       }, {}, { width: job.width, height: job.height, fps: job.fps, wavFormat: job.wavFormat, stems: job.stems, texture: job.texture,
-        incremental: job.incremental === true, bakeCamera: job.bakeCamera, keepExisting: true });
+        incremental: job.incremental === true, bakeCamera: job.bakeCamera, keepExisting: true, profile: job.profile, outputDir: job.outputDir,
+        buildSource: job.file, includeSources: job.includeSources === true, explainCache: job.explainCache === true,
+        textureFormat: job.textureFormat, textureQuality: job.textureQuality });
     }
     const preset = job.preset === undefined ? undefined : namedPreset(effect, job.preset);
     const variant = job.variant ?? preset?.variant ?? 'base';
@@ -2514,7 +2540,8 @@ if (batchMode) window.gspecExportJob = async (job) => {
       controls.width.value = width;
       controls.height.value = height;
       results.push(await exportCurrent({ includeStems: job.stems === true, includeGroupStems: job.groupStems === true, keepExisting: true,
-        incremental: job.incremental === true, explainCache: job.explainCache === true, suffix: job.resolutions ? resolution : '' }));
+        incremental: job.incremental === true, explainCache: job.explainCache === true, suffix: job.resolutions ? resolution : '',
+        profile: job.profile, outputDir: job.outputDir, buildSource: job.file, includeSources: job.includeSources === true }));
     }
     return job.resolutions ? { out: results } : results[0];
   } catch (error) {

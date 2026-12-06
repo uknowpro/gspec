@@ -14,6 +14,8 @@ import { environmentResources } from '../runtime/environment.mjs';
 import { environmentFiles } from './environment-export.mjs';
 import { kitResources } from '../runtime/game-kit.mjs';
 import { exportGameKit } from './game-kit-export.mjs';
+import { catalogItems } from '../runtime/pack-catalog.mjs';
+import { buildGuide, outputNameInFolder } from './build-provenance.mjs';
 
 const encoder = new TextEncoder();
 const rate = 44100;
@@ -62,7 +64,10 @@ async function mediaIndex(assets, { sprites, audio, masks }, scene, imageFiles) 
 }
 
 export async function preparePackExport(pack, selection, settings, resources, options = {}) {
-  const { width = 360, height = 200, fps = 30, wavFormat = 'pcm16', stems = false, incremental = false, texture, bakeCamera = false } = options;
+  const { width = 360, height = 200, fps = 30, wavFormat = 'pcm16', stems = false, incremental = false, texture, bakeCamera = false,
+    textureFormat = 'png', textureQuality = .85, outputDir, provenance, includeSources = false, readSourceMedia } = options;
+  if (!['png', 'webp'].includes(textureFormat) || !Number.isFinite(textureQuality) || textureQuality < 0 || textureQuality > 1)
+    throw new RangeError('Use PNG or WebP with a texture quality from 0 to 1.');
   const name = pack.name + (selection.type === 'bundle' ? '--pack' : '--' + selection.name);
   const { scene } = settings;
   const skin = selection.type === 'skin' ? pack.skins.get(selection.name) : undefined;
@@ -82,12 +87,16 @@ export async function preparePackExport(pack, selection, settings, resources, op
   const gameKit = selection.type === 'gamekit' ? pack.gameKits.get(selection.name) : undefined;
   if (selection.type === 'gamekit' && !gameKit) throw new RangeError('Unknown game kit: ' + selection.name);
   const gameKits = gameKit ? [gameKit] : selection.type === 'bundle' ? [...pack.gameKits.values()] : [];
+  const items = catalogItems(pack);
+  const sequenceItem = selection.type === 'sequence' ? items.find(({ name, type }) => name === selection.name && type === 'sequence') : undefined;
+  if (selection.type === 'sequence' && !sequenceItem) throw new RangeError('Unknown sequence: ' + selection.name);
   const group = selection.type === 'asset' ? [pack.assets.get(selection.name)] : selection.type === 'atlas' ? []
     : selected ? [...selected.images, ...selected.timed].map((name) => pack.assets.get(name))
       : material ? [...materialResources(material)].map((name) => pack.assets.get(name))
         : tileset ? [...tileResources(tileset).images].map((name) => pack.assets.get(name))
           : environmentScope ? [...environmentScope.static, ...environmentScope.timed].map((name) => pack.assets.get(name))
-            : gameKit ? [...kitResources(gameKit)].map((name) => pack.assets.get(name)) : [...pack.assets.values()];
+            : gameKit ? [...kitResources(gameKit)].map((name) => pack.assets.get(name))
+              : sequenceItem ? sequenceItem.refs.map((name) => pack.assets.get(name)) : [...pack.assets.values()];
   if (group.some((asset) => !asset)) throw new RangeError('Unknown asset: ' + selection.name);
   const timed = group.filter(({ effect }) => effect?.timeline);
   const staticAssets = selection.type === 'sequence' ? [] : group.filter(({ image }) => image);
@@ -109,6 +118,14 @@ export async function preparePackExport(pack, selection, settings, resources, op
     imageFiles.set(asset.name, png);
     const files = [png, descriptor];
     const metadata = { ...image.metadata, file };
+    if (textureFormat === 'webp') {
+      const compact = await new Promise((resolve) => image.canvas.toBlob(resolve, 'image/webp', textureQuality));
+      if (compact?.type !== 'image/webp') throw new Error('The renderer could not encode WebP.');
+      const alternative = asset.name + '.webp';
+      metadata.alternatives = { webp: alternative };
+      files.push(prefix + alternative);
+      staticFiles.push({ name: prefix + alternative, bytes: new Uint8Array(await compact.arrayBuffer()) });
+    }
     for (const [role, pixels] of Object.entries(image.auxiliary)) {
       const relative = asset.name + '/' + role + '.png';
       (metadata.auxiliary ??= {})[role] = relative;
@@ -136,7 +153,8 @@ export async function preparePackExport(pack, selection, settings, resources, op
     staticFiles.push({ name: png, bytes: await image.bytes() },
       { name: descriptor, bytes: encoder.encode(JSON.stringify(metadata, null, 2)) });
     staticInventory.push({ type: 'asset', name: asset.name, files });
-    descriptors[asset.name] = { ...metadata, file: png, descriptor };
+    descriptors[asset.name] = { ...metadata, file: png, descriptor,
+      ...(metadata.alternatives && { alternatives: { webp: prefix + metadata.alternatives.webp } }) };
   }
   for (const spec of atlases) {
     const atlas = await buildSpriteAtlas(spec, images);
@@ -219,17 +237,40 @@ export async function preparePackExport(pack, selection, settings, resources, op
   }
   resources = { ...resources, images, sprites: images.sprites(packMedia(timed).sprites, resources.sprites) };
   const media = await mediaIndex(timed, resources, scene, imageFiles);
+  const scopedNames = new Set([selection.name, ...group.map(({ name }) => name)]);
+  const declare = (name) => {
+    const item = items.find((entry) => entry.name === name);
+    for (const reference of item?.refs ?? []) {
+      if (scopedNames.has(reference)) continue;
+      scopedNames.add(reference);
+      declare(reference);
+    }
+  };
+  for (const asset of scopedNames) declare(asset);
+  const usedInputs = (inputs) => Object.fromEntries(Object.entries(inputs ?? {}).filter(([name]) =>
+    selection.type === 'bundle' || pack.inputs[name]?.type !== 'palette' || scopedNames.has(name)));
   const payloads = new Map(timed.map((asset) => [asset.name, media.payload(asset)]));
-  const scope = ['asset', 'atlas', 'skin', 'material', 'tileset', 'environment', 'gamekit'].includes(selection.type)
-    ? { ...pack, assets: new Map(group.map((asset) => [asset.name, asset])), sequences: new Map(), pools: new Map() } : pack;
-  const manifest = { ...serializeRuntimePack(scope, ({ name }) => payloads.get(name)), ...(staticAssets.length && { images: descriptors }),
+  const scope = selection.type !== 'bundle'
+    ? { ...pack, inputs: usedInputs(pack.inputs), assets: new Map(group.map((asset) => [asset.name, asset])),
+      sequences: new Map(sequenceItem ? [[sequenceItem.name, pack.sequences.get(sequenceItem.name)]] : []),
+      pools: new Map(sequenceItem ? [...pack.pools].filter(([name]) =>
+        pack.sequences.get(sequenceItem.name).plays.some(({ pool }) => pool === name)) : []),
+      assetMetadata: new Map([...pack.assetMetadata].filter(([name]) => scopedNames.has(name))),
+      presets: new Map([...pack.presets].map(([name, preset]) => [name, { ...preset, inputs: usedInputs(preset.inputs),
+        overrides: new Map([...preset.overrides].filter(([assetName]) => scopedNames.has(assetName))) }])) } : pack;
+  const manifest = { ...serializeRuntimePack(scope, ({ name }) => {
+    const payload = payloads.get(name);
+    return { ...payload, inputs: usedInputs(payload.inputs) };
+  }), ...(staticAssets.length && { images: descriptors }),
     ...(skins.length && { skins: uiFiles }), ...(materials.length && { materials: materialFiles }),
     ...(tilesets.length && { tilesets: tilesetFiles }), ...(environments.length && { environments: environmentIndex }),
     ...(gameKits.length && { gameKits: gameKitIndex }) };
+  const traceFiles = await buildGuide(provenance, includeSources, readSourceMedia);
   const fingerprint = incremental || texture !== undefined ? await buildFingerprint({ manifest, selection, settings, width, height, fps, wavFormat, stems, texture, bakeCamera,
     overrides: { width: options.width, height: options.height, fps: options.fps, stems: options.stems, bakeCamera: options.bakeCamera },
-    renderer: options.renderer }, [...media.files, ...staticFiles]) : undefined;
-  const filename = name + (fingerprint ? '--' + fingerprint.slice(0, 20) : '') + '.zip';
+    profile: provenance?.profile, source: provenance?.source, renderer: options.renderer },
+  [...media.files, ...staticFiles, ...(includeSources ? traceFiles : [])]) : undefined;
+  const filename = outputNameInFolder(name + (fingerprint ? '--' + fingerprint.slice(0, 20) : '') + '.zip', outputDir, pack.name);
   async function render() {
     const files = [...media.files, ...staticFiles];
     const inventory = [...staticInventory];
@@ -276,6 +317,7 @@ export async function preparePackExport(pack, selection, settings, resources, op
       inventory.push({ type: item.type, name: item.name, files: names });
     }
     files.push({ name: name + '.pack.json', bytes: encoder.encode(JSON.stringify({ ...manifest, selection, inventory }, null, 2)) });
+    files.push(...traceFiles);
     if (fingerprint) files.push({ name: 'gspec-build.json', bytes: encoder.encode(JSON.stringify({ version: 1, fingerprint })) });
     const size = files.reduce((sum, file) => sum + file.bytes.length + file.name.length * 2 + 76, 22);
     if (size > 128 * 1024 * 1024) throw new RangeError('Pack output is over 128 MiB. Export a smaller selection.');

@@ -234,6 +234,9 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
     openProjectFile(path) {
       return project?.files.includes(path) ? load(path) : false;
     },
+    fileSpelling(path) {
+      return project?.files.find((name) => name.toLowerCase() === path.toLowerCase());
+    },
     resetText() {
       return savedSource;
     },

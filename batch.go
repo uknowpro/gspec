@@ -16,15 +16,16 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
 )
 
 type batchJob struct {
-	file string
-	data json.RawMessage
+	file    string
+	profile string
+	index   int
+	data    json.RawMessage
 }
 
 type batchResult struct {
@@ -45,8 +46,9 @@ func readBatchPlan(name string) (string, []batchJob, error) {
 		return "", nil, errors.New("expected a batch plan file up to 1 MiB")
 	}
 	var plan struct {
-		Project string            `json:"project"`
-		Jobs    []json.RawMessage `json:"jobs"`
+		Project  string                                `json:"project"`
+		Jobs     []json.RawMessage                     `json:"jobs"`
+		Profiles map[string]map[string]json.RawMessage `json:"profiles"`
 	}
 	decoder := json.NewDecoder(io.LimitReader(file, maxSourceSize+1))
 	if err := decoder.Decode(&plan); err != nil {
@@ -58,21 +60,19 @@ func readBatchPlan(name string) (string, []batchJob, error) {
 	if plan.Project == "" || len(plan.Jobs) < 1 || len(plan.Jobs) > 100 {
 		return "", nil, errors.New("specify a project and 1–100 export jobs")
 	}
+	if err := validateBuildProfiles(plan.Profiles); err != nil {
+		return "", nil, err
+	}
 	if !filepath.IsAbs(plan.Project) {
 		plan.Project = filepath.Join(filepath.Dir(name), plan.Project)
 	}
 	jobs := make([]batchJob, 0, len(plan.Jobs))
 	for index, raw := range plan.Jobs {
-		var job struct {
-			File string `json:"file"`
-		}
-		if err := json.Unmarshal(raw, &job); err != nil || !strings.HasSuffix(job.File, ".gspec") {
-			return "", nil, fmt.Errorf("job %d needs a project-relative .gspec file", index+1)
-		}
-		if _, err := projectPath(job.File); err != nil {
+		file, profile, encoded, err := normalizeBatchJob(raw, plan.Profiles)
+		if err != nil {
 			return "", nil, fmt.Errorf("job %d: %w", index+1, err)
 		}
-		jobs = append(jobs, batchJob{file: job.File, data: raw})
+		jobs = append(jobs, batchJob{file: file, profile: profile, index: index + 1, data: encoded})
 	}
 	return plan.Project, jobs, nil
 }
@@ -149,6 +149,9 @@ func runBatch(args []string, output, diagnostics io.Writer) error {
 	browserFlag := flags.String("browser", os.Getenv("GSPEC_BROWSER"), "Chromium, Chrome, or Edge executable")
 	timeout := flags.Duration("timeout", 15*time.Minute, "time limit for the batch")
 	watch := flags.Bool("watch", false, "rebuild when project sources or the job file change")
+	reportFile := flags.String("report", "", "write each completed job to a new JSONL report")
+	retry := flags.String("retry", "", "run only failed jobs from a matching JSONL report")
+	progress := flags.Bool("progress", false, "show batch progress on standard error")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -158,18 +161,47 @@ func runBatch(args []string, output, diagnostics io.Writer) error {
 	if flags.NArg() != 1 || *timeout <= 0 {
 		return errors.New("usage: gspec export [--browser executable] jobs.json")
 	}
+	if *watch && (*reportFile != "" || *retry != "") {
+		return errors.New("report and retry apply to a single export run")
+	}
+	if *reportFile != "" {
+		file, err := os.OpenFile(*reportFile, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if err != nil {
+			return fmt.Errorf("create batch report: %w", err)
+		}
+		defer file.Close()
+		output = io.MultiWriter(output, file)
+	}
 	interrupt, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if *watch {
 		return watchBatch(interrupt, flags.Arg(0), *browserFlag, *timeout, output, diagnostics)
 	}
-	return executeBatch(interrupt, flags.Arg(0), *browserFlag, *timeout, output)
+	if !*progress {
+		diagnostics = io.Discard
+	}
+	return executeBatchReport(interrupt, flags.Arg(0), *browserFlag, *timeout, output, diagnostics, *retry)
 }
 
 func executeBatch(parent context.Context, plan, browserFlag string, timeout time.Duration, output io.Writer) error {
+	return executeBatchReport(parent, plan, browserFlag, timeout, output, io.Discard, "")
+}
+
+func executeBatchReport(parent context.Context, plan, browserFlag string, timeout time.Duration, output, diagnostics io.Writer, retry string) error {
 	projectPath, jobs, err := readBatchPlan(plan)
 	if err != nil {
 		return err
+	}
+	digest := batchPlanDigest(jobs)
+	if retry != "" {
+		jobs, err = failedBatchJobs(retry, digest, jobs)
+		if err != nil {
+			return err
+		}
+		if len(jobs) == 0 {
+			fmt.Fprintln(diagnostics, "No failed jobs to retry.")
+			return nil
+		}
 	}
 	project, err := openProject(projectPath)
 	if err != nil {
@@ -216,18 +248,24 @@ func executeBatch(parent context.Context, plan, browserFlag string, timeout time
 	defer func() { cancel(); <-process }()
 	encoder := json.NewEncoder(output)
 	failures := 0
-	for _, job := range jobs {
+	fmt.Fprintf(diagnostics, "Building %d job(s). Ctrl+C cancels the remaining jobs.\n", len(jobs))
+	for position, job := range jobs {
 		select {
 		case result := <-reports:
 			if result.Error != "" {
 				failures++
 			}
-			if err := encoder.Encode(struct {
-				File string `json:"file"`
-				batchResult
-			}{File: job.file, batchResult: result}); err != nil {
+			if err := encoder.Encode(batchExportReport{Job: job.index, Total: len(jobs), Plan: digest,
+				File: job.file, Profile: job.profile, batchResult: result}); err != nil {
 				return err
 			}
+			status := "completed"
+			if result.Error != "" {
+				status = "failed"
+			} else if result.Cached != nil && *result.Cached {
+				status = "cached"
+			}
+			fmt.Fprintf(diagnostics, "[%d/%d] %s %s\n", position+1, len(jobs), status, job.file)
 		case err := <-process:
 			if err != nil {
 				return fmt.Errorf("the batch browser exited: %w", err)

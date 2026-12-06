@@ -30,10 +30,16 @@ func checkArchive(archive *zip.Reader, requireAssets bool) (archiveReport, error
 		return report, errors.New("unexpected archive entry count")
 	}
 	entries := make(map[string]*zip.File, report.Files)
+	caseNames := make(map[string]string, report.Files)
 	for _, entry := range archive.File {
 		if !fs.ValidPath(entry.Name) || entry.Name == "." || strings.ContainsAny(entry.Name, "\\:") || entries[entry.Name] != nil || entry.Mode()&fs.ModeType != 0 {
 			return report, fmt.Errorf("invalid archive entry %q", entry.Name)
 		}
+		folded := strings.ToLower(entry.Name)
+		if previous, exists := caseNames[folded]; exists {
+			return report, fmt.Errorf("archive filenames conflict by case: %q and %q", previous, entry.Name)
+		}
+		caseNames[folded] = entry.Name
 		if entry.UncompressedSize64 > maxOutputSize-report.Bytes {
 			return report, errors.New("archive expands beyond the supported size")
 		}
@@ -81,6 +87,9 @@ func checkArchive(archive *zip.Reader, requireAssets bool) (archiveReport, error
 	}
 	if !requireAssets {
 		return report, nil
+	}
+	if err := verifyProductReferences(entries, readJSON); err != nil {
+		return report, err
 	}
 	assets := 0
 	for name := range entries {
@@ -276,12 +285,24 @@ func verifyArchive(name string, output io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if info.Size() > maxOutputSize {
+	if info.Size() > packSetLimit {
 		return errors.New("archive exceeds the supported size")
 	}
 	archive, err := zip.NewReader(file, info.Size())
 	if err != nil {
 		return err
+	}
+	for _, entry := range archive.File {
+		if entry.Name == "gspec-packset.json" {
+			_, _, report, err := readPackSet(archive)
+			if err != nil {
+				return err
+			}
+			return json.NewEncoder(output).Encode(report)
+		}
+	}
+	if info.Size() > maxOutputSize {
+		return errors.New("archive exceeds the supported size")
 	}
 	report, err := checkArchive(archive, true)
 	if err != nil {
