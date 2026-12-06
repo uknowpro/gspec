@@ -319,6 +319,14 @@ Use `event.rootMotion="inPlace"` to export the local poses with root movement se
 
 Reference existing motion documents with `asset` and `kind=motion` in a pack, or declare a `motion` asset with a pack-generated sprite. [Survey Walk](../examples/survey_walk.gspec) demonstrates staged playback with named contacts. [Survey Fixtures](../examples/survey_fixtures.gspec) also generates and animates a signal vane.
 
+## Actor parts and state graphs
+
+`partJoints` mounts a motion on the first active joint in a list. The child follows the parent's rotation, scale and mirrored anchor. Use one joint per body state to keep an arm, head, or prop attached as clips change. Set `layer` on pose keys to move a part in front of or behind another part during a clip.
+
+`equipmentSlot` selects from named `equipment` declarations. Send `event.equipment` with slot-to-item choices to change sprite references without changing transforms or contact points. `actor facings=8` and `actorview` assign sprite and flip settings for directional sets shared across several motions. A missing direction uses the motion's base sprite and appears in the editor. `speedReference` scales sprite playback against `event.motionSpeed` for walk and run cycles.
+
+Transitions use the same state and event names across scenes. `blendTime` carries the previous pose into the next clip. Cues scoped with `onState` and `stopWithState=true` cancel their remaining audio and visuals when that state ends. The `.actor.json` sidecar includes clip names, equipment, direction coverage and transition conditions. [Field Operator](../examples/field_operator.gspec) exercises a platformer jump, a puzzle prop and a shooter cancellation with the same actor grammar.
+
 ## Contact and screen feedback
 
 Use `visual=hitwash motion=shield` to tint the current pose. `washKind` can be `solid`, `rim`, or `sweep`. `flashRepeat` and `flashRecovery` shape each flash independently of color keyframes. `flashFallback=outline` keeps a silhouette when reducing the preview flash level. Use layer order and scene occluders to place the feedback in front of or behind world geometry.

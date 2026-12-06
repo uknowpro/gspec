@@ -9,7 +9,9 @@ import { decodePCM16Wav, mixTimelineChannels } from '../runtime/audio.mjs';
 import { auditSound, mixedBusStats, sampleChannels, snapSampleIndex, stereoFoldReport, waveformStats } from '../runtime/audio-processing.mjs';
 import { audioLoopMetadata, inspectLoop, sampleWindow } from '../runtime/sample-loop.mjs';
 import { scoreAlignment } from '../runtime/score.mjs';
+import { motionSpriteDefinitions } from '../runtime/actor-rig.mjs';
 import { scorePreview } from './score-preview.mjs';
+import { actorPreview } from './actor-preview.mjs';
 import { encodeVorbis, vorbisEncoder } from './audio-vorbis.mjs';
 import { completionAt, editSelectedCues, formatStructuredSource, insertStatement, moveSharedMarkers, offsetAt, retimeCues, sectionNames, setFirstColor, snapPlayhead, statementNames, stepFrame, writeStatementSetting } from './editor-tools.mjs';
 import { cueFields, keyProperties, materials, readSpecCommands, variantCues } from '../runtime/spec.mjs';
@@ -65,6 +67,13 @@ const reference = referenceVideo(get('reference-panel'), download);
 const groupMeters = busMeters(get('bus-meters'), get('edit-bus').elements.group, get('bus-mix-details'));
 const scoreDetails = scorePreview(get('score-preview'), (time) => seekTime(time, false));
 get('score-preview').addEventListener('toggle', () => scoreDetails.paint(position * 1000));
+const actorDetails = actorPreview(get('actor-preview'), (changes) => {
+  gameEvent = { ...gameEvent, ...changes, ...(changes.equipment && { equipment: { ...previewScene?.equipment, ...changes.equipment } }) };
+  gameEvent = JSON.parse(JSON.stringify(gameEvent));
+  get('game-event-input').value = JSON.stringify(gameEvent, null, 2);
+  refreshPreview();
+});
+get('actor-preview').addEventListener('toggle', () => actorDetails.paint(position * 1000));
 const waveform = get('waveform');
 const scrub = get('scrub');
 const play = get('play');
@@ -101,7 +110,7 @@ const sampleGroups = {
   environment: ['환경', ['stormglass_weather', 'beacon_director', 'dusk_rainline', 'snowfall_environment', 'after_the_rain', 'load_test', 'window_hours']],
   interface: ['UI 피드백', ['soft_ui_sound', 'reward_reveal', 'puzzle_chain', 'screen_alert', 'board_feedback', 'window_hours']],
   audio: ['효과음', ['harmonic_workbench', 'contact_studio', 'valve_gallery', 'reservoir_loop', 'relay_score', 'jingle_signals', 'soft_ui_sound', 'surface_audio_lab', 'mix_bridge_lab', 'element_sound_lab', 'projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
-  motion: ['모션', ['survey_walk', 'survey_fixtures', 'motion_trace_lab', 'motion_route_lab', 'platform_contacts', 'relay_intercept', 'signal_relay', 'inspection_cycle', 'recovery_drill', 'landing_profile', 'counter_step', 'range_patterns']],
+  motion: ['모션', ['survey_walk', 'survey_fixtures', 'field_operator', 'motion_trace_lab', 'motion_route_lab', 'platform_contacts', 'relay_intercept', 'signal_relay', 'inspection_cycle', 'recovery_drill', 'landing_profile', 'counter_step', 'range_patterns']],
 };
 get('example-category').replaceChildren(new Option('전체', ''), ...Object.entries(sampleGroups).map(([key, [label]]) => new Option(label, key)));
 const examplePageSize = 14;
@@ -727,6 +736,7 @@ function render() {
       Math.max(0, Math.min(comparisonTimeline.duration / 1000, position + comparisonOffset)), focus, weatherComparison ? 'economy' : undefined);
     flightDetails.paint(position * 1000, spriteAssets);
     scoreDetails.paint(position * 1000);
+    actorDetails.paint(position * 1000);
     const particleMetric = particles == null ? '' : ` · 파편 ${particles}/${particles + omittedParticles}`;
     const rms = audition.rms ? `${(20 * Math.log10(audition.rms)).toFixed(1)} dBFS` : '−∞ dBFS';
     const weatherCount = precipitation === undefined ? '' : ' · 날씨 입자 ' + precipitation + (weatherComparison ? ' / ' + companion.precipitation : '');
@@ -833,6 +843,7 @@ function updateTimeline() {
   duration = Math.max(visualDuration, (samples?.length ?? 0) / sampleRate);
   position = Math.min(position, duration);
   scoreDetails.update(timeline?.music, position * 1000);
+  actorDetails.update(timeline, previewScene?.equipment);
   scrub.max = String(duration);
   get('timeline-position').max = String(Math.round(duration * 1000));
   drawTimeRuler();
@@ -1256,7 +1267,9 @@ async function loadSprites(generation) {
 
 async function loadAudioAssets(generation) {
   const samplePaths = (plan) => new Set((plan?.events ?? []).filter(({ audio }) => audio !== 'none')
-    .flatMap(({ audio, sample, textureSample }) => [audio === 'sample' ? sample : undefined, textureSample].filter(Boolean)));
+    .flatMap(({ audio, sample, sampleBlend, textureSample }) => [
+      ...(audio === 'sample' ? [sample, sampleBlend?.near, sampleBlend?.far] : []), textureSample,
+    ].filter(Boolean)));
   const primary = samplePaths(timeline);
   const secondary = samplePaths(comparisonTimeline);
   const paths = [...new Set([...primary, ...secondary])].filter((path) => !audioAssets.has(path));
@@ -2159,6 +2172,7 @@ async function describeExport() {
     const files = visual ? [...(layout.packing ? [`${layout.name}-NN.png`] : layout.pages.map(({ file }) => file)), `${layout.name}.frames.json`] : [];
     if (audio) files.push(`${layout.name}.wav`);
     if (audio && timeline?.music) files.push(`${layout.name}.score.json`);
+    if (visual && timeline?.actor) files.push(`${layout.name}.actor.json`);
     if (audio && audioLoopMetadata(timeline, samples, sampleRate, audioAssets)) files.push(`${layout.name}.audio-loop.json`);
     if (audio && controls.vorbis.checked) {
       const encoder = await vorbisEncoder();
@@ -2201,7 +2215,7 @@ async function describeExport() {
 }
 
 function mediaReferences(effect) {
-  const definitions = [...effect.cues, ...(effect.motions ?? []), ...(effect.variants ?? []).map(({ overrides }) => overrides)];
+  const definitions = [...effect.cues, ...motionSpriteDefinitions(effect), ...(effect.variants ?? []).map(({ overrides }) => overrides)];
   return {
     spritePaths: new Set(definitions.flatMap(({ sprite, maskWith, areaStencil }) => [sprite, maskWith, areaStencil]).filter(Boolean)),
     soundPaths: new Set(definitions.flatMap(({ sample, sampleSet, farSample, textureSample }) =>
@@ -2316,6 +2330,11 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
       runtime.scoreFile = name;
       const alignment = scoreAlignment(score, sampleRate, current.samples.length, measured?.stems);
       media.files.push({ name, bytes: new TextEncoder().encode(JSON.stringify({ version: 1, ...score, alignment, ...(layout.oggAudio && { ogg: layout.oggAudio }) }, null, 2)) });
+    }
+    if (current.timeline?.actor && channels !== 'audio') {
+      layout.actor = `${layout.name}.actor.json`;
+      runtime.actorFile = layout.actor;
+      media.files.push({ name: layout.actor, bytes: new TextEncoder().encode(JSON.stringify({ version: 1, ...current.timeline.actor }, null, 2)) });
     }
     const outputPath = (file) => projectFiles.outputPath(file) ?? file;
     let fingerprint;

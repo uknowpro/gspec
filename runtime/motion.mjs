@@ -1,7 +1,8 @@
 import { clockElapsed } from './clocks.mjs';
-import { activeMotionTime } from './motion-state.mjs';
+import { activeMotionTime, activeParentPart } from './motion-state.mjs';
 import { spriteFrameAt } from './sprites.mjs';
 import { prepareMotionClip } from './motion-clip.mjs';
+import { actorSprite, facingFor } from './actor-rig.mjs';
 
 export const easings = {
   linear: (t) => t,
@@ -21,14 +22,16 @@ export function planMotions(effect, scene, markerTimes, clock, spriteClips, flig
     if (!roots.has(motion)) roots.set(motion, []);
     roots.get(motion).push({ time, x, y, angle: 0, scale: 100, ease });
   }
-  for (const { motion, at, sync, offset, x, y, angle, scale, frame, ease } of effect.poses ?? []) {
+  for (const { motion, at, sync, offset, x, y, angle, scale, frame, ease, layer } of effect.poses ?? []) {
     const time = sync ? markerTimes.get(sync.slice(1)) + offset : at;
     if (!tracks.has(motion)) tracks.set(motion, []);
     const suppress = inPlace && !roots.has(motion) && !strideMotions.has(motion);
-    tracks.get(motion).push({ time, x: suppress ? 0 : x, y: suppress ? 0 : y, angle, scale, frame, ease });
+    tracks.get(motion).push({ time, x: suppress ? 0 : x, y: suppress ? 0 : y, angle, scale, frame, ease, ...(layer != null && { layer }) });
   }
 
-  return (effect.motions ?? []).map((motion) => {
+  const direction = effect.actor && facingFor(scene.direction, effect.actor.facings);
+  const parts = (effect.motions ?? []).map((definition) => {
+    const motion = effect.actor ? { ...definition, ...actorSprite(definition, direction, scene.equipment, effect.actorViews, effect.equipment) } : definition;
     const { target, anchor } = motion;
     const origin = target === 'screen' ? { x: scene.width / 2, y: scene.height / 2 }
       : target === 'impact' ? scene.impact ?? scene.origin
@@ -41,13 +44,28 @@ export function planMotions(effect, scene, markerTimes, clock, spriteClips, flig
     const fallback = tracks.get(motion.name)?.sort((a, b) => a.time - b.time);
     const root = roots.get(motion.name)?.sort((a, b) => a.time - b.time);
     if (!generated && !fallback) return null;
+    let layer;
+    for (const pose of fallback ?? []) {
+      if (pose.layer != null) layer = pose.layer;
+      else if (layer != null) pose.layer = layer;
+    }
     const stridePath = motion.stride ? strideDistances(root ?? generated?.poses ?? fallback) : undefined;
     return { ...motion, ...(generated ?? { origin, poses: fallback, ...(clock && { clock }) }),
       ...(root && { root, ...(inPlace && { hideRoot: true }) }),
       ...(stridePath && { stridePath, ...(inPlace && !root && !generated && { hideTranslation: true }) }),
       ...(declared && { declared, clipRootMode: inPlace ? 'inPlace' : 'authored', clipDuration: clockElapsed(clock, fallback[0].time, effect.timeline.length) }),
+      ...(motion.speedReference && Number.isFinite(scene.motionSpeed) && { playbackRate: Math.max(0, Math.min(4, scene.motionSpeed / motion.speedReference)) }),
       ...(clip && { clip, extent: clip.frames.reduce((max, frame) => Math.max(max, frame.width, frame.height), 1) }) };
   }).filter(Boolean).sort((a, b) => (a.layer ?? 0) - (b.layer ?? 0));
+  if (effect.actor) {
+    const byName = new Map(parts.map((motion) => [motion.name, motion]));
+    const joints = new Map((effect.joints ?? []).map((joint) => [joint.name, joint]));
+    for (const motion of parts) if (motion.partJoints) motion.parents = motion.partJoints.map((name) => {
+      const joint = joints.get(name);
+      return { motion: byName.get(joint.motion), joint };
+    });
+  }
+  return parts;
 }
 
 function trackIndex(poses, time) {
@@ -74,6 +92,7 @@ function sampleTrack(poses, clock, time) {
     angle: from.angle + (to.angle - from.angle) * progress,
     scale: from.scale + (to.scale - from.scale) * progress,
     frame: from.frame,
+    ...(from.layer !== undefined && { layer: from.layer }),
   };
 }
 
@@ -106,23 +125,43 @@ export function motionPoseAt(motion, wall, local = activeMotionTime(motion, wall
     angle: from.angle + angle * mix, scale: from.scale + (pose.scale - from.scale) * mix };
 }
 
-export function motionPoint(motion, time, offset, anchors) {
-  const motionTime = activeMotionTime(motion, time) ?? (motion.flightSpan ? time : 0);
-  const pose = motionPoseAt(motion, time, motionTime);
-  const origin = motion.target === 'attached' && !motion.flightSpan ? anchors?.[motion.anchor] ?? motion.origin : motion.origin;
-  const angle = pose.angle * Math.PI / 180;
-  const scale = pose.scale / 100;
-  const cel = offset.anchor && motionFrameAt(motion, motionTime, pose);
-  const flipped = Boolean(motion.flip) !== Boolean(cel?.flipX);
+function localMotionAnchor(motion, time, pose, offset, flip) {
+  const cel = offset.anchor && motionFrameAt(motion, time, pose);
+  const flipped = Boolean(flip) !== Boolean(cel?.flipX);
   const anchor = flipped && offset.mirrorAnchor ? offset.mirrorAnchor : offset.anchor;
   const spritePoint = cel?.anchors && Object.hasOwn(cel.anchors, anchor) ? cel.anchors[anchor] : undefined;
   const spriteScale = spritePoint ? motion.size / motion.extent : 0;
   const localX = offset.x + (spritePoint ? (spritePoint[0] - cel.pivot[0]) * (cel.flipX ? -1 : 1) * spriteScale : 0);
   const localY = offset.y + (spritePoint ? (spritePoint[1] - cel.pivot[1]) * spriteScale : 0);
-  const x = localX * scale * (motion.flip ? -1 : 1);
-  const y = localY * scale;
-  return { x: origin.x + pose.x + x * Math.cos(angle) - y * Math.sin(angle),
-    y: origin.y + pose.y + x * Math.sin(angle) + y * Math.cos(angle), scale };
+  return { x: localX, y: localY };
+}
+
+function transformPoint(transform, point) {
+  const radians = transform.angle * Math.PI / 180;
+  const x = point.x * transform.scale * (transform.flip ? -1 : 1);
+  const y = point.y * transform.scale;
+  return { x: transform.x + x * Math.cos(radians) - y * Math.sin(radians), y: transform.y + x * Math.sin(radians) + y * Math.cos(radians) };
+}
+
+export function worldMotionPose(motion, time, local, anchors, pose = motionPoseAt(motion, time, local)) {
+  const parent = activeParentPart(motion, time);
+  if (!parent) {
+    const origin = motion.target === 'attached' && !motion.flightSpan ? anchors?.[motion.anchor] ?? motion.origin : motion.origin;
+    return { x: origin.x + pose.x, y: origin.y + pose.y, angle: pose.angle, scale: pose.scale / 100, flip: Boolean(motion.flip) };
+  }
+  const parentPose = motionPoseAt(parent.motion, time, parent.local);
+  const basis = worldMotionPose(parent.motion, time, parent.local, anchors, parentPose);
+  const anchor = localMotionAnchor(parent.motion, parent.local, parentPose, parent.joint, basis.flip);
+  return { ...transformPoint(basis, { x: anchor.x + pose.x, y: anchor.y + pose.y }),
+    angle: basis.angle + pose.angle * (basis.flip ? -1 : 1), scale: basis.scale * pose.scale / 100,
+    flip: basis.flip !== Boolean(motion.flip) };
+}
+
+export function motionPoint(motion, time, offset, anchors) {
+  const local = activeMotionTime(motion, time) ?? (motion.flightSpan ? time : 0);
+  const pose = motionPoseAt(motion, time, local);
+  const basis = worldMotionPose(motion, time, local, anchors, pose);
+  return { ...transformPoint(basis, localMotionAnchor(motion, local, pose, offset, basis.flip)), scale: basis.scale };
 }
 
 export function motionFrameAt(motion, time, pose = poseAt(motion, time)) {
@@ -136,7 +175,8 @@ export function motionFrameAt(motion, time, pose = poseAt(motion, time)) {
     const distance = from.distance + Math.hypot(position.x - from.x, position.y - from.y);
     age = (distance / motion.stride % 1) * motion.clip.duration;
   }
-  return spriteFrameAt(motion.clip, age, motion.clipDuration);
+  const rate = motion.playbackRate ?? 1;
+  return spriteFrameAt(motion.clip, age * rate, rate && motion.clipDuration != null ? motion.clipDuration * rate : Infinity);
 }
 
 export function motionZonesAt(plan, time, anchors) {

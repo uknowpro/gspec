@@ -74,9 +74,19 @@ export function activeMotionTime(motion, time) {
   if (motion.flightSpan && (time < motion.flightSpan.start || time >= motion.flightSpan.end)) return undefined;
   const span = motion.intervals?.find(({ start, end }) => time >= start && time < end);
   if (motion.intervals && !span) return undefined;
+  const parent = activeParentPart(motion, time);
+  if (motion.parents?.length && !parent) return undefined;
+  if (!span && parent) return parent.local;
   const start = span?.start ?? 0;
   const hold = motion.holds?.find(({ at, end }) => at >= start && time >= at && time < end);
   return (hold?.at ?? time) - start + (span?.enterAt ?? 0);
+}
+
+export function activeParentPart(motion, time) {
+  for (const parent of motion.parents ?? []) {
+    const local = activeMotionTime(parent.motion, time);
+    if (local !== undefined) return { ...parent, local };
+  }
 }
 
 export function scheduledPoses(motion) {

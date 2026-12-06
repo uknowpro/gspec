@@ -1,5 +1,6 @@
 import { parseSpec, readSpecCommands, resolveFields, resolveMarkerTimes, SpecError } from './spec.mjs';
 import { resolveParameters } from './parameters.mjs';
+import { motionSpriteDefinitions } from './actor-rig.mjs';
 
 const identifier = /^[a-z][\w-]*$/i;
 const pathPattern = /^(?:[a-z\d][\w.-]*\/)*[a-z\d][\w.-]*\.gspec$/i;
@@ -288,7 +289,7 @@ export async function inspectDependencyLock(lock, readFile) {
 }
 
 export async function projectBundleFiles(effect, source, { readComponent, readSprite, readAudio, lock = false }) {
-  const media = [...effect.cues, ...(effect.motions ?? []), ...(effect.variants ?? []).map(({ overrides }) => overrides)];
+  const media = [...effect.cues, ...motionSpriteDefinitions(effect), ...(effect.variants ?? []).map(({ overrides }) => overrides)];
   const sprites = new Set(media.map(({ sprite }) => sprite).filter(Boolean));
   const audio = new Set(media.flatMap(({ sample, sampleSet, farSample, textureSample }) =>
     [sample, farSample, textureSample, ...(sampleSet ?? [])]).filter(Boolean));

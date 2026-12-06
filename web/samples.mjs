@@ -47,6 +47,7 @@ export const examples = {
   motion_route_lab: { title: '루트 이동과 방향 전환', description: '독립 포즈와 루트 궤적을 편집하고, 방향 전환과 정지에 효과를 맞춥니다.', scene: 'range', poster: 765 },
   survey_walk: { title: '탐사 로봇 걸음 클립', description: '시트 프레임의 노출 시간과 발 접촉 지점을 편집하고, 루트 이동과 제자리 걸음을 비교합니다.', scene: 'relay', poster: 505 },
   survey_fixtures: { title: '탐사 모션 팩', description: '스프라이트 시트로 만든 걸음과 생성 스프라이트를 쓰는 밸브 점검 모션을 함께 엽니다.' },
+  field_operator: { title: '탐사 로봇 상태와 장비', description: '플랫포머, 퍼즐, 슈팅 입력을 바꿔 이동과 피격을 비교하고 같은 손 접점에 장비를 연결합니다.', scene: 'relay', poster: 720 },
   parameter_lab: { title: '팔레트와 파라미터 실험실', description: '벡터·색상 세트·커브를 공유하고, 하나의 강도로 빛과 파편 크기를 바꿉니다.', scene: 'range', poster: 638 },
   component_lab: { title: '중첩 구성요소 실험실', description: '착탄·잔불·공명음을 연결하고, 파라미터와 프리셋을 따로 겹쳐 봅니다.', scene: 'range', poster: 960 },
   flight_response_lab: { title: '유도·도탄 실험실', description: '속도 곡선, 가속 구역, 재질별 반사와 분열탄의 개별 착탄을 비교합니다.', scene: 'range', poster: 646 },
@@ -104,6 +105,7 @@ export function sampleScene(effect, origin, inputs = {}) {
     : scene === 'mine' ? { x: origin * tile + 6, y: 119 } : { x: origin * tile + 6, y: 115 };
   const contactPreset = inputs.preview_contact ?? effect.inputs?.preview_contact?.default;
   const take = inputs.take ?? effect.inputs?.take?.default;
+  const actorTest = inputs.scene_type ?? effect.inputs?.scene_type?.default;
   const flightContacts = effect.name === 'flight_corridor' && contactPreset === 'host' ? [
     { at: 370, kind: 'pierce', point: { x: 121, y: 98 }, normal: { x: -1, y: 0 }, material: 'glass' },
     { at: 560, kind: 'bounce', point: { x: 181, y: 118 }, normal: { x: 0, y: -1 }, material: 'metal' },
@@ -141,6 +143,16 @@ export function sampleScene(effect, origin, inputs = {}) {
       ] : [{ at: 4370, state: 'battle', quantize: take === 'phrase' ? 'end' : take }],
     }),
     ...(effect.name === 'jingle_signals' && { musicChanges: [{ at: 0, state: inputs.outcome ?? effect.inputs.outcome.default }] }),
+    ...(effect.name === 'field_operator' && {
+      anchors: { actor: { x: 120, y: 121 } }, motionSpeed: actorTest === 'shooter' ? 172 : 93,
+      direction: actorTest === 'shooter' ? 180 : 0,
+      equipment: { tool: actorTest === 'puzzle' ? 'signal' : actorTest === 'shooter' ? 'coolant' : 'probe' },
+      motionSignals: actorTest === 'puzzle' ? [{ at: 460, event: 'use' }, { at: 1070, event: 'settle' }]
+        : actorTest === 'shooter' ? [{ at: 170, event: 'move', speed: 158 }, { at: 698, event: 'use' },
+          { at: 867, event: 'cancel' }, { at: 1210, event: 'dodge' }, { at: 1810, event: 'settle' }]
+          : [{ at: 146, event: 'move', speed: 96 }, { at: 652, event: 'jump' },
+            { at: 1052, event: 'land' }, { at: 1354, event: 'settle' }, { at: 1660, event: 'use' }, { at: 2240, event: 'settle' }],
+    }),
     ...(effect.name === 'refracted_breath' && {
       anchors: { prism: { x: 278, y: 95 } },
       beamObstacles: [{ x: 196, y: 65, width: 12, height: 57, material: 'metal' },

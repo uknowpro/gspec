@@ -1,0 +1,106 @@
+gspec 1
+effect field_operator {
+  timeline length=2670ms seed=86497
+  input name=scene_type type=choice default=platform choices=platform,puzzle,shooter
+  actor facings=8
+  actorview name=front_right viewSet=body viewDirection=e sprite=sprite-samples/survey-walker.sprite.json flip=false
+  actorview name=front_left viewSet=body viewDirection=w sprite=sprite-samples/survey-walker.sprite.json flip=true
+  actorview name=front_down viewSet=body viewDirection=s sprite=sprite-samples/survey-walker.sprite.json flip=false
+  actorview name=front_up viewSet=body viewDirection=n sprite=sprite-samples/survey-walker.sprite.json flip=true
+  equipment name=probe slot=tool sprite=sprite-samples/ember-arrow.sprite.json
+  equipment name=coolant slot=tool sprite=sprite-samples/frost-seal.sprite.json
+  equipment name=signal slot=tool sprite=sprite-samples/fire-orb.sprite.json
+
+  motion name=idle_body target=attached anchor=actor viewSet=body sprite=sprite-samples/survey-walker.sprite.json size=52px playback=hold
+  pose motion=idle_body at=0ms x=0px angle=-3deg
+  pose motion=idle_body at=330ms angle=3deg ease=smooth
+  pose motion=idle_body at=660ms angle=-2deg ease=smooth
+  joint name=idle_hand motion=idle_body anchor=tool
+  joint name=idle_head motion=idle_body x=1px y=-23px
+
+  motion name=travel_body target=attached anchor=actor viewSet=body sprite=sprite-samples/survey-walker.sprite.json size=52px playback=loop speedReference=90px/s
+  pose motion=travel_body at=0ms angle=3deg
+  pose motion=travel_body at=540ms x=54px angle=-5deg ease=out
+  pose motion=travel_body at=860ms x=61px angle=0deg ease=smooth
+  joint name=travel_hand motion=travel_body anchor=tool
+  joint name=travel_head motion=travel_body x=2px y=-23px
+
+  motion name=jump_body target=attached anchor=actor viewSet=body sprite=sprite-samples/survey-walker.sprite.json size=52px playback=hold
+  pose motion=jump_body at=0ms x=54px angle=-9deg frame=3
+  pose motion=jump_body at=180ms x=76px y=-46px angle=16deg frame=4 ease=out
+  pose motion=jump_body at=410ms x=104px y=0px angle=-3deg frame=5 ease=in
+  joint name=jump_hand motion=jump_body anchor=tool
+  joint name=jump_head motion=jump_body x=2px y=-22px
+
+  motion name=ground_body target=attached anchor=actor viewSet=body sprite=sprite-samples/survey-walker.sprite.json size=52px playback=hold
+  pose motion=ground_body at=0ms x=103px y=1px angle=7deg scale=86% frame=7
+  pose motion=ground_body at=190ms x=104px y=0px angle=0deg scale=100% frame=7 ease=out
+  joint name=ground_hand motion=ground_body anchor=tool
+  joint name=ground_head motion=ground_body x=1px y=-24px
+
+  motion name=attack_body target=attached anchor=actor viewSet=body sprite=sprite-samples/survey-walker.sprite.json size=52px playback=hold
+  pose motion=attack_body at=0ms angle=-17deg frame=2
+  pose motion=attack_body at=125ms x=15px angle=14deg frame=3 ease=out
+  pose motion=attack_body at=410ms x=21px angle=0deg frame=7 ease=smooth
+  joint name=attack_hand motion=attack_body anchor=tool
+  joint name=attack_head motion=attack_body x=1px y=-22px
+
+  motion name=stagger_body target=attached anchor=actor viewSet=body sprite=sprite-samples/survey-walker.sprite.json size=52px playback=hold
+  pose motion=stagger_body at=0ms x=1px angle=-11deg frame=4
+  pose motion=stagger_body at=130ms x=-14px angle=-19deg frame=5 ease=out
+  pose motion=stagger_body at=330ms x=-13px angle=1deg frame=7 ease=smooth
+  joint name=stagger_hand motion=stagger_body anchor=tool
+  joint name=stagger_head motion=stagger_body x=1px y=-25px
+
+  motion name=dodge_body target=attached anchor=actor viewSet=body sprite=sprite-samples/survey-walker.sprite.json size=52px playback=hold
+  pose motion=dodge_body at=0ms angle=-14deg frame=2
+  pose motion=dodge_body at=220ms x=-44px angle=10deg frame=5 ease=out
+  pose motion=dodge_body at=410ms x=-42px angle=0deg frame=7
+  joint name=dodge_hand motion=dodge_body anchor=tool
+  joint name=dodge_head motion=dodge_body x=1px y=-25px
+
+  motion name=tool_arm equipmentSlot=tool sprite=sprite-samples/ember-arrow.sprite.json size=24px playback=loop layer=-1
+    partJoints=idle_hand,travel_hand,jump_hand,ground_hand,attack_hand,stagger_hand,dodge_hand
+  pose motion=tool_arm at=0ms angle=-56deg layer=-2
+  pose motion=tool_arm at=125ms angle=-18deg layer=4 ease=out
+  pose motion=tool_arm at=415ms angle=-42deg layer=1 ease=smooth
+  joint name=tool_tip motion=tool_arm x=12px y=-2px
+
+  motion name=helmet size=23px color=#A3F1DC layer=2
+    partJoints=idle_head,travel_head,jump_head,ground_head,attack_head,stagger_head,dodge_head
+  pose motion=helmet at=0ms angle=0deg
+  pose motion=helmet at=220ms angle=12deg ease=smooth
+  pose motion=helmet at=480ms angle=-4deg ease=smooth
+
+  state name=idle motion=idle_body
+  state name=travel motion=travel_body
+  state name=jump motion=jump_body
+  state name=ground motion=ground_body lock=160ms
+  state name=attack motion=attack_body
+  state name=stagger motion=stagger_body
+  state name=dodge motion=dodge_body
+  machine initial=idle
+  transition fromState=idle toState=travel when=move minSpeed=35px/s blendTime=95ms
+  transition fromState=travel toState=jump when=jump blendTime=110ms
+  transition fromState=jump toState=ground when=land blendTime=130ms
+  transition fromState=ground toState=idle when=settle buffer=180ms blendTime=120ms
+  transition fromState=idle toState=attack when=use blendTime=60ms
+  transition fromState=travel toState=attack when=use blendTime=66ms
+  transition fromState=attack toState=stagger when=cancel priority=6 blendTime=83ms
+  transition fromState=stagger toState=dodge when=dodge blendTime=73ms
+  transition fromState=dodge toState=idle when=settle blendTime=130ms
+  transition fromState=attack toState=idle when=settle blendTime=110ms
+
+  cue name=tool_impulse onState=attack stopWithState=true at=94ms target=attached anchor=tool_tip visual=glow
+    size=36px opacity=82% color=#CDF7CC lifetime=275ms audio=bell pitch=472Hz gain=46%
+  cue name=tool_echo onState=attack stopWithState=true at=285ms target=attached anchor=tool_tip visual=ring
+    size=56px color=#F7CF89 lifetime=390ms audio=force drive=29% gain=42%
+  cue name=land_contact onState=ground stopWithState=true at=0ms target=attached anchor=ground_hand visual=ring
+    size=42px color=#95BADB lifetime=232ms audio=step soundMaterial=wood footwear=rubber gain=44%
+  cue name=stagger_glow onState=stagger stopWithState=true at=0ms visual=screen screenKind=vignette
+    color=#F49791 screenAmount=38% lifetime=230ms
+
+  preset name=platform
+  preset name=puzzle inputs=scene_type:puzzle
+  preset name=shooter inputs=scene_type:shooter
+}

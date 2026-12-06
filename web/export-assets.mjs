@@ -66,8 +66,10 @@ export function motionExport(plan, exact = true) {
   const motion = plan?.motions.find((entry) => entry.declared && entry.clip);
   if (!motion) return {};
   const chapter = motion.declared.clipPlayback;
+  const rate = motion.playbackRate ?? 1;
+  const exposures = exact ? rate ? motionClipTimes(motion.clip, motion.clipDuration * rate).map((time) => time / rate) : [0] : undefined;
   return {
-    ...(exact && { frameTimesMs: motionClipTimes(motion.clip, motion.clipDuration).map((time) => motion.clock
+    ...(exposures && { frameTimesMs: exposures.map((time) => motion.clock
       ? wallDuration(motion.clock, 0, time, plan.duration) : time) }),
     loop: Boolean(plan.loop),
     motionClip: { name: motion.name, playback: chapter, rootMode: motion.clipRootMode,

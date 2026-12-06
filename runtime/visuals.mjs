@@ -1,6 +1,6 @@
 import { impactAt, seededRandom, valueAt, visibilityAt } from './timeline.mjs';
 import { spriteFrameAt } from './sprites.mjs';
-import { motionContactsAt, motionFrameAt, motionPoint, motionPoseAt, motionZonesAt } from './motion.mjs';
+import { motionContactsAt, motionFrameAt, motionPoint, motionPoseAt, motionZonesAt, worldMotionPose } from './motion.mjs';
 import { clockElapsed } from './clocks.mjs';
 import { activeMotionTime } from './motion-state.mjs';
 import { particleStates } from './particles.mjs';
@@ -499,20 +499,20 @@ function motionDrawable(motion, time, sprites) {
   const sprite = motion.sprite && sprites?.get(motion.sprite);
   const age = sprite && Math.max(0, clockElapsed(motion.clock, motion.poses[0].time, local));
   const frame = sprite && (motion.clip ? motionFrameAt(motion, local, pose) : visibleCel(sprite, motion, age, pose.frame));
-  return { motion, pose, sprite, frame, layer: (motion.layer ?? 0) + (frame?.layer ?? 0) };
+  return { motion, pose, sprite, frame, time, local, layer: (motion.layer ?? 0) + (pose.layer ?? 0) + (frame?.layer ?? 0) };
 }
 
-function drawMotion(context, { motion, pose, sprite, frame }, anchors, { tint, smear, wash } = {}) {
-  const point = motion.target === 'attached' ? anchors?.[motion.anchor] ?? motion.origin : motion.origin;
+function drawMotion(context, { motion, pose, sprite, frame, time, local }, anchors, { tint, smear, wash } = {}) {
+  const world = worldMotionPose(motion, time, local, anchors, pose);
   context.save();
-  context.translate(point.x + pose.x, point.y + pose.y);
+  context.translate(world.x, world.y);
   if (smear) {
     context.rotate(smear.angle);
     context.scale(smear.scale, 1);
     context.rotate(-smear.angle);
   }
-  context.rotate(pose.angle * radians);
-  context.scale((motion.flip ? -1 : 1) * pose.scale / 100, pose.scale / 100);
+  context.rotate(world.angle * radians);
+  context.scale((world.flip ? -1 : 1) * world.scale, world.scale);
   if (motion.sprite) {
     drawSprite(context, sprite, motion, frame, tint, wash);
   } else {

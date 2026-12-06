@@ -18,6 +18,7 @@ import { outsideWorldViewport, renderBudget } from './render-profile.mjs';
 import { mixHexColor } from './color.mjs';
 import { interruptionFor, planCaptions } from './director.mjs';
 import { planScore } from './score.mjs';
+import { actorCoverage, facingFor } from './actor-rig.mjs';
 
 export { seededRandom } from './random.mjs';
 
@@ -293,7 +294,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
           if (cue.target === 'flight-branches' || cue.target === 'front' || cue.tileResponse) continue;
           break;
         }
-        if (attachedMotion?.flightSpan && activeMotionTime(attachedMotion, time) === undefined) continue;
+        if ((attachedMotion?.flightSpan || attachedMotion?.parents) && activeMotionTime(attachedMotion, time) === undefined) continue;
         const targetFacing = cue.facing === 'surface' && target.normal ? Math.atan2(target.normal.y, target.normal.x) * 180 / Math.PI : facing;
         const radians = targetFacing * Math.PI / 180;
         const offsetX = (cue.offsetX ?? 0) * Math.cos(radians) - (cue.offsetY ?? 0) * Math.sin(radians);
@@ -420,6 +421,10 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const weatherScene = visualEvents.some(({ visual }) => visual === 'weather') ? { worldBounds: context.worldBounds, surfaces: context.weatherSurfaces } : undefined;
   return { duration: length, loop: loop && !interruption, width: context.width, height: context.height, events: scheduled, impacts,
     ...(interruption && { interruption }), ...(captions.length && { captions }), ...(score && { music: score.data }),
+    ...(effect.actor && { actor: { facing: facingFor(context.direction, effect.actor.facings), facings: effect.actor.facings,
+      coverage: actorCoverage(effect.actor.facings, effect.actorViews, motions), equipment: effect.equipment ?? [], initial: effect.machine?.initial,
+      states: effect.states ?? [], transitions: effect.transitions ?? [],
+      clips: motions.map(({ name, sprite, partJoints, equipmentSlot, viewSet, playbackRate }) => ({ name, sprite, partJoints, equipmentSlot, viewSet, playbackRate })) } }),
     ...(areaPhases.size && { areaPhases: [...areaPhases.values()].flat().sort((a, b) => a.start - b.start) }),
     ...(context.effectAreas && { areaShapes: context.effectAreas }),
     ...(clippingMasks.size && { areaMasks: Object.fromEntries(clippingMasks),

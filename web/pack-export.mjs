@@ -154,6 +154,10 @@ export async function preparePackExport(pack, selection, settings, resources, op
       const tracks = [...(mix.stems ?? [])].map(([key, track]) => ({
         name: 'audio/stems/' + key + '.wav', bytes: new Uint8Array(encodeWav(track.left, rate, track.right, wavFormat)),
       }));
+      if (preview.plan?.actor) {
+        layout.actor = item.name + '.actor.json';
+        tracks.push({ name: layout.actor, bytes: encoder.encode(JSON.stringify({ version: 1, ...preview.plan.actor }, null, 2)) });
+      }
       const entries = await effectFiles(layout, (canvas, time) => paintPackPreview(canvas, preview, time * 1000, resources.sprites, layer, { camera: bakeCamera }),
         { channels, audio: wav, timeline: preview.plan, files: tracks });
       const prefix = selection.type === 'bundle' ? (item.type === 'asset' ? 'assets/' : 'sequences/') + item.name + '/' : '';

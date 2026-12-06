@@ -5,12 +5,27 @@ import { readRuntimePack } from './pack-payload.mjs';
 import { opticsAt } from './optics.mjs';
 import { cameraAt } from './camera.mjs';
 import { lightsAt } from './lighting.mjs';
+import { motionFrameAt, motionPoseAt, worldMotionPose } from './motion.mjs';
+import { activeMotionTime } from './motion-state.mjs';
 
 function directorFor(plan, time) {
   if (!plan.cameraTrack && !plan.captions && !plan.interruption && !plan.events.some(({ visual }) => visual === 'light')) return undefined;
   return { ...(plan.cameraTrack && { cameraTrack: plan.cameraTrack }), ...(plan.captions && { captions: plan.captions }),
     ...(plan.interruption && { interruption: plan.interruption }),
     ...(time >= 0 && { camera: cameraAt(plan, time), lights: lightsAt(plan, time) }) };
+}
+
+function actorFor(plan, time) {
+  if (!plan.actor) return undefined;
+  const parts = time === undefined ? undefined : plan.motions.flatMap((motion) => {
+    const local = activeMotionTime(motion, time);
+    if (local === undefined) return [];
+    const pose = motionPoseAt(motion, time, local);
+    const frame = motionFrameAt(motion, local, pose);
+    return [{ name: motion.name, sprite: motion.sprite, equipment: motion.equipment, frame: frame?.id ?? pose.frame,
+      layer: (motion.layer ?? 0) + (pose.layer ?? 0) + (frame?.layer ?? 0), ...worldMotionPose(motion, time, local, undefined, pose) }];
+  });
+  return { ...plan.actor, ...(parts && { parts }) };
 }
 
 function engineEvent(cue) {
@@ -81,12 +96,14 @@ export function planEngineEvent(payload, options = {}) {
   if (payload?.kind === 'gspec-pack') return enginePack(payload, options);
   const plan = planRuntime(payload, options);
   const director = directorFor(plan, options.sampleAtMs);
+  const actor = actorFor(plan, options.sampleAtMs);
   return {
     version: 1, durationMs: plan.duration, width: plan.width, height: plan.height, loop: plan.loop,
     markers: runtimeMarkers(plan, payload.spriteClips),
     events: plan.events.map(engineEvent),
     ...(plan.flight && { flight: plan.flight }),
     ...(plan.music && { music: plan.music }),
+    ...(actor && { actor }),
     ...(plan.areaPhases && { areaPhases: plan.areaPhases }),
     ...(plan.areaShapes && { areaShapes: plan.areaShapes }),
     ...(plan.states && { states: plan.states }),

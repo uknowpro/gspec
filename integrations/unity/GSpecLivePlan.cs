@@ -63,6 +63,50 @@ public static class GSpecLivePlan
         public string[] tracks;
     }
 
+    [Serializable] public sealed class ActorState
+    {
+        public string name, motion;
+        public float @lock;
+    }
+
+    [Serializable] public sealed class ActorTransition
+    {
+        public string from, to, when;
+        public float minSpeed, buffer, blendTime, enterAt;
+        public int priority;
+        public TimeWindow[] windows;
+    }
+
+    [Serializable] public sealed class TimeWindow
+    {
+        public float start, end;
+    }
+
+    [Serializable] public sealed class ActorClip
+    {
+        public string name, sprite, equipmentSlot, viewSet;
+        public string[] partJoints;
+        public float playbackRate;
+    }
+
+    [Serializable] public sealed class ActorPart
+    {
+        public string name, sprite, equipment;
+        public float x, y, angle, scale;
+        public int layer;
+        public bool flip;
+    }
+
+    [Serializable] public sealed class Actor
+    {
+        public string facing, initial;
+        public int facings;
+        public ActorClip[] clips;
+        public ActorState[] states;
+        public ActorTransition[] transitions;
+        public ActorPart[] parts;
+    }
+
     [Serializable] public sealed class SoundHistory
     {
         public string pool;
@@ -79,6 +123,7 @@ public static class GSpecLivePlan
         public Marker[] markers;
         public SoundHistory[] soundHistory;
         public MusicScore music;
+        public Actor actor;
     }
 
 #if UNITY_WEBGL && !UNITY_EDITOR

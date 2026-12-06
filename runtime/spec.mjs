@@ -5,6 +5,7 @@ import { footwearKinds, soundSurfaces, surfaceStates } from './sound-materials.m
 import { soundRooms } from './sound-space.mjs';
 import { musicModes, musicTiming, musicVoices, readScoreNote, readScorePattern } from './score.mjs';
 import { clipPlayback } from './motion-clip.mjs';
+import { actorDirections } from './actor-rig.mjs';
 import { colorValue, convertParameter, declareInput, inputTypes, inputUnits, readCurve, readInputValue, reference, resolveParameters } from './parameters.mjs';
 
 const ranges = {
@@ -138,6 +139,7 @@ const ranges = {
   cel: [1, 4096, ''],
   repeat: [1, 32, ''],
   exposure: [1, 120000, 'ms'],
+  speedReference: [1, 6000, 'px/s'],
   floor: [0, 4096, 'px'],
   bounce: [0, 95, '%'],
   friction: [0, 100, '%'],
@@ -340,11 +342,14 @@ const parameters = {
   marker: ['name', 'at', 'sync', 'offset', 'beat'],
   music: ['bpm', 'meter', 'rootNote', 'mode', 'initial', 'sectionBars'],
   pattern: ['name', 'instrument', 'notes', 'alternate', 'alternateEvery', 'transpose', 'musicStates', 'gain', 'pan', 'gate'],
-  motion: ['name', 'target', 'anchor', 'sprite', 'size', 'color', 'layer', 'playback', 'flip', 'stride'],
+  motion: ['name', 'target', 'anchor', 'sprite', 'size', 'color', 'layer', 'playback', 'flip', 'stride', 'partJoints', 'equipmentSlot', 'viewSet', 'speedReference'],
+  actor: ['facings'],
+  equipment: ['name', 'slot', 'sprite'],
+  actorview: ['name', 'viewSet', 'viewDirection', 'sprite', 'flip'],
   motionclip: ['motion', 'clipPlayback', 'loopFrom', 'loopTo'],
   cel: ['frame', 'exposure', 'repeat'],
   clipmark: ['name', 'cel', 'offset'],
-  pose: ['motion', 'at', 'sync', 'offset', 'x', 'y', 'angle', 'scale', 'frame', 'ease'],
+  pose: ['motion', 'at', 'sync', 'offset', 'x', 'y', 'angle', 'scale', 'frame', 'ease', 'layer'],
   root: ['motion', 'at', 'sync', 'offset', 'x', 'y', 'ease'],
   phase: ['name', 'motion', 'at', 'length'],
   field: ['name', 'at', 'sync', 'offset', 'warning', 'activeFor', 'linger', 'startSignal', 'stopSignal', 'damageArea', 'visualArea'],
@@ -368,7 +373,7 @@ const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', '
 for (const field of ['beamBounces', 'beamBranches', 'breathPulses', 'weatherCount', 'flashRepeat', 'decalLimit', 'takeCount',
   'sampleLoopIn', 'sampleLoopOut', 'sampleLoopFade', 'sectionBars', 'alternateEvery', 'transpose', 'loopFrom', 'loopTo', 'repeat', 'cel']) integerSettings.add(field);
 const repeatable = new Set(['input', 'derive', 'require', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'root', 'phase',
-  'field', 'motionmark', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'caption', 'segment', 'pattern', 'cel', 'clipmark']);
+  'field', 'motionmark', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'caption', 'segment', 'pattern', 'cel', 'clipmark', 'equipment', 'actorview']);
 const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'root', 'marker', 'flight', 'impact']);
 const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playback', 'facing', 'flightPath', 'splitBy', 'emission', 'density',
   'beamMode', 'chainRule', 'sweepMode', 'breathProfile', 'ribbonStyle', 'surfaceMode', 'particleHeading', 'maskChannel', 'maskMode', 'maskOp', 'flashFallback', 'soundMaterial', 'audioClock', 'sampleChannels',
@@ -469,6 +474,7 @@ const enumValues = {
   mode: musicModes,
   instrument: musicVoices,
   clipPlayback,
+  viewDirection: actorDirections,
   blend: ['auto', 'normal', 'add', 'screen', 'multiply'],
   shape: ['streak', 'dot', 'square'],
   flashShape: ['radial', 'directional'],
@@ -484,6 +490,7 @@ const optional = {
   motionclip: { clipPlayback: 'once' },
   cel: { repeat: 1 },
   clipmark: { offset: 0 },
+  actor: { facings: 8 },
   key: { ease: 'linear' },
   impact: { hold: 0, shake: 0, sync: null, onState: null },
   field: { at: 0, warning: 0, linger: 0 },
@@ -604,7 +611,8 @@ export function resolveMotionFields(effect, lookup, overrides) {
   }
   return { markerTimes, poses: resolveTrack(effect.poses), roots: resolveTrack(effect.roots),
     motions: (effect.motions ?? []).map((item) => resolveFields(item, lookup)),
-    ...(effect.motionclip && { timeline: effect.timeline, motionclip: effect.motionclip, cels: effect.cels }) };
+    ...(effect.motionclip && { timeline: effect.timeline, motionclip: effect.motionclip, cels: effect.cels }),
+    ...(effect.actor && { actor: effect.actor, equipment: effect.equipment, actorViews: effect.actorViews, joints: effect.joints }) };
 }
 
 export function variantCues(effect, name) {
@@ -616,6 +624,16 @@ export function variantCues(effect, name) {
 
 function parseValue(key, value, line, column, allowReference = false, fps = 60) {
   const invalid = (message) => new SpecError(line, message, column);
+  if (key === 'facings') {
+    if (!['4', '8'].includes(value)) throw invalid('Use four or eight viewing directions.');
+    return Number(value);
+  }
+  if (key === 'partJoints') {
+    const names = value.split(',');
+    if (names.length > 12 || new Set(names).size !== names.length || names.some((name) => !/^[a-z][\w-]*$/i.test(name)))
+      throw invalid('List up to 12 distinct parent joint names.');
+    return names;
+  }
   if (key === 'meter') {
     const pair = /^(\d{1,2})\/(2|4|8|16)$/.exec(value);
     if (!pair || Number(pair[1]) < 1 || Number(pair[1]) > 12) throw invalid('Use a meter like 4/4 or 7/8.');
@@ -763,7 +781,8 @@ function parseValue(key, value, line, column, allowReference = false, fps = 60) 
     return value;
   }
   if (['name', 'variant', 'cue', 'when', 'anchor', 'mirrorAnchor', 'speaker', 'motion', 'initial', 'fromState', 'toState', 'onState', 'onPhase',
-    'extends', 'startSignal', 'stopSignal', 'damageArea', 'visualArea', 'decalGroup', 'cancelSignal', 'skipSignal', 'cameraGroup'].includes(key)) {
+    'extends', 'startSignal', 'stopSignal', 'damageArea', 'visualArea', 'decalGroup', 'cancelSignal', 'skipSignal', 'cameraGroup',
+    'slot', 'equipmentSlot', 'viewSet'].includes(key)) {
     if (/^[a-z][\w-]*$/i.test(value)) return value;
     throw invalid('name에는 영문으로 시작하는 식별자를 입력하세요.');
   }
@@ -852,6 +871,8 @@ export function parseSpec(source) {
   const patterns = new Map();
   const cels = [];
   const clipMarks = [];
+  const equipment = new Map();
+  const actorViews = new Map();
   for (const { name: command, line, assignments } of commands) {
     const expected = Object.hasOwn(parameters, command) ? parameters[command] : undefined;
     if (!expected) throw new SpecError(line, `지원하는 명령은 ${Object.keys(parameters).join(', ')}입니다. 입력값: ${command}`);
@@ -877,6 +898,7 @@ export function parseSpec(source) {
       input: ['name', 'default'], derive: ['name', 'value'],
       music: ['bpm', 'rootNote'], pattern: ['name', 'instrument', 'notes'],
       motionclip: ['motion'], cel: ['frame', 'exposure'], clipmark: ['name', 'cel'],
+      equipment: ['name', 'slot', 'sprite'], actorview: ['name', 'viewSet', 'viewDirection'],
       flight: ['motion', 'launch', 'land', 'flightSpeed'], field: ['name', 'activeFor'], bus: ['audioGroup'] }[command] ?? expected;
     const missing = required.filter((key) => !Object.hasOwn(resolved, key));
     if (missing.length) throw new SpecError(line, `${missing.join(', ')} 값을 입력하세요.`);
@@ -929,6 +951,12 @@ export function parseSpec(source) {
       cels.push({ frame: resolved.frame, duration: resolved.exposure, repeat: resolved.repeat, line });
     } else if (command === 'clipmark') {
       clipMarks.push({ ...resolved, line });
+    } else if (command === 'equipment' || command === 'actorview') {
+      const entries = command === 'equipment' ? equipment : actorViews;
+      const scope = resolved.slot ?? resolved.viewSet;
+      const key = `${scope}:${resolved.viewDirection ?? resolved.name}`;
+      if (entries.has(key) || entries.size >= 64) throw new SpecError(line, 'Each actor slot or viewing direction needs a distinct entry.');
+      entries.set(key, { ...resolved, line });
     } else if (command === 'bus') {
       if (buses.has(resolved.audioGroup)) throw new SpecError(line, `이미 정의된 오디오 그룹입니다: ${resolved.audioGroup}`);
       buses.set(resolved.audioGroup, { ...resolved, line });
@@ -950,6 +978,31 @@ export function parseSpec(source) {
     } else {
       effect[command] = resolved;
     }
+  }
+
+  if (effect.actor || equipment.size || actorViews.size || [...motions.values()].some(({ partJoints, viewSet, equipmentSlot }) => partJoints || viewSet || equipmentSlot)) {
+    if (!motions.size) throw new SpecError(footer.number, 'Actor declarations need at least one motion.');
+    effect.actor ??= { facings: 8 };
+    effect.equipment = [...equipment.values()];
+    effect.actorViews = [...actorViews.values()];
+    const stack = new Set();
+    const checked = new Map();
+    function checkPart(motion) {
+      if (checked.has(motion.name)) return checked.get(motion.name);
+      if (stack.has(motion.name) || stack.size >= 12) throw new SpecError(motion.line, 'Actor attachments must be acyclic and at most 12 links deep.');
+      stack.add(motion.name);
+      let depth = 1;
+      for (const joint of motion.partJoints ?? []) {
+        const parent = motions.get(joints.get(joint)?.motion);
+        if (!parent) throw new SpecError(motion.line, `Missing actor parent joint: ${joint}.`);
+        depth = Math.max(depth, checkPart(parent) + 1);
+      }
+      stack.delete(motion.name);
+      if (depth > 12) throw new SpecError(motion.line, 'Actor attachments must be at most 12 links deep.');
+      checked.set(motion.name, depth);
+      return depth;
+    }
+    for (const motion of motions.values()) checkPart(motion);
   }
 
   if (cues.length || effect.timeline || effect.music || effect.motionclip || patterns.size || cels.length || clipMarks.length || keys.length || impacts.length || variants.length || presets.size || markers.size || motions.size || poses.length || roots.length || phases.size || motionMarks.size || joints.size || zones.size || clocks.length || buses.size || effect.machine || states.size || transitions.length || camera.length || segments.length || effect.flight) {

@@ -4,6 +4,7 @@ import { planPackSequence, sequenceVisibility } from '../runtime/pack-runtime.mj
 import { resolvePackAsset } from '../runtime/pack.mjs';
 import { planRuntime, runtimeMarkers, serializeRuntime } from '../runtime/runtime.mjs';
 import { drawCueEffects } from '../runtime/visuals.mjs';
+import { motionSpriteDefinitions } from '../runtime/actor-rig.mjs';
 
 export function buildPackPreview(pack, selection, settings, { scene, sprites, audio, masks, preparePayload, images }) {
   const makePayload = preparePayload ?? (({ effect, kind }) => {
@@ -95,7 +96,7 @@ export function packMedia(assets) {
   const audio = new Set();
   for (const { effect } of assets) {
     if (!effect) continue;
-    const fields = [...(effect.cues ?? []), ...(effect.motions ?? []), ...(effect.variants ?? []).map(({ overrides }) => overrides)];
+    const fields = [...(effect.cues ?? []), ...motionSpriteDefinitions(effect), ...(effect.variants ?? []).map(({ overrides }) => overrides)];
     for (const { sprite, maskWith, areaStencil, sample, sampleSet, farSample, textureSample } of fields) {
       for (const path of [sprite, maskWith, areaStencil].filter(Boolean)) sprites.add(path);
       for (const path of [sample, ...sampleSet ?? [], farSample, textureSample].filter(Boolean)) audio.add(path);

@@ -94,6 +94,14 @@ export function sceneFromGameEvent(event, scene = {}) {
       return { at, state, quantize };
     }).sort((a, b) => a.at - b.at);
   }
+  if (event.equipment != null) {
+    if (typeof event.equipment !== 'object' || Array.isArray(event.equipment)) throw new TypeError('Invalid actor equipment.');
+    const entries = Object.entries(event.equipment);
+    if (entries.length > 32 || entries.some(([slot, name]) => typeof name !== 'string' || !id.test(slot) || !id.test(name))) {
+      throw new TypeError('Expected actor equipment slot and item names.');
+    }
+    result.equipment = Object.fromEntries(entries);
+  }
   for (const name of ['origin', 'impact', 'target', 'camera', 'listener']) if (event[name] != null) result[name] = eventPoint(event[name], name);
   if (event.flightContacts != null) {
     if (!Array.isArray(event.flightContacts) || event.flightContacts.length > 64) throw new TypeError('Invalid flight contacts.');
