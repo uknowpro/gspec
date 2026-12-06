@@ -134,12 +134,13 @@ export function sceneFromGameEvent(event, scene = {}) {
     result.effectAreas = Object.fromEntries(entries.map(([name, shapes]) => [name,
       shapes.map((shape) => normalizeAreaShape(shape, name, eventPoint, eventRectangle))]));
   }
-  if (event.fieldSignals != null) {
-    if (!Array.isArray(event.fieldSignals) || event.fieldSignals.length > 128 || event.fieldSignals.some((signal) =>
+  for (const key of ['fieldSignals', 'directorSignals']) {
+    if (event[key] == null) continue;
+    if (!Array.isArray(event[key]) || event[key].length > 128 || event[key].some((signal) =>
       !signal || typeof signal.name !== 'string' || !id.test(signal.name) || !Number.isFinite(signal.at) || signal.at < 0)) {
-      throw new TypeError('Invalid field signals.');
+      throw new TypeError('Invalid ' + key + '.');
     }
-    result.fieldSignals = event.fieldSignals.map(({ name, at }) => ({ name, at })).sort((a, b) => a.at - b.at);
+    result[key] = event[key].map(({ name, at }) => ({ name, at })).sort((a, b) => a.at - b.at);
   }
   if (event.tileResponses != null) {
     const entries = Object.entries(event.tileResponses);

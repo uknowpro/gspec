@@ -40,6 +40,7 @@ export const examples = {
   screen_alert: { title: '상태와 경보', description: '완료, 긴급 알림, 회의 전환을 화면 좌표에 배치합니다.', scene: 'puzzle', poster: 879 },
   board_feedback: { title: '보드게임 피드백', description: '착수, 금수, 승리선에 서로 다른 시각·사운드 신호를 보냅니다.', scene: 'board', poster: 1130 },
   window_hours: { title: '창가의 대화와 시간대', description: '화자 강조와 화면 전환에 맞춰 빗소리와 실내 환경음을 넘깁니다.', scene: 'dialogue', poster: 1300 },
+  beacon_director: { title: '중계소 조명과 카메라 연출', description: '카메라 회전, 이동 조명, 자막, 사운드를 같은 마커에 연결하고 취소와 건너뛰기를 비교합니다.', scene: 'relay', poster: 1420 },
   signal_relay: { title: '신호 중계소', description: '정비 드론의 접촉 시점을 바꿔 모션·섬광·효과음·히트스톱을 함께 조정합니다.', scene: 'relay', poster: 1020 },
   motion_trace_lab: { title: '잔상·스미어 실험실', description: '같은 이동에서 포즈 기준, 거리 기준, 연속 리본, 스미어를 비교합니다.', scene: 'range', poster: 544 },
   motion_route_lab: { title: '루트 이동과 방향 전환', description: '독립 포즈와 루트 궤적을 편집하고, 방향 전환과 정지에 효과를 맞춥니다.', scene: 'range', poster: 765 },
@@ -173,6 +174,10 @@ export function sampleScene(effect, origin, inputs = {}) {
         { x: 45, y: 157, width: 146, height: 5, kind: 'ground' },
         { x: 198, y: 145, width: 119, height: 5, kind: 'water' },
         { x: 289, y: 132, width: 52, height: 8, kind: 'ledge' }],
+    }),
+    ...(effect.name === 'beacon_director' && {
+      anchors: { console: { x: 65, y: 129 } },
+      directorSignals: ({ cancel: [{ name: 'abort', at: 1510 }], skip: [{ name: 'skip', at: 2020 }] })[inputs.take ?? effect.inputs?.take?.default] ?? [],
     }),
     ...(intercept && { relayNodes: true, anchors: { pad: { x: 184, y: 143 }, bank: { x: 175, y: 96 } } }),
     ...(effect.name === 'pressure_front' && { anchors: { bank: { x: 195, y: 96 } } }),

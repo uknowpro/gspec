@@ -12,6 +12,7 @@ import { beamThickness, breathAxis } from './beam-path.mjs';
 import { opticFields } from './optics.mjs';
 import { paintWeather, weatherFrame } from './weather.mjs';
 import { hitEnvelope, paintDecal, paintScreenFeedback } from './hit-feedback.mjs';
+import { cameraAt } from './camera.mjs';
 
 export { particleStates } from './particles.mjs';
 
@@ -413,8 +414,23 @@ function ribbon(context, event, plan, time, age, anchors) {
   }
 }
 
-const painters = { ring, flash, glow, particles, trail, tracer, arc, bolt, beam, rain, veil, flame, decal: paintDecal,
-  light: (context, { size, color, bloom }) => light(context, color, size, Math.min(1, (bloom ?? 90) / 100)) };
+const painters = { ring, flash, glow, particles, trail, tracer, arc, bolt, beam, rain, veil, flame, decal: paintDecal, light: paintLight };
+
+function paintLight(context, { size, color, bloom, lightIntensity, lightAngle, direction }) {
+  const amount = (lightIntensity ?? bloom ?? 90) / 100;
+  if (lightAngle && amount) {
+    const angle = (direction ?? 0) * radians, half = lightAngle / 2 * radians;
+    context.beginPath();
+    context.moveTo(0, 0);
+    context.arc(0, 0, size, angle - half, angle + half);
+    context.closePath();
+    context.clip();
+  }
+  context.save();
+  light(context, color, size, Math.min(1, amount));
+  context.restore();
+  if (amount > 1) light(context, color, size, amount - 1);
+}
 
 function visibleCel(asset, event, age, poseFrame) {
   if (!asset) return undefined;
@@ -553,6 +569,7 @@ function parallaxOffset(plan, view, parallax) {
 
 export function projectWorldView(context, plan, view) {
   context.translate(plan.width / 2, plan.height / 2);
+  if (view.angle) context.rotate(view.angle * radians);
   context.scale(view.scale, view.scale);
   context.translate(-plan.width / 2 - view.x, -plan.height / 2 - view.y);
 }
@@ -655,12 +672,21 @@ function drawAreaGuides(context, plan, milliseconds) {
 export function drawCueEffects(canvas, plan, milliseconds, {
   transparent = false, anchors, sprites, camera, shake = true, flashStrength = 1, showZones = false, showAreas = false,
   view, onlyVisual, projectView = false, profile, visibility,
-  countParticles,
+  countParticles, bakeCamera = false,
 } = {}) {
   const context = canvas.getContext('2d');
   context.save();
   context.setTransform(canvas.width / plan.width, 0, 0, canvas.height / plan.height, 0, 0);
   if (transparent) context.clearRect(0, 0, plan.width, plan.height);
+  if (plan.interruption && milliseconds >= plan.interruption.at) {
+    context.restore();
+    return { active: 0, total: 0 };
+  }
+  const baked = bakeCamera ? cameraAt(plan, milliseconds) : undefined;
+  if (baked) {
+    view = { x: baked.x, y: baked.y, scale: baked.scale / 100, angle: baked.angle };
+    projectView = true;
+  }
   const viewport = { x: 0, y: 0, width: plan.width, height: plan.height };
   if (projectView && view) {
     projectWorldView(context, plan, view);
@@ -668,6 +694,15 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     viewport.height /= view.scale;
     viewport.x = view.x + (plan.width - viewport.width) / 2;
     viewport.y = view.y + (plan.height - viewport.height) / 2;
+    if (view.angle) {
+      const cosine = Math.abs(Math.cos(view.angle * radians)), sine = Math.abs(Math.sin(view.angle * radians));
+      const width = viewport.width * cosine + viewport.height * sine;
+      const height = viewport.width * sine + viewport.height * cosine;
+      viewport.x -= (width - viewport.width) / 2;
+      viewport.y -= (height - viewport.height) / 2;
+      viewport.width = width;
+      viewport.height = height;
+    }
     camera ??= { x: view.x + plan.width / 2, y: view.y + plan.height / 2 };
   }
   const impact = impactAt(plan, milliseconds);
@@ -682,7 +717,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     if (total > plan.flashLimit) flashStrength = Math.min(flashStrength, plan.flashLimit / total);
   }
   const blurCap = renderBlurCap(profile);
-  if (shake && !transparent && (impact.offsetX || impact.offsetY)) context.translate(impact.offsetX * shake, impact.offsetY * shake);
+  if (shake && (!transparent || bakeCamera) && (impact.offsetX || impact.offsetY)) context.translate(impact.offsetX * shake, impact.offsetY * shake);
   const motionTime = impact.motionTime ?? impact.time;
   let precipitation = 0;
   const drawables = (plan.motions ?? []).map((motion) => motionDrawable(motion, motionTime, sprites)).filter(Boolean);
@@ -690,7 +725,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     const { event, age } = item;
     const sprite = event.visual === 'sprite' ? sprites?.get(event.sprite) : undefined;
     const frame = visibleCel(sprite, event, age);
-    drawables.push({ ...item, sprite, frame, layer: (event.layer ?? 0) + (frame?.layer ?? 0) });
+    drawables.push({ ...item, sprite, frame, layer: (event.layer ?? (event.lightRole === 'background' ? -8 : 0)) + (frame?.layer ?? 0) });
   }
   if (drawables.some(({ layer }) => layer !== 0)) drawables.sort((a, b) => a.layer - b.layer);
   for (const drawable of drawables) {
@@ -809,6 +844,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     if (event.curves && (event.visual === 'beam' || event.visual === 'flame')) {
       Object.assign(adjusted, opticFields(event, age));
     }
+    if (event.visual === 'light' && event.curves?.lightIntensity) adjusted.lightIntensity = valueAt(event, 'lightIntensity', age);
     context.globalAlpha = event.curves?.opacity || event.opacityCurve ? valueAt(event, 'opacity', age)
       : sprite || event.visual === 'weather' || (event.visual === 'particles' && (event.endOpacity !== undefined || event.particleOpacityCurve))
         ? event.opacity : event.opacity * (1 - t) ** 0.8;
@@ -854,6 +890,15 @@ export function drawCueEffects(canvas, plan, milliseconds, {
   }
   if (showAreas) drawAreaGuides(context, plan, impact.time);
   context.restore();
+  if (baked?.opacity) {
+    context.save();
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.globalAlpha = baked.opacity / 100;
+    context.globalCompositeOperation = 'source-atop';
+    context.fillStyle = baked.color;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.restore();
+  }
   return { active: stats.visible.length, total: stats.total, particles: stats.particles, omittedParticles: stats.omittedParticles, culled: stats.culled,
     ...(plan.weatherScene && { precipitation }) };
 }

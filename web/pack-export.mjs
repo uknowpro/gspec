@@ -6,6 +6,7 @@ import { buildPackPreview, packMedia, paintPackPreview } from './pack-preview.mj
 import { loadPackImages, packBrowserImages } from './generated-pack-images.mjs';
 import { generatedSpriteName } from '../runtime/pack-images.mjs';
 import { buildSpriteAtlas, spriteAtlasFiles } from './pack-atlas.mjs';
+import { directorExport } from '../runtime/director.mjs';
 
 const encoder = new TextEncoder();
 const rate = 44100;
@@ -54,7 +55,7 @@ async function mediaIndex(assets, { sprites, audio, masks }, scene, imageFiles) 
 }
 
 export async function preparePackExport(pack, selection, settings, resources, options = {}) {
-  const { width = 360, height = 200, fps = 30, wavFormat = 'pcm16', stems = false, incremental = false, texture } = options;
+  const { width = 360, height = 200, fps = 30, wavFormat = 'pcm16', stems = false, incremental = false, texture, bakeCamera = false } = options;
   const name = pack.name + (selection.type === 'bundle' ? '--pack' : '--' + selection.name);
   const { scene } = settings;
   const group = selection.type === 'asset' ? [pack.assets.get(selection.name)] : selection.type === 'atlas' ? [] : [...pack.assets.values()];
@@ -120,7 +121,7 @@ export async function preparePackExport(pack, selection, settings, resources, op
   const scope = ['asset', 'atlas'].includes(selection.type)
     ? { ...pack, assets: selection.type === 'asset' ? new Map([[selection.name, group[0]]]) : new Map(), sequences: new Map(), pools: new Map() } : pack;
   const manifest = { ...serializeRuntimePack(scope, ({ name }) => payloads.get(name)), ...(staticAssets.length && { images: descriptors }) };
-  const fingerprint = incremental || texture !== undefined ? await buildFingerprint({ manifest, selection, settings, width, height, fps, wavFormat, stems, texture,
+  const fingerprint = incremental || texture !== undefined ? await buildFingerprint({ manifest, selection, settings, width, height, fps, wavFormat, stems, texture, bakeCamera,
     renderer: options.renderer }, [...media.files, ...staticFiles]) : undefined;
   const filename = name + (fingerprint ? '--' + fingerprint.slice(0, 20) : '') + '.zip';
   async function render() {
@@ -141,6 +142,8 @@ export async function preparePackExport(pack, selection, settings, resources, op
           y: Math.round((scene?.origin?.y ?? 122) / (scene?.height ?? 200) * height) },
       });
       layout.markers = preview.markers.map((marker) => marker.step ? { ...marker, name: marker.step + '.' + marker.name } : marker);
+      const plans = preview.plan ? [preview.plan] : preview.sequence.instances.map(({ plan }) => plan);
+      layout.director = directorExport(plans, bakeCamera);
       const mix = preview.mix(rate, { includeStems: stems });
       const wav = mix.left.length ? encodeWav(mix.left, rate, mix.right, wavFormat) : undefined;
       if (!wav && channels === 'audio') throw new RangeError('No active sound layers in ' + item.name + '.');
@@ -148,7 +151,7 @@ export async function preparePackExport(pack, selection, settings, resources, op
       const tracks = [...(mix.stems ?? [])].map(([key, track]) => ({
         name: 'audio/stems/' + key + '.wav', bytes: new Uint8Array(encodeWav(track.left, rate, track.right, wavFormat)),
       }));
-      const entries = await effectFiles(layout, (canvas, time) => paintPackPreview(canvas, preview, time * 1000, resources.sprites, layer),
+      const entries = await effectFiles(layout, (canvas, time) => paintPackPreview(canvas, preview, time * 1000, resources.sprites, layer, { camera: bakeCamera }),
         { channels, audio: wav, timeline: preview.plan, files: tracks });
       const prefix = selection.type === 'bundle' ? (item.type === 'asset' ? 'assets/' : 'sequences/') + item.name + '/' : '';
       const names = entries.map(({ name }) => prefix + name);

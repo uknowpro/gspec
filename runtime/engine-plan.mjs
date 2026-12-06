@@ -3,6 +3,15 @@ import { planPackSequence } from './pack-runtime.mjs';
 import { resolvePackAsset } from './pack.mjs';
 import { readRuntimePack } from './pack-payload.mjs';
 import { opticsAt } from './optics.mjs';
+import { cameraAt } from './camera.mjs';
+import { lightsAt } from './lighting.mjs';
+
+function directorFor(plan, time) {
+  if (!plan.cameraTrack && !plan.captions && !plan.interruption && !plan.events.some(({ visual }) => visual === 'light')) return undefined;
+  return { ...(plan.cameraTrack && { cameraTrack: plan.cameraTrack }), ...(plan.captions && { captions: plan.captions }),
+    ...(plan.interruption && { interruption: plan.interruption }),
+    ...(time >= 0 && { camera: cameraAt(plan, time), lights: lightsAt(plan, time) }) };
+}
 
 function engineEvent(cue) {
   const { name, time, delay, activeFor, stateEnd, visual, audio, x, y, fromX, fromY, gain, gainScale, color, size, seed, flightHit } = cue;
@@ -11,10 +20,12 @@ function engineEvent(cue) {
       group: cue.decalGroup, limit: cue.decalLimit, direction: (cue.direction ?? 0) + (cue.facingOffset ?? 0) + (cue.surfaceAligned ? 90 : 0) }
       : visual === 'hitwash' ? { kind: cue.washKind ?? 'solid', width: cue.washWidth, motion: cue.motion,
         repeat: cue.flashRepeat, recovery: cue.flashRecovery, fallback: cue.flashFallback } : undefined;
+  const light = visual === 'light' ? { role: cue.lightRole ?? 'foreground', intensity: cue.lightIntensity ?? cue.bloom ?? 90,
+    angle: cue.lightAngle, direction: (cue.direction ?? 0) + (cue.facingOffset ?? 0), anchor: cue.anchor, curves: cue.curves } : undefined;
   return { name, timeMs: time, audioAtMs: time + (delay ?? 0), durationMs: Math.min(activeFor, (stateEnd ?? Infinity) - time),
     visual, audio, x, y, fromX, fromY, gain: gain * (gainScale ?? 1), color, size, seed, ...(flightHit && { flightHit }),
     ...(feedback && { feedback: { ...feedback, opacity: cue.opacity, curves: cue.curves,
-      space: cue.space ?? (visual === 'screen' ? 'screen' : 'world'), layer: cue.layer ?? 0 } }) };
+      space: cue.space ?? (visual === 'screen' ? 'screen' : 'world'), layer: cue.layer ?? 0 } }), ...(light && { light }) };
 }
 
 function enginePack(payload, options) {
@@ -44,15 +55,21 @@ function enginePack(payload, options) {
   const time = options.sampleAtMs;
   const optics = time === undefined ? undefined : sequence.instances.filter(({ at, end }) => time >= at && time < end)
     .flatMap(({ at, plan, step, asset }) => opticsAt(plan, time - at).map((item) => ({ ...item, step, asset })));
+  const directors = sequence.instances.flatMap(({ plan, at, end, step }) => {
+    const director = directorFor(plan, time >= at && time < end ? time - at : undefined);
+    return director ? [{ step, at, end, ...director }] : [];
+  });
   return { version: 1, durationMs: sequence.duration, width: options.scene?.width ?? 360, height: options.scene?.height ?? 200,
     loop: false, markers, events, voiceLimit: sequence.voiceLimit, buses: sequence.buses,
-    soundHistory: [...soundHistory].map(([pool, takes]) => ({ pool, takes })), ...(optics && { optics }) };
+    soundHistory: [...soundHistory].map(([pool, takes]) => ({ pool, takes })), ...(optics && { optics }),
+    ...(directors.length && { directors }) };
 }
 
 export function planEngineEvent(payload, options = {}) {
   if (options.sampleAtMs !== undefined && (!Number.isFinite(options.sampleAtMs) || options.sampleAtMs < 0)) throw new RangeError('Use a nonnegative sampleAtMs.');
   if (payload?.kind === 'gspec-pack') return enginePack(payload, options);
   const plan = planRuntime(payload, options);
+  const director = directorFor(plan, options.sampleAtMs);
   return {
     version: 1, durationMs: plan.duration, width: plan.width, height: plan.height, loop: plan.loop,
     markers: runtimeMarkers(plan, payload.spriteClips),
@@ -62,6 +79,7 @@ export function planEngineEvent(payload, options = {}) {
     ...(plan.areaShapes && { areaShapes: plan.areaShapes }),
     ...(plan.states && { states: plan.states }),
     ...(options.sampleAtMs !== undefined && { optics: opticsAt(plan, options.sampleAtMs) }),
+    ...(director && { director }),
   };
 }
 

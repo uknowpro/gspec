@@ -19,7 +19,8 @@ const v3Cue = (cue) => ['force', 'fire', 'frost', 'lightning', 'breakage', 'fric
 
 export function serializeRuntime(effect, { variant, preset, inputs = {}, scene = {}, spriteClips, spriteFiles, spriteMasks, audioFiles, channels = 'both' } = {}) {
   const equipment = preset === undefined ? undefined : namedPreset(effect, preset);
-  const parameterized = channels !== 'both' || effect.flight || effect.derived?.length || effect.constraints?.length || effect.timeline.seedScope || Object.keys(spriteMasks ?? {}).length || Object.values(effect.inputs ?? {}).some(({ type, unit }) => type || unit) ||
+  const parameterized = channels !== 'both' || effect.flight || effect.captions?.length || effect.timeline.cancelSignal || effect.timeline.skipSignal ||
+    effect.derived?.length || effect.constraints?.length || effect.timeline.seedScope || Object.keys(spriteMasks ?? {}).length || Object.values(effect.inputs ?? {}).some(({ type, unit }) => type || unit) ||
     effect.roots?.length || effect.phases?.length || effect.fields?.length || effect.motionMarks?.length || effect.markers?.some(({ sync }) => sync) || effect.motions?.some(({ stride }) => stride) ||
     effect.joints?.some(({ mirrorAnchor }) => mirrorAnchor) || effect.transitions?.some(({ priority, blendTime, enterAt }) => priority || blendTime || enterAt) ||
     effect.buses?.some(({ ceiling, voiceLimit }) => ceiling || voiceLimit) || effect.cues.some(v3Cue) || effect.variants?.some(({ overrides }) => v3Cue(overrides)) ||
@@ -46,6 +47,7 @@ export function serializeRuntime(effect, { variant, preset, inputs = {}, scene =
     ...(effect.clocks?.length && { clocks: effect.clocks.map(withoutSourceLine) }),
     ...(effect.buses?.length && { buses: effect.buses.map(withoutSourceLine) }),
     ...(effect.cameraKeys?.length && { cameraKeys: effect.cameraKeys.map(withoutSourceLine) }),
+    ...(effect.captions?.length && { captions: effect.captions.map(withoutSourceLine) }),
     ...(effect.segments?.length && { segments: effect.segments.map(withoutSourceLine) }),
     ...(effect.machine && { machine: effect.machine, states: effect.states.map(withoutSourceLine), transitions: effect.transitions.map(withoutSourceLine) }),
     ...(spriteClips && Object.keys(spriteClips).length > 0 && { spriteClips }),

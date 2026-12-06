@@ -188,6 +188,7 @@
             <label>팩 프리셋 <select data-pack-preset></select></label>
           </div>
           <canvas data-pack-canvas width="720" height="400" aria-label="팩 연출 미리보기"></canvas>
+          <output data-pack-caption class="scene-caption" hidden></output>
           <div class="pack-controls">
             <button class="button primary compact" data-pack-play type="button">재생</button>
             <label class="pack-seek">시간 <input data-pack-seek type="range" min="0" max="1" step="1" value="0"></label>
@@ -233,6 +234,7 @@
             <figcaption id="comparison-label"></figcaption>
           </figure>
           <span class="stage-label variant-label" id="primary-variant-label" hidden></span>
+          <output id="scene-caption" class="scene-caption" hidden></output>
           <span class="stage-hint" aria-hidden="true">클릭해 효과 위치 이동</span>
         </div>
         </div>
@@ -598,6 +600,7 @@
       <label><input type="checkbox" name="stems"> 레이어별 WAV 포함</label>
       <label><input type="checkbox" name="groupStems"> 오디오 그룹별 WAV 포함</label>
       <label><input type="checkbox" name="measure"> 픽셀과 발음 진단 포함</label>
+      <label><input type="checkbox" name="bakeCamera"> 카메라 이동·회전·흔들림을 PNG에 굽기</label>
       <output id="export-summary"></output>
       <details id="export-files"><summary>ZIP 파일 목록</summary><ul id="export-list"></ul></details>
       <output id="export-status" role="status"></output>

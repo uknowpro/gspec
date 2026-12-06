@@ -4,7 +4,7 @@ import { choosePackSound } from './pack-audio.mjs';
 import { eventSeed } from './game-event.mjs';
 import { impactAt, visibilityAt } from './timeline.mjs';
 
-const timedInputs = ['motionSignals', 'flightContacts', 'flightTargets', 'fieldSignals'];
+const timedInputs = ['motionSignals', 'flightContacts', 'flightTargets', 'fieldSignals', 'directorSignals'];
 
 function instanceEvent(event, signal, at, stop) {
   const context = { ...event, ...signal?.data, ...(signal && { event: signal.name }) };

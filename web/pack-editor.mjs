@@ -3,6 +3,7 @@ import { generatedSpriteName } from '../runtime/pack-images.mjs';
 import { loadPackImages, packBrowserImages } from './generated-pack-images.mjs';
 import { formatInputValue } from '../runtime/parameters.mjs';
 import { buildSpriteAtlas } from './pack-atlas.mjs';
+import { activeCaptions } from '../runtime/director.mjs';
 
 const rate = 44100;
 
@@ -31,6 +32,11 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     const image = preview.image?.metadata;
     const progress = preview.duration ? Math.round(time) + ' / ' + preview.duration + ' ms' : '';
     get('time').value = [image && image.width + ' × ' + image.height + ' px', progress].filter(Boolean).join(' · ');
+    const captions = preview.plan ? activeCaptions(preview.plan, time) : (preview.sequence?.instances ?? [])
+      .filter(({ at, end }) => time >= at && time < end).flatMap(({ at, plan }) => activeCaptions(plan, time - at));
+    const output = get('caption');
+    output.value = captions.map(({ speaker, text }) => speaker ? speaker + ' · ' + text : text).join('  ');
+    output.hidden = !output.value;
   }
 
   function selectAtlasPage() {
@@ -95,6 +101,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     const current = ++generation;
     stop();
     preview = undefined;
+    get('caption').hidden = true;
     const { name, type } = selected();
     get('rename').disabled = type !== 'asset';
     get('play').disabled = true;

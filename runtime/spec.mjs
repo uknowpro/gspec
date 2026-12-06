@@ -27,6 +27,9 @@ const ranges = {
   count: [1, 500, ''],
   seed: [0, 4294967295, ''],
   opacity: [0, 100, '%'],
+  weight: [0, 100, '%'],
+  lightIntensity: [0, 200, '%'],
+  lightAngle: [1, 180, 'deg'],
   spread: [0, 2048, 'px'],
   gain: [0, 100, '%'],
   pitch: [20, 5000, 'Hz'],
@@ -210,7 +213,7 @@ const ranges = {
 };
 
 export const keyProperties = ['size', 'opacity', 'bloom', 'direction', 'gain', 'pitch', 'color', 'coreColor',
-  'flameLength', 'flameWidth', 'flameBend', 'breathCone', 'breathSweep', 'thickness', 'beamRange', 'beamPulse'];
+  'flameLength', 'flameWidth', 'flameBend', 'breathCone', 'breathSweep', 'thickness', 'beamRange', 'beamPulse', 'lightIntensity'];
 export const echoFields = ['echoMode', 'echoClock', 'echoFadeClock', 'echoHold', 'echoLife', 'echoDistance', 'echoBreakDistance',
   'echoFade', 'echoTint', 'echoSpace'];
 
@@ -227,7 +230,8 @@ const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness'
   'endColor', 'endScale', 'endOpacity', 'swirl', 'swirlRate',
   'flameLength', 'flameWidth', 'coreWidth', 'coreColor', 'flameBend',
   'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape', 'flashShape', 'sprite', 'motion', 'echoCount', 'echoGap',
-  ...echoFields, ...weatherFields, ...feedbackFields, 'smearWindow', 'smearStretch', 'floor', 'bounce', 'friction', 'impactSparks', 'layer', 'parallax'];
+  ...echoFields, ...weatherFields, ...feedbackFields, 'smearWindow', 'smearStretch', 'floor', 'bounce', 'friction', 'impactSparks', 'layer', 'parallax',
+  'lightIntensity', 'lightAngle', 'lightRole'];
 const audioFields = ['audio', 'audioGroup', 'gain', 'gainCurve', 'gainJitter', 'pitch', 'pitchJitter', 'sample', 'sampleSet', 'sampleStart', 'sampleEnd',
   'delay', 'thunderDistance', 'thunderSpeed', 'attack', 'release',
   'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'sampleCrossfade', 'sampleChannels', 'sampleRepeat', 'soundStage', 'drive',
@@ -280,7 +284,8 @@ const parameters = {
   input: ['name', 'default', 'min', 'max', 'type', 'unit', 'choices', 'label', 'description', 'group', 'visibleWhen'],
   derive: ['name', 'unit', 'value'],
   require: ['name', 'left', 'op', 'right'],
-  timeline: ['length', 'loop', 'seed', 'seedScope', 'fps', 'visualLimit', 'voiceLimit', 'particleLimit', 'flashLimit', 'lodNear', 'lodFar'],
+  timeline: ['length', 'loop', 'seed', 'seedScope', 'fps', 'visualLimit', 'voiceLimit', 'particleLimit', 'flashLimit', 'lodNear', 'lodFar',
+    'cancelSignal', 'skipSignal'],
   template: ['phase', 'tags', 'requires'],
   cue: ['name', ...cueSettings],
   variant: ['name', 'cue', ...cueSettings],
@@ -304,18 +309,20 @@ const parameters = {
   machine: ['initial'],
   state: ['name', 'motion', 'lock'],
   transition: ['fromState', 'toState', 'when', 'minSpeed', 'buffer', 'windows', 'priority', 'blendTime', 'enterAt'],
-  camera: ['at', 'sync', 'offset', 'x', 'y', 'scale', 'color', 'opacity', 'ease'],
+  camera: ['at', 'sync', 'offset', 'x', 'y', 'scale', 'angle', 'color', 'opacity', 'ease', 'cameraGroup', 'weight'],
+  caption: ['at', 'sync', 'offset', 'text', 'speaker', 'duration', 'captionPosition'],
   segment: ['cue', 'at', 'length', 'active'],
 };
 
 const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'priority', 'frame', 'layer', 'echoCount', 'impactSparks', 'burstSize', 'ribbonSamples', 'occurrence', 'fps', 'contactEmit', 'expireEmit']);
 for (const field of ['beamBounces', 'beamBranches', 'breathPulses', 'weatherCount', 'flashRepeat', 'decalLimit']) integerSettings.add(field);
-const repeatable = new Set(['input', 'derive', 'require', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'root', 'phase', 'field', 'motionmark', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'segment']);
+const repeatable = new Set(['input', 'derive', 'require', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'root', 'phase',
+  'field', 'motionmark', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'caption', 'segment']);
 const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'root', 'marker', 'flight', 'impact']);
 const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playback', 'facing', 'flightPath', 'splitBy', 'emission', 'density',
   'beamMode', 'chainRule', 'sweepMode', 'breathProfile', 'ribbonStyle', 'surfaceMode', 'particleHeading', 'maskChannel', 'maskMode', 'maskOp', 'flashFallback', 'soundMaterial', 'audioClock', 'sampleChannels',
   'echoMode', 'echoClock', 'echoFadeClock', 'echoHold', 'echoFade', 'echoSpace', 'stencilMode', 'waveMerge', 'weatherKind',
-  'washKind', 'decalKind', 'screenKind', 'space']);
+  'washKind', 'decalKind', 'screenKind', 'space', 'lightRole']);
 const colorFields = new Set(['color', 'endColor', 'tailColor', 'coreColor', 'echoTint']);
 const curveFields = new Set(['sizeCurve', 'opacityCurve', 'gainCurve', 'flightSpeedCurve', 'branchSpeedCurve', 'emitterCurve', 'stressCurve',
   'particleScaleCurve', 'particleOpacityCurve', 'particleSpinCurve', 'particleColorCurve', 'weatherDensity', 'flashRecovery']);
@@ -343,6 +350,8 @@ const enumValues = {
   decalKind: ['scorch', 'frost', 'crack'],
   screenKind: ['border', 'direction', 'vignette', 'blur'],
   space: ['world', 'screen', 'attached'],
+  lightRole: ['foreground', 'background'],
+  captionPosition: ['top', 'bottom'],
   waveMerge: ['first', 'priority', 'blend'],
   breathCollision: ['true', 'false'],
   surfaceMode: ['bounce', 'slide', 'stick', 'vanish'],
@@ -423,6 +432,7 @@ const optional = {
   state: { lock: 0 },
   transition: { minSpeed: 0, buffer: 0 },
   camera: { sync: null, offset: 0, x: 0, y: 0, scale: 100, color: '#FFFFFF', opacity: 0, ease: 'linear' },
+  caption: { sync: null, offset: 0, captionPosition: 'bottom' },
   segment: { active: true },
   cue: { name: '', every: 0, count: 1, target: 'origin', visual: 'none', audio: 'none', color: '#C4ABFF', lifetime: 280,
     size: 16, opacity: 100, spread: 40, areaWidth: null, areaHeight: null, outline: null, gain: 80, pitch: null, sample: null, blend: 'auto', thickness: null, trailLength: null,
@@ -643,6 +653,11 @@ function parseValue(key, value, line, column, allowReference = false, fps = 60) 
   if (key === 'type') throw invalid('type: ' + inputTypes.join(', '));
   if (key === 'unit' && inputUnits.includes(value)) return value;
   if (key === 'unit') throw invalid('지원하지 않는 단위입니다: ' + value);
+  if (key === 'text') {
+    const content = value.replace(/^"(.*)"$/, '$1');
+    if (!content.trim() || content.length > 160) throw invalid('Use 1–160 characters for a caption.');
+    return content;
+  }
   if (['value', 'default', 'min', 'max', 'choices', 'label', 'description', 'group', 'visibleWhen', 'left', 'right'].includes(key)) {
     return value.startsWith('"') && value.endsWith('"') ? value.slice(1, -1) : value;
   }
@@ -658,7 +673,7 @@ function parseValue(key, value, line, column, allowReference = false, fps = 60) 
     return value;
   }
   if (['name', 'variant', 'cue', 'when', 'anchor', 'mirrorAnchor', 'speaker', 'motion', 'initial', 'fromState', 'toState', 'onState', 'onPhase',
-    'extends', 'startSignal', 'stopSignal', 'damageArea', 'visualArea', 'decalGroup'].includes(key)) {
+    'extends', 'startSignal', 'stopSignal', 'damageArea', 'visualArea', 'decalGroup', 'cancelSignal', 'skipSignal', 'cameraGroup'].includes(key)) {
     if (/^[a-z][\w-]*$/i.test(value)) return value;
     throw invalid('name에는 영문으로 시작하는 식별자를 입력하세요.');
   }
@@ -742,6 +757,7 @@ export function parseSpec(source) {
   const states = new Map();
   const transitions = [];
   const camera = [];
+  const captions = [];
   const segments = [];
   for (const { name: command, line, assignments } of commands) {
     const expected = Object.hasOwn(parameters, command) ? parameters[command] : undefined;
@@ -762,6 +778,7 @@ export function parseSpec(source) {
 
     const resolved = { ...optional[command], ...values };
     const required = { cue: ['at'], variant: ['name', 'cue'], timeline: ['length'], pose: ['motion'], root: ['motion'], impact: ['at'], camera: [],
+      caption: ['text', 'duration'],
       motion: ['name'], joint: ['name', 'motion'], zone: ['name', 'motion'], marker: ['name'], preset: ['name'], template: ['phase'],
       clock: ['channel', 'at', 'length', 'rate'], transition: ['fromState', 'toState', 'when'],
       input: ['name', 'default'], derive: ['name', 'value'],
@@ -821,11 +838,11 @@ export function parseSpec(source) {
       const definitions = { marker: markers, motion: motions, joint: joints, zone: zones, state: states, phase: phases, motionmark: motionMarks }[command];
       if (definitions.has(resolved.name)) throw new SpecError(line, `이미 정의된 ${command}입니다: ${resolved.name}`);
       definitions.set(resolved.name, { ...resolved, line });
-    } else if (['pose', 'root', 'camera'].includes(command)) {
+    } else if (['pose', 'root', 'camera', 'caption'].includes(command)) {
       if (Object.hasOwn(resolved, 'at') === Boolean(resolved.sync)) throw new SpecError(line, `${command}에는 at 또는 sync 중 하나가 필요합니다.`);
       if (resolved.sync && !resolved.sync.startsWith('@')) throw new SpecError(line, `${command}의 sync에는 @marker를 입력하세요.`);
       if (!resolved.sync && resolved.offset) throw new SpecError(line, 'offset은 sync와 함께 사용하세요.');
-      ({ pose: poses, root: roots, camera })[command].push({ ...resolved, line });
+      ({ pose: poses, root: roots, camera, caption: captions })[command].push({ ...resolved, line });
     } else {
       effect[command] = resolved;
     }
@@ -1103,12 +1120,21 @@ export function parseSpec(source) {
       const marker = key.sync && markerTimes.get(key.sync.slice(1));
       if (key.sync && marker === undefined) throw new SpecError(key.line, '마커를 찾을 수 없습니다: ' + key.sync);
       const at = key.sync ? marker + key.offset : key.at;
-      if (at < 0 || at > effect.timeline.length || cameraTimes.has(at)) {
+      const slot = (key.cameraGroup ?? '') + ':' + at;
+      if (at < 0 || at > effect.timeline.length || cameraTimes.has(slot)) {
         throw new SpecError(key.line, '카메라 키의 시간이 범위를 벗어났거나 겹칩니다.');
       }
-      cameraTimes.add(at);
+      cameraTimes.add(slot);
     }
     if (camera.length) effect.cameraKeys = camera;
+    if (captions.length) {
+      if (captions.length > 64) throw new SpecError(captions.at(-1).line, 'Use at most 64 captions.');
+      for (const caption of captions) {
+        const at = caption.sync ? markerTimes.get(caption.sync.slice(1)) + caption.offset : caption.at;
+        if (!(at >= 0 && at < effect.timeline.length)) throw new SpecError(caption.line, 'The caption must begin inside the timeline.');
+      }
+      effect.captions = captions;
+    }
     const segmentEnds = new Map();
     for (const segment of segments.sort((a, b) => a.at - b.at)) {
       if (!namedCues.has(segment.cue)) throw new SpecError(segment.line, `구간 레이어를 찾을 수 없습니다: ${segment.cue}`);

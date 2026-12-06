@@ -259,6 +259,9 @@ summary { min-height: 27px; align-content: center; }
 .cue-properties label { display: grid; min-width: 0; gap: 4px; color: #d5cbe6; }
 .cue-properties input, .cue-properties select { width: 100%; min-width: 0; font: inherit; padding: 4px 6px; color: inherit; background: #141421; border: 1px solid var(--line); border-radius: 5px; }
 .advanced-fields, .audio-diagnostics { margin-top: 6px; font-size: 12px; color: #c6bfd7; }
+.scene-caption { display: block; padding: 6px 10px; color: #fff; background: #121827e8; font-size: 13px; text-align: center; }
+#scene-caption { position: absolute; z-index: 2; inset: auto 16% 12px; pointer-events: none; border-radius: 4px; }
+#scene-caption[data-position="top"] { inset-block: 14px auto; }
 [data-flight-lenses]:not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 8px 0; }
 [data-flight-lenses] figure { margin: 0; }
 [data-flight-lenses] canvas { display: block; width: 100%; height: auto; border-radius: 6px; }

@@ -37,6 +37,7 @@ import { packMedia } from './pack-preview.mjs';
 import { preparePackExport } from './pack-export.mjs';
 import { generatedSpriteName } from '../runtime/pack-images.mjs';
 import { flightInspector } from './flight-inspector.mjs';
+import { activeCaptions, directorExport } from '../runtime/director.mjs';
 
 const get = (id) => document.getElementById(id);
 const batchMode = new URLSearchParams(window.location.search).get('batch') === '1';
@@ -87,7 +88,7 @@ const sampleGroups = {
   projectile: ['투사체', ['prism_repeater', 'flight_corridor', 'flight_response_lab', 'guided_fireball', 'guided_fire_arrow', 'projectile_lab', 'range_patterns', 'shooter_ricochet']],
   breath: ['브레스', ['flame_breath_spell', 'refracted_breath', 'ember_breath_kit', 'fieldcraft_lab']],
   area: ['광역', ['aurora_bastion', 'faultline_watch', 'fieldcraft_lab', 'frost_spell', 'flame_breath_spell', 'storm_patterns', 'pressure_front', 'thunder_domain', 'violet_rift', 'arc_circuit', 'crowd_pulse', 'mine_resonance']],
-  environment: ['환경', ['stormglass_weather', 'dusk_rainline', 'snowfall_environment', 'after_the_rain', 'load_test', 'window_hours']],
+  environment: ['환경', ['stormglass_weather', 'beacon_director', 'dusk_rainline', 'snowfall_environment', 'after_the_rain', 'load_test', 'window_hours']],
   interface: ['UI 피드백', ['soft_ui_sound', 'reward_reveal', 'puzzle_chain', 'screen_alert', 'board_feedback', 'window_hours']],
   audio: ['효과음', ['soft_ui_sound', 'surface_audio_lab', 'mix_bridge_lab', 'element_sound_lab', 'projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
   motion: ['모션', ['motion_trace_lab', 'motion_route_lab', 'platform_contacts', 'relay_intercept', 'signal_relay', 'inspection_cycle', 'recovery_drill', 'landing_profile', 'counter_step', 'range_patterns']],
@@ -548,7 +549,8 @@ function drawPreview(canvas, plan, time = position, focus = 'all', profile = get
     if (target.width !== canvas.width) target.width = canvas.width;
     if (target.height !== canvas.height) target.height = canvas.height;
   }
-  const view = camera.key ? { x: camera.key.x * camera.strength, y: camera.key.y * camera.strength, scale: camera.scale } : undefined;
+  const view = camera.key ? { x: camera.key.x * camera.strength, y: camera.key.y * camera.strength,
+    scale: camera.scale, angle: (camera.key.angle ?? 0) * camera.strength } : undefined;
   const onlyVisual = { camera: 'none', audio: 'none', afterimage: 'afterimage', flash: 'flash' }[focus];
   const projectView = Boolean(view && plan.worldField);
   let stats;
@@ -575,7 +577,14 @@ function drawPreview(canvas, plan, time = position, focus = 'all', profile = get
     context.imageSmoothingEnabled = false;
     const x = width * ((1 - scale) / 2 - key.x / plan.width * scale * strength);
     const y = height * ((1 - scale) / 2 - key.y / plan.height * scale * strength);
+    context.save();
+    if (view.angle) {
+      context.translate(width / 2, height / 2);
+      context.rotate(view.angle * Math.PI / 180);
+      context.translate(-width / 2, -height / 2);
+    }
     context.drawImage(target, x, y, width * scale, height * scale);
+    context.restore();
     if (projectView) stats = drawPreviewScene(canvas, plan, strength, time, view, onlyVisual, profile, projectView);
     context.fillStyle = key.color;
     context.globalAlpha = key.opacity / 100 * strength;
@@ -709,6 +718,12 @@ function render() {
   const badge = get('stage-phase');
   if (badge.textContent !== phase) badge.textContent = phase;
   scrub.value = String(position);
+  const captions = activeCaptions(timeline, position * 1000);
+  const caption = get('scene-caption');
+  const text = captions.map(({ speaker, text }) => speaker ? speaker + ' · ' + text : text).join('  ');
+  if (caption.value !== text) caption.value = text;
+  caption.hidden = !text;
+  if (captions.length) caption.dataset.position = captions[0].position;
   get('time').value = `${position.toFixed(2)} / ${duration.toFixed(2)}초`;
   if (document.activeElement !== get('timeline-position')) get('timeline-position').value = Math.round(position * 1000);
   get('tracks').style.setProperty('--progress', duration ? `${100 * position / duration}%` : '0%');
@@ -2056,6 +2071,7 @@ function exportLayout(suffix = '') {
   });
   if (timeline) layout.selection = { variant: activeVariant, material: previewMaterial || null, event: previewEvent || null,
     ...(activePreset && { preset: activePreset }), ...(previewScene.rootMotion === 'inPlace' && { rootMotion: 'inPlace' }) };
+  if (timeline) layout.director = directorExport([timeline], values.get('bakeCamera') === 'on');
   return layout;
 }
 
@@ -2083,9 +2099,15 @@ async function describeExport() {
     const selection = layout.selection;
     const archive = `${layout.name}.zip`;
     const destination = projectFiles.outputPath(archive) ?? `브라우저 다운로드 · ${archive}`;
+    const director = layout.director;
+    const direction = [
+      director?.camera && '카메라 ' + (director.camera === 'baked' ? 'PNG와 런타임' : '런타임'),
+      director?.lights && '조명 PNG와 런타임', director?.captions && '자막 런타임',
+    ].filter(Boolean).join(' · ');
     summary.value = [visual ? `${layout.frames.length}프레임 · ${layout.packing ? '가변 아틀라스' : `PNG ${layout.pages.length}개`} · ${layout.matte ?? '투명 배경'}${layout.version === 2 ? ' · 여백 자르기' : ''}` : '사운드 전용',
       ...(selection ? [`변형 ${selection.variant === 'base' ? '기본' : selection.variant} · 재질 ${selection.material ?? '전체'} · 이벤트 ${selection.event ?? '전체'}`] : []),
       ...(selection?.preset ? [`프리셋 ${selection.preset}`] : []),
+      ...(visual && direction ? [direction] : []),
       `${visual ? `피벗 ${layout.pivot.x}, ${layout.pivot.y}px · ` : ''}전체 WAV ${audio ? '포함' : '없음'} · 레이어 WAV ${stemNames.length}개 · 그룹 WAV ${groupStemNames.length}개`, destination].join('\n');
     if (timeline) {
       const media = mediaReferences(effect);
@@ -2184,7 +2206,7 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
   if (!['pcm16', 'pcm24', 'float32'].includes(wavFormat)) throw new RangeError('Invalid WAV format.');
   const hasAudio = channels !== 'visual' && Boolean(current.samples?.length);
   if (!hasAudio && channels === 'audio') throw new Error('이 효과에 내보낼 오디오가 없습니다.');
-  const options = { transparent: true };
+  const options = { transparent: true, bakeCamera: controls.bakeCamera.checked };
   const draw = (canvas, time) => {
     if (current.timeline) drawCueEffects(canvas, current.timeline, time * 1000, { ...options, sprites: current.sprites });
     else if (current.storm) drawStorm(canvas, current.effect, current.storm, time, options);
@@ -2289,7 +2311,7 @@ if (batchMode) window.gspecExportJob = async (job) => {
         scene: { width: 360, height: 200, origin: { x: 84, y: 122 }, impact: { x: 192, y: 105 }, ...job.scene },
         event: job.event, signals: job.signals, inputs: job.inputs, preset: job.preset,
       }, {}, { width: job.width, height: job.height, fps: job.fps, wavFormat: job.wavFormat, stems: job.stems === true, texture: job.texture,
-        incremental: job.incremental === true, keepExisting: true });
+        incremental: job.incremental === true, bakeCamera: job.bakeCamera === true, keepExisting: true });
     }
     const preset = job.preset === undefined ? undefined : namedPreset(effect, job.preset);
     const variant = job.variant ?? preset?.variant ?? 'base';
@@ -2319,6 +2341,7 @@ if (batchMode) window.gspecExportJob = async (job) => {
     controls.pivotY.value = job.pivot?.y ?? '';
     controls.trim.checked = job.trim === true;
     controls.measure.checked = job.measure === true;
+    controls.bakeCamera.checked = job.bakeCamera === true;
     controls.padding.value = job.padding ?? 0;
     controls.alphaThreshold.value = job.alphaThreshold ?? 0;
     controls.matte.value = job.matte ?? '';

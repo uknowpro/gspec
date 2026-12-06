@@ -275,6 +275,14 @@ Use `visual=hitwash motion=shield` to tint the current pose. `washKind` can be `
 
 `visual=screen` supports `border`, `direction`, `vignette`, and `blur`. The engine planner returns feedback settings with each scheduled event. [Surface Response](../examples/surface_response.gspec) includes low-flash and reduced-motion presets, directional marks, and a pose-following shield flash.
 
+## Camera, lights, and captions
+
+Camera keys accept `x`, `y`, `scale`, `angle`, and a color overlay. Use `cameraGroup` and keyframed `weight` to combine requests without sharing a key track. Bind camera and caption rows to the same markers as effects and sound. A caption sets `text`, `duration`, and optional `speaker` and `captionPosition`. Camera, visuals, motion, and audio can use independent clock regions.
+
+Use `visual=light` with a keyframed `lightIntensity`, optional `lightAngle`, and foreground or background `lightRole`. Attach it to a joint to move with a character or prop. The engine planner returns authored light settings and samples current lights and camera state when called with `sampleAtMs`.
+
+Set `cancelSignal` or `skipSignal` on the timeline and send timed `directorSignals` to end the take. The preview clears the camera transform, active lights, and captions at that time and the planner returns the restoration state. Enable camera baking in the editor or use `"bakeCamera":true` in a batch job to include the camera transforms and shake in PNG. The frame sidecar lists how each channel was exported. Captions remain in the runtime data. [Beacon Director](../examples/beacon_director.gspec)
+
 Use `target=chain` with `chainRange` for the maximum hop and `chainRule=nearest|farthest|sequence` to choose its order. Sequence uses entity IDs. With `target=propagate tileResponse=true`, scene `tileResponses` can change a material's delay, color, gain multiplier, or lifetime multiplier. Cues sharing a `waveGroup` emit once per tile or pixel position within the configured `mergeWindow`.
 
 `field name=storm at=180ms warning=320ms activeFor=700ms linger=400ms` defines three consecutive windows. A cue with `field=storm fieldPhase=warning|active|linger` starts relative to its window and ends when that phase closes. The runtime exposes these spans as `areaPhases`. [Fieldcraft Lab](../examples/fieldcraft_lab.gspec)

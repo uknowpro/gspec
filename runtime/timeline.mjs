@@ -16,6 +16,7 @@ import { chainPoints, insideEffectArea, mergeWaveEvents, planFields, sampleField
 import { firstSweep } from './geometry.mjs';
 import { outsideWorldViewport, renderBudget } from './render-profile.mjs';
 import { mixHexColor } from './color.mjs';
+import { interruptionFor, planCaptions } from './director.mjs';
 
 export { seededRandom } from './random.mjs';
 
@@ -133,6 +134,8 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   let indexedTerrain;
   const terrainIndex = () => indexedTerrain ??= indexTerrainTiles(context.terrainGraph);
   const { length, loop, visualLimit = 500, voiceLimit = 48, particleLimit, flashLimit, lodNear = 0, lodFar = 0 } = effect.timeline;
+  const interruption = interruptionFor(effect.timeline, context.directorSignals);
+  const playUntil = interruption?.at ?? length;
   const curvesByCue = new Map();
   const segmentsByCue = new Map();
   for (const key of effect.keyframes ?? []) {
@@ -183,9 +186,10 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const motionByName = new Map(motions.map((motion) => [motion.name, motion]));
   defineMotionBlends(states, motionByName);
   addMotionMarkers(markerTimes, effect.motionMarks, motionByName, length);
-  const areaPhases = planFields(effect.fields, markerTimes, length, context);
+  const areaPhases = planFields(effect.fields, markerTimes, playUntil, context);
   const clippingMasks = new Map();
   const cameraTrack = planCamera(effect.cameraKeys, markerTimes);
+  const captions = planCaptions(effect.captions, markerTimes, playUntil);
   const phases = planMotionPhases(effect.phases, motionByName, length);
   const spansFor = ({ onState, onPhase, flightOnly, field, fieldPhase }) => {
     if (field) {
@@ -224,7 +228,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const impacts = (effect.impacts ?? []).map((impact) => resolveFields(impact, lookup))
     .flatMap((impact) => spansFor(impact).flatMap((span) => {
       const at = cueStart(impact, span);
-      return at < span.end ? [{ ...impact, at }] : [];
+      return at < Math.min(playUntil, span.end) ? [{ ...impact, at }] : [];
     })).sort((a, b) => a.at - b.at);
   const visualHolds = [];
   const motionHolds = [];
@@ -371,7 +375,9 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   }
 
   events.sort((left, right) => left.time - right.time);
-  const scheduled = events.some(({ waveGroup }) => waveGroup) ? mergeWaveEvents(events) : events;
+  const merged = events.some(({ waveGroup }) => waveGroup) ? mergeWaveEvents(events) : events;
+  const scheduled = interruption ? merged.filter(({ time }) => time < playUntil)
+    .map((event) => ({ ...event, stateEnd: Math.min(event.stateEnd ?? Infinity, playUntil) })) : merged;
   const visualEvents = scheduled.filter((event) => event.visual !== 'none' && event.activeFor > 0);
   for (const event of visualEvents) {
     if (!clocks.visual && event.stateEnd === undefined) continue;
@@ -381,7 +387,8 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   }
   const visualWindow = visualEvents.reduce((maximum, event) => Math.max(maximum, event.visualDuration ?? event.activeFor), 0);
   const weatherScene = visualEvents.some(({ visual }) => visual === 'weather') ? { worldBounds: context.worldBounds, surfaces: context.weatherSurfaces } : undefined;
-  return { duration: length, loop, width: context.width, height: context.height, events: scheduled, impacts,
+  return { duration: length, loop: loop && !interruption, width: context.width, height: context.height, events: scheduled, impacts,
+    ...(interruption && { interruption }), ...(captions.length && { captions }),
     ...(areaPhases.size && { areaPhases: [...areaPhases.values()].flat().sort((a, b) => a.start - b.start) }),
     ...(context.effectAreas && { areaShapes: context.effectAreas }),
     ...(clippingMasks.size && { areaMasks: Object.fromEntries(clippingMasks),

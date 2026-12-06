@@ -70,7 +70,10 @@ export function paintPackPreview(canvas, preview, time, sprites, layer, view = {
     }
     return;
   }
-  if (preview.plan) return drawCueEffects(canvas, preview.plan, time, { transparent: true, sprites, shake: false, countParticles: view.measure });
+  if (preview.plan) {
+    const camera = view.camera ?? Boolean(preview.plan.cameraTrack);
+    return drawCueEffects(canvas, preview.plan, time, { transparent: true, sprites, shake: camera, bakeCamera: camera, countParticles: view.measure });
+  }
   const context = canvas.getContext('2d');
   context.clearRect(0, 0, canvas.width, canvas.height);
   if (layer.width !== canvas.width) layer.width = canvas.width;
@@ -80,7 +83,8 @@ export function paintPackPreview(canvas, preview, time, sprites, layer, view = {
   const groups = budget?.groups ?? sequence.instances.map((instance) => ({ instance }));
   for (const { instance: { plan, at, end }, visibility } of groups) {
     if (time < at || time >= end) continue;
-    drawCueEffects(layer, plan, time - at, { transparent: true, sprites, shake: false, visibility });
+    const camera = view.camera ?? Boolean(plan.cameraTrack);
+    drawCueEffects(layer, plan, time - at, { transparent: true, sprites, shake: camera, bakeCamera: camera, visibility });
     context.drawImage(layer, 0, 0);
   }
   if (budget) return { active: budget.active, total: budget.total, particles: budget.particles, omittedParticles: budget.omittedParticles };
