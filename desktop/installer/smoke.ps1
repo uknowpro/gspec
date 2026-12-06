@@ -22,6 +22,16 @@ function Install-GSpec($Path, $Options) {
     if ($process.ExitCode -ne 0) { throw "Setup exited with code $($process.ExitCode)." }
 }
 
+function Test-GSpecStartup($Executable) {
+    $app = Start-Process -FilePath $Executable -WindowStyle Hidden -PassThru
+    if (!$app.WaitForExit(30000)) { $app.Kill(); throw 'The updated desktop timed out during session restore.' }
+    if ($app.ExitCode -ne 0) { throw 'The updated desktop could not reopen the prior session.' }
+    $installedVersions = @(Get-ChildItem -LiteralPath $installRoot -Directory -Filter 'app-*')
+    if ($installedVersions.Count -ne 1 -or $installedVersions[0].FullName -ne $appDir) {
+        throw "Startup left unexpected version folders: $($installedVersions.Name -join ', ')"
+    }
+}
+
 try {
     New-Item -ItemType Directory -Path $installRoot, $profile, $project, $fixture -Force | Out-Null
     $compiler = $env:INNO_ISCC
@@ -87,16 +97,17 @@ try {
     if ($shortcut.TargetPath -ne $executable) { throw 'The Start menu still points to the previous version.' }
     if (!(Test-Path -LiteralPath $priorExe)) { throw 'The previous executable disappeared before the new app was opened.' }
 
+    $oldArchive = Join-Path (Split-Path -Parent $priorExe) 'resources/app.asar'
+    $archiveCopy = Join-Path $testRoot 'original-app.asar'
+    Copy-Item -LiteralPath $oldArchive -Destination $archiveCopy
     $env:GSPEC_DESKTOP_SMOKE = '1'
     $env:GSPEC_DESKTOP_SESSION_SMOKE = $profile
-    $app = Start-Process -FilePath $executable -WindowStyle Hidden -PassThru
-    if (!$app.WaitForExit(30000)) { $app.Kill(); throw 'The updated desktop timed out during session restore.' }
-    if ($app.ExitCode -ne 0) { throw 'The updated desktop could not reopen the prior session.' }
-    $installedVersions = @(Get-ChildItem -LiteralPath $installRoot -Directory -Filter 'app-*')
-    if ($installedVersions.Count -ne 1 -or $installedVersions[0].FullName -ne $appDir) {
-        throw "Startup left unexpected version folders: $($installedVersions.Name -join ', ')"
-    }
+    Test-GSpecStartup $executable
     Write-Host "Startup removed v0.5.2 and v0.5.4 and kept only v$Version."
+    New-Item -ItemType Directory -Path (Split-Path -Parent $oldArchive) -Force | Out-Null
+    Copy-Item -LiteralPath $archiveCopy -Destination $oldArchive
+    Test-GSpecStartup $executable
+    Write-Host 'Startup also removed an older app.asar left without an install inventory.'
     Remove-Item Env:GSPEC_DESKTOP_SMOKE,Env:GSPEC_DESKTOP_SESSION_SMOKE
 
     $env:GSPEC_DESKTOP_EXECUTABLE = $executable

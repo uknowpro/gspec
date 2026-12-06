@@ -1,9 +1,11 @@
 const { createHash } = require('node:crypto');
-const { lstat, readdir, readFile, rmdir, unlink, writeFile } = require('node:fs/promises');
+// Installer inventories describe archives as files, even inside Electron.
+const disk = process.versions.electron ? require('original-fs').promises : require('node:fs/promises');
+const { lstat, readdir, readFile, rmdir, unlink, writeFile } = disk;
 const { join } = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const { compareVersions } = require('./updates.cjs');
-const legacy = require('./windows-install-0.5.2.json');
+const releaseInventory = require('./windows-install-inventory.json');
 
 const versionName = '(0|[1-9]\\d{0,11})\\.(0|[1-9]\\d{0,11})\\.(0|[1-9]\\d{0,11})';
 const appFolder = new RegExp(`^app-(${versionName})$`);
@@ -26,22 +28,24 @@ function packagePath(relative) {
     /^[\w-][\w. -]*$/.test(part) && !/[. ]$/.test(part));
 }
 
-async function legacyManifest(folder, manifest, version) {
-  if (version !== legacy.version) return;
+async function recoverInstallManifest(folder, manifest, version) {
+  // These published builds shared a file list. Older cleanup could leave only the ASAR.
+  const expectedDigest = releaseInventory.archiveSha256[version];
+  if (!expectedDigest) return;
   const resources = join(folder, 'resources');
   if (!(await fileInfo(resources))?.isDirectory()) return;
   const archive = join(resources, 'app.asar');
   const info = await fileInfo(archive);
   if (!info?.isFile() || info.size > 256 * 1024) return;
   const digest = createHash('sha256').update(await readFile(archive)).digest('hex');
-  if (digest !== legacy.archiveSha256) return;
+  if (digest !== expectedDigest) return;
   // Save the verified inventory so a later startup can finish an interrupted cleanup.
-  await writeFile(manifest, JSON.stringify({ version, files: legacy.files }), { flag: 'wx' });
+  await writeFile(manifest, JSON.stringify({ version, files: releaseInventory.files }), { flag: 'wx' });
 }
 
 async function removeListedFiles(folder, version) {
   const manifest = join(folder, manifestName);
-  if (!(await fileInfo(manifest))) await legacyManifest(folder, manifest, version);
+  if (!(await fileInfo(manifest))) await recoverInstallManifest(folder, manifest, version);
   const info = await fileInfo(manifest);
   if (!info?.isFile() || info.size > 256 * 1024) return;
   const data = JSON.parse(await readFile(manifest, 'utf8'));

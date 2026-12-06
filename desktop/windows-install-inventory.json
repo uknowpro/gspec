@@ -1,6 +1,9 @@
 {
-  "version": "0.5.2",
-  "archiveSha256": "007085c1a8166a58e919bc4b682b3b511b905605cdfbd953e2434af7780e74d8",
+  "archiveSha256": {
+    "0.5.2": "007085c1a8166a58e919bc4b682b3b511b905605cdfbd953e2434af7780e74d8",
+    "0.5.3": "2764c8e6c7831ab513ce26160b0ad4e556ae60d9fd31ad6e4f93fef2f264c5e5",
+    "0.5.4": "7f40b8006941892b3b3cad56f1686454ebb1614746b0efc37b6361857a78df0a"
+  },
   "files": [
     "chrome_100_percent.pak",
     "chrome_200_percent.pak",
