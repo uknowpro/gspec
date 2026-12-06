@@ -106,6 +106,15 @@ const ranges = {
   shakeAngle: [-360, 360, 'deg'],
   shakeRate: [1, 120, 'Hz'],
   shakeDecay: [1, 2000, 'ms'],
+  innerRadius: [0, 4096, 'px'],
+  frontSpeed: [1, 6000, 'px/s'],
+  beamRange: [1, 4096, 'px'],
+  chainRange: [1, 4096, 'px'],
+  breathSweep: [-720, 720, 'deg'],
+  mergeWindow: [0, 10000, 'ms'],
+  warning: [0, 10000, 'ms'],
+  activeFor: [1, 10000, 'ms'],
+  linger: [0, 10000, 'ms'],
   flightRange: [1, 4096, 'px'],
   arcHeight: [-1024, 1024, 'px'],
   curveOffset: [-1024, 1024, 'px'],
@@ -145,6 +154,8 @@ const audioFields = ['audio', 'audioGroup', 'gain', 'gainCurve', 'gainJitter', '
   'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'sampleCrossfade', 'sampleChannels', 'sampleRepeat', 'soundStage', 'drive',
   'mute', 'duck', 'duckGroups', 'cooldown', 'audioDistance', 'farGain', 'farCutoff', 'farSample'];
 const sharedFields = ['at', 'offset', 'every', 'count', 'target', 'anchor', 'spread', 'areaWidth', 'areaHeight', 'outline', 'lifetime', 'when', 'material', 'contact', 'minImpact', 'minStress', 'flightOnly', 'flightContact',
+  'innerRadius', 'frontSpeed', 'areaInclude', 'areaExclude', 'chainRange', 'chainRule', 'tileResponse', 'waveGroup', 'mergeWindow',
+  'field', 'fieldPhase', 'beamFrom', 'beamTo', 'beamRange', 'beamMode', 'breathSweep', 'sweepMode',
   'density', 'emission', 'burstSize',
   'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority', 'throughWalls', 'throughLevels', 'tileMaterial', 'speaker', 'onState', 'onPhase', 'stopWithState', 'follow'];
 const cueSettings = [...sharedFields, ...visualFields, ...audioFields];
@@ -170,6 +181,7 @@ const parameters = {
   pose: ['motion', 'at', 'sync', 'offset', 'x', 'y', 'angle', 'scale', 'frame', 'ease'],
   root: ['motion', 'at', 'sync', 'offset', 'x', 'y', 'ease'],
   phase: ['name', 'motion', 'at', 'length'],
+  field: ['name', 'at', 'sync', 'offset', 'warning', 'activeFor', 'linger'],
   motionmark: ['name', 'motion', 'motionEvent', 'occurrence'],
   flight: ['motion', 'launch', 'land', 'flightSpeed', 'flightRange', 'flightPath', 'arcHeight', 'curveOffset', 'orient',
     'control1x', 'control1y', 'control2x', 'control2y', 'branches', 'splitBy', 'splitDistance', 'splitTime', 'branchAngle',
@@ -186,19 +198,25 @@ const parameters = {
 };
 
 const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'priority', 'frame', 'layer', 'echoCount', 'impactSparks', 'burstSize', 'ribbonSamples', 'occurrence', 'fps']);
-const repeatable = new Set(['input', 'derive', 'require', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'root', 'phase', 'motionmark', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'segment']);
+const repeatable = new Set(['input', 'derive', 'require', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'root', 'phase', 'field', 'motionmark', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'segment']);
 const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'root', 'marker', 'flight']);
 const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playback', 'facing', 'flightPath', 'splitBy', 'emission', 'density',
+  'beamMode', 'chainRule', 'sweepMode',
   'echoMode', 'echoClock', 'echoFadeClock', 'echoHold', 'echoFade', 'echoSpace']);
 const colorFields = new Set(['color', 'endColor', 'tailColor', 'coreColor', 'echoTint']);
 const curveFields = new Set(['sizeCurve', 'opacityCurve', 'gainCurve', 'flightSpeedCurve']);
-const booleanSettings = new Set(['loop', 'sampleLoop', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow', 'flightOnly', 'orient']);
+const booleanSettings = new Set(['loop', 'sampleLoop', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow', 'flightOnly', 'orient', 'tileResponse']);
 const enumValues = {
   loop: ['true', 'false'],
   sampleLoop: ['true', 'false'],
   mute: ['true', 'false'],
   filter: ['none', 'lowpass', 'highpass'],
-  target: ['origin', 'line', 'area', 'sector', 'box', 'polygon', 'nearest', 'attached', 'screen', 'terrain', 'impact', 'propagate', 'board-line', 'world-field', 'flight-branches', 'flight-contacts', 'mask'],
+  target: ['origin', 'line', 'area', 'annulus', 'front', 'sector', 'box', 'polygon', 'nearest', 'chain', 'attached', 'screen', 'terrain', 'impact', 'propagate', 'board-line', 'world-field', 'flight-branches', 'flight-contacts', 'mask'],
+  tileResponse: ['true', 'false'],
+  chainRule: ['nearest', 'farthest', 'sequence'],
+  fieldPhase: ['warning', 'active', 'linger'],
+  beamMode: ['blocked', 'pass'],
+  sweepMode: ['once', 'return'],
   material: ['any', ...materials],
   tileMaterial: ['any', ...materials],
   throughWalls: ['true', 'false'],
@@ -222,7 +240,7 @@ const enumValues = {
   facing: ['absolute', 'relative', 'surface'],
   contact: ['any', ...contactKinds],
   overlap: ['stack', 'restart', 'ignore'],
-  visual: ['none', 'ring', 'flash', 'glow', 'light', 'particles', 'trail', 'tracer', 'arc', 'bolt', 'rain', 'sprite', 'veil', 'afterimage', 'ribbon', 'flame', 'smear'],
+  visual: ['none', 'ring', 'flash', 'glow', 'light', 'particles', 'trail', 'tracer', 'arc', 'bolt', 'beam', 'rain', 'sprite', 'veil', 'afterimage', 'ribbon', 'flame', 'smear'],
   echoMode: ['time', 'cel', 'distance'],
   echoClock: ['motion', 'visual', 'wall'],
   echoFadeClock: ['motion', 'visual', 'wall'],
@@ -252,6 +270,7 @@ const optional = {
   template: { tags: [] },
   key: { ease: 'linear' },
   impact: { hold: 0, shake: 0, sync: null, onState: null },
+  field: { at: 0, warning: 0, linger: 0 },
   motion: { target: 'origin', anchor: null, sprite: null, size: 28, color: '#82DED1', layer: 0, playback: 'inherit', flip: false },
   pose: { sync: null, offset: 0, x: 0, y: 0, angle: 0, scale: 100, frame: null, ease: 'linear' },
   root: { sync: null, offset: 0, x: 0, y: 0, ease: 'linear' },
@@ -424,6 +443,15 @@ function parseValue(key, value, line, column, allowReference = false, fps = 60) 
     }
     return Object.fromEntries(entries.map(([, name, hold]) => [name, parseValue('hold', hold, line, column, false, fps)]));
   }
+  if (key === 'areaInclude' || key === 'areaExclude') {
+    const names = value.split(',');
+    if (names.length > 16 || names.some((name) => !/^[a-z][\w-]*$/i.test(name))) throw invalid('Expected a list of scene area names.');
+    return names;
+  }
+  if (['field', 'beamFrom', 'beamTo', 'waveGroup'].includes(key)) {
+    if (!/^[a-z][\w-]*$/i.test(value)) throw invalid('Expected a named field, endpoint, or wave group.');
+    return value;
+  }
   if (key === 'branches') {
     const names = value.split(',');
     if (names.length > 8 || new Set(names).size !== names.length ||
@@ -568,6 +596,7 @@ export function parseSpec(source) {
   const poses = [];
   const roots = [];
   const phases = new Map();
+  const fields = new Map();
   const motionMarks = new Map();
   const joints = new Map();
   const zones = new Map();
@@ -599,7 +628,7 @@ export function parseSpec(source) {
       motion: ['name'], joint: ['name', 'motion'], zone: ['name', 'motion'], marker: ['name'], preset: ['name'], template: ['phase'],
       clock: ['channel', 'at', 'length', 'rate'], transition: ['fromState', 'toState', 'when'],
       input: ['name', 'default'], derive: ['name', 'value'],
-      flight: ['motion', 'launch', 'land', 'flightSpeed'] }[command] ?? expected;
+      flight: ['motion', 'launch', 'land', 'flightSpeed'], field: ['name', 'activeFor'] }[command] ?? expected;
     const missing = required.filter((key) => !Object.hasOwn(resolved, key));
     if (missing.length) throw new SpecError(line, `${missing.join(', ')} 값을 입력하세요.`);
 
@@ -630,6 +659,11 @@ export function parseSpec(source) {
       if (Object.hasOwn(values, 'variant')) presetVariants.add(resolved.name);
     } else if (command === 'key') {
       keys.push({ ...resolved, value: parseValue(resolved.property, resolved.value, line, 1, false, fps), line });
+    } else if (command === 'field') {
+      if (fields.has(resolved.name) || fields.size === 32 || (resolved.sync && !resolved.sync.startsWith('@'))) {
+        throw new SpecError(line, 'Provide up to 32 unique fields with optional @marker bindings.');
+      }
+      fields.set(resolved.name, { ...resolved, line });
     } else if (command === 'impact') {
       impacts.push({ ...resolved, line });
     } else if (command === 'clock') {
@@ -691,6 +725,13 @@ export function parseSpec(source) {
     function validateCue(cue) {
       validateScope(cue);
       const resolved = resolveFields(cue, defaults);
+      if (resolved.field && (!fields.has(resolved.field) || resolved.onState || resolved.onPhase || resolved.flightOnly || resolved.sync)) {
+        throw new SpecError(cue.line, 'A cue must use an existing field as its sole timing scope.');
+      }
+      if (resolved.fieldPhase && !resolved.field) throw new SpecError(cue.line, 'fieldPhase needs a field.');
+      if (resolved.innerRadius != null && (resolved.target !== 'annulus' || resolved.innerRadius >= resolved.spread)) {
+        throw new SpecError(cue.line, 'An annulus needs an inner radius smaller than spread.');
+      }
       if (resolved.offset && !resolved.sync) throw new SpecError(cue.line, 'offset에는 sync가 필요합니다.');
       if ((resolved.flightOnly || ['flight-branches', 'flight-contacts'].includes(resolved.target)) && !effect.flight) {
         throw new SpecError(cue.line, '이 레이어에는 flight가 필요합니다.');
@@ -862,6 +903,15 @@ export function parseSpec(source) {
     }
     if (roots.length) effect.roots = roots;
     if (phases.size) effect.phases = [...phases.values()];
+    if (fields.size) {
+      for (const field of fields.values()) {
+        if (field.at >= effect.timeline.length || field.offset && !field.sync ||
+            field.sync && !markers.has(field.sync.slice(1)) && !motionMarks.has(field.sync.slice(1))) {
+          throw new SpecError(field.line, 'Field timing must reference the timeline or a known marker.');
+        }
+      }
+      effect.fields = [...fields.values()];
+    }
     if (motionMarks.size) effect.motionMarks = [...motionMarks.values()];
     const { markerTimes } = resolveMotionFields(effect, defaults);
     for (const preset of presets.values()) {

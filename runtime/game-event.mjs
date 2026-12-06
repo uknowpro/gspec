@@ -104,6 +104,27 @@ export function sceneFromGameEvent(event, scene = {}) {
     result.bounceMaterials = Object.fromEntries(profiles.map(([name, { restitution, deflection }]) => [name, { restitution, deflection }]));
   }
   if (event.worldBounds != null) result.worldBounds = eventRectangle(event.worldBounds, 'world bounds');
+  if (event.beamObstacles != null) {
+    if (!Array.isArray(event.beamObstacles) || event.beamObstacles.length > 128) throw new TypeError('Invalid beam obstacles.');
+    result.beamObstacles = event.beamObstacles.map((rectangle) => eventRectangle(rectangle, 'beam obstacle'));
+  }
+  if (event.effectAreas != null) {
+    const entries = Object.entries(event.effectAreas);
+    if (entries.length > 32 || entries.some(([name, rectangles]) => !id.test(name) || !Array.isArray(rectangles) || rectangles.length > 32)) {
+      throw new TypeError('Invalid included or excluded area.');
+    }
+    result.effectAreas = Object.fromEntries(entries.map(([name, rectangles]) => [name, rectangles.map((rectangle) => eventRectangle(rectangle, name))]));
+  }
+  if (event.tileResponses != null) {
+    const entries = Object.entries(event.tileResponses);
+    if (entries.length > 24 || entries.some(([name, response]) => {
+      if (!id.test(name) || !response) return true;
+      const { delay = 0, gain = 1, life = 1, color = '#FFFFFF' } = response;
+      return !Number.isFinite(delay) || delay < 0 || delay > 10000 || !Number.isFinite(gain) || gain < 0 || gain > 4 ||
+        !Number.isFinite(life) || life < 0.05 || life > 4 || typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color);
+    })) throw new TypeError('Invalid tile responses.');
+    result.tileResponses = Object.fromEntries(entries.map(([name, { delay, gain, life, color }]) => [name, { delay, gain, life, color }]));
+  }
   if (event.occluders != null) {
     if (!Array.isArray(event.occluders) || event.occluders.length > 128) throw new TypeError('Invalid scene occluder list.');
     result.occluders = event.occluders.map((entry) => {

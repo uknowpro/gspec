@@ -181,6 +181,14 @@ Use `priority`, `blendTime`, and `enterAt` on transitions to resolve competing a
 
 Wide cues can target a `sector`, `box`, or `polygon`. A sector uses `spread`, `direction`, and `cone`. A box uses `areaWidth`, `areaHeight`, and `direction`. A polygon uses `outline=0:0,40:0,40:10,10:10,10:40,0:40` with local pixel coordinates in perimeter order, and can rotate with `direction`. All three shapes can use a named scene `anchor`. Camera keys move the preview and are available in runtime JSON. The editor respects the system motion preference for camera effects. Its independent flash slider changes how `visual=flash` cues appear in preview. [Pressure Front](../examples/pressure_front.gspec)
 
+Use `target=annulus innerRadius=24px spread=80px` for a ring-shaped area. `areaInclude` and `areaExclude` list named groups of rectangles from the scene's `effectAreas`, so one cue can cover an arena with several safe cutouts. For a moving front use `target=front`, `frontSpeed`, `areaWidth`, and `direction`. Its points start when the front reaches their depth.
+
+`visual=beam` connects two positions named by `beamFrom` and `beamTo`. Endpoints can be `origin`, `impact`, `target`, scene anchors, or motion joints. `beamMode=blocked` stops at the first `beamObstacles` rectangle. `breathSweep` turns a flame through a signed angle, and `sweepMode=return` sweeps back before the cue ends.
+
+Use `target=chain` with `chainRange` for the maximum hop and `chainRule=nearest|farthest|sequence` to choose its order. Sequence uses entity IDs. With `target=propagate tileResponse=true`, scene `tileResponses` can change a material's delay, color, gain multiplier, or lifetime multiplier. Cues sharing a `waveGroup` emit once per tile or pixel position within the configured `mergeWindow`.
+
+`field name=storm at=180ms warning=320ms activeFor=700ms linger=400ms` defines three consecutive windows. A cue with `field=storm fieldPhase=warning|active|linger` starts relative to its window and ends when that phase closes. The runtime exposes these spans as `areaPhases`. [Fieldcraft Lab](../examples/fieldcraft_lab.gspec)
+
 The editor shows motion, camera, visual, and sound tracks. A mixed cue uses separate visual and sound tracks so its audio delay is visible. Choose a camera key on its track to edit its time. Moving a marker-bound camera key adjusts its offset from the marker. When marker snapping is enabled, seeking within 20 ms of a marker lands on that marker before applying frame snapping.
 
 In side-by-side comparison, choose the full preview, afterimages, flashes, camera, or audio. Listen to either side while keeping the same playhead and marker alignment. These controls affect preview playback. Export uses the selected variant, inputs, and full mix.

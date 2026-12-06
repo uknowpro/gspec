@@ -5,14 +5,15 @@ import { reference } from './parameters.mjs';
 import { echoFields } from './spec.mjs';
 
 const withoutSourceLine = ({ line, component, ...item }) => item;
-const v3Cue = (cue) => ['force', 'fire', 'frost', 'lightning'].includes(cue.audio) || ['ribbon', 'flame', 'smear'].includes(cue.visual)
-  || cue.target === 'mask' || ['drive', 'soundStage', 'sampleCrossfade', 'sampleChannels', 'sampleRepeat', 'emission', 'density',
+const v3Cue = (cue) => ['force', 'fire', 'frost', 'lightning'].includes(cue.audio) || ['ribbon', 'flame', 'smear', 'beam'].includes(cue.visual)
+  || ['mask', 'annulus', 'front', 'chain'].includes(cue.target) || ['drive', 'soundStage', 'sampleCrossfade', 'sampleChannels', 'sampleRepeat', 'emission', 'density',
+    'tileResponse', 'areaInclude', 'areaExclude', 'waveGroup', 'breathSweep',
     'endScale', 'endColor', 'endOpacity', 'swirl', 'opacityCurve', 'sizeCurve', 'gainCurve', ...echoFields].some((field) => cue[field] != null);
 
 export function serializeRuntime(effect, { variant, preset, inputs = {}, scene = {}, spriteClips, spriteFiles, spriteMasks, audioFiles, channels = 'both' } = {}) {
   const equipment = preset === undefined ? undefined : namedPreset(effect, preset);
   const parameterized = channels !== 'both' || effect.flight || effect.derived?.length || effect.constraints?.length || effect.timeline.seedScope || Object.keys(spriteMasks ?? {}).length || Object.values(effect.inputs ?? {}).some(({ type, unit }) => type || unit) ||
-    effect.roots?.length || effect.phases?.length || effect.motionMarks?.length || effect.markers?.some(({ sync }) => sync) || effect.motions?.some(({ stride }) => stride) ||
+    effect.roots?.length || effect.phases?.length || effect.fields?.length || effect.motionMarks?.length || effect.markers?.some(({ sync }) => sync) || effect.motions?.some(({ stride }) => stride) ||
     effect.joints?.some(({ mirrorAnchor }) => mirrorAnchor) || effect.transitions?.some(({ priority, blendTime, enterAt }) => priority || blendTime || enterAt) ||
     effect.cues.some(v3Cue) || effect.variants?.some(({ overrides }) => v3Cue(overrides)) ||
     [...(effect.markers ?? []), ...(effect.poses ?? []), ...(effect.motions ?? [])]
@@ -31,6 +32,7 @@ export function serializeRuntime(effect, { variant, preset, inputs = {}, scene =
     ...(effect.motions?.length && { motions: effect.motions.map(withoutSourceLine), poses: effect.poses.map(withoutSourceLine) }),
     ...(effect.roots?.length && { roots: effect.roots.map(withoutSourceLine) }),
     ...(effect.phases?.length && { phases: effect.phases.map(withoutSourceLine) }),
+    ...(effect.fields?.length && { fields: effect.fields.map(withoutSourceLine) }),
     ...(effect.motionMarks?.length && { motionMarks: effect.motionMarks.map(withoutSourceLine) }),
     ...(effect.joints?.length && { joints: effect.joints.map(withoutSourceLine) }),
     ...(effect.zones?.length && { zones: effect.zones.map(withoutSourceLine) }),

@@ -7,6 +7,7 @@ import { particleStates } from './particles.mjs';
 import { mixColor } from './color.mjs';
 import { renderBlurCap } from './render-profile.mjs';
 import { afterimagesAt, customAfterimage } from './afterimages.mjs';
+import { beamAt } from './fields.mjs';
 
 export { particleStates } from './particles.mjs';
 
@@ -185,7 +186,8 @@ function veil(context, { color, x, y }, _time, plan) {
 function flame(context, event, t) {
   const { size, color, direction, flameLength = size * 3.8, flameWidth = size * 0.65,
     coreWidth = 38, coreColor = '#FFF0AA', flameBend = 0, seed } = event;
-  context.rotate((direction ?? 0) * radians);
+  const sweep = event.sweepMode === 'return' ? Math.sin(t * Math.PI) : t;
+  context.rotate(((direction ?? 0) + (event.breathSweep ?? 0) * sweep) * radians);
   const phase = t * 42 + (seed % 31);
   const advance = Math.min(1, 0.14 + t * 9);
   function tongue(length, width, tint, outer) {
@@ -209,6 +211,24 @@ function flame(context, event, t) {
   }
   tongue(flameLength, flameWidth, color, true);
   tongue(flameLength * 0.77, flameWidth * coreWidth / 100, coreColor, false);
+}
+
+function beam(context, event, t, _plan, _points, blurCap) {
+  const { from, to, blocked } = event.beam;
+  const ends = [[from.x - event.x, from.y - event.y], [to.x - event.x, to.y - event.y]];
+  const width = event.thickness ?? Math.max(1, event.size * 0.16);
+  context.lineCap = 'round';
+  context.shadowColor = event.color;
+  context.shadowBlur = Math.min(event.bloom ?? width * 2, blurCap);
+  stroke(context, event.color, width * (1 - t * 0.25), ends);
+  context.shadowBlur = 0;
+  stroke(context, event.coreColor ?? white, Math.max(0.7, width * 0.28), ends);
+  if (blocked) {
+    context.fillStyle = event.coreColor ?? white;
+    context.beginPath();
+    context.arc(ends[1][0], ends[1][1], Math.max(1.3, width * 0.55), 0, fullCircle);
+    context.fill();
+  }
 }
 
 function quad(context, points) {
@@ -257,7 +277,7 @@ function ribbon(context, event, plan, time, age, anchors) {
   }
 }
 
-const painters = { ring, flash, glow, particles, trail, tracer, arc, bolt, rain, veil, flame,
+const painters = { ring, flash, glow, particles, trail, tracer, arc, bolt, beam, rain, veil, flame,
   light: (context, { size, color, bloom }) => light(context, color, size, Math.min(1, (bloom ?? 90) / 100)) };
 
 function visibleCel(asset, event, age, poseFrame) {
@@ -505,7 +525,9 @@ export function drawCueEffects(canvas, plan, milliseconds, {
       : sprite || (event.visual === 'particles' && event.endOpacity !== undefined) ? event.opacity : event.opacity * (1 - t) ** 0.8;
     if (event.visual === 'flash') context.globalAlpha *= flashStrength;
     if (sprite) drawSprite(context, sprite, adjusted, frame);
-    else paint(context, adjusted, t, plan, particlePoints, blurCap);
+    else paint(context, event.visual === 'beam'
+      ? { ...adjusted, x: event.x + offsetX, y: event.y + offsetY, beam: beamAt(plan, event, motionTime, anchors) }
+      : adjusted, t, plan, particlePoints, blurCap);
     context.restore();
   }
   if (showZones) for (const { role, x, y, radius } of motionZonesAt(plan, motionTime, anchors)) {

@@ -35,6 +35,7 @@ export const examples = {
   parameter_lab: { title: '팔레트와 파라미터 실험실', description: '벡터·색상 세트·커브를 공유하고, 하나의 강도로 빛과 파편 크기를 바꿉니다.', scene: 'range', poster: 638 },
   component_lab: { title: '중첩 구성요소 실험실', description: '착탄·잔불·공명음을 연결하고, 파라미터와 프리셋을 따로 겹쳐 봅니다.', scene: 'range', poster: 960 },
   flight_response_lab: { title: '유도·도탄 실험실', description: '속도 곡선, 가속 구역, 재질별 반사와 분열탄의 개별 착탄을 비교합니다.', scene: 'range', poster: 646 },
+  fieldcraft_lab: { title: '광역·광선 실험실', description: '안전 구역, 광선 차단, 이동 전선, 재질별 타일 반응과 예고·잔류 시간을 비교합니다.', scene: 'mine', poster: 1020 },
   relay_intercept: { title: '중계소 펄스 전환', description: '드론이 착지해 에너지 펄스를 반사하면 중계 장치 네 곳에 차례로 신호가 켜집니다.', scene: 'relay', poster: 1775, material: 'metal' },
   inspection_cycle: { title: '점검 드론', description: '이벤트와 속도 조건에 따라 대기·접근·스캔 모션을 전환합니다.', scene: 'relay', poster: 890 },
   recovery_drill: { title: '드론 복구 훈련', description: '방어, 반동, 전력 손실, 전송 성공에 서로 다른 모션·빛·소리를 연결합니다.', scene: 'relay', poster: 732 },
@@ -62,7 +63,9 @@ const relayNodes = [
 export function sampleScene(effect, origin, inputs = {}) {
   const scene = examples[effect.name]?.scene ?? 'terrain';
   const intercept = effect.name === 'relay_intercept';
-  const entities = intercept ? relayNodes : effect.name === 'range_patterns' ? [127, 177, 222].map((x, i) => ({ id: `receiver-${i}`, x, y: 103 }))
+  const fields = effect.name === 'fieldcraft_lab';
+  const entities = intercept ? relayNodes : fields ? mineTiles.filter(({ row, col }) => row % 2 && col % 3 === 1)
+    : effect.name === 'range_patterns' ? [127, 177, 222].map((x, i) => ({ id: `receiver-${i}`, x, y: 103 }))
     : scene === 'crowd' ? Array.from({ length: 34 }, (_, index) => ({
     id: `drone-${index}`, x: 25 + index * 73 % 308, y: 67 + index * 31 % 99,
   })) : [4, 9, 17, 23, 27].map((index) => ({
@@ -83,6 +86,13 @@ export function sampleScene(effect, origin, inputs = {}) {
     scene, width: 360, height: 200, entities,
     impact,
     ...(flightContacts && { flightContacts }),
+    ...(fields && {
+      anchors: { focus: { x: 183, y: 101 }, center: { x: 189, y: 102 }, frontpoint: { x: 47, y: 111 } },
+      beamObstacles: [{ x: 177, y: 113, width: 14, height: 12 }, { x: 175, y: 70, width: 17, height: 8 }],
+      effectAreas: { arena: [{ x: 31, y: 35, width: 294, height: 136 }], safe: [{ x: 168, y: 83, width: 42, height: 40 }] },
+      tileResponses: { dirt: { delay: 40, color: '#FFB383', gain: 0.78 }, stone: { color: '#A7C1F8' },
+        glass: { delay: 17, color: '#A4F5F3', gain: 1.3 }, water: { delay: 68, color: '#719AF9', life: 1.2 } },
+    }),
     ...(effect.name === 'flight_response_lab' && {
       flightTargets: [{ at: 420, point: { x: 212, y: 67 } }, { at: 645, point: { x: 270, y: 109 } }],
       flightRegions: [{ x: 84, y: 42, width: 54, height: 125, force: { x: 8, y: -74 } }],

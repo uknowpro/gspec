@@ -1,0 +1,37 @@
+gspec 1
+effect fieldcraft_lab {
+  timeline length=2350ms seed=97 visualLimit=325
+  input name=sweep default=44 min=-90 max=90 unit=deg label="Breath sweep"
+  input name=inner default=21 min=8 max=45 unit=px label="Safe radius"
+  input name=beam_response type=choice default=blocked choices=blocked,pass
+  input name=order type=choice default=nearest choices=nearest,farthest,sequence
+  preset name=obstructed inputs=beam_response:blocked,order:nearest
+  preset name=surge inputs=beam_response:pass,order:farthest,sweep:81
+  marker name=initial at=170ms
+  field name=resonance sync=@initial warning=340ms activeFor=830ms linger=595ms
+  motion name=emitter target=attached anchor=focus color=#9EC0FF size=10px
+  pose motion=emitter at=0ms y=44px
+  pose motion=emitter at=580ms y=27px
+  pose motion=emitter at=1260ms y=-29px
+  pose motion=emitter at=1790ms y=-40px
+  joint name=socket motion=emitter
+  cue name=warning at=0ms field=resonance fieldPhase=warning target=annulus anchor=center
+    spread=59px innerRadius=$inner areaInclude=arena areaExclude=safe count=33 emission=pulse burstSize=5 every=45ms
+    visual=ring color=#FFD596 opacity=68% size=9px lifetime=290ms
+  cue name=beam at=0ms field=resonance visual=beam beamFrom=focus beamTo=socket beamMode=$beam_response
+    beamRange=160px thickness=4px color=#79BFFF coreColor=#E6F7FF lifetime=700ms opacity=90%
+  cue name=wide at=60ms field=resonance target=front anchor=frontpoint direction=3deg spread=242px areaWidth=88px
+    areaInclude=arena areaExclude=safe frontSpeed=380px/s count=94 visual=glow
+    color=#8AB3FF size=18px lifetime=240ms opacity=74%
+  cue name=chain at=100ms field=resonance target=chain anchor=center spread=153px chainRange=78px chainRule=$order
+    count=9 every=52ms visual=bolt audio=lightning color=#ADE8FF size=9px lifetime=220ms gain=22%
+  cue name=breath at=175ms field=resonance target=attached anchor=frontpoint visual=flame audio=fire
+    direction=-21deg breathSweep=$sweep sweepMode=return flameLength=155px flameWidth=17px
+    color=#E36C8D coreColor=#FFF5BD lifetime=620ms opacity=77% gain=35%
+  cue name=wave_a at=32ms field=resonance target=propagate spread=172px waveGroup=resonance mergeWindow=94ms tileResponse=true
+    count=42 every=35ms visual=ring audio=bell color=#9BE3F1 lifetime=320ms size=13px opacity=66% gain=13%
+  cue name=wave_b at=72ms field=resonance target=propagate spread=172px waveGroup=resonance mergeWindow=94ms tileResponse=true
+    count=42 every=35ms visual=ring audio=bell color=#9BE3F1 lifetime=320ms size=13px opacity=66% gain=13%
+  cue name=linger at=0ms field=resonance fieldPhase=linger target=annulus anchor=center spread=83px innerRadius=$inner
+    areaExclude=safe count=56 every=7ms visual=particles color=#AFDDFF amount=3 size=4px lifetime=350ms opacity=60%
+}
