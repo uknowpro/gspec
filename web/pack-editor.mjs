@@ -24,9 +24,10 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
 
   function paint(time = seek.valueAsNumber) {
     if (!preview) return;
-    paintPackPreview(canvas, preview, time, previewSprites, layer);
+    paintPackPreview(canvas, preview, time, previewSprites, layer, { tile: get('tile').checked, channel: get('channel').value });
     const image = preview.image?.metadata;
-    get('time').value = image ? image.width + ' × ' + image.height + ' px' : Math.round(time) + ' / ' + preview.duration + ' ms';
+    const progress = preview.duration ? Math.round(time) + ' / ' + preview.duration + ' ms' : '';
+    get('time').value = [image && image.width + ' × ' + image.height + ' px', progress].filter(Boolean).join(' · ');
   }
 
   function stop() {
@@ -84,6 +85,9 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     get('export').disabled = true;
     get('bundle').disabled = true;
     get('compare').hidden = true;
+    get('tile-field').hidden = get('channel-field').hidden = true;
+    get('tile').checked = false;
+    get('channel').value = '';
     if (!name) {
       status.value = '자산을 선택하세요.';
       return;
@@ -111,7 +115,10 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       previewSettings = settings;
       seek.max = preview.duration;
       seek.value = 0;
-      get('play').disabled = seek.disabled = Boolean(preview.image);
+      get('play').disabled = seek.disabled = !preview.duration;
+      const image = preview.image?.metadata;
+      get('tile-field').hidden = !(image?.repeatX || image?.repeatY);
+      get('channel-field').hidden = !image?.channels;
       get('export').disabled = !exportSelection;
       get('bundle').disabled = !exportSelection;
       const table = get('markers');
@@ -197,17 +204,19 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
   get('export').addEventListener('click', () => save(selected()));
   get('bundle').addEventListener('click', () => save({ type: 'bundle' }));
   seek.addEventListener('input', () => { stop(); paint(); });
+  get('tile').addEventListener('change', () => paint());
+  get('channel').addEventListener('change', () => paint());
   get('play').addEventListener('click', async () => {
     if (playing) { stop(); return; }
-    if (!preview || preview.image) return;
+    if (!preview?.duration) return;
     const current = generation;
     let from = seek.valueAsNumber;
     if (from >= preview.duration) from = 0;
     playing = true;
     get('play').textContent = '정지';
     try {
-      const mix = preview.mix(rate);
-      if (mix.left.length) {
+      const mix = preview.mix?.(rate);
+      if (mix?.left.length) {
         audioContext ??= new AudioContext();
         await audioContext.resume();
         if (current !== generation || !playing) return;

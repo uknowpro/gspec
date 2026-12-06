@@ -80,7 +80,7 @@ const builtInComponents = [
   ['part_lightning_arc', '전격과 저음 울림', 'sound impact lightning 효과음'],
 ];
 const sampleGroups = {
-  pack: ['멀티 자산', ['ember_breath_kit', 'thunder_kit', 'palette_foundry']],
+  pack: ['멀티 자산', ['ember_breath_kit', 'thunder_kit', 'palette_foundry', 'prism_reef']],
   impact: ['충돌', ['ground_impact', 'projectile_lab', 'material_lab', 'counter_step', 'mine_resonance', 'load_test']],
   projectile: ['투사체', ['prism_repeater', 'flight_response_lab', 'guided_fireball', 'guided_fire_arrow', 'projectile_lab', 'range_patterns', 'shooter_ricochet']],
   breath: ['브레스', ['flame_breath_spell', 'ember_breath_kit', 'fieldcraft_lab']],
@@ -229,7 +229,7 @@ async function savePackExport(pack, selection, settings, loaded = {}, options = 
     const failure = results.find(({ status }) => status === 'rejected');
     if (failure) throw failure.reason;
     let renderer;
-    if (options.incremental) {
+    if (options.incremental || options.texture !== undefined) {
       const response = await fetch('/api/renderer');
       if (!response.ok) throw new Error('Could not identify the renderer.');
       renderer = await response.text();
@@ -2264,7 +2264,7 @@ if (batchMode) window.gspecExportJob = async (job) => {
       return await savePackExport(pack, selection, {
         scene: { width: 360, height: 200, origin: { x: 84, y: 122 }, impact: { x: 192, y: 105 }, ...job.scene },
         event: job.event, signals: job.signals, inputs: job.inputs, preset: job.preset,
-      }, {}, { width: job.width, height: job.height, fps: job.fps, wavFormat: job.wavFormat, stems: job.stems === true,
+      }, {}, { width: job.width, height: job.height, fps: job.fps, wavFormat: job.wavFormat, stems: job.stems === true, texture: job.texture,
         incremental: job.incremental === true, keepExisting: true });
     }
     const preset = job.preset === undefined ? undefined : namedPreset(effect, job.preset);

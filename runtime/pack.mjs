@@ -355,10 +355,12 @@ function parsePackTree(source, read, active, compiled) {
       const { body } = asset.block;
       const first = body.findIndex(({ text }) => headerPattern.test(text.trim()));
       const layers = first < 0 ? [] : namedBlocks(body.slice(first));
-      if (layers.some(({ type }) => type !== 'layer') || asset.kind === 'texture' && layers.length) throw new SpecError(asset.line, 'Only sprites accept layer blocks.');
+      const entry = asset.kind === 'texture' ? 'stop' : 'layer';
+      if (layers.some(({ type }) => type !== entry)) throw new SpecError(asset.line, 'Expected ' + entry + ' blocks in ' + asset.kind + '.');
       asset.image = readPackImage(asset.block, packSettings(first < 0 ? body : body.slice(0, first), packFields[asset.kind]),
-        layers.map((layer) => ({ ...layer, fields: packSettings(layer.body, packFields.layer) })), shared.inputs);
-      imageWork += asset.image.width * asset.image.height * (asset.image.layers?.length ?? 1);
+        layers.map((layer) => ({ ...layer, fields: packSettings(layer.body, packFields[entry]) })), shared.inputs, packTime);
+      const animation = asset.image.animation;
+      imageWork += asset.image.width * asset.image.height * (asset.image.layers?.length ?? (animation ? Math.ceil(animation.durationMs * animation.fps / 1000) : 1));
       if (imageWork > 16_000_000) throw new SpecError(asset.line, 'Generated images exceed the pack pixel budget.');
       delete asset.block;
       continue;
@@ -379,7 +381,20 @@ function parsePackTree(source, read, active, compiled) {
       throw error;
     }
   }
+  const checkedSources = new Set();
+  function checkTextureSources(asset, active) {
+    if (!asset || checkedSources.has(asset.name) || asset.imported || !asset.image?.sources) return;
+    if (active.includes(asset.name)) throw new SpecError(asset.line, 'Texture channels form a cycle: ' + [...active, asset.name].join(' → ') + '.');
+    for (const source of Object.values(asset.image.sources)) {
+      if (typeof source === 'number') continue;
+      const input = assets.get(source.name);
+      if (input?.kind !== 'texture') throw new SpecError(asset.line, 'Unknown channel texture: ' + source.name + '.');
+      checkTextureSources(input, [...active, asset.name]);
+    }
+    checkedSources.add(asset.name);
+  }
   for (const asset of assets.values()) {
+    checkTextureSources(asset, []);
     for (const { texture } of asset.imported ? [] : asset.image?.layers ?? []) {
       if (texture !== undefined && assets.get(texture)?.kind !== 'texture') throw new SpecError(asset.line, 'Unknown pack texture: ' + texture + '.');
     }
@@ -482,32 +497,49 @@ export function resolvePackAsset(pack, name, { preset, inputs, overrides } = {})
 
 export function packImageRenderer(pack, settings = {}) {
   const cache = new Map();
-  return function render(name) {
-    if (cache.has(name)) return cache.get(name);
+  const override = settings.texture;
+  if (override !== undefined && (!override || typeof override !== 'object' || Array.isArray(override) ||
+    !Object.hasOwn(override, 'asset') || pack.assets.get(override.asset)?.kind !== 'texture' ||
+    Object.keys(override).some((key) => !['asset', 'width', 'height', 'seed'].includes(key)) ||
+    ['width', 'height', 'seed'].some((key) => override[key] !== undefined && (!Number.isInteger(override[key]) ||
+      override[key] < (key === 'seed' ? 0 : 1) || override[key] > (key === 'seed' ? 4294967295 : 512))))) {
+    throw new RangeError('Texture overrides need an existing texture asset, optional 1–512 dimensions, or an unsigned 32-bit seed.');
+  }
+  return function render(name, time = 0) {
+    const remembered = cache.get(name);
+    if (remembered?.time === time) return remembered.result;
     const routed = pack.imageSources?.get(name);
     if (routed) {
       const { values } = sharedInputs(pack, settings.preset, settings.inputs, 1);
-      const result = packImageRenderer(routed.pack, { inputs: applicableInputs(values, routed.pack.inputs) })(routed.name);
-      cache.set(name, result);
+      const result = packImageRenderer(routed.pack, { inputs: applicableInputs(values, routed.pack.inputs) })(routed.name, time);
+      cache.set(name, { time, result });
       return result;
     }
     const { asset, inputs } = resolvePackAsset(pack, name, settings);
     if (!asset.image) throw new RangeError('Choose a texture or sprite asset.');
     if (asset.imported) {
       const linked = asset.imported;
-      const exported = packImageRenderer(linked.pack, { inputs: applicableInputs(inputs, linked.pack.inputs), overrides: { [linked.name]: { inputs } } })(linked.name);
+      const texture = override?.asset === name ? { ...override, asset: linked.name } : undefined;
+      const exported = packImageRenderer(linked.pack, { inputs: applicableInputs(inputs, linked.pack.inputs), overrides: { [linked.name]: { inputs } }, texture })(linked.name, time);
       const result = { ...exported, metadata: { ...exported.metadata, name } };
-      cache.set(name, result);
+      cache.set(name, { time, result });
       return result;
     }
     const lookup = resolveParameters({ inputs: pack.inputs }, inputs);
     const colors = asset.palette ? lookup(name).value : undefined;
-    const image = colors ? { ...asset.image, width: Object.keys(colors).length, colors } : asset.image;
-    const data = rasterizePackImage(image, lookup, render);
+    const image = colors ? { ...asset.image, width: Object.keys(colors).length, colors } : { ...asset.image };
+    if (override?.asset === name) for (const key of ['width', 'height', 'seed']) if (override[key] !== undefined) image[key] = override[key];
+    if (image.animation && image.width * image.height * Math.ceil(image.animation.durationMs * image.animation.fps / 1000) > 16_000_000) {
+      throw new RangeError('Animated texture exceeds the image pixel budget.');
+    }
+    const data = rasterizePackImage(image, lookup, (texture) => render(texture, time), time);
     const { width, height, pivot, border } = image;
     const result = { ...data, metadata: { version: 1, name, kind: asset.kind, width, height, ...(pivot && { pivot, border }),
-      ...(colors && { swatches: Object.entries(colors).map(([name, color]) => ({ name, color })) }) } };
-    cache.set(name, result);
+      ...(colors && { swatches: Object.entries(colors).map(([name, color]) => ({ name, color })) }),
+      ...(image.mode && { mode: image.mode, repeatX: image.repeatX, repeatY: image.repeatY }),
+      ...(['noise', 'cells'].includes(image.mode) && { seed: image.seed }),
+      ...(image.animation && { animation: image.animation }), ...(image.sources && { channels: image.sources }) } };
+    cache.set(name, { time, result });
     return result;
   };
 }
@@ -531,6 +563,8 @@ export function renamePackAsset(source, before, after) {
         (match, prefix, name, suffix) => name === before ? prefix + after + suffix : match);
       if (block.type === 'sprite') lines[number - 1] = lines[number - 1].replace(/^(\s*texture\s*=\s*)("?)([a-z][\w-]*)\2(\s*(?:(?:\/\/|#).*)?)$/i,
         (match, prefix, quote, name, tail) => name === before ? prefix + quote + after + quote + tail : match);
+      if (block.type === 'texture') lines[number - 1] = lines[number - 1].replace(/^(\s*[rgba]\s*=\s*"?)([a-z][\w-]*)(\.[rgba](?="|\s|$))/i,
+        (match, prefix, name, suffix) => name === before ? prefix + after + suffix : match);
       if (target.type === 'palette' || target.type === 'asset') {
         lines[number - 1] = lines[number - 1]
           .replace(/(\$|\binput\.)([a-z][\w-]*)(?=\.[a-z][\w-]*)/gi,

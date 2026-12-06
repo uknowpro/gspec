@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { inflateSync } from 'node:zlib';
 import { compileDocument, isPack, packAsset, packDependencies, packImageRenderer, parsePack, renamePackAsset, renamePackImports, resolvePackAsset } from '../runtime/pack.mjs';
 import { formatPackSource, packFieldHint, packVersionPreview } from '../runtime/pack-authoring.mjs';
 import { planTimeline, valueAt } from '../runtime/timeline.mjs';
@@ -8,6 +9,7 @@ import { planPackSequence } from '../runtime/pack-runtime.mjs';
 import { choosePackSound, mixPackSequence, sequenceAudioPlan } from '../runtime/pack-audio.mjs';
 import { serializeRuntimePack } from '../runtime/pack-payload.mjs';
 import { planEngineEvent, planEngineJSON } from '../runtime/engine-plan.mjs';
+import { rgbaPNG } from '../web/export-assets.mjs';
 
 const sample = await readFile(new URL('../examples/thunder_kit.gspec', import.meta.url), 'utf8');
 const residue = await readFile(new URL('../examples/part_tail_embers.gspec', import.meta.url), 'utf8');
@@ -254,4 +256,51 @@ test('a shared palette exports ordered swatches, drives exact remaps, and themes
   const note = resolvePackAsset(pack, 'note', { preset: 'moonlight' });
   assert.deepEqual(note.overridesApplied.volume, { base: 46, value: 25, source: 'asset preset' });
   assert.throws(() => packImageRenderer(pack, { inputs: { theme: { ember: '#FFFFFF' } } })('emblem'), /Palette is missing core/);
+});
+
+test('procedural textures support repeat axes, seed and size overrides, and periodic frames', async () => {
+  const source = await readFile(new URL('../examples/prism_reef.gspec', import.meta.url), 'utf8');
+  const pack = parsePack(source);
+  const render = packImageRenderer(pack);
+  const origin = render('caustics');
+  const middle = render('caustics', 773);
+  assert.notDeepEqual(middle.pixels, origin.pixels);
+  assert.deepEqual(render('caustics', 2000).pixels, origin.pixels);
+  const checkEdges = (image) => {
+    const { width, height, pixels } = image;
+    for (let y = 0; y < height; y++) {
+      const start = y * width * 4;
+      assert.deepEqual(pixels.slice(start, start + 4), pixels.slice(start + width * 4 - 4, start + width * 4));
+    }
+  };
+  checkEdges(origin);
+  checkEdges(middle);
+  const override = { texture: { asset: 'caustics', width: 32, height: 18, seed: 0 } };
+  const changed = packImageRenderer(pack, override)('caustics');
+  assert.deepEqual([changed.width, changed.height], [32, 18]);
+  assert.deepEqual(packImageRenderer(pack, override)('caustics').pixels, changed.pixels);
+  assert.notDeepEqual(packImageRenderer(pack, { texture: { ...override.texture, seed: 53 } })('caustics').pixels, changed.pixels);
+  assert.throws(() => packImageRenderer(pack, { texture: { asset: 'caustics', width: 0 } }), /Texture overrides/);
+  const orb = render('orb');
+  assert.notDeepEqual(render('orb', 450).pixels, orb.pixels);
+  assert.deepEqual(render('orb', 1800).pixels, orb.pixels);
+  assert.throws(() => parsePack(source.replace('scrollX = 1', 'scrollX = 0.5')), /whole cycles/);
+  const packed = render('reef_data');
+  assert.deepEqual([...packed.pixels.slice(0, 4)], [origin.pixels[0], origin.pixels[2], orb.pixels[0], 255]);
+  const renamed = renamePackAsset(source, 'caustics', 'floodlight');
+  assert.deepEqual(packImageRenderer(parsePack(renamed))('reef_data').pixels, packed.pixels);
+  assert.throws(() => parsePack(source.replace('caustics.r', 'reef_data.b')), /channels form a cycle/);
+});
+
+test('pattern modes generate distinct texels and packed PNG keeps hidden color data', async () => {
+  const source = (body) => 'texture "pattern" {\n  width = 19\n  height = 23\n' + body + '\n}';
+  const samples = ['stripes', 'checker', 'dots', 'grid', 'ripples'].map((mode) =>
+    packImageRenderer(parsePack(source('  mode = ' + mode)))('pattern').pixels.join(','));
+  assert.equal(new Set(samples).size, samples.length);
+  const nonRepeat = packImageRenderer(parsePack(source('  mode = noise\n  repeatX = false')))('pattern');
+  assert.notDeepEqual(nonRepeat.pixels.slice(0, 4), nonRepeat.pixels.slice(72, 76));
+  const png = await rgbaPNG(2, 1, Uint8Array.of(255, 14, 9, 0, 7, 58, 201, 1));
+  const view = new DataView(png.buffer);
+  const idatLength = view.getUint32(33);
+  assert.deepEqual([...inflateSync(png.slice(41, 41 + idatLength))], [0, 255, 14, 9, 0, 7, 58, 201, 1]);
 });

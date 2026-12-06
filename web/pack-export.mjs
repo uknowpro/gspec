@@ -53,7 +53,7 @@ async function mediaIndex(assets, { sprites, audio, masks }, scene, imageFiles) 
 }
 
 export async function preparePackExport(pack, selection, settings, resources, options = {}) {
-  const { width = 360, height = 200, fps = 30, wavFormat = 'pcm16', stems = false, incremental = false } = options;
+  const { width = 360, height = 200, fps = 30, wavFormat = 'pcm16', stems = false, incremental = false, texture } = options;
   const name = pack.name + (selection.type === 'bundle' ? '--pack' : '--' + selection.name);
   const { scene } = settings;
   const group = selection.type === 'asset' ? [pack.assets.get(selection.name)] : [...pack.assets.values()];
@@ -61,7 +61,7 @@ export async function preparePackExport(pack, selection, settings, resources, op
   const timed = group.filter(({ effect }) => effect?.timeline);
   const staticAssets = selection.type === 'sequence' ? [] : group.filter(({ image }) => image);
   if (!timed.length && !staticAssets.length) throw new RangeError('Export a cue-based asset, texture, or sprite.');
-  const images = packBrowserImages(pack, settings);
+  const images = packBrowserImages(pack, { ...settings, texture });
   const imageFiles = new Map();
   const staticFiles = [];
   const staticInventory = [];
@@ -73,17 +73,37 @@ export async function preparePackExport(pack, selection, settings, resources, op
     const descriptor = prefix + asset.name + '.image.json';
     const png = prefix + file;
     imageFiles.set(asset.name, png);
+    const files = [png, descriptor];
+    const metadata = { ...image.metadata, file };
+    if (metadata.animation) {
+      const { fps, durationMs } = metadata.animation;
+      const { width, height } = metadata;
+      const layout = layoutFrames({ name: asset.name, width, height, fps, duration: durationMs / 1000, mode: 'atlas', texture: true, padding: 1 });
+      layout.playback = 'loop';
+      const folder = prefix + asset.name + '/';
+      const entries = await effectFiles(layout, (canvas, time) => {
+        const context = canvas.getContext('2d');
+        context.clearRect(0, 0, width, height);
+        context.drawImage(images.image(asset.name, time * 1000).canvas, 0, 0);
+      }, { channels: 'visual' });
+      for (const entry of entries) {
+        const name = folder + entry.name;
+        files.push(name);
+        staticFiles.push({ ...entry, name });
+      }
+      metadata.animation = { ...metadata.animation, frames: asset.name + '/' + asset.name + '.frames.json' };
+    }
     staticFiles.push({ name: png, bytes: await image.bytes() },
-      { name: descriptor, bytes: encoder.encode(JSON.stringify({ ...image.metadata, file }, null, 2)) });
-    staticInventory.push({ type: 'asset', name: asset.name, files: [png, descriptor] });
-    descriptors[asset.name] = { ...image.metadata, file: png, descriptor };
+      { name: descriptor, bytes: encoder.encode(JSON.stringify(metadata, null, 2)) });
+    staticInventory.push({ type: 'asset', name: asset.name, files });
+    descriptors[asset.name] = { ...metadata, file: png, descriptor };
   }
   resources = { ...resources, images, sprites: images.sprites(packMedia(timed).sprites, resources.sprites) };
   const media = await mediaIndex(timed, resources, scene, imageFiles);
   const payloads = new Map(timed.map((asset) => [asset.name, media.payload(asset)]));
   const scope = selection.type === 'asset' ? { ...pack, assets: new Map([[selection.name, group[0]]]), sequences: new Map(), pools: new Map() } : pack;
   const manifest = { ...serializeRuntimePack(scope, ({ name }) => payloads.get(name)), ...(staticAssets.length && { images: descriptors }) };
-  const fingerprint = incremental ? await buildFingerprint({ manifest, selection, settings, width, height, fps, wavFormat, stems,
+  const fingerprint = incremental || texture !== undefined ? await buildFingerprint({ manifest, selection, settings, width, height, fps, wavFormat, stems, texture,
     renderer: options.renderer }, [...media.files, ...staticFiles]) : undefined;
   const filename = name + (fingerprint ? '--' + fingerprint.slice(0, 20) : '') + '.zip';
   async function render() {

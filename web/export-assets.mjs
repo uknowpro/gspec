@@ -9,8 +9,9 @@ const maxPixels = 128_000_000;
 const encoder = new TextEncoder();
 
 export function layoutFrames({ name, width, height, fps, duration, mode, pivot, trim = false, frameTimesMs, measure = false,
-  padding = 0, alphaThreshold = 0, matte }) {
-  if (![width, height, fps].every(Number.isInteger) || width < 16 || height < 16 || width > 2048
+  padding = 0, alphaThreshold = 0, matte, texture = false }) {
+  const minSide = texture ? 1 : 16;
+  if (![width, height, fps].every(Number.isInteger) || width < minSide || height < minSide || width > 2048
     || height > 2048 || fps < 1 || fps > 120 || !Number.isFinite(duration) || duration <= 0) {
     throw new RangeError('해상도 16–2048, FPS 1–120, 양수인 재생 시간이 필요합니다.');
   }
@@ -177,6 +178,34 @@ export function asPNG(canvas) {
     if (blob) resolve(blob.arrayBuffer());
     else reject(new Error('PNG 파일을 생성할 수 없습니다.'));
   }, 'image/png'));
+}
+
+export async function rgbaPNG(width, height, pixels) {
+  const stride = width * 4;
+  const raw = new Uint8Array((stride + 1) * height);
+  for (let y = 0; y < height; y++) raw.set(pixels.subarray(y * stride, (y + 1) * stride), y * (stride + 1) + 1);
+  function chunk(name, bytes) {
+    const data = new Uint8Array(bytes.length + 12);
+    const view = new DataView(data.buffer);
+    view.setUint32(0, bytes.length);
+    data.set(encoder.encode(name), 4);
+    data.set(bytes, 8);
+    view.setUint32(data.length - 4, crc32(data.subarray(4, data.length - 4)));
+    return data;
+  }
+  const header = new DataView(new ArrayBuffer(13));
+  header.setUint32(0, width);
+  header.setUint32(4, height);
+  header.setUint8(8, 8);
+  header.setUint8(9, 6);
+  const compressed = new Uint8Array(await new Response(new Blob([raw]).stream()
+    .pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+  return new Uint8Array(await new Blob([
+    Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10),
+    chunk('IHDR', new Uint8Array(header.buffer)),
+    chunk('IDAT', compressed),
+    chunk('IEND', new Uint8Array()),
+  ]).arrayBuffer());
 }
 
 function recordMotionPoints(frame, plan) {

@@ -197,6 +197,10 @@ test('all bundled examples parse and the projectile and material previews select
     const effect = compileDocument(read(`examples/${name}.gspec`), read);
     if (effect.kind === 'pack') {
       const [sequence] = effect.sequences.values();
+      if (!sequence) {
+        assert.ok([...effect.assets.values()].some(({ image }) => image), name);
+        continue;
+      }
       const preview = planPackSequence(effect, sequence.name, { scene: sampleScene(effect, 15) });
       assert.ok(preview.instances.some(({ asset }) => asset === sequence.plays[0].asset), name);
       continue;

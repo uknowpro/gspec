@@ -7,7 +7,7 @@ A `pack "name"` document defines several separately playable assets in one file.
 | `effect "strike"` | An inline effect with the same commands as a standalone effect file. |
 | `sound "thunder"` | An inline audio timeline that can be used independently from an effect. |
 | `asset "residue"` | A project-relative link to a standalone `.gspec`. Set `path` and optionally `kind = "sound"`. |
-| `texture "glow"` | A standalone RGBA image generated from a linear or radial gradient or seeded, seamless noise. |
+| `texture "glow"` | An RGBA gradient, procedural pattern, looping flipbook, or packed data texture. |
 | `sprite "icon"` | A standalone image composed of rectangles, ellipses, and polygons. Includes a pixel pivot and optional nine-slice borders. |
 
 Use distinct asset names inside a pack. Each asset retains its own local cues and duration. The shared runtime can resolve an asset through `compileDocument` and `packAsset` in [pack.mjs](../runtime/pack.mjs).
@@ -36,7 +36,13 @@ The pack editor reports the local reference line and related source locations fo
 
 ## Generated images
 
-See [Ember Breath Kit](../examples/ember_breath_kit.gspec) for a texture, icon, cast-gauge skin, and synchronized visual and sound effect in the same file. Switch to `blue_ember` to change the shared palette. A texture sets `width`, `height`, and `mode` (`linear`, `radial`, or `noise`). Set `from` and `to` to hex colors, shared color inputs, or named palette entries such as `$palette.ember`. Noise accepts `seed` and `cells`. The maximum image size is 512 × 512.
+See [Ember Breath Kit](../examples/ember_breath_kit.gspec) for a texture, icon, cast-gauge skin, and synchronized visual and sound effect in the same file. Switch to `blue_ember` to change the shared palette.
+
+A texture sets `width` and `height` from 1 to 512. Choose a gradient (`linear`, `radial`, `angular`), seeded noise (`noise`, `cells`), or a pattern (`stripes`, `checker`, `dots`, `grid`, `ripples`). Set `from` and `to` or add 2–16 named `stop` blocks with percentage `at` and `color`. Colors accept hex, shared inputs, and palette entries. `angle` is in degrees. `cells` controls frequency, `detail` controls octaves, and noise modes accept `seed`, percentage `roughness`, and percentage `warp`. `thickness` sizes stripes, dots, and grids. Toggle `repeatX` and `repeatY` independently and use the tiled preview to inspect joins.
+
+Set `loop = 2s`, optional `fps`, and whole cycles in `scrollX`, `scrollY`, or `turns`. Enable repeat on each scrolling axis. Rotation preserves the loop period, and rotating a tiled pattern can change its spatial seams. The image sidecar names a loop atlas and `.frames.json` relative to itself. The base PNG and sprite references use frame zero.
+
+Use `mode = channels` with `r`, `g`, `b`, or `a` set to a texture channel such as `caustics.r` or a constant `0` or `1`. The inspector previews channels individually, including values hidden by alpha. Packed PNGs preserve straight RGBA and Unity imports them as linear data. [Prism Reef](../examples/prism_reef.gspec) demonstrates scrolling, rotation, and packing.
 
 A sprite defines named `layer` blocks in back-to-front order. Set `shape` to `rect`, `ellipse`, or `polygon`. Rectangles and ellipses take `x`, `y`, `width`, and `height`; rectangles also take `radius`. A polygon takes `points` as quoted `"x,y x,y ..."` pairs. Each layer takes `fill` and may sample a pack `texture`. Set `pivot` as `"x,y"` from the top left and `border` as `"left,top,right,bottom"`. Borders mark a nine-slice skin. Use `sprite=pack-sprites/glow.sprite.json` inside a pack cue to display an authored `glow` image or use the same path on a mask cue to sample it.
 
@@ -76,6 +82,6 @@ Open a pack through the project browser or the Thunder Kit example. Filter the a
 
 Use **Export selection** for one asset or sequence, or **Export pack** for the cue-based assets and sequences together. A full bundle contains `assets/`, `sequences/`, and a `.pack.json` inventory. Identical source textures and WAVs share one entry under `media/`. Rendered frames and mixes remain separate outputs. Run `gspec verify archive.zip` to check the inventory, files, and timing metadata.
 
-A batch job selects `asset: "thunder"`, `sequence: "storm"`, or `bundle: true`. It also accepts `signals`, `scene`, shared `inputs`, a pack `preset`, `wavFormat`, `stems`, and `incremental`.
+A batch job selects `asset: "thunder"`, `sequence: "storm"`, or `bundle: true`. It also accepts `signals`, `scene`, shared `inputs`, a pack `preset`, `wavFormat`, `stems`, and `incremental`. Set `"texture":{"asset":"caustics","width":96,"height":64,"seed":42}` to override an existing texture's dimensions or noise seed for this job. Texture overrides use fingerprinted output names so variants can coexist.
 
 Pass the exported `.pack.json` to the Godot or Unity live adapter with `{"asset":"thunder"}` or `{"sequence":"storm","signals":[...]}` as its options. Returned events carry the asset and step names and markers use `step.marker` names. Pass the returned `soundHistory` back on later calls to preserve take selection history across plays. Native hosts use the same JSON planner as the web adapters.

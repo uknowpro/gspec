@@ -3,7 +3,8 @@ import { sourceRows } from './spec-structure.mjs';
 
 export const packFields = Object.freeze({
   asset: ['path', 'kind', 'source'],
-  texture: ['width', 'height', 'mode', 'from', 'to', 'seed', 'cells'],
+  texture: ['width', 'height', 'mode', 'from', 'to', 'seed', 'cells', 'angle', 'detail', 'roughness', 'warp', 'thickness', 'repeatX', 'repeatY', 'loop', 'fps', 'scrollX', 'scrollY', 'turns', 'r', 'g', 'b', 'a'],
+  stop: ['at', 'color'],
   sprite: ['width', 'height', 'pivot', 'border'],
   layer: ['shape', 'x', 'y', 'width', 'height', 'radius', 'fill', 'texture', 'points', 'mapFrom', 'mapTo'],
   palette: ['colors', 'base'],

@@ -1,7 +1,7 @@
-import { seededRandom } from './random.mjs';
 import { SpecError } from './spec.mjs';
 import { reference } from './parameters.mjs';
 import { paletteRemap } from './pack-palettes.mjs';
+import { drawTexture, textureOptions } from './pack-textures.mjs';
 
 export const imageAssetKinds = new Set(['texture', 'sprite', 'palette']);
 export const generatedSpriteName = (path) => /^pack-sprites\/((?:[a-z][\w-]*\/)*[a-z][\w-]{0,63})\.sprite\.json$/i.exec(path ?? '')?.[1];
@@ -26,19 +26,12 @@ function tuple(value, length, label, line) {
   return fields.map((field) => integer(field.trim(), 0, 512, label, line));
 }
 
-export function readPackImage(block, fields, layers, inputs) {
+export function readPackImage(block, fields, layers, inputs, time) {
   const { type, line } = block;
   const width = integer(fields.width, 1, 512, 'Width', line);
   const height = integer(fields.height, 1, 512, 'Height', line);
   if (type === 'texture') {
-    const mode = fields.mode ?? 'radial';
-    if (!['linear', 'radial', 'noise'].includes(mode)) throw new SpecError(line, 'Texture mode must be linear, radial, or noise.');
-    if (mode !== 'noise' && (fields.seed !== undefined || fields.cells !== undefined)) throw new SpecError(line, 'Seed and cells apply to noise textures.');
-    const from = color(fields.from ?? '#FFFFFF', inputs, line);
-    const to = color(fields.to ?? '#FFFFFF00', inputs, line);
-    const seed = integer(fields.seed ?? '1', 0, 4294967295, 'Seed', line);
-    const cells = integer(fields.cells ?? '6', 2, 32, 'Noise cells', line);
-    return { width, height, mode, from, to, seed, cells };
+    return { width, height, ...textureOptions(fields, layers, line, integer, (value, row) => color(value, inputs, row), time) };
   }
   const [x, y] = fields.pivot ? tuple(fields.pivot, 2, 'Pivot', line) : [width / 2, height / 2];
   if (x > width || y > height) throw new SpecError(line, 'Pivot must be inside the sprite.');
@@ -86,34 +79,6 @@ function rgba(value, lookup) {
   return [1, 3, 5, 7].map((index) => index === 7 && hex.length === 7 ? 255 : Number.parseInt(hex.slice(index, index + 2), 16));
 }
 
-const blend = (a, b, t) => a + (b - a) * t;
-const smooth = (t) => t * t * (3 - 2 * t);
-
-function noiseSampler(cells, seed) {
-  const random = seededRandom(seed);
-  const grid = Array.from({ length: cells * cells }, random);
-  const at = (x, y) => grid[y % cells * cells + x % cells];
-  return (u, v) => {
-    const sx = u * cells, sy = v * cells;
-    const x = Math.floor(sx), y = Math.floor(sy);
-    const fx = smooth(sx - x), fy = smooth(sy - y);
-    return blend(blend(at(x, y), at(x + 1, y), fx), blend(at(x, y + 1), at(x + 1, y + 1), fx), fy);
-  };
-}
-
-function rasterTexture(image, inputs, pixels) {
-  const { width, height, mode, cells, seed } = image;
-  const from = rgba(image.from, inputs), to = rgba(image.to, inputs);
-  const noise = mode === 'noise' ? noiseSampler(cells, seed) : null;
-  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-    const u = width > 1 ? x / (width - 1) : 0.5;
-    const v = height > 1 ? y / (height - 1) : 0.5;
-    const ratio = noise ? noise(u, v) : mode === 'linear' ? v : Math.min(1, Math.hypot(2 * u - 1, 2 * v - 1));
-    const index = (y * width + x) * 4;
-    for (let channel = 0; channel < 4; channel++) pixels[index + channel] = blend(from[channel], to[channel], ratio);
-  }
-}
-
 function inside(layer, x, y) {
   const w = layer.width, h = layer.height;
   if (layer.shape === 'ellipse') return ((x - layer.x) / w * 2 - 1) ** 2 + ((y - layer.y) / h * 2 - 1) ** 2 <= 1;
@@ -157,11 +122,11 @@ function rasterSprite(image, inputs, pixels, readTexture) {
   }
 }
 
-export function rasterizePackImage(image, inputs, readTexture) {
+export function rasterizePackImage(image, inputs, readTexture, time = 0) {
   const { width, height } = image;
   const pixels = new Uint8ClampedArray(width * height * 4);
   if (image.colors) Object.values(image.colors).forEach((value, slot) => pixels.set(rgba(value, inputs), slot * 4));
   else if (image.layers) rasterSprite(image, inputs, pixels, readTexture);
-  else rasterTexture(image, inputs, pixels);
+  else drawTexture(image, pixels, (value) => rgba(value, inputs), readTexture, time);
   return { width, height, pixels };
 }

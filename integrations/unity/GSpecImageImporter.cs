@@ -8,7 +8,8 @@ public static class GSpecImageImporter
     [Serializable] private class Manifest
     {
         public int version, width, height;
-        public string kind, file;
+        public string kind, file, mode;
+        public bool repeatX, repeatY;
         public Pivot pivot;
         public Border border;
     }
@@ -59,6 +60,9 @@ public static class GSpecImageImporter
         importer.filterMode = descriptor.kind == "texture" ? FilterMode.Bilinear : FilterMode.Point;
         importer.npotScale = TextureImporterNPOTScale.None;
         importer.textureCompression = TextureImporterCompression.Uncompressed;
+        importer.wrapModeU = descriptor.repeatX ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
+        importer.wrapModeV = descriptor.repeatY ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
+        importer.sRGBTexture = descriptor.mode != "channels";
         importer.alphaIsTransparency = isSprite;
         if (isSprite)
         {

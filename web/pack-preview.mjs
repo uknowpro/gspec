@@ -16,7 +16,15 @@ export function buildPackPreview(pack, selection, settings, { scene, sprites, au
       mix: (rate, options) => mixPackSequence(sequence, rate, audio, options) };
   }
   const { asset, inputs, variant, overridesApplied } = resolvePackAsset(pack, selection.name, settings);
-  if (asset.image) return { image: images.image(asset.name), markers: [], duration: 0, overridesApplied };
+  if (asset.image) {
+    const image = images.image(asset.name);
+    const animation = image.metadata.animation;
+    return { image, markers: [], duration: animation?.durationMs ?? 0, overridesApplied,
+      ...(animation && { frame(time) {
+        const frame = Math.floor((time % animation.durationMs) * animation.fps / 1000);
+        return images.image(asset.name, frame * 1000 / animation.fps);
+      } }) };
+  }
   if (!asset.effect.timeline) throw new RangeError('Open this legacy effect in the standalone preview.');
   const payload = makePayload(asset);
   const plan = planRuntime(payload, { scene, inputs, variant, event: settings.event });
@@ -24,15 +32,32 @@ export function buildPackPreview(pack, selection, settings, { scene, sprites, au
     mix: (rate, options) => mixTimelineChannels(plan, rate, audio, options) };
 }
 
-export function paintPackPreview(canvas, preview, time, sprites, layer) {
+export function paintPackPreview(canvas, preview, time, sprites, layer, view = {}) {
   if (preview.image) {
     const context = canvas.getContext('2d');
-    const source = preview.image.canvas;
-    const scale = Math.min(canvas.width / source.width, canvas.height / source.height);
+    const { canvas: imageCanvas, pixels, metadata } = preview.frame?.(time) ?? preview.image;
+    let source = imageCanvas;
+    if (view.channel != null && view.channel !== '') {
+      source = layer;
+      source.width = imageCanvas.width;
+      source.height = imageCanvas.height;
+      const isolated = new ImageData(source.width, source.height);
+      for (let i = 0; i < pixels.length; i += 4) {
+        const value = pixels[i + Number(view.channel)];
+        isolated.data.set([value, value, value, 255], i);
+      }
+      source.getContext('2d').putImageData(isolated, 0, 0);
+    }
+    const columns = view.tile && metadata.repeatX ? 2 : 1;
+    const rows = view.tile && metadata.repeatY ? 2 : 1;
+    const scale = Math.min(canvas.width / (source.width * columns), canvas.height / (source.height * rows));
     const width = Math.max(1, Math.floor(source.width * scale)), height = Math.max(1, Math.floor(source.height * scale));
+    const left = Math.floor((canvas.width - width * columns) / 2), top = Math.floor((canvas.height - height * rows) / 2);
     context.clearRect(0, 0, canvas.width, canvas.height);
     context.imageSmoothingEnabled = false;
-    context.drawImage(source, Math.floor((canvas.width - width) / 2), Math.floor((canvas.height - height) / 2), width, height);
+    for (let row = 0; row < rows; row++) for (let column = 0; column < columns; column++) {
+      context.drawImage(source, left + column * width, top + row * height, width, height);
+    }
     return;
   }
   if (preview.plan) return drawCueEffects(canvas, preview.plan, time, { transparent: true, sprites, shake: false });

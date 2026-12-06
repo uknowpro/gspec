@@ -1,20 +1,21 @@
 import { generatedSpriteName } from '../runtime/pack-images.mjs';
 import { packImageRenderer } from '../runtime/pack.mjs';
 import { normalizeSprite } from '../runtime/sprites.mjs';
-import { asPNG } from './export-assets.mjs';
+import { asPNG, rgbaPNG } from './export-assets.mjs';
 
 export function packBrowserImages(pack, settings) {
   const render = packImageRenderer(pack, settings);
   const images = new Map();
-  function image(name) {
-    if (!images.has(name)) {
-      const { width, height, pixels, metadata } = render(name);
+  function image(name, time = 0) {
+    if (images.get(name)?.time !== time) {
+      const { width, height, pixels, metadata } = render(name, time);
       const canvas = document.createElement('canvas');
       canvas.width = width;
       canvas.height = height;
       canvas.getContext('2d').putImageData(new ImageData(pixels, width, height), 0, 0);
       let png;
-      images.set(name, { canvas, metadata, bytes: () => png ??= asPNG(canvas).then((bytes) => new Uint8Array(bytes)) });
+      images.set(name, { canvas, metadata, pixels, time, bytes: () => png ??= metadata.mode === 'channels'
+        ? rgbaPNG(width, height, pixels) : asPNG(canvas).then((bytes) => new Uint8Array(bytes)) });
     }
     return images.get(name);
   }

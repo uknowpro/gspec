@@ -192,6 +192,10 @@
             <button class="button primary compact" data-pack-play type="button">재생</button>
             <label class="pack-seek">시간 <input data-pack-seek type="range" min="0" max="1" step="1" value="0"></label>
             <output data-pack-time>0 ms</output>
+            <label data-pack-tile-field hidden><input data-pack-tile type="checkbox"> 반복 미리보기</label>
+            <label data-pack-channel-field hidden>채널 <select data-pack-channel>
+              <option value="">RGBA</option><option value="0">R</option><option value="1">G</option><option value="2">B</option><option value="3">A</option>
+            </select></label>
             <button class="button outline compact" data-pack-export type="button" disabled>선택 내보내기</button>
             <button class="button outline compact" data-pack-bundle type="button" disabled>팩 내보내기</button>
           </div>

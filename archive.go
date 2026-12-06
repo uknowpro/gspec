@@ -92,6 +92,7 @@ func checkArchive(archive *zip.Reader, requireAssets bool) (archiveReport, error
 				Images    map[string]struct {
 					File, Descriptor, Kind string
 					Width, Height          int
+					Animation              *struct{ Frames string }
 				}
 				Assets map[string]struct {
 					Payload struct {
@@ -136,6 +137,7 @@ func checkArchive(archive *zip.Reader, requireAssets bool) (archiveReport, error
 				var descriptor struct {
 					Version, Width, Height int
 					File, Kind             string
+					Animation              *struct{ Frames string }
 				}
 				if err := readJSON(asset.Descriptor, &descriptor); err != nil {
 					return report, err
@@ -143,6 +145,14 @@ func checkArchive(archive *zip.Reader, requireAssets bool) (archiveReport, error
 				if descriptor.Version != 1 || descriptor.Width != asset.Width || descriptor.Height != asset.Height || descriptor.Kind != asset.Kind ||
 					path.Base(descriptor.File) != descriptor.File || path.Join(path.Dir(asset.Descriptor), descriptor.File) != asset.File {
 					return report, fmt.Errorf("generated image descriptor differs from manifest: %q", asset.Descriptor)
+				}
+				if asset.Animation != nil || descriptor.Animation != nil {
+					if asset.Kind != "texture" || asset.Animation == nil || descriptor.Animation == nil ||
+						asset.Animation.Frames != descriptor.Animation.Frames || !fs.ValidPath(asset.Animation.Frames) ||
+						!strings.HasSuffix(asset.Animation.Frames, ".frames.json") ||
+						entries[path.Join(path.Dir(asset.Descriptor), asset.Animation.Frames)] == nil {
+						return report, fmt.Errorf("invalid texture flipbook for %q", asset.Descriptor)
+					}
 				}
 				reader, err := entry.Open()
 				if err != nil {

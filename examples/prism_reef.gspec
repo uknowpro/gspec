@@ -1,0 +1,67 @@
+gspec 1
+
+pack "prism_reef" {
+  texture "caustics" {
+    width = 144
+    height = 96
+    mode = cells
+    seed = 814
+    cells = 9
+    detail = 3
+    roughness = 34%
+    warp = 20%
+    loop = 2s
+    fps = 18
+    scrollX = 1
+    stop "deep" {
+      at = 0%
+      color = #061528
+    }
+    stop "glass" {
+      at = 24%
+      color = #104660
+    }
+    stop "aqua" {
+      at = 71%
+      color = #43CABC
+    }
+    stop "light" {
+      at = 100%
+      color = #E7FFC8
+    }
+  }
+  texture "orb" {
+    width = 72
+    height = 72
+    mode = angular
+    loop = 1800ms
+    fps = 20
+    turns = 1
+    stop "violet" {
+      at = 0%
+      color = #512D86
+    }
+    stop "glow" {
+      at = 34%
+      color = #B6D5FD
+    }
+    stop "teal" {
+      at = 64%
+      color = #086269
+    }
+    stop "closure" {
+      at = 100%
+      color = #512D86
+    }
+  }
+  texture "reef_data" {
+    width = 72
+    height = 48
+    mode = channels
+    repeatX = true
+    r = caustics.r
+    g = caustics.b
+    b = orb.r
+    a = 1
+  }
+}
