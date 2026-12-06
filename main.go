@@ -66,8 +66,14 @@ func run(args []string, output, diagnostics io.Writer) error {
 	if args[0] == "export" {
 		return runBatch(args[1:], output, diagnostics)
 	}
+	if args[0] == "verify" {
+		if len(args) != 2 {
+			return errors.New("usage: gspec verify archive.zip")
+		}
+		return verifyArchive(args[1], output)
+	}
 	if args[0] != "serve" {
-		return fmt.Errorf("unknown command %q; use gspec serve --help or gspec export --help", args[0])
+		return fmt.Errorf("unknown command %q; use gspec serve --help, gspec export --help, or gspec verify archive.zip", args[0])
 	}
 
 	flags := flag.NewFlagSet("gspec serve", flag.ContinueOnError)

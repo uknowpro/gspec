@@ -285,24 +285,12 @@ func (p *project) readOutputFingerprint(w http.ResponseWriter, r *http.Request) 
 		http.NotFound(w, r)
 		return
 	}
-	entry, err := archive.Open("gspec-build.json")
-	if err != nil {
+	report, err := checkArchive(archive, false)
+	if err != nil || report.Fingerprint == "" {
 		http.NotFound(w, r)
 		return
 	}
-	defer entry.Close()
-	var metadata struct {
-		Fingerprint string `json:"fingerprint"`
-	}
-	if err := json.NewDecoder(io.LimitReader(entry, 1024)).Decode(&metadata); err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	if bytes, err := hex.DecodeString(metadata.Fingerprint); err != nil || len(bytes) != sha256.Size {
-		http.NotFound(w, r)
-		return
-	}
-	w.Header().Set("ETag", `"`+metadata.Fingerprint+`"`)
+	w.Header().Set("ETag", `"`+report.Fingerprint+`"`)
 	w.WriteHeader(http.StatusNoContent)
 }
 

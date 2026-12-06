@@ -1893,6 +1893,8 @@ function exportLayout(suffix = '') {
   const layout = layoutFrames({
     name: [outputName(), channels === 'both' ? '' : channels, suffix].filter(Boolean).join('--'), width, height, duration,
     fps: Number(values.get('fps')), mode: values.get('mode'), trim: values.get('trim') === 'on',
+    padding: Number(values.get('padding')), alphaThreshold: Number(values.get('alphaThreshold')), matte: values.get('matte')?.trim() || undefined,
+    frameTimesMs: values.get('frameTimesMs')?.trim() ? values.get('frameTimesMs').trim().split(',').map((time) => time.trim() ? Number(time) : NaN) : undefined,
     pivot: { x: pivotValue('pivotX', Math.round(pivot.x / (timeline?.width ?? 360) * width)),
       y: pivotValue('pivotY', Math.round(pivot.y / (timeline?.height ?? 200) * height)) },
   });
@@ -1920,12 +1922,12 @@ async function describeExport() {
     const listGroupStems = audio && controls.groupStems.checked;
     const { stemNames = [], groupStemNames = [] } = timeline && (listStems || listGroupStems)
       ? mixTimelineChannels(timeline, sampleRate, audioAssets, { listStems, listGroupStems }) : {};
-    const files = visual ? [...layout.pages.map(({ file }) => file), `${layout.name}.frames.json`] : [];
+    const files = visual ? [...(layout.packing ? [`${layout.name}-NN.png`] : layout.pages.map(({ file }) => file)), `${layout.name}.frames.json`] : [];
     if (audio) files.push(`${layout.name}.wav`);
     const selection = layout.selection;
     const archive = `${layout.name}.zip`;
     const destination = projectFiles.outputPath(archive) ?? `브라우저 다운로드 · ${archive}`;
-    summary.value = [visual ? `${layout.frames.length}프레임 · PNG ${layout.pages.length}개 · 투명 배경${layout.version === 2 ? ' · 여백 자르기' : ''}` : '사운드 전용',
+    summary.value = [visual ? `${layout.frames.length}프레임 · ${layout.packing ? '가변 아틀라스' : `PNG ${layout.pages.length}개`} · ${layout.matte ?? '투명 배경'}${layout.version === 2 ? ' · 여백 자르기' : ''}` : '사운드 전용',
       ...(selection ? [`변형 ${selection.variant === 'base' ? '기본' : selection.variant} · 재질 ${selection.material ?? '전체'} · 이벤트 ${selection.event ?? '전체'}`] : []),
       ...(selection?.preset ? [`프리셋 ${selection.preset}`] : []),
       `${visual ? `피벗 ${layout.pivot.x}, ${layout.pivot.y}px · ` : ''}전체 WAV ${audio ? '포함' : '없음'} · 레이어 WAV ${stemNames.length}개 · 그룹 WAV ${groupStemNames.length}개`, destination].join('\n');
@@ -2014,13 +2016,16 @@ async function runtimeMedia(effect, assets, sources, signal, channels) {
   return { spriteClips: Object.fromEntries([...spritePaths].map((path) => [path, clips[path]])), spriteFiles, audioFiles, files };
 }
 
-async function exportCurrent({ includeStems, includeGroupStems, keepExisting = false, incremental = false, suffix = '' }) {
+async function exportCurrent({ includeStems, includeGroupStems, keepExisting = false, incremental = false, explainCache = false, suffix = '' }) {
   if (!valid || preparingAudio || preparingSprites || exportJob) throw new Error('이펙트 준비가 끝나지 않았습니다.');
   const output = get('export-status');
   const button = get('export-run');
   const current = { source: source.value, effect, origin, samples, rightSamples, storm, timeline, sprites: new Map(spriteAssets),
     variant: activeVariant, preset: activePreset, inputs: { ...inputValues }, scene: previewScene, audioAssets: new Map(audioAssets) };
-  const channels = get('export-form').elements.channels.value;
+  const controls = get('export-form').elements;
+  const channels = controls.channels.value;
+  const wavFormat = controls.wavFormat.value;
+  if (!['pcm16', 'pcm24', 'float32'].includes(wavFormat)) throw new RangeError('Invalid WAV format.');
   const hasAudio = channels !== 'visual' && Boolean(current.samples?.length);
   if (!hasAudio && channels === 'audio') throw new Error('이 효과에 내보낼 오디오가 없습니다.');
   const options = { transparent: true };
@@ -2048,21 +2053,22 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
       const revision = await fetch('/api/renderer', { signal: controller.signal });
       if (!revision.ok) throw new Error('Could not identify the local renderer.');
       fingerprint = await buildFingerprint({ renderer: await revision.text(), source: current.source, runtime, layout, channels,
-        includeStems, includeGroupStems }, media.files);
+        includeStems, includeGroupStems, wavFormat }, media.files);
       name = `${layout.name}--${fingerprint.slice(0, 20)}.zip`;
-      if (await projectFiles.hasBuild(name, fingerprint, controller.signal)) return { output: outputPath(name), cached: true };
+      if (await projectFiles.hasBuild(name, fingerprint, controller.signal)) return { output: outputPath(name), cached: true,
+        ...(explainCache && { cacheReason: 'verified-fingerprint' }) };
       media.files.push({ name: 'gspec-build.json', bytes: new TextEncoder().encode(JSON.stringify({ version: 1, fingerprint })) });
     }
     if (hasAudio && current.timeline && (includeStems || includeGroupStems)) {
       const { stems, groupStems } = mixTimelineChannels(current.timeline, sampleRate, current.audioAssets, { includeStems, includeGroupStems });
       for (const [directory, tracks] of [['stems', stems], ['groups', groupStems]]) {
         for (const [name, { left, right }] of tracks ?? []) media.files.push({
-          name: `audio/${directory}/${name}.wav`, bytes: new Uint8Array(encodeWav(left, sampleRate, right)),
+          name: `audio/${directory}/${name}.wav`, bytes: new Uint8Array(encodeWav(left, sampleRate, right, wavFormat)),
         });
       }
     }
     const archive = await exportEffect(layout, draw, {
-      audio: hasAudio ? encodeWav(current.samples, sampleRate, current.rightSamples) : undefined,
+      audio: hasAudio ? encodeWav(current.samples, sampleRate, current.rightSamples, wavFormat) : undefined,
       runtime,
       channels,
       timeline: current.timeline,
@@ -2073,10 +2079,15 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
     try {
       if (!await projectFiles.saveBundle(name, archive, controller.signal, keepExisting)) download(archive, 'application/zip', name);
     } catch (error) {
-      if (!fingerprint || !await projectFiles.hasBuild(name, fingerprint, controller.signal)) throw error;
-      return { output: outputPath(name), cached: true };
+      if (!fingerprint || error.status !== 412) throw error;
+      if (await projectFiles.hasBuild(name, fingerprint, controller.signal)) {
+        return { output: outputPath(name), cached: true, ...(explainCache && { cacheReason: 'verified-concurrent-build' }) };
+      }
+      await projectFiles.saveBundle(name, archive, controller.signal, false);
+      return { output: outputPath(name), cached: false, ...(explainCache && { cacheReason: 'rebuilt-invalid-cache' }) };
     }
-    return { output: outputPath(name), ...(fingerprint && { cached: false }) };
+    return { output: outputPath(name), ...(fingerprint && { cached: false }),
+      ...(explainCache && { cacheReason: fingerprint ? 'no-verified-archive-for-fingerprint' : 'incremental-disabled' }) };
   } finally {
     exportJob = undefined;
     for (const image of retiredSprites.splice(0)) image.close();
@@ -2135,6 +2146,13 @@ if (batchMode) window.gspecExportJob = async (job) => {
     controls.pivotX.value = job.pivot?.x ?? '';
     controls.pivotY.value = job.pivot?.y ?? '';
     controls.trim.checked = job.trim === true;
+    controls.padding.value = job.padding ?? 0;
+    controls.alphaThreshold.value = job.alphaThreshold ?? 0;
+    controls.matte.value = job.matte ?? '';
+    if (job.frameTimesMs != null && (!Array.isArray(job.frameTimesMs) || !job.frameTimesMs.length ||
+        job.frameTimesMs.some((time) => !Number.isFinite(time)))) throw new TypeError('frameTimesMs must be an array of times.');
+    controls.frameTimesMs.value = job.frameTimesMs?.join(',') ?? '';
+    controls.wavFormat.value = job.wavFormat ?? 'pcm16';
     const sizes = job.resolutions ?? [{ width: job.width ?? 360, height: job.height ?? 200 }];
     if (!Array.isArray(sizes) || sizes.length < 1 || sizes.length > 8) throw new RangeError('Specify 1–8 export resolutions.');
     const unique = new Set();
@@ -2150,7 +2168,7 @@ if (batchMode) window.gspecExportJob = async (job) => {
       controls.width.value = width;
       controls.height.value = height;
       results.push(await exportCurrent({ includeStems: job.stems === true, includeGroupStems: job.groupStems === true, keepExisting: true,
-        incremental: job.incremental === true, suffix: job.resolutions ? resolution : '' }));
+        incremental: job.incremental === true, explainCache: job.explainCache === true, suffix: job.resolutions ? resolution : '' }));
     }
     return job.resolutions ? { out: results } : results[0];
   } catch (error) {

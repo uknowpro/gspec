@@ -7,15 +7,23 @@ const maxFrames = 5000;
 const maxPixels = 128_000_000;
 const encoder = new TextEncoder();
 
-export function layoutFrames({ name, width, height, fps, duration, mode, pivot, trim = false }) {
+export function layoutFrames({ name, width, height, fps, duration, mode, pivot, trim = false, frameTimesMs,
+  padding = 0, alphaThreshold = 0, matte }) {
   if (![width, height, fps].every(Number.isInteger) || width < 16 || height < 16 || width > 2048
     || height > 2048 || fps < 1 || fps > 120 || !Number.isFinite(duration) || duration <= 0) {
     throw new RangeError('해상도 16–2048, FPS 1–120, 양수인 재생 시간이 필요합니다.');
   }
-  if (!['sheet', 'strip', 'frames'].includes(mode) || !/^[a-z][\w-]*$/i.test(name)) {
+  if (!['sheet', 'strip', 'frames', 'atlas'].includes(mode) || !/^[a-z][\w-]*$/i.test(name)) {
     throw new TypeError('지원하지 않는 출력 이름 또는 포맷입니다.');
   }
-  const count = Math.max(1, Math.ceil(duration * fps - 1e-9));
+  if (!Number.isInteger(padding) || padding < 0 || padding > 16 || (padding && mode !== 'atlas') ||
+      !Number.isInteger(alphaThreshold) || alphaThreshold < 0 || alphaThreshold > 254 ||
+      matte != null && (typeof matte !== 'string' || !/^#[0-9a-f]{6}$/i.test(matte))) throw new RangeError('Invalid padding or alpha options.');
+  if (frameTimesMs != null && (!Array.isArray(frameTimesMs) || frameTimesMs.length > maxFrames || frameTimesMs[0] !== 0 ||
+      frameTimesMs.some((time, index) => !Number.isFinite(time) || time >= duration * 1000 || index && time - frameTimesMs[index - 1] < 0.001))) {
+    throw new RangeError('Provide increasing frameTimesMs starting at zero and ending before the timeline ends.');
+  }
+  const count = frameTimesMs?.length ?? Math.max(1, Math.ceil(duration * fps - 1e-9));
   if (count > maxFrames || count * width * height > maxPixels) {
     throw new RangeError('출력이 너무 큽니다. 해상도나 FPS를 줄여 주세요.');
   }
@@ -36,24 +44,27 @@ export function layoutFrames({ name, width, height, fps, duration, mode, pivot, 
     pages.push({ file, frameCount: pageCount, width: Math.min(columns, pageCount) * width, height: Math.ceil(pageCount / columns) * height });
     for (let index = 0; index < pageCount; index++) {
       const frame = first + index;
-      const time = frame / fps;
+      const time = frameTimesMs ? frameTimesMs[frame] / 1000 : frame / fps;
+      const until = frameTimesMs ? (frameTimesMs[frame + 1] ?? duration * 1000) / 1000 : Math.min(duration, (frame + 1) / fps);
       frames.push({
         file, x: index % columns * width, y: Math.floor(index / columns) * height, width, height,
         timeMs: Number((time * 1000).toFixed(3)),
-        durationMs: Number((Math.min(1 / fps, duration - time) * 1000).toFixed(3)),
+        durationMs: Number(((until - time) * 1000).toFixed(3)),
       });
     }
   }
-  return { version: trim ? 2 : 1, name, fps, width, height, durationMs: Number((duration * 1000).toFixed(3)), pivot, pages, frames };
+  return { version: trim || mode === 'atlas' ? 2 : 1, name, fps, width, height, durationMs: Number((duration * 1000).toFixed(3)), pivot, pages, frames,
+    ...(frameTimesMs && { variableFrameRate: true }), ...(mode === 'atlas' && { packing: 'atlas', padding }),
+    ...(alphaThreshold && { alphaThreshold }), ...(matte && { matte }) };
 }
 
-export function alphaBounds(data, width, height) {
+export function alphaBounds(data, width, height, threshold = 0) {
   let minX = width;
   let minY = height;
   let maxX = -1;
   let maxY = -1;
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-    if (!data[(y * width + x) * 4 + 3]) continue;
+    if (data[(y * width + x) * 4 + 3] <= threshold) continue;
     minX = Math.min(minX, x);
     minY = Math.min(minY, y);
     maxX = Math.max(maxX, x);
@@ -61,6 +72,33 @@ export function alphaBounds(data, width, height) {
   }
   return maxX < 0 ? { offsetX: 0, offsetY: 0, width: 1, height: 1 }
     : { offsetX: minX, offsetY: minY, width: maxX - minX + 1, height: maxY - minY + 1 };
+}
+
+export function packAtlas(name, frames, padding = 0, limit = textureLimit) {
+  const pages = [];
+  const sorted = [...frames].sort((a, b) => b.height - a.height || b.width - a.width || a.timeMs - b.timeMs);
+  for (const frame of sorted) {
+    const width = frame.width + 2 * padding;
+    const height = frame.height + 2 * padding;
+    if (width > limit || height > limit) throw new RangeError('A padded frame exceeds the atlas limit.');
+    let page = pages.find((entry) => entry.shelves.some((row) => width <= limit - row.x && height <= row.height));
+    let row = page?.shelves.find((shelf) => width <= limit - shelf.x && height <= shelf.height);
+    if (!row) {
+      page = pages.find((entry) => height <= limit - entry.height);
+      if (!page) {
+        page = { file: `${name}-${String(pages.length + 1).padStart(2, '0')}.png`, width: 0, height: 0, frames: [], shelves: [] };
+        pages.push(page);
+      }
+      row = { x: 0, y: page.height, height };
+      page.shelves.push(row);
+      page.height += height;
+    }
+    Object.assign(frame, { file: page.file, x: row.x + padding, y: row.y + padding });
+    row.x += width;
+    page.width = Math.max(page.width, row.x);
+    page.frames.push(frame);
+  }
+  return pages.map(({ shelves, frames, ...page }) => ({ ...page, frameCount: frames.length, frames }));
 }
 
 export async function buildFingerprint(metadata, files) {
@@ -141,7 +179,8 @@ function asPNG(canvas) {
 }
 
 function recordMotionPoints(frame, plan) {
-  const { time } = impactAt(plan, frame.timeMs);
+  const impact = impactAt(plan, frame.timeMs);
+  const time = impact.motionTime ?? impact.time;
   const active = plan.motions.filter((motion) => activeMotionTime(motion, time) !== undefined);
   if (!active.length) return;
   const names = new Set(active.map(({ name }) => name));
@@ -177,7 +216,53 @@ async function renderPages(layout, draw, { timeline, signal, progress }, files) 
   const frameCanvas = document.createElement('canvas');
   frameCanvas.width = layout.width;
   frameCanvas.height = layout.height;
-  const pixels = trim && frameCanvas.getContext('2d', { willReadFrequently: true });
+  const pixels = (trim || layout.alphaThreshold || layout.matte) && frameCanvas.getContext('2d', { willReadFrequently: true });
+  function drawFrame(frame) {
+    signal?.throwIfAborted();
+    draw(frameCanvas, frame.timeMs / 1000);
+    if (!pixels) return;
+    const image = (trim || layout.alphaThreshold) && pixels.getImageData(0, 0, layout.width, layout.height);
+    if (layout.alphaThreshold) {
+      for (let i = 3; i < image.data.length; i += 4) if (image.data[i] <= layout.alphaThreshold) image.data[i] = 0;
+      pixels.putImageData(image, 0, 0);
+    }
+    const bounds = trim ? alphaBounds(image.data, layout.width, layout.height) : undefined;
+    if (layout.matte) {
+      pixels.save();
+      pixels.setTransform(1, 0, 0, 1, 0, 0);
+      pixels.globalCompositeOperation = 'destination-over';
+      pixels.fillStyle = layout.matte;
+      pixels.fillRect(0, 0, layout.width, layout.height);
+      pixels.restore();
+    }
+    return bounds;
+  }
+  if (layout.packing === 'atlas') {
+    for (const [index, frame] of layout.frames.entries()) {
+      const bounds = drawFrame(frame);
+      if (timeline?.motions?.length) recordMotionPoints(frame, timeline);
+      Object.assign(frame, bounds);
+      if (index % 8 === 7) await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    const packed = packAtlas(layout.name, layout.frames, layout.padding);
+    layout.pages = packed.map(({ frames, ...page }) => page);
+    let completed = 0;
+    for (const page of packed) {
+      const sheet = document.createElement('canvas');
+      sheet.width = page.width;
+      sheet.height = page.height;
+      const context = sheet.getContext('2d');
+      context.imageSmoothingEnabled = false;
+      for (const frame of page.frames) {
+        drawFrame(frame);
+        drawPaddedFrame(context, frameCanvas, frame, layout.padding);
+        progress(++completed, layout.frames.length);
+        if (completed % 8 === 0) await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+      files.push({ name: page.file, bytes: new Uint8Array(await asPNG(sheet)) });
+    }
+    return;
+  }
   const sheet = document.createElement('canvas');
   const context = sheet.getContext('2d');
   context.imageSmoothingEnabled = false;
@@ -193,7 +278,7 @@ async function renderPages(layout, draw, { timeline, signal, progress }, files) 
     let usedWidth = 0;
     for (const frame of layout.frames.slice(completed, completed + page.frameCount)) {
       signal?.throwIfAborted();
-      draw(frameCanvas, frame.timeMs / 1000);
+      const bounds = drawFrame(frame);
       if (timeline?.motions?.length) recordMotionPoints(frame, timeline);
       if (trim) {
         if (frame.y !== sourceRow) {
@@ -201,8 +286,6 @@ async function renderPages(layout, draw, { timeline, signal, progress }, files) 
           y += rowHeight;
           rowHeight = x = 0;
         }
-        const { data } = pixels.getImageData(0, 0, layout.width, layout.height);
-        const bounds = alphaBounds(data, layout.width, layout.height);
         const { offsetX, offsetY, width, height } = bounds;
         context.drawImage(frameCanvas, offsetX, offsetY, width, height, x, y, width, height);
         Object.assign(frame, bounds, { x, y });
@@ -221,5 +304,19 @@ async function renderPages(layout, draw, { timeline, signal, progress }, files) 
       encoded.getContext('2d').drawImage(sheet, 0, 0);
     }
     files.push({ name: page.file, bytes: new Uint8Array(await asPNG(encoded)) });
+  }
+}
+
+function drawPaddedFrame(context, source, { x, y, width, height, offsetX, offsetY }, padding) {
+  context.drawImage(source, offsetX, offsetY, width, height, x, y, width, height);
+  if (!padding) return;
+  const columns = [[offsetX, 1, x - padding, padding], [offsetX, width, x, width],
+    [offsetX + width - 1, 1, x + width, padding]];
+  const rows = [[offsetY, 1, y - padding, padding], [offsetY, height, y, height],
+    [offsetY + height - 1, 1, y + height, padding]];
+  for (const [rowIndex, [sy, sh, dy, dh]] of rows.entries()) {
+    for (const [columnIndex, [sx, sw, dx, dw]] of columns.entries()) {
+      if (rowIndex !== 1 || columnIndex !== 1) context.drawImage(source, sx, sy, sw, sh, dx, dy, dw, dh);
+    }
   }
 }

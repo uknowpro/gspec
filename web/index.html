@@ -509,12 +509,18 @@
             <option value="sheet">격자 시트</option>
             <option value="strip">가로 스트립</option>
             <option value="frames">개별 프레임</option>
+            <option value="atlas">가변 아틀라스</option>
           </select>
         </label>
       </div>
       <div class="export-settings">
         <label>피벗 X <input type="number" name="pivotX" min="-4096" max="4096" placeholder="자동"></label>
         <label>피벗 Y <input type="number" name="pivotY" min="-4096" max="4096" placeholder="자동"></label>
+        <label>아틀라스 여백 <input type="number" name="padding" min="0" max="16" value="0"></label>
+        <label>알파 임계값 <input type="number" name="alphaThreshold" min="0" max="254" value="0"></label>
+        <label>배경색 <input type="text" name="matte" placeholder="#101019"></label>
+        <label>프레임 시간 (ms) <input type="text" name="frameTimesMs" placeholder="0,33,90"></label>
+        <label>WAV <select name="wavFormat"><option value="pcm16">PCM 16-bit</option><option value="pcm24">PCM 24-bit</option><option value="float32">Float 32-bit</option></select></label>
       </div>
       <label><input type="checkbox" name="trim"> 투명 여백 자르기</label>
       <label><input type="checkbox" name="stems"> 레이어별 WAV 포함</label>

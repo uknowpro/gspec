@@ -7,14 +7,17 @@
 | Sheet | Equal-size frames packed left to right, row by row into one or more PNG pages. |
 | Strip | Horizontal PNG strips named `effect_stripN.png`, where `N` is the number of frames. |
 | Frames | One transparent PNG per sampled frame. |
+| Atlas | Cropped rectangles packed by size with optional edge padding. Frame order stays chronological in the manifest. |
 | `*.frames.json` | Frame page, rectangle, timestamp, duration, pixel pivot, scheduled markers, and active motion and attachment points. Version 2 adds the trim offsets within the original cell. |
-| `*.wav` | 16-bit PCM at 44.1 kHz. Pan and preserved stereo source samples both produce a stereo mix. |
+| `*.wav` | PCM16, PCM24, or Float32 at 44.1 kHz. Pan and preserved stereo source samples both produce a stereo mix. |
 | `*.vfx.json` | Cue definitions, timing, variants, and the baked selection. Version 3 stores typed controls, formulas, or parameter-bound motion and markers. Existing projects keep version 2 output. |
 | `audio/stems/*.wav` | Optional per-layer contributions at the same offset, pan, and output scale as the main mix. |
 | `audio/groups/*.wav` | Optional audio bus contributions with the same mix gain, panning, and ducking as the full WAV. |
 | `media/` | Sprite PNG pages and source WAV files. Runtime maps resolve project references to ZIP paths. |
 
 Each sheet is limited to 4096 pixels per side. For a single-sheet import, choose a smaller cell or lower FPS when multiple pages are generated. Camera shake and preview scenery stay out of the materialized images.
+
+Atlas padding copies edge pixels into a gutter outside each frame rectangle. For manual or variable timing, list frame starts in milliseconds beginning at zero. Set an alpha threshold to discard faint pixels, or supply a matte color to composite each frame against a flat background.
 
 The file stem includes any selected variant, preset, material, and event. Set a pixel pivot in the export panel or leave the preview origin as its default. Trim transparent margins for compact atlases with `offsetX` and `offsetY` per frame. `motionPivots`, `attachments`, and the equivalent `points` array stay in original cell coordinates. WAV exports contain the full mix for the selected variant.
 
@@ -34,6 +37,10 @@ Run `gspec export jobs.json` with the portable executable and an installed Chrom
 ```
 
 Jobs can also specify `material`, `trigger`, `event`, `variant`, `preset`, and `pivot` with `x` and `y` in output pixels. `channels` accepts `both`, `visual`, or `audio`. Incremental jobs reuse a verified output for the same renderer, source, settings, and media. Changed dependencies produce a new archive with a content hash in its filename. The command reports each output or error as JSON and exits with status 1 if any job failed.
+
+`mode: "atlas"` accepts `padding` from 0 to 16. All modes accept `frameTimesMs`, `alphaThreshold` from 0 to 254, an optional hex `matte`, and `wavFormat` set to `pcm16`, `pcm24`, or `float32`. Use `explainCache: true` to include a cache reason on each result. `gspec export --watch jobs.json` rebuilds on source, media, or job changes. With `incremental: true`, it reuses verified archives for unaffected jobs.
+
+Run `gspec verify rendered.zip` to validate entry checksums, image dimensions, frame rectangles and timing, and required audio. The report includes the number of files and frames and, when present, the build fingerprint.
 
 Set `"preset": "reinforced"` on a job for a spec that defines the named preset. An explicit job `variant` overrides the preset's variant while keeping its input settings.
 
@@ -57,6 +64,8 @@ const plan = planRuntime(payload, {
 ```
 
 Scene angles are clockwise in screen coordinates. Pass optional `terrain` points for terrain cues. A cue with `target=attached` exposes its target ID and initial anchor. The Canvas renderer accepts updated positions in its `anchors` option. For other engines, use PNG and WAV directly or map the scheduled events to the engine's own effects and audio APIs.
+
+For live event planning, copy [engine-plan.mjs](../runtime/engine-plan.mjs) with the runtime modules and expose `window.GSpecRuntime = { planEngineJSON }` before launching the game in a browser. Pass the exported VFX JSON and live event options to [GSpecLivePlan for Godot](../integrations/godot/gspec_live_plan.gd) or [GSpecLivePlan for Unity](../integrations/unity/GSpecLivePlan.cs). Place [the Unity plug-in](../integrations/unity/GSpecLivePlan.jslib) under `Assets/Plugins/WebGL`. For native builds, supply a host callable or delegate that executes the same planner and returns its JSON. The adapters expose the schedule so games can map events to emitters and audio sources. [Godot JavaScriptBridge](https://docs.godotengine.org/en/stable/classes/class_javascriptbridge.html) · [Unity browser scripting](https://docs.unity3d.com/2023.2/Documentation/Manual/webgl-interactingwithbrowserscripting.html)
 
 For a procedural flight, pass up to 64 `event.flightContacts` with distinct timestamps per track in timeline milliseconds. Each entry has `at`, a `point`, and `kind=impact|bounce|pierce`. A bounce requires a nonzero `normal`. The first primary impact ends the flight, moves the landing marker and impact cues, and cuts layers marked `flightOnly`. A contact with a `branch` motion name changes that branch's landing independently. Use `target=flight-contacts` to show intermediate contacts and `flightContact=bounce` or `flightContact=pierce` to select among them.
 

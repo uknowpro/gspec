@@ -28,10 +28,11 @@ type batchJob struct {
 }
 
 type batchResult struct {
-	Output string        `json:"output,omitempty"`
-	Cached *bool         `json:"cached,omitempty"`
-	Error  string        `json:"error,omitempty"`
-	Out    []batchResult `json:"out,omitempty"`
+	Output      string        `json:"output,omitempty"`
+	Cached      *bool         `json:"cached,omitempty"`
+	CacheReason string        `json:"cacheReason,omitempty"`
+	Error       string        `json:"error,omitempty"`
+	Out         []batchResult `json:"out,omitempty"`
 }
 
 func readBatchPlan(name string) (string, []batchJob, error) {
@@ -147,6 +148,7 @@ func runBatch(args []string, output, diagnostics io.Writer) error {
 	flags.SetOutput(diagnostics)
 	browserFlag := flags.String("browser", os.Getenv("GSPEC_BROWSER"), "Chromium, Chrome, or Edge executable")
 	timeout := flags.Duration("timeout", 15*time.Minute, "time limit for the batch")
+	watch := flags.Bool("watch", false, "rebuild when project sources or the job file change")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -156,7 +158,16 @@ func runBatch(args []string, output, diagnostics io.Writer) error {
 	if flags.NArg() != 1 || *timeout <= 0 {
 		return errors.New("usage: gspec export [--browser executable] jobs.json")
 	}
-	projectPath, jobs, err := readBatchPlan(flags.Arg(0))
+	interrupt, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if *watch {
+		return watchBatch(interrupt, flags.Arg(0), *browserFlag, *timeout, output, diagnostics)
+	}
+	return executeBatch(interrupt, flags.Arg(0), *browserFlag, *timeout, output)
+}
+
+func executeBatch(parent context.Context, plan, browserFlag string, timeout time.Duration, output io.Writer) error {
+	projectPath, jobs, err := readBatchPlan(plan)
 	if err != nil {
 		return err
 	}
@@ -165,7 +176,7 @@ func runBatch(args []string, output, diagnostics io.Writer) error {
 		return err
 	}
 	defer project.root.Close()
-	browser, err := batchBrowser(*browserFlag)
+	browser, err := batchBrowser(browserFlag)
 	if err != nil {
 		return err
 	}
@@ -192,9 +203,7 @@ func runBatch(args []string, output, diagnostics io.Writer) error {
 	defer server.Close()
 	go server.Serve(listener)
 
-	interrupt, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	ctx, cancel := context.WithTimeout(interrupt, *timeout)
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	url := "http://" + listener.Addr().String() + "/?batch=1&key=" + token
 	command := exec.CommandContext(ctx, browser, "--headless=new", "--disable-background-networking", "--disable-component-update",

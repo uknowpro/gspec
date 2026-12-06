@@ -6,7 +6,11 @@ function endpoint(resource, path) {
 
 async function request(url, options) {
   const response = await fetch(url, options);
-  if (!response.ok) throw new Error((await response.text()).trim() || `HTTP ${response.status}`);
+  if (!response.ok) {
+    const error = new Error((await response.text()).trim() || `HTTP ${response.status}`);
+    error.status = response.status;
+    throw error;
+  }
   return response;
 }
 

@@ -12,6 +12,32 @@ import (
 	"testing"
 )
 
+func TestWatchDetectsSourceAndIgnoresOutputs(t *testing.T) {
+	directory := t.TempDir()
+	write := func(name, body string) {
+		t.Helper()
+		path := filepath.Join(directory, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("jobs.json", `{"project":".","jobs":[{"file":"effect.gspec"}]}`)
+	write("effect.gspec", "effect")
+	write("gspec-output/manifest.json", "{\"output\":true}")
+	first, err := batchInputs(filepath.Join(directory, "jobs.json"))
+	if err != nil || len(first) != 3 {
+		t.Fatalf("batchInputs = %v, %v", first, err)
+	}
+	write("effect.gspec", "edited effect")
+	last, err := batchInputs(filepath.Join(directory, "jobs.json"))
+	if err != nil || first["effect.gspec"] == last["effect.gspec"] || first["jobs.json"] != last["jobs.json"] {
+		t.Fatalf("source snapshot changed incorrectly: %v / %v (%v)", first, last, err)
+	}
+}
+
 func TestBatchPlanAndReportOrder(t *testing.T) {
 	directory := t.TempDir()
 	name := filepath.Join(directory, "jobs.json")

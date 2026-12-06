@@ -347,7 +347,7 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), {
   return { left: output, right, peak, rms, clipped, voices, dropped, merged, ...(stems && { stems }), ...(groupStems && { groupStems }) };
 }
 
-export function decodePCM16Wav(bytes) {
+export function decodeWav(bytes) {
   const view = new DataView(bytes);
   const text = (offset) => Array.from({ length: 4 }, (_, index) => String.fromCharCode(view.getUint8(offset + index))).join('');
   if (view.byteLength < 44 || text(0) !== 'RIFF' || text(8) !== 'WAVE') throw new Error('Invalid WAV header.');
@@ -367,20 +367,31 @@ export function decodePCM16Wav(bytes) {
     if (text(offset) === 'data') data = { start, length };
     offset = start + length + length % 2;
   }
-  if (!data || format?.encoding !== 1 || format.bits !== 16 || ![1, 2].includes(format.channels)
-      || format.rate < 8000 || format.rate > 192000 || data.length % (2 * format.channels)) {
-    throw new Error('Use mono or stereo 16-bit PCM WAV.');
+  const depth = format?.bits / 8;
+  const supported = format?.encoding === 1 && [2, 3].includes(depth) || format?.encoding === 3 && depth === 4;
+  if (!data || !supported || ![1, 2].includes(format.channels)
+      || format.rate < 8000 || format.rate > 192000 || data.length % (depth * format.channels)) {
+    throw new Error('Use mono or stereo PCM16, PCM24, or 32-bit float WAV.');
   }
-  const samples = new Float32Array(data.length / (2 * format.channels));
+  const samples = new Float32Array(data.length / (depth * format.channels));
   const left = format.channels === 2 && new Float32Array(samples.length);
   const right = left && new Float32Array(samples.length);
+  function sample(offset) {
+    if (depth === 2) return view.getInt16(offset, true) / 32768;
+    if (depth === 3) return (view.getInt8(offset + 2) * 65536 + view.getUint16(offset, true)) / 8388608;
+    const value = view.getFloat32(offset, true);
+    return Number.isFinite(value) ? value : 0;
+  }
   for (let frame = 0; frame < samples.length; frame++) {
-    const first = view.getInt16(data.start + 2 * frame * format.channels, true) / 32768;
+    const offset = data.start + depth * frame * format.channels;
+    const first = sample(offset);
     if (left) {
       left[frame] = first;
-      right[frame] = view.getInt16(data.start + 4 * frame + 2, true) / 32768;
+      right[frame] = sample(offset + depth);
     }
     samples[frame] = left ? (first + right[frame]) / 2 : first;
   }
   return { samples, rate: format.rate, ...(left && { left, right }) };
 }
+
+export const decodePCM16Wav = decodeWav;

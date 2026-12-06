@@ -93,34 +93,44 @@ export function synthesizeStorm(effect, strikes, sampleRate = 44100) {
   return samples;
 }
 
-export function encodeWav(samples, sampleRate, right) {
+export function encodeWav(samples, sampleRate, right, format = 'pcm16') {
   if (right && right.length !== samples.length) throw new RangeError('WAV channel lengths must match.');
+  const bytes = format === 'pcm16' ? 2 : format === 'pcm24' ? 3 : format === 'float32' ? 4 : 0;
+  if (!bytes) throw new RangeError('Choose pcm16, pcm24, or float32.');
   const channels = right ? 2 : 1;
-  const stride = channels * 2;
+  const stride = channels * bytes;
   const dataSize = samples.length * stride;
-  const view = new DataView(new ArrayBuffer(44 + dataSize));
+  const padding = dataSize % 2;
+  const view = new DataView(new ArrayBuffer(44 + dataSize + padding));
   const writeText = (offset, value) => {
     for (let index = 0; index < value.length; index++) view.setUint8(offset + index, value.charCodeAt(index));
   };
 
   writeText(0, 'RIFF');
-  view.setUint32(4, 36 + dataSize, true);
+  view.setUint32(4, 36 + dataSize + padding, true);
   writeText(8, 'WAVE');
   writeText(12, 'fmt ');
   view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
+  view.setUint16(20, format === 'float32' ? 3 : 1, true);
   view.setUint16(22, channels, true);
   view.setUint32(24, sampleRate, true);
   view.setUint32(28, sampleRate * stride, true);
   view.setUint16(32, stride, true);
-  view.setUint16(34, 16, true);
+  view.setUint16(34, bytes * 8, true);
   writeText(36, 'data');
   view.setUint32(40, dataSize, true);
 
   for (let index = 0; index < samples.length; index++) {
     for (let channel = 0; channel < channels; channel++) {
       const sample = Math.max(-1, Math.min(1, (channel ? right : samples)[index]));
-      view.setInt16(44 + index * stride + channel * 2, Math.round(sample * (sample < 0 ? 32768 : 32767)), true);
+      const offset = 44 + index * stride + channel * bytes;
+      if (format === 'float32') view.setFloat32(offset, Number.isFinite(sample) ? sample : 0, true);
+      else if (format === 'pcm16') view.setInt16(offset, Math.round(sample * (sample < 0 ? 32768 : 32767)), true);
+      else {
+        const quantized = Math.round(sample * (sample < 0 ? 8388608 : 8388607));
+        view.setUint16(offset, quantized & 0xffff, true);
+        view.setUint8(offset + 2, quantized >>> 16 & 0xff);
+      }
     }
   }
 
