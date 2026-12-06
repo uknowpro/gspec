@@ -3,12 +3,14 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"embed"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -17,6 +19,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -26,6 +29,24 @@ var frontend embed.FS
 
 //go:embed VERSION
 var releaseVersion string
+
+var rendererRevision = sync.OnceValue(func() string {
+	digest := sha256.New()
+	for _, dir := range []string{"runtime", "web"} {
+		_ = fs.WalkDir(frontend, dir, func(name string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() {
+				return err
+			}
+			data, err := frontend.ReadFile(name)
+			if err == nil {
+				fmt.Fprintf(digest, "%s %d\n", name, len(data))
+				digest.Write(data)
+			}
+			return err
+		})
+	}
+	return fmt.Sprintf("%x", digest.Sum(nil))
+})
 
 func main() {
 	if err := run(os.Args[1:], os.Stdout, os.Stderr); err != nil {
@@ -42,8 +63,11 @@ func run(args []string, output, diagnostics io.Writer) error {
 		fmt.Fprintln(output, "GSpec "+strings.TrimSpace(releaseVersion))
 		return nil
 	}
+	if args[0] == "export" {
+		return runBatch(args[1:], output, diagnostics)
+	}
 	if args[0] != "serve" {
-		return fmt.Errorf("unknown command %q; use gspec serve --help", args[0])
+		return fmt.Errorf("unknown command %q; use gspec serve --help or gspec export --help", args[0])
 	}
 
 	flags := flag.NewFlagSet("gspec serve", flag.ContinueOnError)
@@ -137,6 +161,12 @@ func editorHandler() http.Handler {
 		}
 
 		name := strings.TrimPrefix(r.URL.Path, "/")
+		if name == "api/renderer" {
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			w.Header().Set("Cache-Control", "no-store")
+			fmt.Fprint(w, rendererRevision())
+			return
+		}
 		legacyModule := strings.HasSuffix(name, ".mjs") && !strings.Contains(name, "/")
 		switch {
 		case name == "" || name == "index.html":

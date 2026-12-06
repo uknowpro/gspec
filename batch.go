@@ -1,0 +1,235 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+)
+
+type batchJob struct {
+	file string
+	data json.RawMessage
+}
+
+type batchResult struct {
+	Output string        `json:"output,omitempty"`
+	Cached *bool         `json:"cached,omitempty"`
+	Error  string        `json:"error,omitempty"`
+	Out    []batchResult `json:"out,omitempty"`
+}
+
+func readBatchPlan(name string) (string, []batchJob, error) {
+	file, err := os.Open(name)
+	if err != nil {
+		return "", nil, err
+	}
+	defer file.Close()
+	if info, err := file.Stat(); err != nil || info.Size() > maxSourceSize {
+		return "", nil, errors.New("expected a batch plan file up to 1 MiB")
+	}
+	var plan struct {
+		Project string            `json:"project"`
+		Jobs    []json.RawMessage `json:"jobs"`
+	}
+	decoder := json.NewDecoder(io.LimitReader(file, maxSourceSize+1))
+	if err := decoder.Decode(&plan); err != nil {
+		return "", nil, fmt.Errorf("read batch plan: %w", err)
+	}
+	if err := decoder.Decode(new(any)); !errors.Is(err, io.EOF) || decoder.InputOffset() > maxSourceSize {
+		return "", nil, errors.New("expected one JSON batch plan up to 1 MiB")
+	}
+	if plan.Project == "" || len(plan.Jobs) < 1 || len(plan.Jobs) > 100 {
+		return "", nil, errors.New("specify a project and 1–100 export jobs")
+	}
+	if !filepath.IsAbs(plan.Project) {
+		plan.Project = filepath.Join(filepath.Dir(name), plan.Project)
+	}
+	jobs := make([]batchJob, 0, len(plan.Jobs))
+	for index, raw := range plan.Jobs {
+		var job struct {
+			File string `json:"file"`
+		}
+		if err := json.Unmarshal(raw, &job); err != nil || !strings.HasSuffix(job.File, ".gspec") {
+			return "", nil, fmt.Errorf("job %d needs a project-relative .gspec file", index+1)
+		}
+		if _, err := projectPath(job.File); err != nil {
+			return "", nil, fmt.Errorf("job %d: %w", index+1, err)
+		}
+		jobs = append(jobs, batchJob{file: job.File, data: raw})
+	}
+	return plan.Project, jobs, nil
+}
+
+func batchBrowser(preferred string) (string, error) {
+	if preferred != "" {
+		return exec.LookPath(preferred)
+	}
+	candidates := []string{"chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "microsoft-edge", "msedge", "chrome"}
+	switch runtime.GOOS {
+	case "windows":
+		for _, key := range []string{"ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"} {
+			if base := os.Getenv(key); base != "" {
+				candidates = append(candidates, filepath.Join(base, "Microsoft", "Edge", "Application", "msedge.exe"),
+					filepath.Join(base, "Google", "Chrome", "Application", "chrome.exe"))
+			}
+		}
+	case "darwin":
+		candidates = append(candidates, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+			"/Applications/Chromium.app/Contents/MacOS/Chromium", "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge")
+	}
+	for _, candidate := range candidates {
+		if browser, err := exec.LookPath(candidate); err == nil {
+			return browser, nil
+		}
+	}
+	return "", errors.New("Chromium, Chrome, or Edge is required; pass its executable with --browser")
+}
+
+func batchHandler(jobs []batchJob, token string, reports chan<- batchResult) http.Handler {
+	data := make([]json.RawMessage, len(jobs))
+	for index, job := range jobs {
+		data[index] = job.data
+	}
+	var mu sync.Mutex
+	next := 0
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("key") != token {
+			http.NotFound(w, r)
+			return
+		}
+		switch r.Method {
+		case http.MethodGet:
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(data)
+		case http.MethodPost:
+			var report struct {
+				Index  int         `json:"index"`
+				Result batchResult `json:"result"`
+			}
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32768)).Decode(&report); err != nil {
+				http.Error(w, "Invalid batch result", http.StatusBadRequest)
+				return
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if report.Index != next || next >= len(jobs) {
+				http.Error(w, "Unexpected batch result", http.StatusConflict)
+				return
+			}
+			next++
+			reports <- report.Result
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			w.Header().Set("Allow", "GET, POST")
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		}
+	})
+}
+
+func runBatch(args []string, output, diagnostics io.Writer) error {
+	flags := flag.NewFlagSet("gspec export", flag.ContinueOnError)
+	flags.SetOutput(diagnostics)
+	browserFlag := flags.String("browser", os.Getenv("GSPEC_BROWSER"), "Chromium, Chrome, or Edge executable")
+	timeout := flags.Duration("timeout", 15*time.Minute, "time limit for the batch")
+	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
+	if flags.NArg() != 1 || *timeout <= 0 {
+		return errors.New("usage: gspec export [--browser executable] jobs.json")
+	}
+	projectPath, jobs, err := readBatchPlan(flags.Arg(0))
+	if err != nil {
+		return err
+	}
+	project, err := openProject(projectPath)
+	if err != nil {
+		return err
+	}
+	defer project.root.Close()
+	browser, err := batchBrowser(*browserFlag)
+	if err != nil {
+		return err
+	}
+	profile, err := os.MkdirTemp("", "gspec-batch-browser-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(profile)
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+	defer listener.Close()
+	var entropy [24]byte
+	if _, err := rand.Read(entropy[:]); err != nil {
+		return err
+	}
+	token := hex.EncodeToString(entropy[:])
+	reports := make(chan batchResult, len(jobs))
+	router := http.NewServeMux()
+	router.Handle("/api/batch", batchHandler(jobs, token, reports))
+	router.Handle("/", editorHandler())
+	server := &http.Server{Handler: project.handler(router), ReadHeaderTimeout: 5 * time.Second}
+	defer server.Close()
+	go server.Serve(listener)
+
+	interrupt, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	ctx, cancel := context.WithTimeout(interrupt, *timeout)
+	defer cancel()
+	url := "http://" + listener.Addr().String() + "/?batch=1&key=" + token
+	command := exec.CommandContext(ctx, browser, "--headless=new", "--disable-background-networking", "--disable-component-update",
+		"--disable-extensions", "--disable-sync", "--no-first-run", "--no-default-browser-check", "--user-data-dir="+profile, url)
+	if err := command.Start(); err != nil {
+		return fmt.Errorf("start batch browser: %w", err)
+	}
+	process := make(chan error, 1)
+	go func() { process <- command.Wait(); close(process) }()
+	defer func() { cancel(); <-process }()
+	encoder := json.NewEncoder(output)
+	failures := 0
+	for _, job := range jobs {
+		select {
+		case result := <-reports:
+			if result.Error != "" {
+				failures++
+			}
+			if err := encoder.Encode(struct {
+				File string `json:"file"`
+				batchResult
+			}{File: job.file, batchResult: result}); err != nil {
+				return err
+			}
+		case err := <-process:
+			if err != nil {
+				return fmt.Errorf("the batch browser exited: %w", err)
+			}
+			return errors.New("the batch browser exited before rendering all jobs")
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	if failures > 0 {
+		return fmt.Errorf("%d batch job(s) failed", failures)
+	}
+	return nil
+}

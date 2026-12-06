@@ -1,14 +1,14 @@
 # Exporting game assets
 
-**Export Assets** builds a ZIP with transparent PNG, a frame manifest, and WAV when the effect has audio. The project edition saves it in the configured output directory. The browser edition also supports downloading it directly without an open project.
+**Export Assets** builds a ZIP with visual assets, sound, or both. The project edition saves it in the configured output directory. The browser edition also supports downloading it directly without an open project.
 
 | Output | Contents |
 | --- | --- |
 | Sheet | Equal-size frames packed left to right, row by row into one or more PNG pages. |
 | Strip | Horizontal PNG strips named `effect_stripN.png`, where `N` is the number of frames. |
 | Frames | One transparent PNG per sampled frame. |
-| `*.frames.json` | Frame page, rectangle, timestamp, display duration, shared pixel pivot, scheduled markers, and active motion pivots and attachments for each frame. |
-| `*.wav` | 16-bit PCM at 44.1 kHz. The mix is stereo when an audible layer has nonzero pan. |
+| `*.frames.json` | Frame page, rectangle, timestamp, duration, pixel pivot, scheduled markers, and active motion and attachment points. Version 2 adds the trim offsets within the original cell. |
+| `*.wav` | 16-bit PCM at 44.1 kHz. Pan and preserved stereo source samples both produce a stereo mix. |
 | `*.vfx.json` | Cue definitions, timing, variants, and the baked selection. Version 3 stores typed controls, formulas, or parameter-bound motion and markers. Existing projects keep version 2 output. |
 | `audio/stems/*.wav` | Optional per-layer contributions at the same offset, pan, and output scale as the main mix. |
 | `audio/groups/*.wav` | Optional audio bus contributions with the same mix gain, panning, and ducking as the full WAV. |
@@ -16,23 +16,24 @@
 
 Each sheet is limited to 4096 pixels per side. For a single-sheet import, choose a smaller cell or lower FPS when multiple pages are generated. Camera shake and preview scenery stay out of the materialized images.
 
-The file stem includes any selected variant, preset, material, and event. The manifest records that selection and a pixel pivot at the preview origin. Each frame can include `motionPivots` keyed by motion name and `attachments` keyed by joint name. Positions use cell-local pixels from the top-left corner and follow the exported pose, including during a hit stop. Cue audio solo affects preview playback. WAV exports contain the full mix for the selected variant.
+The file stem includes any selected variant, preset, material, and event. Set a pixel pivot in the export panel or leave the preview origin as its default. Trim transparent margins for compact atlases with `offsetX` and `offsetY` per frame. `motionPivots`, `attachments`, and the equivalent `points` array stay in original cell coordinates. WAV exports contain the full mix for the selected variant.
 
 ## Batch export
 
-Run `GSpec --batch-export jobs.json` with the desktop executable. On macOS, use the executable inside `GSpec.app/Contents/MacOS`. The project path is relative to the jobs file. Each entry uses the same renderer as the editor and writes a ZIP to the project output folder.
+Run `gspec export jobs.json` with the portable executable and an installed Chromium, Chrome, or Edge. Set `--browser` before `jobs.json` to choose its executable. The desktop equivalent is `GSpec --batch-export jobs.json`. Each entry uses the editor renderer and writes a ZIP to the project output folder. The project path is relative to the jobs file.
 
 ```json
 {
   "project": "./my-game",
   "jobs": [
-    {"file": "effects/signal_relay.gspec", "width": 360, "height": 200, "fps": 30},
-    {"file": "effects/signal_relay.gspec", "variant": "backup", "mode": "sheet", "stems": true, "groupStems": true}
+    {"file": "effects/signal_relay.gspec", "fps": 30, "trim": true,
+     "resolutions": [{"width": 360, "height": 200}, {"width": 720, "height": 400}], "incremental": true},
+    {"file": "effects/guided_fireball.gspec", "channels": "audio", "inputs": {"silent": false}, "stems": true}
   ]
 }
 ```
 
-Jobs can also specify `material` and `trigger`. Existing ZIPs are preserved. The command reports each output or error as JSON and exits with status 1 if any job failed.
+Jobs can also specify `material`, `trigger`, `event`, `variant`, `preset`, and `pivot` with `x` and `y` in output pixels. `channels` accepts `both`, `visual`, or `audio`. Incremental jobs reuse a verified output for the same renderer, source, settings, and media. Changed dependencies produce a new archive with a content hash in its filename. The command reports each output or error as JSON and exits with status 1 if any job failed.
 
 Set `"preset": "reinforced"` on a job for a spec that defines the named preset. An explicit job `variant` overrides the preset's variant while keeping its input settings.
 
@@ -81,6 +82,6 @@ Set `event.worldBounds` to a rectangle with `x`, `y`, `width`, and `height` for 
 
 ## Engine import
 
-- **Unity** — Copy [GSpecFramesImporter.cs](../integrations/unity/GSpecFramesImporter.cs) into `Assets/Editor` and the unpacked export into `Assets`. Select the `.frames.json` file and choose **Assets → GSpec → Import Frame Manifest**. The generated animation uses the imported atlas sprites and pivot on a `SpriteRenderer`. The clip uses Unity's export-FPS grid, so read `durationMs` from the manifest when a shortened final frame needs subframe precision. Import the WAV as a separate audio clip. [Unity Sprite API](https://docs.unity3d.com/ScriptReference/Sprite.Create.html)
-- **Godot** — Copy [gspec_frames.gd](../integrations/godot/gspec_frames.gd) into the project and call `GSpecFrames.load_frames("res://effects/effect.frames.json", animated_sprite)`. It loads atlas regions with their individual durations and sets the sprite offset from the pivot. Read `animated_sprite.get_meta("gspec_markers")` for scheduled markers. Include `*.frames.json` in the export preset's non-resource filter and include the imported atlas textures. Play the WAV with a separate audio player. [Godot export options](https://docs.godotengine.org/en/stable/tutorials/export/exporting_projects.html#resource-options)
+- **Unity** — Place [GSpecFramesImporter.cs](../integrations/unity/GSpecFramesImporter.cs) and [GSpecPlaybackImporter.cs](../integrations/unity/GSpecPlaybackImporter.cs) in `Assets/Editor`. Place [GSpecPlayback.cs](../integrations/unity/GSpecPlayback.cs) and the unpacked export in `Assets`. Select the `.frames.json` file and choose **Assets → GSpec → Import Playback Prefab**. Add the prefab to a scene, call `Play()`, subscribe to `MarkerReached`, and read motion and joint positions through `TryGetPoint`. The frame-manifest import remains available for projects that use Animator. Unity projects use the built-in Audio, Animation, and JSON Serialization modules. [Unity Sprite API](https://docs.unity3d.com/ScriptReference/Sprite.Create.html)
+- **Godot** — Copy [gspec_frames.gd](../integrations/godot/gspec_frames.gd) and [gspec_playback.gd](../integrations/godot/gspec_playback.gd) into the project. Set the `sprite` on `GSpecPlayback`, call `load_effect("res://effects/effect.frames.json")`, and call `play()`. The player loads the WAV named by the manifest and emits `marker_reached`. Use `frame_point` for current motion or joint positions. Include the JSON in the export preset's non-resource filter and include imported audio and textures. [Godot export options](https://docs.godotengine.org/en/stable/tutorials/export/exporting_projects.html#resource-options)
 - **GameMaker** — Use the horizontal strip output, import the `_stripN.png` file as a sprite, and set its playback speed. Import WAV as a sound resource.

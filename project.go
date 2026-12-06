@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/zip"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -89,6 +90,7 @@ func (p *project) handler(fallback http.Handler) http.Handler {
 	router.HandleFunc("POST /api/project/tools/sprite-gen", p.spriteTool)
 	router.HandleFunc("PUT /api/project/file", p.save)
 	router.HandleFunc("PUT /api/project/output", p.writeOutput)
+	router.HandleFunc("HEAD /api/project/output", p.readOutputFingerprint)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			host, _, err := net.SplitHostPort(r.Host)
@@ -257,6 +259,50 @@ func (p *project) writeOutput(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Could not write the output file", http.StatusInternalServerError)
 		return
 	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (p *project) readOutputFingerprint(w http.ResponseWriter, r *http.Request) {
+	filename := r.URL.Query().Get("path")
+	local, err := projectPath(filename)
+	if err != nil || path.Base(filename) != filename || !strings.HasSuffix(filename, ".zip") {
+		http.Error(w, "Expected a .zip output filename", http.StatusBadRequest)
+		return
+	}
+	file, err := p.root.Open(filepath.Join(p.output, local))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || info.Size() > maxOutputSize {
+		http.NotFound(w, r)
+		return
+	}
+	archive, err := zip.NewReader(file, info.Size())
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	entry, err := archive.Open("gspec-build.json")
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer entry.Close()
+	var metadata struct {
+		Fingerprint string `json:"fingerprint"`
+	}
+	if err := json.NewDecoder(io.LimitReader(entry, 1024)).Decode(&metadata); err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if bytes, err := hex.DecodeString(metadata.Fingerprint); err != nil || len(bytes) != sha256.Size {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("ETag", `"`+metadata.Fingerprint+`"`)
 	w.WriteHeader(http.StatusNoContent)
 }
 

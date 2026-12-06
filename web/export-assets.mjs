@@ -7,7 +7,7 @@ const maxFrames = 5000;
 const maxPixels = 128_000_000;
 const encoder = new TextEncoder();
 
-export function layoutFrames({ name, width, height, fps, duration, mode, pivot }) {
+export function layoutFrames({ name, width, height, fps, duration, mode, pivot, trim = false }) {
   if (![width, height, fps].every(Number.isInteger) || width < 16 || height < 16 || width > 2048
     || height > 2048 || fps < 1 || fps > 120 || !Number.isFinite(duration) || duration <= 0) {
     throw new RangeError('해상도 16–2048, FPS 1–120, 양수인 재생 시간이 필요합니다.');
@@ -44,7 +44,37 @@ export function layoutFrames({ name, width, height, fps, duration, mode, pivot }
       });
     }
   }
-  return { version: 1, name, fps, width, height, pivot, pages, frames };
+  return { version: trim ? 2 : 1, name, fps, width, height, durationMs: Number((duration * 1000).toFixed(3)), pivot, pages, frames };
+}
+
+export function alphaBounds(data, width, height) {
+  let minX = width;
+  let minY = height;
+  let maxX = -1;
+  let maxY = -1;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    if (!data[(y * width + x) * 4 + 3]) continue;
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x);
+    maxY = Math.max(maxY, y);
+  }
+  return maxX < 0 ? { offsetX: 0, offsetY: 0, width: 1, height: 1 }
+    : { offsetX: minX, offsetY: minY, width: maxX - minX + 1, height: maxY - minY + 1 };
+}
+
+export async function buildFingerprint(metadata, files) {
+  const hash = async (bytes) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
+    .map((value) => value.toString(16).padStart(2, '0')).join('');
+  const dependencies = [];
+  for (const { name, bytes } of [...files].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
+    dependencies.push([name, await hash(bytes)]);
+  }
+  const canonical = JSON.stringify({ metadata, dependencies }, (_, value) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+    return Object.fromEntries(Object.keys(value).sort().map((key) => [key, value[key]]));
+  });
+  return hash(encoder.encode(canonical));
 }
 
 const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
@@ -124,38 +154,72 @@ function recordMotionPoints(frame, plan) {
   if (attachments.length) frame.attachments = Object.fromEntries(
     attachments.map((joint) => [joint.name, position(plan.motionByName.get(joint.motion), joint)]),
   );
+  frame.points = Object.entries(frame.motionPivots).map(([name, point]) => ({ name, kind: 'motion', ...point }))
+    .concat(Object.entries(frame.attachments ?? {}).map(([name, point]) => ({ name, kind: 'joint', ...point })));
 }
 
 export async function exportEffect(layout, draw, options = {}) {
-  const { audio, runtime, timeline, files: extraFiles = [], signal, progress = () => {} } = options;
-  const frameCanvas = document.createElement('canvas');
-  frameCanvas.width = layout.width;
-  frameCanvas.height = layout.height;
-  const sheet = document.createElement('canvas');
-  const context = sheet.getContext('2d');
-  context.imageSmoothingEnabled = false;
+  const { audio, runtime, timeline, channels = 'both', files: extraFiles = [], signal, progress = () => {} } = options;
   const files = [];
-  let completed = 0;
-  for (const page of layout.pages) {
-    signal?.throwIfAborted();
-    sheet.width = page.width;
-    sheet.height = page.height;
-    for (const frame of layout.frames.slice(completed, completed + page.frameCount)) {
-      signal?.throwIfAborted();
-      draw(frameCanvas, frame.timeMs / 1000);
-      if (timeline?.motions?.length) recordMotionPoints(frame, timeline);
-      context.drawImage(frameCanvas, frame.x, frame.y);
-      progress(++completed, layout.frames.length);
-      if (completed % 8 === 0) await new Promise((resolve) => setTimeout(resolve, 0));
-    }
-    files.push({ name: page.file, bytes: new Uint8Array(await asPNG(sheet)) });
-  }
+  if (channels !== 'audio') await renderPages(layout, draw, { timeline, signal, progress }, files);
   signal?.throwIfAborted();
-  files.push({ name: `${layout.name}.frames.json`, bytes: encoder.encode(JSON.stringify(layout, null, 2)) });
+  if (channels !== 'audio') files.push({ name: `${layout.name}.frames.json`, bytes: encoder.encode(JSON.stringify(layout, null, 2)) });
   if (audio) files.push({ name: `${layout.name}.wav`, bytes: new Uint8Array(audio) });
   if (runtime) files.push({ name: `${layout.name}.vfx.json`, bytes: encoder.encode(JSON.stringify(runtime, null, 2)) });
   for (const file of extraFiles) files.push(file);
   const size = files.reduce((sum, file) => sum + file.bytes.length + file.name.length * 2 + 76, 22);
   if (size > 128 * 1024 * 1024) throw new RangeError('출력 ZIP이 너무 큽니다. 해상도나 FPS를 줄여 주세요.');
   return zipFiles(files);
+}
+
+async function renderPages(layout, draw, { timeline, signal, progress }, files) {
+  const trim = layout.version === 2;
+  const frameCanvas = document.createElement('canvas');
+  frameCanvas.width = layout.width;
+  frameCanvas.height = layout.height;
+  const pixels = trim && frameCanvas.getContext('2d', { willReadFrequently: true });
+  const sheet = document.createElement('canvas');
+  const context = sheet.getContext('2d');
+  context.imageSmoothingEnabled = false;
+  let completed = 0;
+  for (const page of layout.pages) {
+    signal?.throwIfAborted();
+    sheet.width = page.width;
+    sheet.height = page.height;
+    let sourceRow = 0;
+    let x = 0;
+    let y = 0;
+    let rowHeight = 0;
+    let usedWidth = 0;
+    for (const frame of layout.frames.slice(completed, completed + page.frameCount)) {
+      signal?.throwIfAborted();
+      draw(frameCanvas, frame.timeMs / 1000);
+      if (timeline?.motions?.length) recordMotionPoints(frame, timeline);
+      if (trim) {
+        if (frame.y !== sourceRow) {
+          sourceRow = frame.y;
+          y += rowHeight;
+          rowHeight = x = 0;
+        }
+        const { data } = pixels.getImageData(0, 0, layout.width, layout.height);
+        const bounds = alphaBounds(data, layout.width, layout.height);
+        const { offsetX, offsetY, width, height } = bounds;
+        context.drawImage(frameCanvas, offsetX, offsetY, width, height, x, y, width, height);
+        Object.assign(frame, bounds, { x, y });
+        x += width;
+        usedWidth = Math.max(usedWidth, x);
+        rowHeight = Math.max(rowHeight, height);
+      } else context.drawImage(frameCanvas, frame.x, frame.y);
+      progress(++completed, layout.frames.length);
+      if (completed % 8 === 0) await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    let encoded = sheet;
+    if (trim && (usedWidth !== sheet.width || y + rowHeight !== sheet.height)) {
+      encoded = document.createElement('canvas');
+      encoded.width = page.width = usedWidth;
+      encoded.height = page.height = y + rowHeight;
+      encoded.getContext('2d').drawImage(sheet, 0, 0);
+    }
+    files.push({ name: page.file, bytes: new Uint8Array(await asPNG(encoded)) });
+  }
 }

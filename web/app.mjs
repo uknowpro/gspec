@@ -8,7 +8,7 @@ import { drawCueEffects, projectWorldView } from '../runtime/visuals.mjs';
 import { decodePCM16Wav, mixTimelineChannels } from '../runtime/audio.mjs';
 import { completionAt, editSelectedCues, insertStatement, moveSharedMarkers, offsetAt, setFirstColor, snapPlayhead, statementNames, stepFrame, writeStatementSetting } from './editor-tools.mjs';
 import { cueFields, keyProperties, materials, variantCues } from '../runtime/spec.mjs';
-import { exportEffect, layoutFrames, zipFiles } from './export-assets.mjs';
+import { buildFingerprint, exportEffect, layoutFrames, zipFiles } from './export-assets.mjs';
 import { namedPreset, runtimeMarkers, serializeRuntime } from '../runtime/runtime.mjs';
 import { formatInputValue, readInputValue, reference as parameterReference } from '../runtime/parameters.mjs';
 import { componentImports, parseComposedSpec, projectBundleFiles } from '../runtime/components.mjs';
@@ -865,7 +865,7 @@ async function loadSprites(generation) {
   get('sprite-errors').value = '';
   if (!preparingSprites) return;
   const results = await Promise.allSettled(missing.map(async (path) => {
-    const { data } = await sprites.load(path);
+    const { data } = await sprites.load(path, { refresh: batchMode });
     const loaded = await decodeSpritePages(data);
     if (generation === spriteLoad) spriteAssets.set(path, loaded);
     else for (const image of loaded.images) image.close();
@@ -893,7 +893,8 @@ async function loadAudioAssets(generation) {
   const results = await Promise.allSettled(paths.map(async (path) => {
     const response = await fetch(`/api/project/audio?path=${encodeURIComponent(path)}`);
     if (!response.ok) throw new Error(path);
-    audioAssets.set(path, decodePCM16Wav(await response.arrayBuffer()));
+    const bytes = await response.arrayBuffer();
+    if (generation === audioLoad) audioAssets.set(path, { ...decodePCM16Wav(bytes), bytes });
   }));
   if (generation !== audioLoad) return;
   const missing = paths.filter((_, index) => results[index].status === 'rejected');
@@ -1621,14 +1622,24 @@ function outputName() {
     ...(previewScene?.rootMotion === 'inPlace' ? ['in-place'] : [])].filter(Boolean).join('--');
 }
 
-function exportLayout() {
+function exportLayout(suffix = '') {
   const values = new FormData(get('export-form'));
   const width = Number(values.get('width'));
   const height = Number(values.get('height'));
   const pivot = timeline ? previewScene.origin : { x: origin * tile + 6, y: ground[origin] };
+  const channels = values.get('channels');
+  if (!['both', 'visual', 'audio'].includes(channels)) throw new RangeError('Choose visual, audio, or both output channels.');
+  const pivotValue = (key, fallback) => {
+    const raw = values.get(key);
+    const value = raw === '' ? fallback : Number(raw);
+    if (!Number.isInteger(value) || Math.abs(value) > 4096) throw new RangeError('Pivot coordinates must be integers from -4096 to 4096.');
+    return value;
+  };
   const layout = layoutFrames({
-    name: outputName(), width, height, duration, fps: Number(values.get('fps')), mode: values.get('mode'),
-    pivot: { x: Math.round(pivot.x / 360 * width), y: Math.round(pivot.y / 200 * height) },
+    name: [outputName(), channels === 'both' ? '' : channels, suffix].filter(Boolean).join('--'), width, height, duration,
+    fps: Number(values.get('fps')), mode: values.get('mode'), trim: values.get('trim') === 'on',
+    pivot: { x: pivotValue('pivotX', Math.round(pivot.x / (timeline?.width ?? 360) * width)),
+      y: pivotValue('pivotY', Math.round(pivot.y / (timeline?.height ?? 200) * height)) },
   });
   if (timeline) layout.selection = { variant: activeVariant, material: previewMaterial || null, event: previewEvent || null,
     ...(activePreset && { preset: activePreset }), ...(previewScene.rootMotion === 'inPlace' && { rootMotion: 'inPlace' }) };
@@ -1646,27 +1657,30 @@ async function describeExport() {
   try {
     const layout = exportLayout();
     const controls = get('export-form').elements;
-    const listStems = controls.stems.checked;
-    const listGroupStems = controls.groupStems.checked;
+    const { value: channels } = controls.channels;
+    const visual = channels !== 'audio';
+    const audio = channels !== 'visual' && Boolean(samples?.length);
+    if (!visual && !audio) throw new Error('이 효과에 내보낼 오디오가 없습니다.');
+    const listStems = audio && controls.stems.checked;
+    const listGroupStems = audio && controls.groupStems.checked;
     const { stemNames = [], groupStemNames = [] } = timeline && (listStems || listGroupStems)
       ? mixTimelineChannels(timeline, sampleRate, audioAssets, { listStems, listGroupStems }) : {};
-    const files = layout.pages.map(({ file }) => file);
-    files.push(`${layout.name}.frames.json`);
-    if (samples?.length) files.push(`${layout.name}.wav`);
+    const files = visual ? [...layout.pages.map(({ file }) => file), `${layout.name}.frames.json`] : [];
+    if (audio) files.push(`${layout.name}.wav`);
     const selection = layout.selection;
     const archive = `${layout.name}.zip`;
     const destination = projectFiles.outputPath(archive) ?? `브라우저 다운로드 · ${archive}`;
-    summary.value = [`${layout.frames.length}프레임 · PNG ${layout.pages.length}개 · 투명 배경`,
+    summary.value = [visual ? `${layout.frames.length}프레임 · PNG ${layout.pages.length}개 · 투명 배경${layout.version === 2 ? ' · 여백 자르기' : ''}` : '사운드 전용',
       ...(selection ? [`변형 ${selection.variant === 'base' ? '기본' : selection.variant} · 재질 ${selection.material ?? '전체'} · 이벤트 ${selection.event ?? '전체'}`] : []),
       ...(selection?.preset ? [`프리셋 ${selection.preset}`] : []),
-      `피벗 ${layout.pivot.x}, ${layout.pivot.y}px · 전체 WAV ${samples?.length ? '포함' : '없음'} · 레이어 WAV ${stemNames.length}개 · 그룹 WAV ${groupStemNames.length}개`, destination].join('\n');
+      `${visual ? `피벗 ${layout.pivot.x}, ${layout.pivot.y}px · ` : ''}전체 WAV ${audio ? '포함' : '없음'} · 레이어 WAV ${stemNames.length}개 · 그룹 WAV ${groupStemNames.length}개`, destination].join('\n');
     if (timeline) {
       const media = mediaReferences(effect);
       if (media.spritePaths.size) {
         output.value = 'ZIP에 포함할 스프라이트 확인 중';
         get('export-run').disabled = true;
       }
-      const paths = await runtimeMediaPaths(media, spriteAssets);
+      const paths = await runtimeMediaPaths(media, spriteAssets, channels);
       if (version !== exportPreviewVersion || exportJob) return;
       files.push(`${layout.name}.vfx.json`, ...paths, ...stemNames.map((name) => `audio/stems/${name}.wav`),
         ...groupStemNames.map((name) => `audio/groups/${name}.wav`));
@@ -1689,19 +1703,19 @@ function mediaReferences(effect) {
   };
 }
 
-async function runtimeMediaPaths({ spritePaths, soundPaths }, assets) {
-  const files = await Promise.all([...spritePaths].map(async (path) => {
+async function runtimeMediaPaths({ spritePaths, soundPaths }, assets, channels) {
+  const files = await Promise.all((channels === 'audio' ? [] : [...spritePaths]).map(async (path) => {
     const pages = assets.get(path)?.images ?? (await sprites.load(path)).data.images;
     return pages.map((_, index) => spriteMediaName(path, index));
   }));
-  return files.flat().concat([...soundPaths].map((path) => `media/wav/${path}`));
+  return files.flat().concat(channels === 'visual' ? [] : [...soundPaths].map((path) => `media/wav/${path}`));
 }
 
 function spriteMediaName(path, index) {
   return `media/${path.slice(0, -'.sprite.json'.length)}-${index + 1}.png`;
 }
 
-async function runtimeMedia(effect, assets, signal) {
+async function runtimeMedia(effect, assets, sources, signal, channels) {
   const clips = spriteClipMap(assets);
   const spriteFiles = {};
   const audioFiles = {};
@@ -1711,28 +1725,35 @@ async function runtimeMedia(effect, assets, signal) {
     signal.throwIfAborted();
     const { data } = await sprites.load(path);
     clips[path] ??= resolveSpriteEdit(data.clip, data.edit);
-    spriteFiles[path] = data.images.map((value, i) => {
+    if (channels !== 'audio') spriteFiles[path] = data.images.map((value, i) => {
       const name = spriteMediaName(path, i);
       files.push({ name, bytes: Uint8Array.from(atob(value), (byte) => byte.charCodeAt(0)) });
       return name;
     });
   }
-  for (const path of soundPaths) {
-    const response = await fetch(`/api/project/audio?path=${encodeURIComponent(path)}`, { signal });
-    if (!response.ok) throw new Error(`WAV 파일을 열 수 없습니다 · ${path}`);
+  for (const path of channels === 'visual' ? [] : soundPaths) {
+    let bytes = sources.get(path)?.bytes;
+    if (!bytes) {
+      const response = await fetch(`/api/project/audio?path=${encodeURIComponent(path)}`, { signal });
+      if (!response.ok) throw new Error(`WAV 파일을 열 수 없습니다 · ${path}`);
+      bytes = await response.arrayBuffer();
+    }
     const name = `media/wav/${path}`;
     audioFiles[path] = name;
-    files.push({ name, bytes: new Uint8Array(await response.arrayBuffer()) });
+    files.push({ name, bytes: new Uint8Array(bytes) });
   }
   return { spriteClips: Object.fromEntries([...spritePaths].map((path) => [path, clips[path]])), spriteFiles, audioFiles, files };
 }
 
-async function exportCurrent({ includeStems, includeGroupStems, keepExisting = false }) {
+async function exportCurrent({ includeStems, includeGroupStems, keepExisting = false, incremental = false, suffix = '' }) {
   if (!valid || preparingAudio || preparingSprites || exportJob) throw new Error('이펙트 준비가 끝나지 않았습니다.');
   const output = get('export-status');
   const button = get('export-run');
-  const current = { effect, origin, samples, rightSamples, storm, timeline, sprites: new Map(spriteAssets),
+  const current = { source: source.value, effect, origin, samples, rightSamples, storm, timeline, sprites: new Map(spriteAssets),
     variant: activeVariant, preset: activePreset, inputs: { ...inputValues }, scene: previewScene, audioAssets: new Map(audioAssets) };
+  const channels = get('export-form').elements.channels.value;
+  const hasAudio = channels !== 'visual' && Boolean(current.samples?.length);
+  if (!hasAudio && channels === 'audio') throw new Error('이 효과에 내보낼 오디오가 없습니다.');
   const options = { transparent: true };
   const draw = (canvas, time) => {
     if (current.timeline) drawCueEffects(canvas, current.timeline, time * 1000, { ...options, sprites: current.sprites });
@@ -1742,15 +1763,28 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
   };
   const controller = new AbortController();
   try {
-    const layout = exportLayout();
+    const layout = exportLayout(suffix);
     exportJob = controller;
     button.disabled = true;
-    const media = current.timeline ? await runtimeMedia(current.effect, current.sprites, controller.signal) : { files: [] };
+    const media = current.timeline ? await runtimeMedia(current.effect, current.sprites, current.audioAssets, controller.signal, channels) : { files: [] };
     const runtime = current.timeline ? serializeRuntime(current.effect, {
-      ...current, ...media, spriteMasks: spriteMaskMap(current.effect, current.sprites),
+      ...current, ...media, channels, spriteMasks: spriteMaskMap(current.effect, current.sprites),
     }) : undefined;
     if (runtime && (runtime.spriteClips || current.timeline.markers?.length)) layout.markers = runtimeMarkers(current.timeline, runtime.spriteClips);
-    if (current.timeline && (includeStems || includeGroupStems)) {
+    if (hasAudio) layout.audio = `${layout.name}.wav`;
+    const outputPath = (file) => projectFiles.outputPath(file) ?? file;
+    let fingerprint;
+    let name = `${layout.name}.zip`;
+    if (incremental) {
+      const revision = await fetch('/api/renderer', { signal: controller.signal });
+      if (!revision.ok) throw new Error('Could not identify the local renderer.');
+      fingerprint = await buildFingerprint({ renderer: await revision.text(), source: current.source, runtime, layout, channels,
+        includeStems, includeGroupStems }, media.files);
+      name = `${layout.name}--${fingerprint.slice(0, 20)}.zip`;
+      if (await projectFiles.hasBuild(name, fingerprint, controller.signal)) return { output: outputPath(name), cached: true };
+      media.files.push({ name: 'gspec-build.json', bytes: new TextEncoder().encode(JSON.stringify({ version: 1, fingerprint })) });
+    }
+    if (hasAudio && current.timeline && (includeStems || includeGroupStems)) {
       const { stems, groupStems } = mixTimelineChannels(current.timeline, sampleRate, current.audioAssets, { includeStems, includeGroupStems });
       for (const [directory, tracks] of [['stems', stems], ['groups', groupStems]]) {
         for (const [name, { left, right }] of tracks ?? []) media.files.push({
@@ -1759,16 +1793,21 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
       }
     }
     const archive = await exportEffect(layout, draw, {
-      audio: current.samples?.length ? encodeWav(current.samples, sampleRate, current.rightSamples) : undefined,
+      audio: hasAudio ? encodeWav(current.samples, sampleRate, current.rightSamples) : undefined,
       runtime,
+      channels,
       timeline: current.timeline,
       files: media.files,
       signal: controller.signal,
       progress: (completed, total) => { output.value = `렌더링 ${completed} / ${total}`; },
     });
-    const name = `${layout.name}.zip`;
-    if (!await projectFiles.saveBundle(name, archive, controller.signal, keepExisting)) download(archive, 'application/zip', name);
-    return projectFiles.outputPath(name) ?? name;
+    try {
+      if (!await projectFiles.saveBundle(name, archive, controller.signal, keepExisting)) download(archive, 'application/zip', name);
+    } catch (error) {
+      if (!fingerprint || !await projectFiles.hasBuild(name, fingerprint, controller.signal)) throw error;
+      return { output: outputPath(name), cached: true };
+    }
+    return { output: outputPath(name), ...(fingerprint && { cached: false }) };
   } finally {
     exportJob = undefined;
     for (const image of retiredSprites.splice(0)) image.close();
@@ -1782,8 +1821,8 @@ async function runExport(event) {
   const status = get('export-status');
   try {
     const controls = event.currentTarget.elements;
-    const path = await exportCurrent({ includeStems: controls.stems.checked, includeGroupStems: controls.groupStems.checked });
-    status.value = `내보내기 완료 · ${path}`;
+    const { output } = await exportCurrent({ includeStems: controls.stems.checked, includeGroupStems: controls.groupStems.checked });
+    status.value = `내보내기 완료 · ${output}`;
   } catch (error) {
     status.value = error.name === 'AbortError' ? '내보내기가 취소되었습니다.' : error.message;
   }
@@ -1791,7 +1830,13 @@ async function runExport(event) {
 
 if (batchMode) window.gspecExportJob = async (job) => {
   await batchStartup;
+  const results = [];
   try {
+    audioAssets.clear();
+    for (const [path, asset] of spriteAssets) if (path.startsWith('sprites/')) {
+      for (const image of asset.images) image.close();
+      spriteAssets.delete(path);
+    }
     if (!job?.file || !await projectFiles.openProjectFile(job.file)) throw new Error('Project file not found.');
     if (!valid) throw new Error(get('status-text').textContent);
     const preset = job.preset === undefined ? undefined : namedPreset(effect, job.preset);
@@ -1801,20 +1846,46 @@ if (batchMode) window.gspecExportJob = async (job) => {
     if (material && !materials.includes(material)) throw new Error(`Unknown material: ${material}`);
     previewMaterial = material;
     previewEvent = job.trigger ?? '';
+    gameEvent = job.event ?? undefined;
+    if (job.inputs != null && (typeof job.inputs !== 'object' || Array.isArray(job.inputs))) throw new TypeError('Job inputs must be an object.');
     inputValues = { ...preset?.inputs };
+    for (const [name, value] of Object.entries(job.inputs ?? {})) {
+      const input = (effect.inputs ?? {})[name];
+      if (!Object.hasOwn(effect.inputs ?? {}, name)) throw new Error(`Unknown parameter: ${name}`);
+      inputValues[name] = readInputValue(input, value, true);
+    }
     selectVariant(variant, preset?.name);
     if (job.trigger && previewEvent !== job.trigger) throw new Error(`Unknown trigger: ${job.trigger}`);
     const deadline = performance.now() + 20000;
     while ((preparingSprites || preparingAudio) && performance.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
     if (get('export-assets').disabled || sampleNotice) throw new Error(sampleNotice || get('sprite-errors').value || 'Effect media is unavailable.');
     const controls = get('export-form').elements;
-    controls.width.value = job.width ?? 360;
-    controls.height.value = job.height ?? 200;
     controls.fps.value = job.fps ?? 30;
     controls.mode.value = job.mode ?? 'sheet';
-    return { output: await exportCurrent({ includeStems: job.stems === true, includeGroupStems: job.groupStems === true, keepExisting: true }) };
+    controls.channels.value = job.channels ?? 'both';
+    controls.pivotX.value = job.pivot?.x ?? '';
+    controls.pivotY.value = job.pivot?.y ?? '';
+    controls.trim.checked = job.trim === true;
+    const sizes = job.resolutions ?? [{ width: job.width ?? 360, height: job.height ?? 200 }];
+    if (!Array.isArray(sizes) || sizes.length < 1 || sizes.length > 8) throw new RangeError('Specify 1–8 export resolutions.');
+    const unique = new Set();
+    for (const { width, height } of sizes) {
+      if (![width, height].every((value) => Number.isInteger(value) && value >= 16 && value <= 2048)) {
+        throw new RangeError('Output dimensions must be integers from 16 to 2048.');
+      }
+      unique.add(`${width}x${height}`);
+    }
+    for (const { width, height } of sizes) {
+      const resolution = `${width}x${height}`;
+      if (!unique.delete(resolution)) continue;
+      controls.width.value = width;
+      controls.height.value = height;
+      results.push(await exportCurrent({ includeStems: job.stems === true, includeGroupStems: job.groupStems === true, keepExisting: true,
+        incremental: job.incremental === true, suffix: job.resolutions ? resolution : '' }));
+    }
+    return job.resolutions ? { out: results } : results[0];
   } catch (error) {
-    return { error: error.message };
+    return { error: error.message, ...(results.length && { out: results }) };
   }
 };
 
@@ -2518,4 +2589,18 @@ try {
   source.disabled = false;
   saveSpec.disabled = false;
   finishBatchStartup?.();
+}
+
+const batchKey = batchMode && new URLSearchParams(window.location.search).get('key');
+if (batchKey) {
+  const endpoint = `/api/batch?key=${encodeURIComponent(batchKey)}`;
+  const request = await fetch(endpoint);
+  if (!request.ok) throw new Error('Could not read the batch plan.');
+  const jobs = await request.json();
+  for (const [index, job] of jobs.entries()) {
+    const result = await window.gspecExportJob(job);
+    const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ index, result }) });
+    if (!response.ok) throw new Error('Could not report the batch result.');
+  }
 }

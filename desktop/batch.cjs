@@ -18,9 +18,9 @@ async function exportBatch(window, jobs) {
     const argument = JSON.stringify(job);
     const result = await window.webContents.executeJavaScript(`window.gspecExportJob(${argument})`);
     if (result.error) {
-      console.error(JSON.stringify({ file: job.file, error: result.error }));
+      console.error(JSON.stringify({ file: job.file, ...result }));
       failed++;
-    } else console.log(JSON.stringify({ file: job.file, output: result.output }));
+    } else console.log(JSON.stringify({ file: job.file, ...result }));
   }
   return failed ? 1 : 0;
 }

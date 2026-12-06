@@ -449,6 +449,7 @@
         <label>가로 <input type="number" name="width" min="16" max="2048" value="360" required></label>
         <label>세로 <input type="number" name="height" min="16" max="2048" value="200" required></label>
         <label>FPS <input type="number" name="fps" min="1" max="120" value="30" required></label>
+        <label>출력 <select name="channels"><option value="both">시각과 사운드</option><option value="visual">시각만</option><option value="audio">사운드만</option></select></label>
         <label>PNG 형식
           <select name="mode">
             <option value="sheet">격자 시트</option>
@@ -457,6 +458,11 @@
           </select>
         </label>
       </div>
+      <div class="export-settings">
+        <label>피벗 X <input type="number" name="pivotX" min="-4096" max="4096" placeholder="자동"></label>
+        <label>피벗 Y <input type="number" name="pivotY" min="-4096" max="4096" placeholder="자동"></label>
+      </div>
+      <label><input type="checkbox" name="trim"> 투명 여백 자르기</label>
       <label><input type="checkbox" name="stems"> 레이어별 WAV 포함</label>
       <label><input type="checkbox" name="groupStems"> 오디오 그룹별 WAV 포함</label>
       <output id="export-summary"></output>

@@ -8,9 +8,9 @@ const v3Cue = (cue) => ['force', 'fire', 'frost', 'lightning'].includes(cue.audi
   || cue.target === 'mask' || ['drive', 'soundStage', 'sampleCrossfade', 'sampleChannels', 'sampleRepeat', 'emission', 'density',
     'endScale', 'endColor', 'endOpacity', 'swirl'].some((field) => cue[field] != null);
 
-export function serializeRuntime(effect, { variant, preset, inputs = {}, scene = {}, spriteClips, spriteFiles, spriteMasks, audioFiles } = {}) {
+export function serializeRuntime(effect, { variant, preset, inputs = {}, scene = {}, spriteClips, spriteFiles, spriteMasks, audioFiles, channels = 'both' } = {}) {
   const equipment = preset === undefined ? undefined : namedPreset(effect, preset);
-  const parameterized = effect.flight || effect.derived?.length || Object.keys(spriteMasks ?? {}).length || Object.values(effect.inputs ?? {}).some(({ type, unit }) => type || unit) ||
+  const parameterized = channels !== 'both' || effect.flight || effect.derived?.length || Object.keys(spriteMasks ?? {}).length || Object.values(effect.inputs ?? {}).some(({ type, unit }) => type || unit) ||
     effect.cues.some(v3Cue) || effect.variants?.some(({ overrides }) => v3Cue(overrides)) ||
     [...(effect.markers ?? []), ...(effect.poses ?? []), ...(effect.motions ?? [])]
       .some((row) => Object.values(row).some((value) => typeof value === 'string' && reference.test(value)));
@@ -19,7 +19,7 @@ export function serializeRuntime(effect, { variant, preset, inputs = {}, scene =
     cues: effect.cues.map(withoutSourceLine), keyframes: (effect.keyframes ?? []).map(withoutSourceLine),
     impacts: (effect.impacts ?? []).map(withoutSourceLine), variants: (effect.variants ?? []).map(withoutSourceLine),
     selection: { variant: variant === undefined ? equipment?.variant ?? 'base' : variant, inputs: { ...equipment?.inputs, ...inputs },
-      scene, ...(preset && { preset }) },
+      scene, ...(preset && { preset }), ...(channels !== 'both' && { channels }) },
     ...(effect.presets?.length && { presets: effect.presets.map(withoutSourceLine) }),
     ...(effect.derived?.length && { derived: effect.derived.map(withoutSourceLine) }),
     ...(effect.flight && { flight: withoutSourceLine(effect.flight) }),
@@ -73,7 +73,16 @@ export function planRuntime(payload, { scene, event, inputs = {}, variant, prese
     if (Number.isFinite(event?.[name] ?? scene?.[name]) && !Object.hasOwn(inputs, name)
       && !Object.hasOwn(equipment?.inputs ?? {}, name)) delete values[name];
   }
-  return planTimeline({ ...payload, inputs: payload.inputs ?? {} }, context, values, {
+  const plan = planTimeline({ ...payload, inputs: payload.inputs ?? {} }, context, values, {
     variant: selected, spriteClips: payload.spriteClips, spriteMasks: payload.spriteMasks,
   });
+  if (payload.selection?.channels === 'visual') {
+    const events = plan.events.filter(({ visual }) => visual !== 'none').map((event) => ({ ...event, audio: 'none' }));
+    return { ...plan, events, visualEvents: events.filter(({ activeFor }) => activeFor > 0) };
+  }
+  if (payload.selection?.channels === 'audio') {
+    const events = plan.events.filter(({ audio }) => audio !== 'none').map((event) => ({ ...event, visual: 'none' }));
+    return { ...plan, events, visualEvents: [], visualWindow: 0, motions: [], zones: [] };
+  }
+  return plan;
 }

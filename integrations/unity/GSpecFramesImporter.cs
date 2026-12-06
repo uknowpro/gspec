@@ -10,16 +10,19 @@ public static class GSpecFramesImporter
     {
         public int version;
         public int fps;
+        public int width, height;
         public Pivot pivot;
         public Frame[] frames;
+        public Marker[] markers;
     }
 
     [Serializable] private class Pivot { public float x; public float y; }
+    [Serializable] private class Marker { public string name; public float timeMs; }
 
     [Serializable] private class Frame
     {
         public string file;
-        public int x, y, width, height;
+        public int x, y, width, height, offsetX, offsetY;
         public float timeMs, durationMs;
     }
 
@@ -41,7 +44,7 @@ public static class GSpecFramesImporter
             throw new ArgumentException("Select a GSpec .frames.json file inside Assets.");
         var folder = Path.GetDirectoryName(input).Replace('\\', '/');
         var manifest = JsonUtility.FromJson<Manifest>(File.ReadAllText(input));
-        if (manifest == null || manifest.version != 1 || manifest.fps <= 0 || manifest.pivot == null ||
+        if (manifest == null || manifest.version < 1 || manifest.version > 2 || manifest.fps <= 0 || manifest.pivot == null ||
             manifest.frames == null || manifest.frames.Length == 0)
             throw new InvalidDataException("Invalid GSpec frame manifest.");
 
@@ -74,9 +77,13 @@ public static class GSpecFramesImporter
                 }
                 if (frame.x + (long)frame.width > atlas.width || frame.y + (long)frame.height > atlas.height)
                     throw new InvalidDataException("GSpec frame exceeds its atlas page.");
+                if (manifest.version == 2 && (frame.offsetX < 0 || frame.offsetY < 0 ||
+                    frame.offsetX + (long)frame.width > manifest.width || frame.offsetY + (long)frame.height > manifest.height))
+                    throw new InvalidDataException("GSpec trimmed frame exceeds its source cell.");
 
                 var region = new Rect(frame.x, atlas.height - frame.y - frame.height, frame.width, frame.height);
-                var pivot = new Vector2(manifest.pivot.x / frame.width, 1 - manifest.pivot.y / frame.height);
+                var pivot = new Vector2((manifest.pivot.x - frame.offsetX) / frame.width,
+                    1 - (manifest.pivot.y - frame.offsetY) / frame.height);
                 var sprite = Sprite.Create(atlas, region, pivot, 100, 0, SpriteMeshType.FullRect);
                 sprite.name = $"Frame {sprites.Count + 1:D4}";
                 sprites.Add(sprite);
@@ -90,6 +97,16 @@ public static class GSpecFramesImporter
             foreach (var sprite in sprites) AssetDatabase.AddObjectToAsset(sprite, animation);
             var binding = EditorCurveBinding.PPtrCurve("", typeof(SpriteRenderer), "m_Sprite");
             AnimationUtility.SetObjectReferenceCurve(animation, binding, keys.ToArray());
+            var markerEvents = new List<AnimationEvent>();
+            foreach (var marker in manifest.markers ?? Array.Empty<Marker>())
+            {
+                if (marker == null || string.IsNullOrEmpty(marker.name) || marker.timeMs < 0 || marker.timeMs >= end) continue;
+                markerEvents.Add(new AnimationEvent {
+                    time = marker.timeMs / 1000, functionName = "OnGSpecMarker", stringParameter = marker.name,
+                    messageOptions = SendMessageOptions.DontRequireReceiver
+                });
+            }
+            AnimationUtility.SetAnimationEvents(animation, markerEvents.ToArray());
             EditorUtility.SetDirty(animation);
             AssetDatabase.SaveAssets();
             return animation;

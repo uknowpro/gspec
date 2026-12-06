@@ -7,9 +7,10 @@ static func load_frames(manifest_path: String, sprite: AnimatedSprite2D) -> Erro
 	if file == null:
 		return FileAccess.get_open_error()
 	var parsed: Variant = JSON.parse_string(file.get_as_text())
-	if not parsed is Dictionary or parsed.get("version") != 1:
+	if not parsed is Dictionary or int(parsed.get("version", 0)) not in [1, 2]:
 		return ERR_FILE_UNRECOGNIZED
 	var manifest: Dictionary = parsed
+	var version := int(manifest.get("version"))
 	var rows: Variant = manifest.get("frames")
 	var pivot: Variant = manifest.get("pivot")
 	var fps := float(manifest.get("fps", 0.0))
@@ -54,6 +55,12 @@ static func load_frames(manifest_path: String, sprite: AnimatedSprite2D) -> Erro
 		cel.atlas = atlas
 		cel.region = region
 		cel.filter_clip = true
+		if version == 2:
+			var source_size := Vector2(float(manifest.get("width", 0)), float(manifest.get("height", 0)))
+			var offset := Vector2(float(row.get("offsetX", -1)), float(row.get("offsetY", -1)))
+			if not Rect2(Vector2.ZERO, source_size).encloses(Rect2(offset, region.size)):
+				return ERR_INVALID_DATA
+			cel.margin = Rect2(offset, source_size - region.size)
 		frames.add_frame(animation_name, cel, duration * fps)
 
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -62,4 +69,5 @@ static func load_frames(manifest_path: String, sprite: AnimatedSprite2D) -> Erro
 	sprite.sprite_frames = frames
 	sprite.animation = animation_name
 	sprite.set_meta(&"gspec_markers", manifest.get("markers", []))
+	sprite.set_meta(&"gspec_manifest", manifest)
 	return OK

@@ -218,5 +218,10 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
       announce(`저장됨 · ${project.output}/${filename}`);
       return true;
     },
+    async hasBuild(filename, fingerprint, signal) {
+      if (!project) return false;
+      const response = await fetch(endpoint('output', filename), { method: 'HEAD', signal });
+      return response.ok && response.headers.get('ETag') === `"${fingerprint}"`;
+    },
   };
 }
