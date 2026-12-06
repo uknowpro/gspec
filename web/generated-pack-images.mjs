@@ -27,7 +27,7 @@ export function packBrowserImages(pack, settings) {
         if (!name) continue;
         const { canvas, metadata, bytes } = image(name);
         const { width, height, pivot } = metadata;
-        const clip = normalizeSprite({ name, version: 1, playback: 'hold', pages: [{ width, height }], frames: [
+        const clip = normalizeSprite({ name: metadata.name, version: 1, playback: 'hold', pages: [{ width, height }], frames: [
           { page: 0, x: 0, y: 0, width, height, duration: 1000, ...(pivot && { pivot: [pivot.x, pivot.y] }) },
         ] });
         assets.set(path, { clip, images: [canvas], bytes });

@@ -166,10 +166,12 @@
             <button class="button subtle compact" id="undo-source" type="button" disabled>되돌리기</button>
             <button class="button subtle compact" id="redo-source" type="button" disabled>다시 실행</button>
             <button class="button subtle compact" id="format-source" type="button" hidden>블록 정렬</button>
+            <button class="button subtle compact" id="add-pack-version" type="button" hidden><code>gspec 1</code> 헤더 추가</button>
             <button class="button subtle compact" id="save-expanded-source" type="button" hidden>확장 코드 저장</button>
             <button class="button subtle compact" id="reset" type="button">원본 복원</button>
           </div>
         </header>
+        <output class="pack-field-hint" id="pack-field-hint" hidden></output>
         <div class="editor">
           <pre class="gutter" id="gutter" aria-hidden="true"></pre>
           <div class="editor-content">
@@ -229,6 +231,7 @@
         <div class="editor-footer">
           <p id="compile-status" class="status" role="status"><span class="status-dot"></span><span id="status-text">예제 불러오는 중</span></p>
           <button class="button subtle compact" id="go-to-error" type="button" hidden>오류 위치</button>
+          <button class="button subtle compact" id="go-to-related-error" type="button" hidden>참조 원본</button>
         </div>
         <p class="audio-status" id="audio-status" role="status" hidden></p>
       </section>

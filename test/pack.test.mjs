@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { compileDocument, isPack, packAsset, packDependencies, packImageRenderer, parsePack, renamePackAsset, resolvePackAsset } from '../runtime/pack.mjs';
+import { compileDocument, isPack, packAsset, packDependencies, packImageRenderer, parsePack, renamePackAsset, renamePackImports, resolvePackAsset } from '../runtime/pack.mjs';
+import { formatPackSource, packFieldHint, packVersionPreview } from '../runtime/pack-authoring.mjs';
 import { planTimeline } from '../runtime/timeline.mjs';
 import { planPackSequence } from '../runtime/pack-runtime.mjs';
 import { choosePackSound, mixPackSequence, sequenceAudioPlan } from '../runtime/pack-audio.mjs';
@@ -158,4 +159,73 @@ test('generated image dependencies follow renames and static images cannot play 
   assert.throws(() => parsePack(images.replace('texture = cinder_noise', 'texture = breath_icon')), /Unknown pack texture/);
   assert.throws(() => parsePack(images.replace('pack-sprites/flame_mask', 'pack-sprites/missing')), /Unknown generated image/);
   assert.throws(() => parsePack(images.replace('7,6,7,6', '7,8,7,8')), /nonempty center/);
+});
+
+test('standalone images and explicitly exported pack assets preserve dependencies across aliases', () => {
+  const texture = `gspec 1
+texture "falloff" {
+  width = 9
+  height = 9
+  from = #FF0000
+}
+`;
+  const owner = images.replace('preset "blue_ember"', 'export "breath" {\n  }\n  export "breath_icon" {\n  }\n  preset "blue_ember"');
+  const consumer = `gspec 1
+pack "combined" {
+  asset "stencil" {
+    path = "source/falloff.gspec"
+    kind = texture
+  }
+  asset "icon" {
+    path = "source/magic.gspec"
+    source = "breath_icon"
+  }
+  asset "effect_alias" {
+    path = "source/magic.gspec"
+    source = "breath"
+  }
+}
+`;
+  const files = new Map([['source/falloff.gspec', texture], ['source/magic.gspec', owner]]);
+  const read = (name) => files.get(name);
+  const standalone = compileDocument(texture);
+  assert.equal(packImageRenderer(standalone)('falloff').width, 9);
+  const pack = parsePack(consumer, read);
+  const render = packImageRenderer(pack);
+  assert.equal(render('stencil').metadata.kind, 'texture');
+  assert.equal(render('icon').metadata.name, 'icon');
+  assert.deepEqual(render('icon').pixels, packImageRenderer(parsePack(owner))('breath_icon').pixels);
+  assert.ok(pack.assets.get('effect_alias').effect.cues.some(({ sprite }) => sprite === 'pack-sprites/effect_alias/flame_mask.sprite.json'));
+  assert.equal(render('effect_alias/flame_mask').metadata.width, 96);
+  const original = consumer.replace('source = "breath_icon"', 'source = "flame_mask"');
+  assert.throws(() => parsePack(original, read), (error) => /No exported asset/.test(error.message) && error.related[0].path === 'source/magic.gspec');
+
+  const renamedOwner = renamePackAsset(owner, 'breath_icon', 'skill_icon');
+  assert.ok(parsePack(renamedOwner).exports.has('skill_icon'));
+  files.set('source/magic.gspec', renamedOwner);
+  const updated = renamePackImports(consumer, 'source/magic.gspec', 'breath_icon', 'skill_icon');
+  assert.equal(parsePack(updated, read).assets.get('icon').imported.name, 'skill_icon');
+});
+
+test('pack dependency walks report nested missing imports and locate cycles across files', () => {
+  const file = (name, dependency) => `gspec 1\npack "${name}" {\n  asset "linked" {\n    path = "${dependency}"\n    source = "linked"\n  }\n}`;
+  const top = file('top', 'a.gspec');
+  const a = file('a', 'b.gspec');
+  const b = file('b', 'a.gspec');
+  assert.deepEqual(packDependencies(top, (path) => path === 'a.gspec' ? a : undefined), ['b.gspec']);
+  const read = (path) => path === 'a.gspec' ? a : b;
+  for (const fn of [packDependencies, parsePack]) assert.throws(() => fn(top, read), (error) =>
+    /a\.gspec → b\.gspec → a\.gspec/.test(error.message) && error.line === 3 && error.related.some(({ path }) => path === 'b.gspec'));
+});
+
+test('formatting and adding a version preserve the legacy image and its comments', () => {
+  const source = 'texture "water" {\r\n # keep comment\r\n width = 16 // source width\r\n\r\nheight = 8\r\n}\r\n';
+  const formatted = formatPackSource(source);
+  assert.equal(formatted, 'texture "water" {\r\n  # keep comment\r\n  width = 16 // source width\r\n\r\n  height = 8\r\n}\r\n');
+  assert.match(packFieldHint(source, source.indexOf('height')), /width.*height.*mode/);
+  const upgrade = packVersionPreview(formatted);
+  assert.equal(upgrade.added, 'gspec 1');
+  assert.deepEqual(packImageRenderer(parsePack(source))('water').pixels, packImageRenderer(parsePack(upgrade.source))('water').pixels);
+  assert.equal(packVersionPreview(upgrade.source), null);
+  assert.throws(() => parsePack(upgrade.source.replace('gspec 1', 'gspec 2')), /Unsupported pack language version/);
 });

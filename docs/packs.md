@@ -12,6 +12,26 @@ A `pack "name"` document defines several separately playable assets in one file.
 
 Use distinct asset names inside a pack. Each asset retains its own local cues and duration. The shared runtime can resolve an asset through `compileDocument` and `packAsset` in [pack.mjs](../runtime/pack.mjs).
 
+## Standalone images and imports
+
+A `.gspec` file can start with a `texture` or `sprite` block instead of a `pack`. The editor opens it as a single-asset workspace and batch export uses the same `asset` selector. A standalone image defines its appearance locally. Wrap multiple images and shared controls in a pack.
+
+An `asset` block uses a project-relative `path` and the `source` name of an asset in that file. The block label becomes the local alias. Add `export "name"` blocks with empty bodies in the source pack to limit which assets other files may import. Packs without `export` blocks expose all asset names for compatibility. An imported image keeps its source textures and default inputs. An imported timed asset retains the generated images it uses, even when the receiving pack has images with the same names.
+
+```gspec
+gspec 1
+
+pack "ui_preview" {
+  asset "ready_icon" {
+    path = "examples/ember_breath_kit.gspec"
+    source = "breath_icon"
+    kind = sprite
+  }
+}
+```
+
+The pack editor reports the local reference line and related source locations for invalid imports. Renaming a saved project asset can update references in other project source files in the same edit. The editor lists the affected files before saving and checks their revisions. Local-only renames remain editable until saved. Unversioned packs still use language version 1. The editor offers the exact `gspec 1` header before adding it, and block formatting preserves existing comments and line breaks.
+
 [Thunder Kit example](../examples/thunder_kit.gspec)
 
 ## Generated images

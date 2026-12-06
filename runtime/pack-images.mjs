@@ -3,7 +3,7 @@ import { SpecError } from './spec.mjs';
 import { reference } from './parameters.mjs';
 
 export const imageAssetKinds = new Set(['texture', 'sprite']);
-export const generatedSpriteName = (path) => /^pack-sprites\/([a-z][\w-]{0,63})\.sprite\.json$/i.exec(path ?? '')?.[1];
+export const generatedSpriteName = (path) => /^pack-sprites\/((?:[a-z][\w-]*\/)*[a-z][\w-]{0,63})\.sprite\.json$/i.exec(path ?? '')?.[1];
 
 function integer(value, min, max, label, line) {
   const number = /^-?\d+$/.test(value ?? '') ? Number(value) : NaN;

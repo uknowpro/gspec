@@ -134,17 +134,20 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
   });
   for (const control of [picker, preset]) control.addEventListener('change', update);
   get('apply').addEventListener('click', update);
-  get('rename').addEventListener('click', () => {
+  get('rename').addEventListener('click', async () => {
     const next = get('name').value.trim();
     if (!next) return;
+    get('rename').disabled = true;
     try {
       const previous = selected().name;
       nextSelection = 'asset:' + next;
-      rename(previous, next);
-      get('name').value = '';
+      if (await rename(previous, next)) get('name').value = '';
+      else nextSelection = undefined;
     } catch (error) {
       nextSelection = undefined;
       status.value = error.message;
+    } finally {
+      get('rename').disabled = selected().type !== 'asset';
     }
   });
   async function save(selection) {

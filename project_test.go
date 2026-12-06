@@ -67,6 +67,39 @@ func TestProjectRevisionAndListing(t *testing.T) {
 	}
 }
 
+func TestProjectSourceEditsRejectStaleFilesBeforeWriting(t *testing.T) {
+	dir, handler := projectFixture(t)
+	for _, name := range []string{"one.gspec", "two.gspec"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("old"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	send := func(rev string) *httptest.ResponseRecorder {
+		body, err := json.Marshal([]map[string]string{
+			{"path": "one.gspec", "revision": revision([]byte("old")), "source": "first update"},
+			{"path": "two.gspec", "revision": rev, "source": "second update"},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return projectRequest(handler, "PUT", "/api/project/source-edits", body, nil)
+	}
+	if result := send("stale"); result.Code != http.StatusPreconditionFailed {
+		t.Fatalf("stale revision returned %d: %s", result.Code, result.Body)
+	}
+	if contents, err := os.ReadFile(filepath.Join(dir, "one.gspec")); err != nil || string(contents) != "old" {
+		t.Fatalf("a rejected batch changed a file: %q %v", contents, err)
+	}
+	result := send(revision([]byte("old")))
+	var revisions map[string]string
+	if result.Code != http.StatusOK || json.Unmarshal(result.Body.Bytes(), &revisions) != nil || revisions["one.gspec"] != revision([]byte("first update")) || revisions["two.gspec"] != revision([]byte("second update")) {
+		t.Fatalf("source edits returned %d: %s", result.Code, result.Body)
+	}
+	if contents, err := os.ReadFile(filepath.Join(dir, "two.gspec")); err != nil || string(contents) != "second update" {
+		t.Fatalf("a valid batch did not save: %q %v", contents, err)
+	}
+}
+
 func TestProjectOutputAndPathBoundaries(t *testing.T) {
 	dir, handler := projectFixture(t)
 	for _, filename := range []string{"../outside.gspec", "/root.gspec", "C:\\outside.gspec", ".git/config"} {

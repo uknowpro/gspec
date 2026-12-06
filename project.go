@@ -89,6 +89,7 @@ func (p *project) handler(fallback http.Handler) http.Handler {
 	router.HandleFunc("GET /api/project/tools/sprite-gen", p.spriteTool)
 	router.HandleFunc("POST /api/project/tools/sprite-gen", p.spriteTool)
 	router.HandleFunc("PUT /api/project/file", p.save)
+	router.HandleFunc("PUT /api/project/source-edits", p.saveSourceEdits)
 	router.HandleFunc("PUT /api/project/output", p.writeOutput)
 	router.HandleFunc("HEAD /api/project/output", p.readOutputFingerprint)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -152,7 +153,9 @@ func (p *project) read(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	p.mu.Lock()
 	data, err := p.root.ReadFile(name)
+	p.mu.Unlock()
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			http.NotFound(w, r)
@@ -223,6 +226,75 @@ func (p *project) save(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("ETag", revision(data))
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (p *project) saveSourceEdits(w http.ResponseWriter, r *http.Request) {
+	var edits []struct {
+		Path, Revision, Source string
+		local                  string
+		previous               []byte
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*maxSourceSize))
+	if err := decoder.Decode(&edits); err != nil || len(edits) < 1 || len(edits) > 128 || !errors.Is(decoder.Decode(new(any)), io.EOF) {
+		http.Error(w, "Expected 1–128 project source edits", http.StatusBadRequest)
+		return
+	}
+	seen := make(map[string]bool, len(edits))
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for index := range edits {
+		edit := &edits[index]
+		local, err := projectPath(edit.Path)
+		key := strings.ToLower(local)
+		if err != nil || !strings.EqualFold(filepath.Ext(local), ".gspec") || seen[key] || len(edit.Source) > maxSourceSize {
+			http.Error(w, "Invalid or duplicate .gspec source edit", http.StatusBadRequest)
+			return
+		}
+		seen[key] = true
+		info, err := p.root.Lstat(local)
+		if err != nil || !info.Mode().IsRegular() || info.Size() > maxSourceSize {
+			http.Error(w, "Could not edit "+edit.Path, http.StatusPreconditionFailed)
+			return
+		}
+		data, err := p.root.ReadFile(local)
+		if err != nil || revision(data) != edit.Revision {
+			http.Error(w, edit.Path+" changed on disk. Reopen it before renaming.", http.StatusPreconditionFailed)
+			return
+		}
+		edit.local, edit.previous = local, data
+	}
+	revisions := make(map[string]string, len(edits))
+	for index, edit := range edits {
+		status := http.StatusInternalServerError
+		message := "Could not save " + edit.Path + "."
+		current, err := p.root.ReadFile(edit.local)
+		if err == nil && revision(current) != edit.Revision {
+			err = errors.New("source revision changed")
+			status = http.StatusPreconditionFailed
+			message = edit.Path + " changed on disk. Reopen it before renaming."
+		}
+		if err == nil {
+			err = p.replace(edit.local, []byte(edit.Source))
+		}
+		if err != nil {
+			var pending []string
+			for restore := index - 1; restore >= 0; restore-- {
+				prior := edits[restore]
+				current, err := p.root.ReadFile(prior.local)
+				if err != nil || revision(current) != revisions[prior.Path] || p.replace(prior.local, prior.previous) != nil {
+					pending = append(pending, prior.Path)
+				}
+			}
+			if len(pending) > 0 {
+				message += " Check partial changes in " + strings.Join(pending, ", ") + "."
+			}
+			http.Error(w, message, status)
+			return
+		}
+		revisions[edit.Path] = revision([]byte(edit.Source))
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(revisions)
 }
 
 func (p *project) writeOutput(w http.ResponseWriter, r *http.Request) {

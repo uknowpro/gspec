@@ -1,0 +1,53 @@
+import { cueFields } from './spec.mjs';
+import { sourceRows } from './spec-structure.mjs';
+
+export const packFields = Object.freeze({
+  asset: ['path', 'kind', 'source'],
+  texture: ['width', 'height', 'mode', 'from', 'to', 'seed', 'cells'],
+  sprite: ['width', 'height', 'pivot', 'border'],
+  layer: ['shape', 'x', 'y', 'width', 'height', 'radius', 'fill', 'texture', 'points'],
+  sequence: ['length', 'voiceLimit'],
+  play: ['asset', 'at', 'after', 'on', 'offset', 'stop', 'material', 'gain', 'tune'],
+  pool: ['recent'],
+  take: ['asset', 'material', 'weight', 'minImpact'],
+  preset: ['inputs'],
+  override: ['inputs', 'variant'],
+});
+
+export function formatPackSource(source) {
+  const active = new Map(sourceRows(source).map(({ number, text }) => [number, text.trim()]));
+  let depth = 0;
+  return source.split(/\r?\n/).map((line, index) => {
+    if (!line.trim()) return line;
+    const code = active.get(index + 1);
+    if (code === '}') depth = Math.max(0, depth - 1);
+    const result = '  '.repeat(depth) + line.trimStart();
+    if (code?.endsWith('{')) depth++;
+    return result;
+  }).join(source.includes('\r\n') ? '\r\n' : '\n');
+}
+
+export function packVersionPreview(source) {
+  if (/^gspec\b/i.test(sourceRows(source)[0]?.text.trim() ?? '')) return null;
+  const newline = source.includes('\r\n') ? '\r\n' : '\n';
+  return { added: 'gspec 1', source: 'gspec 1' + newline + source };
+}
+
+export function packFieldHint(source, caret) {
+  const cursorLine = source.slice(0, caret).split('\n').length;
+  const stack = [];
+  for (const { number, text } of sourceRows(source)) {
+    if (number > cursorLine) break;
+    const line = text.trim();
+    if (line === '}') stack.pop();
+    if (line.endsWith('{')) stack.push(line.split(/\s/)[0]);
+  }
+  const type = stack.at(-1);
+  if (Object.hasOwn(packFields, type)) return packFields[type].join(' · ');
+  if (type === 'effect' || type === 'sound') return 'timeline · input · marker · cue · variant · preset';
+  if (['cue', 'visual', 'audio'].includes(type)) return cueFields(type === 'cue' ? undefined : type)
+    .filter(({ key }) => !stack.includes('sound') || !['sprite', 'visual'].includes(key))
+    .map(({ key, unit }) => unit ? `${key} (${unit})` : key).join(' · ');
+  if (type === 'pack') return 'asset · effect · sound · texture · sprite · input · pool · sequence · preset · export';
+  return '';
+}

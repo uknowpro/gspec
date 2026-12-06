@@ -43,6 +43,7 @@ button:disabled { cursor: default; opacity: .52; }
 #save-state { color: var(--muted); font: 12px system-ui, sans-serif; }
 [data-unsaved="true"] #save-state { color: #ffcf91; }
 .button.desktop-update { border-color: #595073; color: #e5d8ff; }
+.pack-field-hint { padding: 5px 10px; color: var(--muted); font: 11px var(--mono); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
 .workspace { padding-block: 14px; }
 .project-heading { margin-bottom: 12px; }

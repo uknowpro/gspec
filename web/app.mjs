@@ -30,7 +30,8 @@ import { busMeters } from './bus-meters.mjs';
 import { alignComparisonAudio, matchComparisonAudio } from './comparison.mjs';
 import { comparePixels, markerDependencies, motionReadout, pathEditor } from './authoring.mjs';
 import { audioOnsets } from '../runtime/quality.mjs';
-import { isPack, packDependencies, parsePack, renamePackAsset } from '../runtime/pack.mjs';
+import { isPackDocument, packDependencies, parsePack, renamePackAsset, renamePackImports } from '../runtime/pack.mjs';
+import { formatPackSource, packFieldHint, packVersionPreview } from '../runtime/pack-authoring.mjs';
 import { packEditor } from './pack-editor.mjs';
 import { packMedia } from './pack-preview.mjs';
 import { preparePackExport } from './pack-export.mjs';
@@ -186,11 +187,14 @@ const packWorkspace = packEditor(get('pack-workspace'), {
   loadAudio: loadPackAudio,
   masks: spriteMaskMap,
   exportSelection: async (pack, selection, settings, media) => (await savePackExport(pack, selection, settings, media)).output,
-  rename(before, after) {
+  async rename(before, after) {
     const text = renamePackAsset(source.value, before, after);
     parsePack(text, (path) => componentSources.get(path));
+    const saved = await projectFiles.renameLinkedSources(text, (document, owner) => renamePackImports(document, owner, before, after));
+    if (saved !== false) return Boolean(saved);
     source.value = text;
     source.dispatchEvent(new Event('input'));
+    return true;
   },
 });
 
@@ -388,6 +392,16 @@ function setStatus(state, message) {
   status.dataset.state = state;
   get('status-text').textContent = message;
   get('go-to-error').hidden = !diagnostic;
+  const related = diagnostic?.related?.at(-1);
+  get('go-to-related-error').hidden = !related;
+  get('go-to-related-error').title = related ? `${related.path}:${related.line}` : '';
+}
+
+function updatePackHelp() {
+  const active = isPackDocument(source.value);
+  const hint = get('pack-field-hint');
+  hint.textContent = active ? packFieldHint(source.value, source.selectionStart) : '';
+  hint.hidden = !hint.textContent;
 }
 
 function syncScroll() {
@@ -1677,10 +1691,12 @@ function stopPlayback() {
 function compile(newDocument = false) {
   stopPlayback();
   highlightSource();
+  updatePackHelp();
+  get('add-pack-version').hidden = true;
 
   try {
     const text = source.value;
-    const packMode = isPack(text);
+    const packMode = isPackDocument(text);
     const previousMode = document.body.hasAttribute('data-pack');
     document.body.toggleAttribute('data-pack', packMode);
     if (previousMode && !packMode) packWorkspace.clear();
@@ -1712,7 +1728,8 @@ function compile(newDocument = false) {
       play.disabled = true;
       get('export-assets').disabled = true;
       get('template-bundle').disabled = true;
-      get('format-source').hidden = true;
+      get('format-source').hidden = false;
+      get('add-pack-version').hidden = !packVersionPreview(text);
       get('save-expanded-source').hidden = true;
       get('undo-source').disabled = !editHistory.canUndo();
       get('redo-source').disabled = !editHistory.canRedo();
@@ -2237,7 +2254,7 @@ if (batchMode) window.gspecExportJob = async (job) => {
     }
     if (!job?.file || !await projectFiles.openProjectFile(job.file)) throw new Error('Project file not found.');
     if (!valid) throw new Error(get('status-text').textContent);
-    if (isPack(source.value)) {
+    if (isPackDocument(source.value)) {
       if (job.asset && job.sequence || job.bundle === true && (job.asset || job.sequence)) {
         throw new RangeError('Select one pack asset, sequence, or bundle.');
       }
@@ -2314,12 +2331,19 @@ source.addEventListener('input', () => {
 });
 get('format-source').addEventListener('click', () => {
   if (!valid) return;
-  const formatted = formatStructuredSource(source.value);
+  const formatted = isPackDocument(source.value) ? formatPackSource(source.value) : formatStructuredSource(source.value);
   if (formatted !== source.value) {
     source.value = formatted;
     source.dispatchEvent(new Event('input'));
   }
 });
+get('add-pack-version').addEventListener('click', () => {
+  const change = packVersionPreview(source.value);
+  if (!valid || !isPackDocument(source.value) || !change) return;
+  source.value = change.source;
+  source.dispatchEvent(new Event('input'));
+});
+for (const event of ['keyup', 'click', 'select', 'focus']) source.addEventListener(event, updatePackHelp);
 get('parameter-details').addEventListener('toggle', showParameterTrace);
 get('save-expanded-source').addEventListener('click', () => {
   if (valid) download(expandedSource(source.value, (path) => componentSources.get(path)), 'text/plain', `${effect.name}.expanded.gspec`);
@@ -2660,6 +2684,13 @@ source.addEventListener('keydown', (event) => {
 get('go-to-error').addEventListener('click', () => {
   if (!diagnostic) return;
   jumpToCode(diagnostic.line, diagnostic.column);
+});
+get('go-to-related-error').addEventListener('click', async () => {
+  const location = diagnostic?.related?.at(-1);
+  if (!location) return;
+  const opened = location.path.startsWith('examples/')
+    ? await projectFiles.openExample('/' + location.path) : await projectFiles.openProjectFile(location.path);
+  if (opened) jumpToCode(location.line, 1);
 });
 get('toggle-code').addEventListener('click', () => setCodeOpen(get('source-panel').hidden));
 get('cue-to-code').addEventListener('click', () => {

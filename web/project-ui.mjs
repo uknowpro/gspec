@@ -176,6 +176,41 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
       const destination = builtin ? '/' + path : endpoint('file', path);
       return (await request(destination)).text();
     },
+    async renameLinkedSources(text, rewrite) {
+      if (!activePath || !project) return false;
+      if (busy) throw new Error('현재 프로젝트 작업을 마친 뒤 다시 시도하세요.');
+      busy = true;
+      const wasDisabled = source.disabled;
+      source.disabled = selector.disabled = true;
+      try {
+        const edits = [{ path: activePath, revision, source: text }];
+        const paths = project.files.filter((path) => path !== activePath);
+        for (let start = 0; start < paths.length; start += 16) {
+          const batch = await Promise.all(paths.slice(start, start + 16).map(async (path) => {
+            const response = await request(endpoint('file', path));
+            const original = await response.text();
+            const updated = rewrite(original, activePath);
+            return updated === original ? null : { path, revision: response.headers.get('ETag'), source: updated };
+          }));
+          edits.push(...batch.filter(Boolean));
+        }
+        if (edits.length === 1) return false;
+        if (!window.confirm('다음 파일의 참조도 함께 변경해 저장할까요?\n\n' + edits.map(({ path }) => path).join('\n'))) return null;
+        const response = await request('/api/project/source-edits', {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(edits),
+        });
+        revision = (await response.json())[activePath];
+        savedSource = text;
+        await loadSource(text);
+        markDirty();
+        announce(`${edits.length}개 파일의 이름과 참조를 저장했습니다.`);
+        return true;
+      } finally {
+        busy = false;
+        source.disabled = wasDisabled;
+        selector.disabled = false;
+      }
+    },
     async restoreDocument(key, fallback) {
       if (typeof key !== 'string') return;
       if (key.startsWith('file:') && project?.files.includes(key.slice(5))) await load(key.slice(5));
