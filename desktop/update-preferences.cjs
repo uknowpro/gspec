@@ -11,7 +11,9 @@ function readUpdatePreferences(profile) {
   catch (error) { if (error.code !== 'ENOENT') console.warn(error.message); }
   return {
     autoCheck: saved?.autoCheck !== false,
+    autoDownload: saved?.autoDownload === true,
     lastCheck: Number.isSafeInteger(saved?.lastCheck) && saved.lastCheck > 0 ? saved.lastCheck : 0,
+    release: saved?.release ?? null,
   };
 }
 

@@ -1,9 +1,10 @@
 const button = document.getElementById('desktop-update');
 
 if (window.gspecUpdates) {
-  window.gspecUpdates.watch((tag) => {
-    button.hidden = !tag;
-    button.textContent = tag ? `${tag} 업데이트` : '';
+  const labels = { available: '업데이트', downloading: '다운로드 중', ready: '설치 준비됨' };
+  window.gspecUpdates.watch((status) => {
+    button.hidden = !status;
+    button.textContent = status ? `${status.tag} ${labels[status.phase]}` : '';
   });
   button.addEventListener('click', () => window.gspecUpdates.open());
 }

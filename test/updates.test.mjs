@@ -74,6 +74,29 @@ test('downloads accept only the release CDN and keep only complete, verified ins
   assert.deepEqual(await readdir(folder), []);
 });
 
+test('background staging reuses a verified download, repairs corruption, and removes interrupted staging', async (t) => {
+  const profile = await mkdtemp(join(tmpdir(), 'gspec-update-cache-'));
+  t.after(() => rm(profile, { recursive: true, force: true }));
+  const file = Buffer.from('verified setup');
+  const release = { tag, fileName: name, url, digest: createHash('sha256').update(file).digest('hex'), size: file.length };
+  let downloads = 0;
+  const request = async () => { downloads++; return new Response(file); };
+  assert.equal(updates.savedRelease(release, '0.6.0'), null);
+  assert.match(updates.savedRelease({ ...release, releasePage: 'https://example.com' }, '0.5.99').releasePage, /^https:\/\/github\.com\//);
+  const cached = await updates.cacheInstaller(release, profile, undefined, request);
+  assert.equal(await updates.cachedInstaller(release, profile), cached);
+  assert.equal(await updates.cacheInstaller(release, profile, undefined, request), cached);
+  assert.equal(downloads, 1);
+  await writeFile(cached, Buffer.alloc(file.length));
+  assert.equal(await updates.cachedInstaller(release, profile), null);
+  const stop = new AbortController();
+  stop.abort();
+  await assert.rejects(updates.cacheInstaller(release, profile, stop.signal, request), { name: 'AbortError' });
+  assert.deepEqual(await readdir(join(profile, 'updates')), [name]);
+  await updates.cacheInstaller(release, profile, undefined, request);
+  assert.deepEqual(await readFile(cached), file);
+});
+
 test('the desktop restores projects from a shared profile and leaves prior editor settings intact', async (t) => {
   const folder = await mkdtemp(join(tmpdir(), 'gspec-session-test-'));
   t.after(() => rm(folder, { recursive: true, force: true }));

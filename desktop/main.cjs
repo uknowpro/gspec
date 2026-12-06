@@ -4,7 +4,7 @@ const { readFileSync, writeFileSync, renameSync } = require('node:fs');
 const { startBackend } = require('./backend.cjs');
 const { verifyEditor } = require('./smoke.cjs');
 const { readBatch, exportBatch } = require('./batch.cjs');
-const { checkForWindowsUpdate, downloadInstaller, startInstaller } = require('./updates.cjs');
+const { checkForWindowsUpdate, cacheInstaller, cachedInstaller, savedRelease, verifyInstaller, startInstaller } = require('./updates.cjs');
 const { rememberProject, restoreProject } = require('./session.cjs');
 const { readUpdatePreferences, saveUpdatePreferences, updateCheckDue } = require('./update-preferences.cjs');
 
@@ -23,6 +23,9 @@ let savedPreferences;
 let checkingForUpdate = false;
 let updatePreferences;
 let availableUpdate;
+let readyInstaller;
+let activeDownload;
+let presentingUpdate = false;
 
 function editorSender(event) {
   const frame = event.senderFrame;
@@ -64,7 +67,13 @@ async function openProject() {
 }
 
 function publishUpdate() {
-  if (editor && !editor.isDestroyed()) editor.webContents.send('desktop-update:changed', availableUpdate?.tag ?? null);
+  if (editor && !editor.isDestroyed()) editor.webContents.send('desktop-update:changed', updateStatus());
+}
+
+function updateStatus() {
+  if (!availableUpdate) return null;
+  const phase = activeDownload ? 'downloading' : readyInstaller ? 'ready' : 'available';
+  return { tag: availableUpdate.tag, phase };
 }
 
 function saveUpdateSettings() {
@@ -76,49 +85,92 @@ async function checkForUpdate(automatic = false) {
   if (automatic && !updateCheckDue(updatePreferences)) return;
   const window = editor;
   checkingForUpdate = true;
-  let installer;
-  let installing = false;
   try {
     updatePreferences.lastCheck = Date.now();
     saveUpdateSettings();
     const update = await checkForWindowsUpdate(app.getVersion());
+    if (availableUpdate?.digest !== update?.digest) readyInstaller = null;
     availableUpdate = update;
+    updatePreferences.release = update;
+    saveUpdateSettings();
     publishUpdate();
-    if (automatic) return;
-    if (window.isDestroyed()) return;
+  } catch (error) {
+    if (!automatic) await updateError(window, 'GSpec could not check for updates.', error);
+    return;
+  } finally { checkingForUpdate = false; }
+  if (!automatic) await presentUpdate(window);
+  void downloadInBackground();
+}
+
+async function updateError(window, message, error) {
+  if (!window.isDestroyed()) await dialog.showMessageBox(window, { type: 'error', message, detail: error.message });
+}
+
+function downloadForUpdate(update, automatic = false) {
+  if (activeDownload) return activeDownload.promise;
+  const cancellation = new AbortController();
+  const job = { cancellation, automatic };
+  activeDownload = job;
+  job.promise = cacheInstaller(update, app.getPath('userData'), cancellation.signal).then((path) => {
+    if (availableUpdate?.digest === update.digest) readyInstaller = path;
+    return path;
+  }).finally(() => {
+    activeDownload = null;
+    publishUpdate();
+  });
+  publishUpdate();
+  return job.promise;
+}
+
+async function downloadInBackground() {
+  if (!updatePreferences.autoDownload || !availableUpdate || readyInstaller || activeDownload) return;
+  try { await downloadForUpdate(availableUpdate, true); }
+  catch (error) { if (error.name !== 'AbortError') console.warn(`GSpec update download: ${error.message}`); }
+}
+
+async function presentUpdate(window = editor) {
+  if (!window || window.isDestroyed() || presentingUpdate) return;
+  presentingUpdate = true;
+  const update = availableUpdate;
+  try {
     if (!update) {
       await dialog.showMessageBox(window, { type: 'info', message: `GSpec ${app.getVersion()} is up to date.` });
       return;
     }
+    if (activeDownload) {
+      await dialog.showMessageBox(window, { type: 'info', message: `GSpec ${update.tag.slice(1)} is downloading in the background.` });
+      return;
+    }
+    const action = readyInstaller ? 'Install update' : 'Download update';
     const { response } = await dialog.showMessageBox(window, {
-      type: 'info', message: `GSpec ${update.tag.slice(1)} is available.`,
-      buttons: ['Install update', 'Release notes', 'Later'], defaultId: 0, cancelId: 2,
+      type: 'info', message: `GSpec ${update.tag.slice(1)} is ${readyInstaller ? 'ready to install' : 'available'}.`,
+      buttons: [action, 'Release notes', 'Later'], defaultId: 0, cancelId: 2,
     });
     if (response === 1) await shell.openExternal(update.releasePage);
-    if (response !== 0 || window.isDestroyed() || !await canUpdate(window)) return;
-    installing = true;
-    window.setProgressBar(2);
-    installer = await downloadInstaller(update);
-    if (window.isDestroyed()) return;
+    if (response !== 0 || window.isDestroyed() || update.digest !== availableUpdate?.digest) return;
+    if (action === 'Download update') {
+      await downloadForUpdate(update);
+      return;
+    }
+    const installer = readyInstaller;
+    if (!installer || !await verifyInstaller(installer, update)) {
+      readyInstaller = null;
+      publishUpdate();
+      throw new Error('Download the update again to repair the installer cache.');
+    }
+    if (window.isDestroyed() || !await canUpdate(window)) return;
     window.setEnabled(false);
     if (!await canUpdate(window)) return;
-    await startInstaller(installer.path);
-    installer = undefined;
+    await startInstaller(installer);
     app.quit();
   } catch (error) {
-    if (!automatic && !window.isDestroyed()) {
-      window.setEnabled(true);
-      await dialog.showMessageBox(window, {
-        type: 'error', message: installing ? 'GSpec could not start the update.' : 'GSpec could not check for updates.', detail: error.message,
-      });
-    }
-  } finally {
-    checkingForUpdate = false;
     if (!window.isDestroyed()) {
       window.setEnabled(true);
-      window.setProgressBar(-1);
+      await updateError(window, 'GSpec could not prepare the update.', error);
     }
-    if (installer) await installer.cleanup().catch((error) => console.warn(error.message));
+  } finally {
+    presentingUpdate = false;
+    if (!window.isDestroyed()) window.setEnabled(true);
   }
 }
 
@@ -148,6 +200,12 @@ function applicationMenu() {
           updatePreferences.autoCheck = item.checked;
           saveUpdateSettings();
           if (item.checked) void checkForUpdate(true);
+        } },
+        { label: 'Download Updates in Background', type: 'checkbox', checked: updatePreferences.autoDownload, click(item) {
+          updatePreferences.autoDownload = item.checked;
+          saveUpdateSettings();
+          if (item.checked) void downloadInBackground();
+          else if (activeDownload?.automatic) activeDownload.cancellation.abort();
         } },
       ] },
     ] : []),
@@ -219,8 +277,9 @@ app.whenReady().then(async () => {
   }
   if (windowsUpdates) {
     updatePreferences = readUpdatePreferences(app.getPath('userData'));
-    ipcMain.handle('desktop-update:status', (event) => editorSender(event) ? availableUpdate?.tag ?? null : null);
-    ipcMain.on('desktop-update:open', (event) => { if (editorSender(event)) void checkForUpdate(); });
+    availableUpdate = savedRelease(updatePreferences.release, app.getVersion());
+    ipcMain.handle('desktop-update:status', (event) => editorSender(event) ? updateStatus() : null);
+    ipcMain.on('desktop-update:open', (event) => { if (editorSender(event)) void presentUpdate(); });
   }
   Menu.setApplicationMenu(applicationMenu());
   setupPreferences();
@@ -247,6 +306,12 @@ app.whenReady().then(async () => {
     app.exit(0);
   }
   if (windowsUpdates) {
+    if (availableUpdate) {
+      try { readyInstaller = await cachedInstaller(availableUpdate, app.getPath('userData')); }
+      catch (error) { console.warn(`GSpec update cache: ${error.message}`); }
+      publishUpdate();
+    }
+    void downloadInBackground();
     void checkForUpdate(true);
     setInterval(() => { void checkForUpdate(true); }, 60 * 60_000).unref();
   }

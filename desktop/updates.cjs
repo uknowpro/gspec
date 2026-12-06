@@ -1,7 +1,7 @@
 const { spawn } = require('node:child_process');
 const { createHash } = require('node:crypto');
-const { createWriteStream } = require('node:fs');
-const { mkdtemp, rm } = require('node:fs/promises');
+const { createReadStream, createWriteStream } = require('node:fs');
+const { lstat, mkdir, mkdtemp, rename, rm } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { Readable, Transform } = require('node:stream');
@@ -57,8 +57,7 @@ async function checkForWindowsUpdate(currentVersion, request = fetch) {
   };
 }
 
-async function getInstallerResponse(url, request) {
-  const signal = AbortSignal.timeout(15 * 60_000);
+async function getInstallerResponse(url, request, signal) {
   for (let redirects = 0; redirects <= 3; redirects++) {
     const response = await request(url, { redirect: 'manual', signal, headers: { 'User-Agent': 'GSpec-Desktop' } });
     if (!redirectStatus.has(response.status)) {
@@ -77,18 +76,24 @@ async function getInstallerResponse(url, request) {
   throw new Error('GitHub installer download returned too many redirects.');
 }
 
-async function downloadInstaller(update, request = fetch, directory = tmpdir()) {
+function validInstaller(update) {
+  if (!update || typeof update.tag !== 'string') return false;
   const { tag, fileName, url, size, digest } = update;
-  if (!/^v\d+\.\d+\.\d+$/.test(tag) || fileName !== `gspec-desktop-${tag}-windows-x64-setup.exe` ||
-    url !== `${repository}/releases/download/${tag}/${fileName}` || !/^[a-f\d]{64}$/.test(digest) ||
-    !Number.isSafeInteger(size) || size < 1 || size > maximumInstallerSize) {
-    throw new Error('Invalid GSpec installer metadata.');
-  }
+  return /^v\d{1,12}\.\d{1,12}\.\d{1,12}$/.test(tag) && fileName === `gspec-desktop-${tag}-windows-x64-setup.exe` &&
+    url === `${repository}/releases/download/${tag}/${fileName}` && typeof digest === 'string' && /^[a-f\d]{64}$/.test(digest) &&
+    Number.isSafeInteger(size) && size >= 1 && size <= maximumInstallerSize;
+}
+
+async function downloadInstaller(update, request = fetch, directory = tmpdir(), cancellation) {
+  if (!validInstaller(update)) throw new Error('Invalid GSpec installer metadata.');
+  const { fileName, url, size, digest } = update;
+  const deadline = AbortSignal.timeout(15 * 60_000);
+  const signal = cancellation ? AbortSignal.any([deadline, cancellation]) : deadline;
   const folder = await mkdtemp(join(directory, 'gspec-update-'));
   const path = join(folder, fileName);
   const cleanup = () => rm(folder, { recursive: true, force: true });
   try {
-    const response = await getInstallerResponse(url, request);
+    const response = await getInstallerResponse(url, request, signal);
     const hash = createHash('sha256');
     let received = 0;
     const verify = new Transform({ transform(chunk, _, callback) {
@@ -97,7 +102,7 @@ async function downloadInstaller(update, request = fetch, directory = tmpdir()) 
       hash.update(chunk);
       callback(null, chunk);
     } });
-    await pipeline(Readable.fromWeb(response.body), verify, createWriteStream(path, { flags: 'wx' }));
+    await pipeline(Readable.fromWeb(response.body), verify, createWriteStream(path, { flags: 'wx' }), { signal });
     if (received !== size || hash.digest('hex') !== digest) {
       throw new Error('The Windows installer did not match the release checksum.');
     }
@@ -106,6 +111,47 @@ async function downloadInstaller(update, request = fetch, directory = tmpdir()) 
     await cleanup();
     throw error;
   }
+}
+
+function savedRelease(update, version) {
+  if (!validInstaller(update)) return null;
+  try {
+    if (compareVersions(update.tag, version) <= 0) return null;
+    return { ...update, releasePage: `${repository}/releases/tag/${update.tag}` };
+  } catch { return null; }
+}
+
+async function verifyInstaller(path, update) {
+  if (!validInstaller(update)) return false;
+  try {
+    const info = await lstat(path);
+    if (!info.isFile() || info.size !== update.size) return false;
+    const hash = createHash('sha256');
+    for await (const chunk of createReadStream(path)) hash.update(chunk);
+    return hash.digest('hex') === update.digest;
+  } catch (error) {
+    if (error.code === 'ENOENT') return false;
+    throw error;
+  }
+}
+
+async function cachedInstaller(update, profile) {
+  if (!validInstaller(update)) return null;
+  const path = join(profile, 'updates', update.fileName);
+  return await verifyInstaller(path, update) ? path : null;
+}
+
+async function cacheInstaller(update, profile, cancellation, request = fetch) {
+  const cached = await cachedInstaller(update, profile);
+  if (cached) return cached;
+  const directory = join(profile, 'updates');
+  await mkdir(directory, { recursive: true });
+  const staged = await downloadInstaller(update, request, directory, cancellation);
+  try {
+    const path = join(directory, update.fileName);
+    await rename(staged.path, path);
+    return path;
+  } finally { await staged.cleanup(); }
 }
 
 async function startInstaller(path) {
@@ -117,4 +163,4 @@ async function startInstaller(path) {
   child.unref();
 }
 
-module.exports = { checkForWindowsUpdate, compareVersions, downloadInstaller, startInstaller };
+module.exports = { checkForWindowsUpdate, compareVersions, downloadInstaller, startInstaller, savedRelease, verifyInstaller, cachedInstaller, cacheInstaller };
