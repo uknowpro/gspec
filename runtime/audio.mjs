@@ -1,6 +1,7 @@
 import { seededRandom, valueAt } from './timeline.mjs';
 import { clockElapsed, wallDuration } from './clocks.mjs';
 import { stretchWithPitch } from './audio-stretch.mjs';
+import { designedLength, designedVoice } from './sound-design.mjs';
 
 const tau = Math.PI * 2;
 const voiceLength = { impact: 0.34, thunder: 1.45, bell: 0.43, rain: 2, whoosh: 0.52 };
@@ -12,20 +13,35 @@ function oscillator(frequency, time) {
 function sampleWindow(event, source) {
   const end = event.sampleEnd == null ? source.samples.length : Math.min(source.samples.length, Math.round(event.sampleEnd * source.rate / 1000));
   const start = Math.min(end, Math.round((event.sampleStart ?? 0) * source.rate / 1000));
-  return { start, end, length: end - start };
+  const length = end - start;
+  const crossfade = event.sampleLoop ? Math.min(Math.floor(length / 2), Math.round((event.sampleCrossfade ?? 0) * source.rate / 1000)) : 0;
+  return { start, end, length, crossfade };
 }
 
 function voiceSeconds(event, source, clock, start) {
   const speed = 2 ** (((event.tune ?? 0) + (event.pitchOffset ?? 0)) / 12);
   const length = source ? sampleWindow(event, source).length : 0;
-  const sourceDuration = source ? length / source.rate / speed : voiceLength[event.audio] ?? 0;
+  const sourceDuration = source ? length / source.rate / speed : designedLength(event) ?? voiceLength[event.audio] ?? 0;
   const remaining = (event.activeFor ?? event.lifetime) - (event.delay ?? 0);
   const stateTime = event.stateEnd === undefined ? Infinity : clockElapsed(clock, start, event.stateEnd);
   const maximum = Math.max(0, Math.min(remaining, stateTime) / 1000);
   return source && event.sampleLoop && length ? maximum : Math.min(maximum, sourceDuration);
 }
 
-function makeVoice(event, rate, source, seconds) {
+function sampleValue(samples, { start, end, length, crossfade }, time, loop) {
+  const position = crossfade && time >= length ? crossfade + (time - length) % (length - crossfade) : time % length;
+  const index = start + Math.floor(position);
+  const blend = position % 1;
+  const next = index + 1 < end ? samples[index + 1] : loop ? samples[start + crossfade] : 0;
+  const value = samples[index] * (1 - blend) + next * blend;
+  if (!crossfade || position < length - crossfade) return value;
+  const overlap = position - (length - crossfade);
+  const head = start + Math.floor(overlap);
+  const following = samples[head] * (1 - blend) + samples[head + 1] * blend;
+  return value + (following - value) * overlap / crossfade;
+}
+
+function makeVoice(event, rate, source, seconds, samples = source?.samples) {
   const speed = 2 ** (((event.tune ?? 0) + (event.pitchOffset ?? 0)) / 12);
   const pitchScale = 2 ** ((event.pitchOffset ?? 0) / 12);
   const voice = new Float32Array(Math.round(seconds * rate));
@@ -38,6 +54,7 @@ function makeVoice(event, rate, source, seconds) {
   const release = (event.release ?? 7.14) / 1000;
   const filterCoefficient = 1 - Math.exp(-tau * (event.cutoff ?? 1800) / rate);
   const window = source && sampleWindow(event, source);
+  const designed = !source && designedVoice(event, rate);
 
   for (let index = 0; index < voice.length; index++) {
     const time = index / rate;
@@ -48,10 +65,9 @@ function makeVoice(event, rate, source, seconds) {
     const fade = Math.min(1, attack ? time / attack : 1, release ? (seconds - time) / release : 1);
     let value;
     if (source) {
-      const offset = window.start + time * source.rate * speed % window.length;
-      const start = Math.floor(offset);
-      const next = start + 1 < window.end ? source.samples[start + 1] : event.sampleLoop ? source.samples[window.start] : 0;
-      value = source.samples[start] * (1 - (offset - start)) + next * (offset - start);
+      value = sampleValue(samples, window, time * source.rate * speed, event.sampleLoop);
+    } else if (designed) {
+      value = designed(time, noise, pitch);
     } else {
       switch (event.audio) {
         case 'impact':
@@ -110,6 +126,16 @@ function stemName(event) {
 }
 
 const audioGroupName = (event) => event.audioGroup ?? 'fx';
+const stereoSample = (event, source) => event.sampleChannels === 'stereo' && source?.left && source?.right;
+
+function readVoice(voice, pitched, index, clock, elapsedSamples) {
+  if (pitched) return pitched[index];
+  if (!clock) return voice[index];
+  const offset = elapsedSamples(index);
+  const base = Math.floor(offset);
+  const blend = offset - base;
+  return (voice[base] ?? 0) * (1 - blend) + (voice[base + 1] ?? 0) * blend;
+}
 
 export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), {
   solo, group, includeStems = false, listStems = false, includeGroupStems = false, listGroupStems = false,
@@ -122,11 +148,11 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), {
   });
   if (!audible.length) {
     if (listStems || listGroupStems) return { ...(listStems && { stemNames: [] }), ...(listGroupStems && { groupStemNames: [] }) };
-    return { left: new Float32Array(0), right: null, peak: 0, voices: 0, dropped: 0,
+    return { left: new Float32Array(0), right: null, peak: 0, rms: 0, clipped: 0, voices: 0, dropped: 0,
       ...(includeStems && { stems: new Map() }), ...(includeGroupStems && { groupStems: new Map() }) };
   }
   const output = new Float32Array(Math.round(plan.duration * rate / 1000));
-  const right = audible.some((event) => event.pan) ? new Float32Array(output.length) : null;
+  const right = audible.some((event) => event.pan || stereoSample(event, assets.get(event.sample))) ? new Float32Array(output.length) : null;
   const width = Math.max(1, Math.round(rate * 0.005));
   const occupancy = new Uint8Array(Math.ceil(output.length / width));
   const duckingByGroup = new Map();
@@ -212,7 +238,9 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), {
   const groupStems = includeGroupStems ? allocate(groupStemNames) : null;
   const stemTracks = [...(stems?.values() ?? []), ...(groupStems?.values() ?? [])];
   for (const { event, spans, count, start, source, seconds } of accepted) {
-    const voice = makeVoice(event, rate, source, seconds);
+    const stereo = stereoSample(event, source);
+    const voice = makeVoice(event, rate, source, seconds, stereo ? source.left : source?.samples);
+    const secondVoice = stereo && makeVoice(event, rate, source, seconds, source.right);
     const groupName = audioGroupName(event);
     const tracks = [stems?.get(stemName(event)), groupStems?.get(groupName)].filter(Boolean);
     const ducking = duckingByGroup.get(groupName);
@@ -223,47 +251,52 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), {
     const startMs = start * 1000 / rate;
     const elapsedSamples = (index) => clockElapsed(clock, startMs, (start + index) * 1000 / rate, loopLength) * rate / 1000;
     const pitched = clock?.keepPitch ? stretchWithPitch(voice, count, rate, elapsedSamples) : undefined;
+    const pitchedRight = secondVoice && clock?.keepPitch ? stretchWithPitch(secondVoice, count, rate, elapsedSamples) : undefined;
     for (const [from, to] of spans) for (let index = from; index < to; index++) {
       const frame = (start + index) % output.length;
-      let sample = pitched ? pitched[index] : voice[index];
-      if (clock && !pitched) {
-        const offset = elapsedSamples(index);
-        const base = Math.floor(offset);
-        const blend = offset - base;
-        sample = (voice[base] ?? 0) * (1 - blend) + (voice[base + 1] ?? 0) * blend;
-      }
+      const sample = readVoice(voice, pitched, index, clock, elapsedSamples);
+      const second = secondVoice ? readVoice(secondVoice, pitchedRight, index, clock, elapsedSamples) : sample;
+      let gain = groupGain;
       if (ducking) {
         const block = Math.floor(frame / width);
         const current = ducking[block];
         const following = ducking[block + 1] ?? (plan.loop ? ducking[0] : current);
-        sample *= 1 - (current + (following - current) * (frame % width) / width);
+        gain *= 1 - (current + (following - current) * (frame % width) / width);
       }
-      sample *= groupGain;
-      output[frame] += sample * leftGain;
-      if (right) right[frame] += sample * rightGain;
+      const mixedLeft = sample * gain * leftGain;
+      const mixedRight = second * gain * rightGain;
+      output[frame] += mixedLeft;
+      if (right) right[frame] += mixedRight;
       for (const stem of tracks) {
-        stem.left[frame] += sample * leftGain;
-        if (stem.right) stem.right[frame] += sample * rightGain;
+        stem.left[frame] += mixedLeft;
+        if (stem.right) stem.right[frame] += mixedRight;
       }
     }
   }
 
   let peak = 0;
-  for (const value of output) peak = Math.max(peak, Math.abs(value));
-  if (right) for (const value of right) peak = Math.max(peak, Math.abs(value));
+  let clipped = 0;
+  for (const channel of right ? [output, right] : [output]) for (const value of channel) {
+    peak = Math.max(peak, Math.abs(value));
+    if (Math.abs(value) > 1) clipped++;
+  }
   const normalization = Math.min(1, 0.9 / (peak || 1));
   const cutoff = plan.loop ? 0 : Math.min(output.length, Math.round(rate * 0.008));
+  let energy = 0;
   for (let index = 0; index < output.length; index++) {
     const endFade = cutoff ? Math.min(1, (output.length - 1 - index) / cutoff) : 1;
     const scale = endFade * normalization;
     output[index] *= scale;
+    energy += output[index] ** 2;
     if (right) right[index] *= scale;
+    if (right) energy += right[index] ** 2;
     for (const stem of stemTracks) {
       stem.left[index] *= scale;
       if (stem.right) stem.right[index] *= scale;
     }
   }
-  return { left: output, right, peak, voices, dropped, merged, ...(stems && { stems }), ...(groupStems && { groupStems }) };
+  const rms = Math.sqrt(energy / Math.max(1, output.length * (right ? 2 : 1)));
+  return { left: output, right, peak, rms, clipped, voices, dropped, merged, ...(stems && { stems }), ...(groupStems && { groupStems }) };
 }
 
 export function decodePCM16Wav(bytes) {
@@ -291,12 +324,15 @@ export function decodePCM16Wav(bytes) {
     throw new Error('Use mono or stereo 16-bit PCM WAV.');
   }
   const samples = new Float32Array(data.length / (2 * format.channels));
+  const left = format.channels === 2 && new Float32Array(samples.length);
+  const right = left && new Float32Array(samples.length);
   for (let frame = 0; frame < samples.length; frame++) {
-    let mixed = 0;
-    for (let channel = 0; channel < format.channels; channel++) {
-      mixed += view.getInt16(data.start + 2 * (frame * format.channels + channel), true);
+    const first = view.getInt16(data.start + 2 * frame * format.channels, true) / 32768;
+    if (left) {
+      left[frame] = first;
+      right[frame] = view.getInt16(data.start + 4 * frame + 2, true) / 32768;
     }
-    samples[frame] = mixed / (32768 * format.channels);
+    samples[frame] = left ? (first + right[frame]) / 2 : first;
   }
-  return { samples, rate: format.rate };
+  return { samples, rate: format.rate, ...(left && { left, right }) };
 }

@@ -1,0 +1,9 @@
+gspec 1
+effect part_fire_roar {
+  template phase=tail tags=sound,fire
+  timeline length=790ms seed=2813
+  input name=drive default=69 min=0 max=100 unit=% group=Sound
+  cue name=ignition at=0ms audio=fire soundStage=attack drive=$drive gain=82% lifetime=80ms
+  cue name=roar at=12ms audio=fire soundStage=body pitch=208Hz drive=$drive gain=86% lifetime=460ms
+  cue name=embers at=94ms audio=fire soundStage=tail drive=$drive gain=65% pitchJitter=2.3st gainJitter=12% lifetime=590ms
+}

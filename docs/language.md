@@ -65,7 +65,10 @@ Use quotes for labels and formulas containing spaces. For a range, use `.min` an
 | Visual | `visual=ring\|flash\|glow\|particles\|trail\|tracer\|arc\|bolt\|rain`, `color=#83F6D2`, `size=22px`, `opacity=85%`, `blend=add`, `thickness=2px`, `trailLength=48px`, `bloom=8px`. |
 | Emitter | `amount=28`, `direction=-90deg`, `cone=65deg`, `speedMin=50px/s`, `speedMax=210px/s`, `gravity=300px/s2`, `spin=360deg/s`, `lifeSpread=45%`, `shape=streak\|dot\|square`. |
 | Audio | `audio=impact\|thunder\|bell\|rain\|whoosh\|sample`, `gain=70%`, `pitch=440Hz` for a bell, `delay=15ms`, `attack=4ms`, `release=65ms`, `pan=-40%`, `filter=lowpass\|highpass\|none`, `cutoff=1800Hz`, `mute=true`. |
-| Samples | Use a project-relative mono or stereo 16-bit PCM WAV with `audio=sample sample=audio/hit.wav`. Imported channels are mixed to a mono voice before panning. Use `sampleStart` and `sampleEnd` to trim in source milliseconds, `tune=-3st` to adjust pitch, and `sampleLoop=true` to loop the trimmed region. |
+| Samples | Use a project-relative 16-bit PCM WAV with `audio=sample sample=audio/hit.wav`. Use `sampleChannels=stereo` to preserve both channels or keep the default mono mix. Trim in source milliseconds with `sampleStart` and `sampleEnd`, and tune with `tune=-3st`. Use `sampleLoop=true sampleCrossfade=30ms` for a smoothed loop seam. |
+| Sound design | `audio=force`, `fire`, `frost`, and `lightning` support `soundStage=full`, `attack`, `body`, or `tail` and `drive=0–100%`. Layer cues with different envelopes, pitch, and seeded jitter, or open `element_sound_lab` to compare all four. |
+
+The WAV waveform panel edits a selected sample's trim points. The shaded area shows the overlap used by loop crossfades. Audio diagnostics report RMS level and the sample count above full scale before normalization. Export `.sound.json` alongside the WAV to preserve the exact scene, preset, inputs, and seed. Sample-based recipes reference their original project WAV paths.
 
 Use `density=center|even|edge` for circular and sector emission. Use `target=mask sprite=sprites/glyph.sprite.json` to sample the first edited sprite frame's alpha, with optional `areaWidth` and `areaHeight`. `emission=single` emits all points at once. Use `emission=pulse burstSize=12 every=80ms` for grouped bursts and `emission=steady` for one point per interval.
 
@@ -174,7 +177,7 @@ The scene can supply foreground rectangles with their own `layer` and `parallax`
 | --- | --- |
 | Sprite layer | `visual=sprite sprite=sprites/blast.sprite.json size=80px`. Use `blend=auto` to inherit the clip blend. |
 | Marker binding | `sync=explosion.motion_peak` schedules a cue or impact from the first matching marker on the named sprite cue. The authored `at` is the fallback. |
-| Audio takes | `sampleSet=audio/one.wav,audio/two.wav`, `gainJitter=15%`, `pitchJitter=2st`. Use `audioGroup=fx\|ambience\|voice\|ui`, `priority=40`, and `cooldown=80ms`. |
+| Audio takes | `sampleSet=audio/one.wav,audio/two.wav`, `sampleRepeat=avoid`, `gainJitter=15%`, `pitchJitter=2st`. Use `audioGroup=fx\|ambience\|voice\|ui`, `priority=40`, and `cooldown=80ms`. |
 | Listening distance | `audioDistance=20px:120px farGain=20% filter=lowpass cutoff=1800Hz farCutoff=300Hz`. Gain and cutoff blend across the range. An optional `farSample=audio/distant.wav` replaces the near take from the halfway point. |
 | Group ducking | `duck=50%` lowers ambience while the cue plays. Set `duckGroups=fx,ambience` to choose multiple groups. The cue's own group keeps its level. |
 | Contact | `contact=impact\|bounce\|slide\|break`, `minImpact=80px/s`, `minStress=90%`, `facing=surface`. |

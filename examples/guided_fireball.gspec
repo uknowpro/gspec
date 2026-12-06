@@ -46,7 +46,8 @@ effect guided_fireball {
   cue name=ember_field at=0ms sync=@land offset=260ms target=box anchor=impact
     areaWidth=114px areaHeight=36px count=$field every=145ms visual=glow
     size=34px color=#F27933 opacity=57% lifetime=1020ms blend=screen
-  cue name=impact_sound at=0ms sync=@land target=impact audio=impact mute=$silent gain=62% lifetime=325ms
+  cue name=impact_sound at=0ms sync=@land target=impact audio=force soundStage=attack mute=$silent gain=70% lifetime=80ms
+  cue name=impact_roar at=0ms sync=@land target=impact audio=fire drive=68% mute=$silent gain=56% lifetime=530ms pitchJitter=1.7st gainJitter=8%
 
   preset name=swift inputs=shape:straight,speed:590,radius:27
   preset name=high_arc inputs=height:87,speed:265,radius:63

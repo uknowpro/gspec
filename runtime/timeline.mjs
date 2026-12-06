@@ -206,6 +206,8 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     if (joint && !attachedMotion) continue;
     const lastByPoint = new Map();
     const firstByPoint = new Map();
+    const sampleChoices = cue.sampleRepeat === 'avoid' && [...new Set(cue.sampleSet ?? [])];
+    let lastSample;
     const lifetime = loop ? Math.min(length, cue.lifetime) : cue.lifetime;
     for (const [occurrence, span] of spansFor(cue).entries()) {
       const at = cueStart(cue, span);
@@ -228,7 +230,8 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
         if (events.length >= maxEvents) throw new RangeError('타임라인에 예약된 이벤트가 너무 많습니다.');
         const seed = Math.floor(random() * 4294967296);
         const audioRandom = seededRandom(seed ^ 0x6a09e667);
-        const nearSample = cue.sampleSet?.[Math.floor(audioRandom() * cue.sampleSet.length)] ?? cue.sample;
+        const selection = cue.sampleSet ? audioRandom() : 0;
+        let nearSample = cue.sampleSet?.[Math.floor(selection * cue.sampleSet.length)] ?? cue.sample;
         const gainScale = 1 + (audioRandom() * 2 - 1) * (cue.gainJitter ?? 0) / 100;
         const pitchOffset = (audioRandom() * 2 - 1) * (cue.pitchJitter ?? 0);
         let distanceMix = 0;
@@ -237,6 +240,10 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
           const source = joint && time !== at && cue.follow !== false ? motionPoint(attachedMotion, time, joint) : point;
           const distance = Math.hypot(source.x + offsetX - listener.x, source.y + offsetY - listener.y);
           distanceMix = Math.max(0, Math.min(1, (distance - near) / (far - near)));
+        }
+        if (sampleChoices?.length > 1 && nearSample === lastSample && !(distanceMix >= 0.5 && cue.farSample)) {
+          const alternatives = sampleChoices.filter((path) => path !== lastSample);
+          nearSample = alternatives[Math.floor(selection * alternatives.length)];
         }
         const sample = distanceMix >= 0.5 ? cue.farSample ?? nearSample : nearSample;
         const distanceGain = 1 - distanceMix * (1 - (cue.farGain ?? 100) / 100);
@@ -266,6 +273,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
         };
         if (segmentsByCue.has(cue.name)) event.segments = segmentsByCue.get(cue.name);
         events.push(event);
+        if (sampleChoices) lastSample = sample;
         if (cue.overlap === 'restart' || cue.overlap === 'ignore') {
           lastByPoint.set(pointKey, event);
           if (!firstByPoint.has(pointKey)) firstByPoint.set(pointKey, event);

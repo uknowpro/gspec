@@ -47,6 +47,14 @@ function assertWavMatches(wave, { left, right }) {
 try {
   const fixture = await readFile(resolve(desktop, '..', 'examples', 'puzzle_chain.gspec'), 'utf8');
   await writeFile(join(project, 'crlf.gspec'), fixture.replace(/\r?\n/g, '\r\n'));
+  await mkdir(join(project, 'audio'), { recursive: true });
+  const left = Float32Array.from({ length: 3200 }, (_, index) => Math.sin(index / 11) * 0.5);
+  await writeFile(join(project, 'audio', 'trim.wav'), Buffer.from(encodeWav(left, 8000, left.map((value) => -value))));
+  await writeFile(join(project, 'sample_trim.gspec'), `gspec 1
+effect sample_trim {
+  timeline length=800ms seed=10
+  cue at=0ms audio=sample sample=audio/trim.wav sampleChannels=stereo sampleLoop=true sampleCrossfade=15ms lifetime=540ms
+}`);
   const portable = await startBackend(host);
   try {
     const paths = ['/', '/runtime/runtime.mjs', '/examples/projectile_lab.gspec', '/api/project'];
@@ -126,6 +134,11 @@ try {
   assert.equal(wave.readUInt16LE(22), 2);
   assertWavMatches(wave, mixTimelineChannels(plan));
   console.log('Desktop visual and audio edits, variant reopen, PNG frames, stereo WAV, and runtime replay passed.');
+  const recipe = JSON.parse(await readFile(join(project, 'gspec-output', 'sample_trim.sound.json'), 'utf8'));
+  assert.equal(recipe.channels, 2);
+  assert.equal(recipe.runtime.cues[0].sampleStart, 51);
+  assert.equal(recipe.runtime.cues[0].sampleCrossfade, 15);
+  assert.equal(recipe.runtime.cues[0].sample, 'audio/trim.wav');
   const motionZip = await readFile(join(project, 'gspec-output', 'signal_relay.zip'));
   const motionFiles = storedFiles(motionZip);
   const motionFrames = JSON.parse(motionFiles.get('signal_relay.frames.json'));

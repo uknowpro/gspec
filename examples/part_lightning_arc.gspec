@@ -1,0 +1,9 @@
+gspec 1
+effect part_lightning_arc {
+  template phase=impact tags=sound,lightning
+  timeline length=1030ms seed=3109
+  input name=drive default=83 min=0 max=100 unit=% group=Sound
+  cue name=snap at=0ms audio=lightning soundStage=attack drive=$drive gain=89% lifetime=60ms
+  cue name=arcs at=9ms audio=lightning soundStage=body drive=$drive pitch=211Hz gain=82% lifetime=250ms
+  cue name=roll at=46ms audio=lightning soundStage=tail pitch=151Hz pan=-13% gain=89% lifetime=870ms
+}

@@ -402,7 +402,16 @@
           <details id="audio-diagnostics" class="audio-diagnostics" hidden>
             <summary>렌더링 및 오디오 진단</summary>
             <output id="effect-metrics" class="effect-metrics" aria-live="off"></output>
+            <button class="button subtle compact" id="save-audio-recipe" type="button" disabled>사운드 레시피 JSON 저장</button>
             <button class="button subtle compact" id="save-timing" type="button" hidden>타이밍 CSV 저장</button>
+          </details>
+          <details id="sample-trim" class="audio-diagnostics" hidden>
+            <summary>WAV 파형과 반복 구간</summary>
+            <canvas id="sample-waveform" width="640" height="44" aria-label="원본 WAV 파형 및 재생 범위"></canvas>
+            <label>원본 위치 <input id="sample-position" type="range" min="0" max="0" step="1" value="0"></label>
+            <output id="sample-position-value"></output>
+            <button class="button subtle compact" id="sample-set-start" type="button">시작점 지정</button>
+            <button class="button subtle compact" id="sample-set-end" type="button">종료점 지정</button>
           </details>
         </section>
     </div>

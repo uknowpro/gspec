@@ -460,6 +460,19 @@ async function verifyMotion(window) {
       await waitFor(() => get('filename').textContent === 'reward_reveal.gspec' && !get('export-assets').disabled &&
         [...get('layer-tracks').querySelectorAll('.lane-region')].some(({ title }) => title.includes('glyph_cast')),
         'loading the sprite alpha mask and grouped bursts');
+      select('example-picker', 'element_sound_lab');
+      await waitFor(() => get('filename').textContent === 'element_sound_lab.gspec' && !get('save-audio-recipe').disabled &&
+        [...get('layer-list').querySelectorAll('button')].some((button) => button.textContent.includes('lightning_snap')),
+        'loading sound-only components');
+      select('project-files', 'sample_trim.gspec');
+      await waitFor(() => get('filename').textContent === 'sample_trim.gspec' && !get('sample-trim').hidden,
+        'opening a project stereo waveform');
+      get('sample-position').value = 51;
+      get('sample-position').dispatchEvent(new Event('input'));
+      get('sample-set-start').click();
+      if (!get('source').value.includes('sampleStart=51ms')) throw new Error('Waveform trim did not update the spec.');
+      get('save-audio-recipe').click();
+      await waitFor(() => get('project-status').textContent.includes('sample_trim.sound.json'), 'saving the sound recipe');
       return { motion: motionExport, flightImpactMs };
     })().catch((error) => ({ error: error.stack || error.message }))
   `, true);

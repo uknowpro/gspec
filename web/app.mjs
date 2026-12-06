@@ -57,6 +57,10 @@ const builtInComponents = [
   ['part_impact_burst', '착탄 화염', '시각 impact 폭발'],
   ['part_tail_embers', '잔불', '시각 tail 장판'],
   ['part_impact_chime', '착탄 공명음', 'sound impact 효과음 마법'],
+  ['part_force_impact', '묵직한 충격음', 'sound impact force 효과음'],
+  ['part_fire_roar', '불길과 잔불 소리', 'sound tail fire 효과음'],
+  ['part_frost_shatter', '얼음 균열음', 'sound impact frost 효과음'],
+  ['part_lightning_arc', '전격과 저음 울림', 'sound impact lightning 효과음'],
 ];
 const sampleGroups = {
   impact: ['충돌', ['ground_impact', 'projectile_lab', 'material_lab', 'counter_step', 'mine_resonance', 'load_test']],
@@ -64,7 +68,7 @@ const sampleGroups = {
   area: ['광역', ['frost_spell', 'flame_breath_spell', 'storm_patterns', 'pressure_front', 'thunder_domain', 'violet_rift', 'arc_circuit', 'crowd_pulse', 'mine_resonance']],
   environment: ['환경', ['snowfall_environment', 'after_the_rain', 'load_test', 'window_hours']],
   interface: ['UI 피드백', ['reward_reveal', 'puzzle_chain', 'screen_alert', 'board_feedback', 'window_hours']],
-  audio: ['효과음', ['projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
+  audio: ['효과음', ['element_sound_lab', 'projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
   motion: ['모션', ['platform_contacts', 'relay_intercept', 'signal_relay', 'inspection_cycle', 'recovery_drill', 'landing_profile', 'counter_step', 'range_patterns']],
 };
 get('example-category').replaceChildren(new Option('전체', ''), ...Object.entries(sampleGroups).map(([key, [label]]) => new Option(label, key)));
@@ -92,6 +96,7 @@ let previewScene;
 let samples;
 let rightSamples;
 let mixStats;
+const waveformPeaks = new WeakMap();
 let soloCue;
 let soloGroup;
 let audition;
@@ -352,6 +357,65 @@ function drawWaveform() {
   context.stroke();
 }
 
+function selectedSample() {
+  const event = timeline?.events.find(({ id, audio }) => id.split(':')[0] === String(selectedCue) && audio === 'sample');
+  const asset = event && audioAssets.get(event.sample);
+  return asset && { event, asset };
+}
+
+function updateSampleTrim() {
+  const data = valid && selectedSample();
+  const panel = get('sample-trim');
+  panel.hidden = !data;
+  if (!data) return;
+  const { event, asset } = data;
+  const length = Math.ceil(asset.samples.length * 1000 / asset.rate);
+  const positionControl = get('sample-position');
+  positionControl.max = length;
+  if (positionControl.dataset.sample !== event.sample) {
+    positionControl.dataset.sample = event.sample;
+    positionControl.value = event.sampleStart ?? 0;
+  }
+  const position = positionControl.valueAsNumber;
+  const start = event.sampleStart ?? 0;
+  const end = Math.min(length, event.sampleEnd ?? length);
+  const readOnly = event.component || activeVariant !== 'base' && !event.name;
+  get('sample-set-start').disabled = Boolean(readOnly) || position >= end;
+  get('sample-set-end').disabled = Boolean(readOnly) || position <= start;
+  get('sample-position-value').value = `${position}ms · ${start}–${end}ms${asset.left ? ' · Stereo' : ''}`;
+  const canvas = get('sample-waveform');
+  const { width, height } = canvas;
+  const context = canvas.getContext('2d');
+  const x = (time) => time * width / Math.max(1, length);
+  context.clearRect(0, 0, width, height);
+  context.fillStyle = '#244039';
+  context.fillRect(x(start), 0, x(end - start), height);
+  const fade = event.sampleLoop ? Math.min((end - start) / 2, event.sampleCrossfade ?? 0) : 0;
+  context.fillStyle = '#4c416b';
+  context.fillRect(x(end - fade), 0, x(fade), height);
+  context.strokeStyle = '#84ddba';
+  context.beginPath();
+  const channel = asset.left ?? asset.samples;
+  if (!waveformPeaks.has(asset)) {
+    const peaks = new Float32Array(width);
+    for (let column = 0; column < width; column++) {
+      const from = Math.floor(column * channel.length / width);
+      const to = Math.ceil((column + 1) * channel.length / width);
+      for (let index = from; index < to; index++) peaks[column] = Math.max(peaks[column], Math.abs(channel[index]), Math.abs(asset.right?.[index] ?? 0));
+    }
+    waveformPeaks.set(asset, peaks);
+  }
+  const peaks = waveformPeaks.get(asset);
+  for (let column = 0; column < width; column++) {
+    const peak = peaks[column];
+    context.moveTo(column + 0.5, height / 2 - peak * height / 2);
+    context.lineTo(column + 0.5, height / 2 + peak * height / 2);
+  }
+  context.stroke();
+  context.fillStyle = '#faf0ff';
+  context.fillRect(Math.min(width - 1, x(position)), 0, 1, height);
+}
+
 function screenEffectStrength() {
   return reducedMotion.matches ? 0 : Number(get('screen-effect-level').value) / 100;
 }
@@ -462,7 +526,8 @@ function render() {
     if (comparisonTimeline) drawPreview(get('comparison-canvas'), comparisonTimeline,
       Math.max(0, Math.min(comparisonTimeline.duration / 1000, position + comparisonOffset)), focus);
     const particleMetric = particles == null ? '' : ` · 파편 ${particles}/${particles + omittedParticles}`;
-    const stats = `시각 ${active}/${total}${particleMetric} · 최대 동시 발음 ${audition.voices}/${timeline.voiceLimit} · 생략 ${audition.dropped} · 합친 반복음 ${audition.merged ?? 0} · 보정 전 피크 ${Math.round(audition.peak * 100)}%`;
+    const rms = audition.rms ? `${(20 * Math.log10(audition.rms)).toFixed(1)} dBFS` : '−∞ dBFS';
+    const stats = `시각 ${active}/${total}${particleMetric} · 최대 동시 발음 ${audition.voices}/${timeline.voiceLimit} · 생략 ${audition.dropped} · 합친 반복음 ${audition.merged ?? 0} · 보정 전 피크 ${Math.round(audition.peak * 100)}% · RMS ${rms} · 초과 샘플 ${audition.clipped ?? 0}`;
     if (metrics.value !== stats) metrics.value = stats;
     phase = timeline.loop ? '반복 타임라인' : '이펙트 타임라인';
   } else if (storm) {
@@ -775,6 +840,7 @@ function showPreviewFrame() {
 function updateControls() {
   play.disabled = !valid || preparingAudio || preparingSprites;
   saveAudio.disabled = !valid || preparingAudio || !samples?.length;
+  get('save-audio-recipe').disabled = saveAudio.disabled || !timeline;
   scrub.disabled = !valid;
   get('timeline-position').disabled = !valid;
   get('undo-source').disabled = !editHistory.canUndo();
@@ -804,6 +870,7 @@ function updateControls() {
   get('sprite-use').disabled = !valid || !timeline || !loadedSprite;
   play.classList.toggle('playing', playing);
   get('play-label').textContent = playing ? '일시정지' : startAtBeginning ? (reverse ? '끝에서 재생' : '처음부터 재생') : '재생';
+  updateSampleTrim();
 }
 
 function explicitColor() {
@@ -874,7 +941,11 @@ function showCueProperties() {
   const kind = cueKind(cue);
   const basic = basicFields.filter((key) => !(key === 'gain' && kind === 'visual')
     && !(['size', 'color'].includes(key) && kind === 'audio'));
-  const common = { visual: visualFields, audio: audioFields, timing: timingFields }[group] ?? basic;
+  const visibleAudio = cue.audio === 'sample'
+    ? [...audioFields, 'sampleChannels', 'sampleLoop', 'sampleCrossfade', 'sampleRepeat']
+    : audioFields.filter((field) => field !== 'sample');
+  if (['force', 'fire', 'frost', 'lightning'].includes(cue.audio)) visibleAudio.push('soundStage', 'drive');
+  const common = { visual: visualFields, audio: visibleAudio, timing: timingFields }[group] ?? basic;
   const focused = document.activeElement?.dataset.field;
   const scoped = effect.states?.length ? cueFields(group) : cueFields(group).filter(({ key }) => key !== 'onState' && key !== 'stopWithState');
   const fields = new Map(scoped.map((field) => {
@@ -908,6 +979,7 @@ function showCueProperties() {
   if (focused && fields.has(focused)) fields.get(focused).lastElementChild.focus({ preventScroll: true });
   showVariantDiff();
   showKeyframes(cue);
+  updateSampleTrim();
 }
 
 function showCueSegments(cue) {
@@ -2095,6 +2167,27 @@ saveAudio.addEventListener('click', () => {
   const filename = `${outputName()}.wav`;
   if (!projectFiles.saveOutput(filename, data, 'audio/wav')) download(data, 'audio/wav', filename);
 });
+get('save-audio-recipe').addEventListener('click', () => {
+  const runtime = serializeRuntime(effect, { variant: activeVariant, preset: activePreset, inputs: inputValues, scene: previewScene });
+  const recipe = { version: 1, wav: `${outputName()}.wav`, sampleRate, channels: rightSamples ? 2 : 1, runtime };
+  const data = JSON.stringify(recipe, null, 2);
+  const filename = `${outputName()}.sound.json`;
+  if (!projectFiles.saveOutput(filename, data, 'application/json')) download(data, 'application/json', filename);
+});
+const samplePosition = get('sample-position');
+samplePosition.addEventListener('input', updateSampleTrim);
+get('sample-waveform').addEventListener('click', (event) => {
+  const bounds = event.currentTarget.getBoundingClientRect();
+  if (!bounds.width) return;
+  samplePosition.value = Math.round((event.clientX - bounds.left) * Number(samplePosition.max) / bounds.width);
+  updateSampleTrim();
+});
+for (const [id, field] of [['sample-set-start', 'sampleStart'], ['sample-set-end', 'sampleEnd']]) {
+  get(id).addEventListener('click', () => {
+    const cue = effect.cues[selectedCue];
+    if (cue && !cue.component) editVariantCue(cue, field, `${samplePosition.value}ms`);
+  });
+}
 get('save-timing').addEventListener('click', () => {
   const report = timingReport(timeline, { spriteClips: spriteClipMap(spriteAssets), audioAssets });
   download(timingCSV(report), 'text/csv', `${outputName()}.timing.csv`);

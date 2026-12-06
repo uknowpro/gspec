@@ -70,6 +70,8 @@ const ranges = {
   ramp: [0, 60000, 'ms'],
   sampleStart: [0, 120000, 'ms'],
   sampleEnd: [1, 120000, 'ms'],
+  sampleCrossfade: [0, 5000, 'ms'],
+  drive: [0, 100, '%'],
   minSpeed: [0, 6000, 'px/s'],
   lock: [0, 120000, 'ms'],
   buffer: [0, 3000, 'ms'],
@@ -120,7 +122,8 @@ const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness'
   'flameLength', 'flameWidth', 'coreWidth', 'coreColor', 'flameBend',
   'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape', 'flashShape', 'sprite', 'motion', 'echoCount', 'echoGap', 'floor', 'bounce', 'friction', 'impactSparks', 'layer', 'parallax'];
 const audioFields = ['audio', 'audioGroup', 'gain', 'gainJitter', 'pitch', 'pitchJitter', 'sample', 'sampleSet', 'sampleStart', 'sampleEnd', 'delay', 'attack', 'release',
-  'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'mute', 'duck', 'duckGroups', 'cooldown', 'audioDistance', 'farGain', 'farCutoff', 'farSample'];
+  'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'sampleCrossfade', 'sampleChannels', 'sampleRepeat', 'soundStage', 'drive',
+  'mute', 'duck', 'duckGroups', 'cooldown', 'audioDistance', 'farGain', 'farCutoff', 'farSample'];
 const sharedFields = ['at', 'offset', 'every', 'count', 'target', 'anchor', 'spread', 'areaWidth', 'areaHeight', 'outline', 'lifetime', 'when', 'material', 'contact', 'minImpact', 'minStress', 'flightOnly', 'flightContact',
   'density', 'emission', 'burstSize',
   'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority', 'throughWalls', 'throughLevels', 'tileMaterial', 'speaker', 'onState', 'stopWithState', 'follow'];
@@ -193,7 +196,10 @@ const enumValues = {
   visual: ['none', 'ring', 'flash', 'glow', 'light', 'particles', 'trail', 'tracer', 'arc', 'bolt', 'rain', 'sprite', 'veil', 'afterimage', 'ribbon', 'flame'],
   density: ['even', 'center', 'edge'],
   emission: ['steady', 'single', 'pulse'],
-  audio: ['none', 'impact', 'thunder', 'bell', 'rain', 'whoosh', 'sample'],
+  audio: ['none', 'impact', 'thunder', 'bell', 'rain', 'whoosh', 'sample', 'force', 'fire', 'frost', 'lightning'],
+  soundStage: ['full', 'attack', 'body', 'tail'],
+  sampleChannels: ['mono', 'stereo'],
+  sampleRepeat: ['allow', 'avoid'],
   audioGroup: ['fx', 'ambience', 'voice', 'ui'],
   blend: ['auto', 'normal', 'add', 'screen', 'multiply'],
   shape: ['streak', 'dot', 'square'],
@@ -605,6 +611,9 @@ export function parseSpec(source) {
       if (cue.target === 'polygon' && !cue.outline) throw new SpecError(cue.line, 'target=polygon에는 outline이 필요합니다.');
       if (resolved.sampleEnd != null && resolved.sampleEnd <= (resolved.sampleStart ?? 0)) {
         throw new SpecError(cue.line, 'WAV 종료 지점은 시작 지점보다 뒤에 있어야 합니다.');
+      }
+      if (resolved.sampleCrossfade > 0 && (resolved.audio !== 'sample' || !resolved.sampleLoop)) {
+        throw new SpecError(cue.line, 'sampleCrossfade에는 audio=sample과 sampleLoop=true가 필요합니다.');
       }
     }
     for (const cue of cues) {

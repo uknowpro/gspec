@@ -4,10 +4,14 @@ import { clockElapsed, wallDuration } from './clocks.mjs';
 import { reference } from './parameters.mjs';
 
 const withoutSourceLine = ({ line, component, ...item }) => item;
+const v3Cue = (cue) => ['force', 'fire', 'frost', 'lightning'].includes(cue.audio) || ['ribbon', 'flame'].includes(cue.visual)
+  || cue.target === 'mask' || ['drive', 'soundStage', 'sampleCrossfade', 'sampleChannels', 'sampleRepeat', 'emission', 'density',
+    'endScale', 'endColor', 'endOpacity', 'swirl'].some((field) => cue[field] != null);
 
 export function serializeRuntime(effect, { variant, preset, inputs = {}, scene = {}, spriteClips, spriteFiles, spriteMasks, audioFiles } = {}) {
   const equipment = preset === undefined ? undefined : namedPreset(effect, preset);
   const parameterized = effect.flight || effect.derived?.length || Object.keys(spriteMasks ?? {}).length || Object.values(effect.inputs ?? {}).some(({ type, unit }) => type || unit) ||
+    effect.cues.some(v3Cue) || effect.variants?.some(({ overrides }) => v3Cue(overrides)) ||
     [...(effect.markers ?? []), ...(effect.poses ?? []), ...(effect.motions ?? [])]
       .some((row) => Object.values(row).some((value) => typeof value === 'string' && reference.test(value)));
   return {
