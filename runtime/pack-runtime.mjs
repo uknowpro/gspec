@@ -1,4 +1,5 @@
 import { planRuntime, runtimeMarkers, serializeRuntime } from './runtime.mjs';
+import { resolvePackAsset } from './pack.mjs';
 
 const timedInputs = ['motionSignals', 'flightContacts', 'flightTargets'];
 
@@ -11,7 +12,7 @@ function instanceEvent(event, signal, at, stop) {
   return context;
 }
 
-export function planPackSequence(pack, name, { scene, event, signals = [], bindings = {}, makePayload, select } = {}) {
+export function planPackSequence(pack, name, { scene, event, signals = [], bindings = {}, inputs, preset, makePayload, select } = {}) {
   const sequence = pack.sequences.get(name);
   if (!sequence) throw new RangeError('Unknown GSpec sequence: ' + name);
   if (!Array.isArray(signals) || signals.length > 256 || signals.some((signal) =>
@@ -44,7 +45,7 @@ export function planPackSequence(pack, name, { scene, event, signals = [], bindi
         continue;
       }
       const asset = pack.assets.get(step.asset);
-      const selection = select?.(asset, step, request) ?? { asset };
+      const selection = select?.(asset, step, request) ?? resolvePackAsset(pack, step.asset, { inputs, preset, overrides: bindings });
       if (instances.length >= 256) throw new RangeError('A pack sequence supports up to 256 active instances.');
       if (!payloads.has(selection.asset.name)) {
         const payload = makePayload ? makePayload(selection.asset) : serializeRuntime(selection.asset.effect);
@@ -53,7 +54,7 @@ export function planPackSequence(pack, name, { scene, event, signals = [], bindi
       const payload = payloads.get(selection.asset.name);
       const local = instanceEvent(event, request.signal, at, stop);
       const start = planRuntime(payload, {
-        scene, event: local, inputs: { ...bindings[selection.asset.name], ...selection.inputs }, variant: selection.variant,
+        scene, event: local, inputs: selection.inputs, variant: selection.variant,
       });
       const end = Math.min(stop, at + start.duration);
       const markers = runtimeMarkers(start, payload.spriteClips).filter(({ timeMs }) => at + timeMs < end)
@@ -67,5 +68,7 @@ export function planPackSequence(pack, name, { scene, event, signals = [], bindi
   }
   instances.sort((a, b) => a.at - b.at);
   const markers = instances.flatMap(({ markers }) => markers).sort((a, b) => a.timeMs - b.timeMs);
-  return { name, duration: sequence.length, instances, markers, trace };
+  const parameterBindings = instances.flatMap((instance) => (instance.plan.parameterBindings ?? [])
+    .map((binding) => ({ ...binding, asset: instance.asset, step: instance.step, startMs: instance.at })));
+  return { name, duration: sequence.length, instances, markers, trace, parameterBindings };
 }

@@ -1,10 +1,12 @@
 import { missingComponentPaths, parseComposedSpec } from './components.mjs';
-import { parseSpec, SpecError } from './spec.mjs';
+import { parseSpec, readSpecCommands, SpecError } from './spec.mjs';
+import { readInputValue } from './parameters.mjs';
 import { sourceRows } from './spec-structure.mjs';
 
 const headerPattern = /^([a-z]+)\s+(?:"([a-z][\w-]*)"|([a-z][\w-]*))\s*\{$/i;
 const assetPath = /^(?:[a-z\d][\w.-]*\/)*[a-z\d][\w.-]*\.gspec$/i;
 const assetTypes = new Set(['effect', 'sound', 'asset']);
+const sharedCommands = new Set(['input', 'derive', 'require']);
 
 export function isPack(source) {
   return /^\s*pack\s/i.test((sourceRows(source).find(({ text }) => !/^\s*gspec\b/i.test(text)))?.text ?? '');
@@ -134,15 +136,82 @@ function declarations(source, blocks) {
   return assets;
 }
 
+function sharedSettings(source, root) {
+  const blocks = root.blocks.filter(({ type }) => sharedCommands.has(type));
+  if (!blocks.length) return { inputs: {}, commands: [] };
+  const original = source.split(/\r?\n/);
+  const lines = Array(root.end + 2).fill('');
+  lines[root.line - 1] = 'effect pack_inputs {';
+  for (const { line, end } of blocks) for (let index = line - 1; index < end; index++) lines[index] = original[index];
+  lines[root.end - 1] = 'timeline length=200ms';
+  lines[root.end] = 'cue at=0ms visual=ring';
+  lines[root.end + 1] = '}';
+  const text = lines.join('\n');
+  const { inputs } = parseSpec(text);
+  return { inputs, commands: readSpecCommands(text).commands.filter(({ name }) => sharedCommands.has(name)) };
+}
+
+function withSharedSettings(source, commands) {
+  if (!commands.length) return source;
+  const { footer, commands: authored } = readSpecCommands(source);
+  if (!authored.some(({ name }) => name === 'timeline')) return source;
+  const supplied = new Set(authored.filter(({ name }) => sharedCommands.has(name)).map(({ assignments }) =>
+    assignments.find(({ word }) => word.startsWith('name='))?.word));
+  const inherited = commands.filter(({ assignments }) =>
+    !supplied.has(assignments.find(({ word }) => word.startsWith('name='))?.word));
+  if (!inherited.length) return source;
+  const lines = source.split(/\r?\n/);
+  lines.splice(footer.number - 1, 0, ...inherited.map(({ name, assignments }) => '  ' + name + ' ' + assignments.map(({ word }) => word).join(' ')));
+  return lines.join('\n');
+}
+
+function validateValues(values, definitions, line) {
+  return Object.fromEntries(Object.entries(values ?? {}).map(([name, raw]) => {
+    if (!Object.hasOwn(definitions, name)) throw new SpecError(line, 'Unknown pack input: ' + name + '.');
+    try { return [name, readInputValue(definitions[name], raw, true)]; }
+    catch (error) { throw new SpecError(line, name + ': ' + error.message); }
+  }));
+}
+
+function presetValues(source, definitions, line) {
+  const inputs = Object.create(null);
+  for (const entry of source?.split(',') ?? []) {
+    const match = /^([a-z][\w-]*):([^\s,]+)$/i.exec(entry);
+    if (!match || Object.hasOwn(inputs, match[1])) throw new SpecError(line, 'Use distinct name:value input assignments.');
+    inputs[match[1]] = match[2];
+  }
+  return validateValues(inputs, definitions, line);
+}
+
+function readPackPreset(block, assets, inputs) {
+  const first = block.body.findIndex(({ text }) => headerPattern.test(text.trim()));
+  const settings = packSettings(first < 0 ? block.body : block.body.slice(0, first), ['inputs']);
+  const overrides = new Map();
+  for (const entry of first < 0 ? [] : namedBlocks(block.body.slice(first))) {
+    const asset = assets.get(entry.name);
+    if (entry.type !== 'override' || !asset || overrides.has(entry.name)) {
+      throw new SpecError(entry.line, 'Override each existing asset at most once.');
+    }
+    const { inputs: raw, variant } = packSettings(entry.body, ['inputs', 'variant']);
+    if (variant && variant !== 'base' && !asset.effect.variants?.some(({ name }) => name === variant)) {
+      throw new SpecError(entry.line, 'Unknown variant on ' + entry.name + ': ' + variant + '.');
+    }
+    overrides.set(entry.name, { inputs: presetValues(raw, asset.effect.inputs ?? {}, entry.line), variant });
+  }
+  return { name: block.name, inputs: presetValues(settings.inputs, inputs, block.line), overrides };
+}
+
 export function parsePack(source, read = () => undefined) {
-  const { name, blocks } = readPackBlocks(source);
+  const root = readPackBlocks(source);
+  const { name, blocks } = root;
+  const shared = sharedSettings(source, root);
   const assets = declarations(source, blocks);
   for (const asset of assets.values()) {
     const text = asset.path ? read(asset.path) : asset.source;
     if (typeof text !== 'string') throw new SpecError(asset.line, 'Pack asset not found: ' + asset.path + '.');
     try {
       if (isPack(text)) throw new SpecError(asset.line, 'Link an effect file as a pack asset.');
-      const effect = parseComposedSpec(text, read);
+      const effect = parseComposedSpec(withSharedSettings(text, shared.commands), read);
       if (asset.kind === 'sound' && (!effect.timeline || effect.motions?.length ||
           effect.cues.some(({ visual }) => visual !== 'none') || effect.variants?.some(({ overrides }) => overrides.visual && overrides.visual !== 'none') ||
           !effect.cues.some(({ audio }) => audio !== 'none') && !effect.variants?.some(({ overrides }) => overrides.audio && overrides.audio !== 'none'))) {
@@ -155,13 +224,19 @@ export function parsePack(source, read = () => undefined) {
     }
   }
   const sequences = new Map();
+  const presets = new Map();
   for (const block of blocks) {
-    if (assetTypes.has(block.type)) continue;
+    if (assetTypes.has(block.type) || sharedCommands.has(block.type)) continue;
+    if (block.type === 'preset') {
+      if (presets.has(block.name)) throw new SpecError(block.line, 'Duplicate pack preset: ' + block.name + '.');
+      presets.set(block.name, readPackPreset(block, assets, shared.inputs));
+      continue;
+    }
     if (block.type !== 'sequence') throw new SpecError(block.line, 'Unknown pack block: ' + block.type + '.');
     if (sequences.has(block.name) || assets.has(block.name)) throw new SpecError(block.line, 'Duplicate pack name: ' + block.name + '.');
     sequences.set(block.name, readSequence(block, assets));
   }
-  return { kind: 'pack', version: 1, name, assets, sequences };
+  return { kind: 'pack', version: 1, name, assets, sequences, inputs: shared.inputs, presets };
 }
 
 export function packDependencies(source, read = () => undefined) {
@@ -180,6 +255,18 @@ export function packAsset(pack, name) {
   const asset = pack.assets.get(name);
   if (!asset) throw new RangeError('Unknown GSpec pack asset: ' + name);
   return asset;
+}
+
+export function resolvePackAsset(pack, name, { preset, inputs, overrides } = {}) {
+  const asset = packAsset(pack, name);
+  const named = preset === undefined ? undefined : pack.presets.get(preset);
+  if (preset !== undefined && !named) throw new RangeError('Unknown GSpec pack preset: ' + preset);
+  const shared = { ...named?.inputs, ...validateValues(inputs, pack.inputs, asset.line) };
+  const specific = named?.overrides.get(name);
+  const explicit = overrides?.[name];
+  const settings = { ...Object.fromEntries(Object.entries(shared).filter(([key]) => Object.hasOwn(asset.effect.inputs ?? {}, key))),
+    ...specific?.inputs, ...explicit?.inputs };
+  return { asset, inputs: validateValues(settings, asset.effect.inputs ?? {}, asset.line), variant: explicit?.variant ?? specific?.variant };
 }
 
 export function compileDocument(source, read = () => undefined) {

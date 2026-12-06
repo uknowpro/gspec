@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { compileDocument, isPack, packAsset, packDependencies, parsePack } from '../runtime/pack.mjs';
+import { compileDocument, isPack, packAsset, packDependencies, parsePack, resolvePackAsset } from '../runtime/pack.mjs';
 import { planTimeline } from '../runtime/timeline.mjs';
 import { planPackSequence } from '../runtime/pack-runtime.mjs';
 
@@ -31,8 +31,23 @@ test('pack validation reports source locations and rejects invalid links and nam
   assert.throws(() => parsePack(sample.replace('"residue"', '"strike"'), read), /Duplicate pack asset: strike/);
   assert.throws(() => parsePack(sample.replace('examples/part_tail_embers.gspec', '../part_tail_embers.gspec'), read), /project-relative/);
   assert.throws(() => parsePack(sample.replace('audio=lightning lifetime', 'visual=glow audio=lightning lifetime'), read), /sound asset/);
-  const invalid = sample.replace('size      = 50px', 'size      = nope');
+  const invalid = sample.replace('size      = derived.radius', 'size      = nope');
   assert.throws(() => parsePack(invalid, read), (error) => error.line === invalid.split('\n').findIndex((row) => row.includes('nope')) + 1);
+});
+
+test('shared inputs and named pack presets resolve across assets with local precedence', () => {
+  const pack = parsePack(sample, read);
+  assert.equal(pack.inputs.intensity.default, 66);
+  assert.equal(packAsset(pack, 'thunder').effect.inputs.intensity.default, 75);
+  const preset = resolvePackAsset(pack, 'thunder', { preset: 'crystal', inputs: { intensity: 90 } });
+  assert.deepEqual(preset.inputs, { intensity: 57 });
+  const scene = { origin: { x: 10, y: 120 }, impact: { x: 80, y: 80 } };
+  const plan = planPackSequence(pack, 'storm', { scene, preset: 'crystal' });
+  const warning = plan.parameterBindings.find(({ step, field }) => step === 'warning' && field === 'size');
+  assert.equal(warning.value, 53.8);
+  assert.equal(plan.instances.find(({ step }) => step === 'strike').plan.events[0].color, '#E2ABFF');
+  assert.equal(plan.instances.find(({ step }) => step === 'rumble').plan.events[0].gain, 0.57);
+  assert.throws(() => resolvePackAsset(pack, 'warning', { inputs: { absent: 55 } }), /Unknown pack input/);
 });
 
 test('play steps start together or follow named markers and stop with live events', () => {
