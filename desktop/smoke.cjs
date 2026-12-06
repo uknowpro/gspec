@@ -3,6 +3,7 @@ async function verifyEditor(window) {
   const result = await window.webContents.executeJavaScript(String.raw`
     (async () => {
       const get = (id) => document.getElementById(id);
+      const documentReady = (name) => get('filename').textContent === name && !get('project-files').disabled;
       const waitFor = async (test, description, timeout = 7000) => {
         const deadline = performance.now() + timeout;
         while (!test()) {
@@ -68,7 +69,7 @@ async function verifyEditor(window) {
       select('example-picker', 'fire_breath_collection');
       const packSelection = document.querySelector('[data-pack-selection]');
       const packExport = document.querySelector('[data-pack-export]');
-      await waitFor(() => get('filename').textContent === 'fire_breath_collection.gspec' &&
+      await waitFor(() => documentReady('fire_breath_collection.gspec') &&
         packSelection.value === 'sequence:four_casts' && !packExport.disabled, 'opening the Fire Breath collection');
       get('mute').click();
       get('toggle-code').click();
@@ -84,7 +85,7 @@ async function verifyEditor(window) {
       get('mute').click();
       select('example-category', 'breath');
       select('example-picker', 'flame_breath_spell');
-      await waitFor(() => get('filename').textContent === 'flame_breath_spell.gspec' && !get('play').disabled, 'opening Fire Breath');
+      await waitFor(() => documentReady('flame_breath_spell.gspec') && !get('play').disabled, 'opening Fire Breath');
       select('preset-picker', 'sweeping_breath');
       if (get('preset-picker').value !== 'sweeping_breath' || get('variant-picker').value !== 'sweeping') {
         throw new Error('The Fire Breath sweep preset was not applied.');
@@ -93,11 +94,11 @@ async function verifyEditor(window) {
       if (get('go-to-error').getClientRects().length) throw new Error('Successful compile exposes the error shortcut.');
       if (get('project-files').querySelector('option[value="crlf.gspec"]')) {
         select('project-files', 'crlf.gspec');
-        await waitFor(() => get('filename').textContent === 'crlf.gspec', 'opening a CRLF project file');
+        await waitFor(() => documentReady('crlf.gspec'), 'opening a CRLF project file');
         if (document.body.dataset.unsaved !== 'false') throw new Error('Opening CRLF source marked it unsaved.');
       }
       select('example-picker', 'projectile_lab');
-      await waitFor(() => get('filename').textContent === 'projectile_lab.gspec' && !get('play').disabled, 'loading the projectile sample');
+      await waitFor(() => documentReady('projectile_lab.gspec') && !get('play').disabled, 'loading the projectile sample');
       if (get('timeline-panel').getBoundingClientRect().bottom > innerHeight || !get('layer-panel').open) {
         throw new Error('Timeline should remain reachable with the inspector open.');
       }
@@ -203,9 +204,9 @@ async function verifyEditor(window) {
       get('project-dialog').querySelector('form').requestSubmit();
       await waitFor(() => get('project-files').value === 'effects/desktop-smoke.gspec' && !get('project-dialog').open, 'saving the project file');
       select('example-picker', 'puzzle_chain');
-      await waitFor(() => get('filename').textContent === 'puzzle_chain.gspec', 'switching to a different example');
+      await waitFor(() => documentReady('puzzle_chain.gspec'), 'switching to a different example');
       select('project-files', 'effects/desktop-smoke.gspec');
-      await waitFor(() => get('filename').textContent === 'effects/desktop-smoke.gspec' && !get('project-files').disabled, 'reopening the saved variant');
+      await waitFor(() => documentReady('effects/desktop-smoke.gspec'), 'reopening the saved variant');
       select('variant-picker', 'review');
       select('preview-material', 'metal');
       await waitFor(() => !get('export-assets').disabled, 'loading the bundled sprite pages');
@@ -239,9 +240,9 @@ async function verifyEditor(window) {
       get('save-spec').click();
       await waitFor(() => get('project-status').value.includes('저장됨'), 'saving the imported cue');
       select('example-picker', 'puzzle_chain');
-      await waitFor(() => get('filename').textContent === 'puzzle_chain.gspec', 'leaving the imported cue');
+      await waitFor(() => documentReady('puzzle_chain.gspec'), 'leaving the imported cue');
       select('project-files', 'effects/desktop-smoke.gspec');
-      await waitFor(() => get('filename').textContent === 'effects/desktop-smoke.gspec' && !get('project-files').disabled, 'reopening the imported cue');
+      await waitFor(() => documentReady('effects/desktop-smoke.gspec'), 'reopening the imported cue');
       select('variant-picker', 'review');
       select('preview-material', 'metal');
       await waitFor(() => !get('export-assets').disabled, 'loading the restored sprite cues');
@@ -286,6 +287,7 @@ async function verifyMotion(window) {
   const result = await window.webContents.executeJavaScript(String.raw`
     (async () => {
       const get = (id) => document.getElementById(id);
+      const documentReady = (name) => get('filename').textContent === name && !get('project-files').disabled;
       const select = (id, value) => {
         if (id === 'example-picker') {
           const more = get('example-more');
@@ -374,7 +376,7 @@ async function verifyMotion(window) {
       drawMist(50);
       if (alphaAt(19) !== mistAlpha) throw new Error('Returning to the mist at the same time should reproduce its pixels.');
       select('example-picker', 'inspection_cycle');
-      await waitFor(() => get('filename').textContent === 'inspection_cycle.gspec' && !get('export-assets').disabled, 'open the inspection motion graph');
+      await waitFor(() => documentReady('inspection_cycle.gspec') && !get('export-assets').disabled, 'open the inspection motion graph');
       get('game-event-input').value = JSON.stringify({ motionSignals: [{ at: 300, event: 'approach', speed: 60 }] });
       get('game-event-form').requestSubmit();
       const nextWindow = get('layer-tracks').querySelector('[data-kind="transition"][title$="920–1040 ms"]');
@@ -389,7 +391,7 @@ async function verifyMotion(window) {
         throw new Error('In-place comparison should preserve the authored document and playhead while moving the alternate root.');
       }
       select('example-picker', 'relay_intercept');
-      await waitFor(() => get('filename').textContent === 'relay_intercept.gspec' && !get('export-assets').disabled, 'open the combined relay demo');
+      await waitFor(() => documentReady('relay_intercept.gspec') && !get('export-assets').disabled, 'open the combined relay demo');
       get('layer-tracks').querySelector('[data-kind="hold"][title^="pulse "]').click();
       if (Number(get('scrub').value) !== 1.71) throw new Error('The pulse hit stop should be seekable.');
       select('timeline-position', '855');
@@ -408,7 +410,7 @@ async function verifyMotion(window) {
         throw new Error('The scoped slowdown should differ from normal speed while displaying the shared redirect marker.');
       }
       select('example-picker', 'pressure_front');
-      await waitFor(() => get('filename').textContent === 'pressure_front.gspec' && !get('export-assets').disabled, 'open the camera sample');
+      await waitFor(() => documentReady('pressure_front.gspec') && !get('export-assets').disabled, 'open the camera sample');
       get('compare-variant').click();
       const broadView = get('terrain').toDataURL();
       select('compare-focus', 'camera');
@@ -433,7 +435,7 @@ async function verifyMotion(window) {
       if (Number(get('scrub').value) !== .99) throw new Error('The playhead did not snap to the arrival marker.');
       get('timeline-marker-snap').checked = false;
       select('example-picker', 'signal_relay');
-      await waitFor(() => get('filename').textContent === 'signal_relay.gspec' && !get('export-assets').disabled, 'open the original sample');
+      await waitFor(() => documentReady('signal_relay.gspec') && !get('export-assets').disabled, 'open the original sample');
       const authored = get('source').value;
       get('compare-variant').click();
       select('compare-focus', 'flash');
@@ -516,7 +518,7 @@ async function verifyMotion(window) {
       const motionExport = get('export-status').value;
       get('reset').click();
       select('example-picker', 'guided_fireball');
-      await waitFor(() => get('filename').textContent === 'guided_fireball.gspec' && !get('export-assets').disabled,
+      await waitFor(() => documentReady('guided_fireball.gspec') && !get('export-assets').disabled,
         'opening the parameterized fireball');
       select('motion-marker-name', 'land');
       const flightTime = get('motion-marker-time');
@@ -570,15 +572,15 @@ async function verifyMotion(window) {
       const flightImpactMs = flightTime.valueAsNumber;
       get('reset').click();
       select('example-picker', 'reward_reveal');
-      await waitFor(() => get('filename').textContent === 'reward_reveal.gspec' && !get('export-assets').disabled &&
+      await waitFor(() => documentReady('reward_reveal.gspec') && !get('export-assets').disabled &&
         [...get('layer-tracks').querySelectorAll('.lane-region')].some(({ title }) => title.includes('glyph_cast')),
         'loading the sprite alpha mask and grouped bursts');
       select('example-picker', 'element_sound_lab');
-      await waitFor(() => get('filename').textContent === 'element_sound_lab.gspec' && !get('save-audio-recipe').disabled &&
+      await waitFor(() => documentReady('element_sound_lab.gspec') && !get('save-audio-recipe').disabled &&
         [...get('layer-list').querySelectorAll('button')].some((button) => button.textContent.includes('lightning_snap')),
         'loading sound-only components');
       select('project-files', 'sample_trim.gspec');
-      await waitFor(() => get('filename').textContent === 'sample_trim.gspec' && !get('sample-trim').hidden,
+      await waitFor(() => documentReady('sample_trim.gspec') && !get('sample-trim').hidden,
         'opening a project stereo waveform');
       get('sample-position').value = 51;
       get('sample-position').dispatchEvent(new Event('input'));
@@ -589,7 +591,7 @@ async function verifyMotion(window) {
       await waitFor(() => get('project-status').textContent.includes('sample_trim.sound.json'), 'saving the sound recipe');
       get('reset').click();
       select('example-picker', 'crowd_pulse');
-      await waitFor(() => get('filename').textContent === 'crowd_pulse.gspec' && !get('export-assets').disabled, 'opening a dense effect');
+      await waitFor(() => documentReady('crowd_pulse.gspec') && !get('export-assets').disabled, 'opening a dense effect');
       get('audio-diagnostics').open = true;
       get('measure-preview').click();
       await waitFor(() => get('performance-results').value.includes('MiB'), 'measuring preview budgets', 20000);
