@@ -1,5 +1,6 @@
-import { resolveCueValues, variantCues } from './spec.mjs';
-import { eventSeed, gameParameters } from './game-event.mjs';
+import { resolveFields, resolveMotionFields, variantCues } from './spec.mjs';
+import { eventSeed } from './game-event.mjs';
+import { resolveParameters } from './parameters.mjs';
 import { propagationPoints } from './terrain-wave.mjs';
 import { easings, motionPoint, planMotions } from './motion.mjs';
 import { clockElapsed, planClocks, wallDuration } from './clocks.mjs';
@@ -94,11 +95,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const context = { width: 360, height: 200, origin: { x: 180, y: 122 }, terrain: [], entities: [], ...scene };
   const random = seededRandom(eventSeed(effect.timeline.seed, context.sourceId));
   const listener = context.listener ?? context.camera ?? context.origin;
-  const inputs = Object.fromEntries(Object.entries(effect.inputs).map(([name, input]) => {
-    const liveValue = gameParameters.includes(name) && Number.isFinite(context[name]) ? context[name] : input.default;
-    const value = Number.isFinite(values[name]) ? values[name] : liveValue;
-    return [name, Math.max(input.min, Math.min(value, input.max))];
-  }));
+  const lookup = resolveParameters(effect, values, context);
   const events = [];
   const { length, loop, visualLimit = 500, voiceLimit = 48, particleLimit, lodNear = 0, lodFar = 0 } = effect.timeline;
   const curvesByCue = new Map();
@@ -118,11 +115,12 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     && (!context.speaker || !cue.speaker || cue.speaker === 'any' || cue.speaker === context.speaker)
     && (!Number.isFinite(context.impactSpeed) || context.impactSpeed >= (cue.minImpact ?? 0))
     && (!Number.isFinite(context.stressRatio) || context.stressRatio * 100 >= (cue.minStress ?? 0));
-  const definitions = variantCues(effect, variant).map((cue) => resolveCueValues(cue, inputs));
-  const markerTimes = new Map((effect.markers ?? []).map(({ name, at }) => [name, at]));
+  const definitions = variantCues(effect, variant).map((cue) => resolveFields(cue, lookup));
+  const motionFields = resolveMotionFields(effect, lookup);
+  const { markerTimes } = motionFields;
   const cameraTrack = planCamera(effect.cameraKeys, markerTimes);
   const clocks = planClocks(effect.clocks?.filter((clock) => !clock.variant || clock.variant === (variant ?? 'base')));
-  const motions = planMotions(effect, context, markerTimes, clocks.motion, spriteClips);
+  const motions = planMotions(motionFields, context, markerTimes, clocks.motion, spriteClips);
   const states = planMotionStates(effect.machine, effect.states, effect.transitions, context.motionSignals, length);
   const transitionWindows = plannedTransitionWindows(states, effect.states, effect.transitions);
   const byState = new Map();

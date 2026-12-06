@@ -9,7 +9,7 @@
 | Frames | One transparent PNG per sampled frame. |
 | `*.frames.json` | Frame page, rectangle, timestamp, display duration, shared pixel pivot, scheduled markers, and active motion pivots and attachments for each frame. |
 | `*.wav` | 16-bit PCM at 44.1 kHz. The mix is stereo when an audible layer has nonzero pan. |
-| `*.vfx.json` | Version 2 cue definitions, keys, impacts, variants, optional motion layers and poses, and the preview selection used for the baked assets. |
+| `*.vfx.json` | Cue definitions, timing, variants, and the baked selection. Version 3 stores typed controls, formulas, or parameter-bound motion and markers. Existing projects keep version 2 output. |
 | `audio/stems/*.wav` | Optional per-layer contributions at the same offset, pan, and output scale as the main mix. |
 | `audio/groups/*.wav` | Optional audio bus contributions with the same mix gain, panning, and ducking as the full WAV. |
 | `media/` | Sprite PNG pages and source WAV files. Runtime maps resolve project references to ZIP paths. |

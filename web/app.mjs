@@ -10,6 +10,7 @@ import { completionAt, insertStatement, offsetAt, setFirstColor, snapPlayhead, s
 import { cueFields, keyProperties, materials, variantCues } from '../runtime/spec.mjs';
 import { exportEffect, layoutFrames } from './export-assets.mjs';
 import { namedPreset, runtimeMarkers, serializeRuntime } from '../runtime/runtime.mjs';
+import { formatInputValue, readInputValue, reference as parameterReference } from '../runtime/parameters.mjs';
 import { drawSampleScene, examples, sampleScene } from './samples.mjs';
 import { decodeSpritePages, importSpriteFiles, readPng, replaceSpriteSource, spritePath, spriteStore } from './sprite-project.mjs';
 import { spriteGenStates } from './sprite-gen.mjs';
@@ -639,10 +640,11 @@ function prepareScene(draft = effect, nextOrigin = origin, fetchSprites = true) 
   if (fetchSprites) loadSprites(++spriteLoad);
 }
 
-function refreshPreview() {
+function refreshPreview(fetchSprites = true) {
   stopPlayback();
-  prepareScene();
+  prepareScene(effect, origin, fetchSprites);
   updateTimeline();
+  showMarkerTime();
   updateControls();
 }
 
@@ -977,28 +979,85 @@ function jumpToCode(line, column = 1, endColumn = column) {
 }
 
 function showInputs() {
-  const fields = Object.entries(effect.inputs ?? {}).map(([name, input]) => {
-    const label = document.createElement('label');
-    const slider = document.createElement('input');
-    slider.type = 'range';
-    slider.min = String(input.min);
-    slider.max = String(input.max);
-    slider.step = Number.isInteger(input.min) && Number.isInteger(input.max) ? '1' : 'any';
-    slider.value = String(inputValues[name] ?? input.default);
-    const value = document.createElement('output');
-    value.value = slider.value;
-    slider.addEventListener('change', () => {
-      if (!valid) return;
-      inputValues[name] = Number(slider.value);
-      activePreset = undefined;
-      get('preset-picker').value = '';
-      refreshPreview();
-    });
-    slider.addEventListener('input', () => { value.value = slider.value; });
-    label.append(name, slider, value);
-    return label;
-  });
-  get('preview-inputs').replaceChildren(...fields);
+  const fields = document.createDocumentFragment();
+  const groups = new Map();
+  const status = get('preview-input-status');
+  status.value = '';
+  for (const [name, input] of Object.entries(effect.inputs ?? {})) {
+    let current;
+    try { current = readInputValue(input, inputValues[name] ?? input.default, false); }
+    catch { current = input.default; }
+    const group = input.group;
+    if (group && !groups.has(group)) {
+      const section = document.createElement('fieldset');
+      const heading = document.createElement('legend');
+      heading.textContent = group;
+      section.append(heading);
+      groups.set(group, section);
+      fields.append(section);
+    }
+    const section = groups.get(group) ?? fields;
+    const range = input.type === 'range';
+    const values = range ? [...current] : [current];
+    const controls = [];
+    const outputs = [];
+    const updateDisplay = () => {
+      for (const [index, control] of controls.entries()) {
+        if (input.type === 'boolean') control.checked = values[index];
+        else control.value = String(values[index]);
+        if (range) {
+          control.min = String(index ? values[0] : input.min);
+          control.max = String(index ? input.max : values[1]);
+        }
+        outputs[index].value = String(values[index]) + (input.unit ?? '');
+      }
+    };
+    for (let index = 0; index < values.length; index++) {
+      const label = document.createElement('label');
+      if (input.description) label.title = input.description;
+      const control = document.createElement(input.type === 'choice' ? 'select' : 'input');
+      const numeric = !input.type || range;
+      if (input.type === 'choice') control.replaceChildren(...input.choices.map((choice) => new Option(choice, choice)));
+      else if (input.type === 'boolean') control.type = 'checkbox';
+      else if (input.type === 'color') control.type = 'color';
+      else {
+        control.type = 'range';
+        control.min = String(input.min);
+        control.max = String(input.max);
+        control.step = Number.isInteger(input.min) && Number.isInteger(input.max) ? '1' : 'any';
+      }
+      const output = document.createElement('output');
+      output.hidden = !numeric;
+      controls.push(control);
+      outputs.push(output);
+      label.append((input.label ?? name) + (range ? (index ? ' 상한' : ' 하한') : ''), control, output);
+      section.append(label);
+      const update = () => {
+        if (!valid) return;
+        const previous = inputValues[name];
+        const before = values[index];
+        values[index] = input.type === 'boolean' ? control.checked : numeric ? control.valueAsNumber : control.value;
+        if (values[index] === before) return;
+        inputValues[name] = range ? [...values] : values[0];
+        try {
+          refreshPreview(false);
+          activePreset = undefined;
+          get('preset-picker').value = '';
+          status.value = '';
+        } catch (error) {
+          if (previous === undefined) delete inputValues[name];
+          else inputValues[name] = previous;
+          values[index] = before;
+          status.value = error.message;
+        }
+        updateDisplay();
+      };
+      control.addEventListener('change', update);
+      if (numeric || input.type === 'color') control.addEventListener('input', update);
+    }
+    updateDisplay();
+  }
+  get('preview-inputs').replaceChildren(fields);
   const color = explicitColor();
   if (color) get('effect-color').value = color;
 }
@@ -1048,7 +1107,8 @@ function compile(newDocument = false) {
     if (!parsed.variants?.some(({ name }) => name === activeVariant)) activeVariant = 'base';
     if (!parsed.variants?.some(({ name }) => name === alternateVariant)) alternateVariant = undefined;
     const preset = parsed.presets?.find(({ name }) => name === activePreset);
-    if (!preset || preset.variant !== activeVariant || Object.entries(preset.inputs).some(([name, value]) => inputValues[name] !== value)) {
+    if (!preset || preset.variant !== activeVariant ||
+        Object.entries(preset.inputs).some(([name, value]) => formatInputValue(inputValues[name]) !== formatInputValue(value))) {
       activePreset = undefined;
     }
     prepareScene(parsed, nextOrigin);
@@ -1091,8 +1151,11 @@ function showMotionMarkers() {
 function showMarkerTime() {
   const selected = effect?.markers?.find(({ name }) => name === get('motion-marker-name').value);
   const field = get('motion-marker-time');
-  field.value = selected?.at ?? '';
-  get('motion-marker-status').value = '';
+  const bound = typeof selected?.at === 'string' && parameterReference.test(selected.at);
+  field.disabled = bound;
+  get('edit-motion-marker').querySelector('button[type="submit"]').disabled = bound;
+  field.value = bound ? timeline?.markers?.find(({ name }) => name === selected.name)?.timeMs ?? '' : selected?.at ?? '';
+  get('motion-marker-status').value = bound ? selected.at + ' 파라미터를 조절하세요.' : '';
 }
 
 function showMixer() {
@@ -1450,8 +1513,8 @@ get('edit-camera-time').addEventListener('submit', (event) => {
   const key = effect?.cameraKeys?.[selectedCameraIndex];
   const time = event.currentTarget.elements.time.valueAsNumber;
   if (!valid || !key || !Number.isFinite(time)) return;
-  const marker = key.sync && effect.markers.find(({ name }) => name === key.sync.slice(1));
-  const value = marker ? Math.round((time - marker.at) * 1e6) / 1e6 : time;
+  const marker = key.sync && timeline.markers?.find(({ name }) => name === key.sync.slice(1));
+  const value = marker ? Math.round((time - marker.timeMs) * 1e6) / 1e6 : time;
   const next = writeStatementSetting(source.value, key.line, marker ? 'offset' : 'at', `${value}ms`);
   const status = get('camera-time-status');
   try {
@@ -1586,7 +1649,7 @@ get('create-preset').addEventListener('submit', (event) => {
   if (!valid || !timeline) return;
   const name = event.currentTarget.elements.name.value;
   const values = Object.entries(inputValues).filter(([key]) => Object.hasOwn(effect.inputs ?? {}, key))
-    .map(([key, value]) => `${key}:${value}`).join(',');
+    .map(([key, value]) => key + ':' + formatInputValue(value)).join(',');
   const settings = [`preset name=${name}`, `variant=${activeVariant}`, ...(values ? [`inputs=${values}`] : [])];
   const updated = insertStatement(source.value, settings.join(' '));
   const status = get('preset-status');

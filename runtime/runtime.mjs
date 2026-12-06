@@ -1,18 +1,23 @@
 import { planTimeline, segmentActive } from './timeline.mjs';
 import { gameParameters, sceneFromGameEvent } from './game-event.mjs';
 import { clockElapsed, wallDuration } from './clocks.mjs';
+import { reference } from './parameters.mjs';
 
 const withoutSourceLine = ({ line, ...item }) => item;
 
 export function serializeRuntime(effect, { variant, preset, inputs = {}, scene = {}, spriteClips, spriteFiles, audioFiles } = {}) {
   const equipment = preset === undefined ? undefined : namedPreset(effect, preset);
+  const parameterized = effect.derived?.length || Object.values(effect.inputs ?? {}).some(({ type, unit }) => type || unit) ||
+    [...(effect.markers ?? []), ...(effect.poses ?? []), ...(effect.motions ?? [])]
+      .some((row) => Object.values(row).some((value) => typeof value === 'string' && reference.test(value)));
   return {
-    version: 2, name: effect.name, timeline: effect.timeline, inputs: effect.inputs,
+    version: parameterized ? 3 : 2, name: effect.name, timeline: effect.timeline, inputs: effect.inputs,
     cues: effect.cues.map(withoutSourceLine), keyframes: (effect.keyframes ?? []).map(withoutSourceLine),
     impacts: (effect.impacts ?? []).map(withoutSourceLine), variants: (effect.variants ?? []).map(withoutSourceLine),
     selection: { variant: variant === undefined ? equipment?.variant ?? 'base' : variant, inputs: { ...equipment?.inputs, ...inputs },
       scene, ...(preset && { preset }) },
     ...(effect.presets?.length && { presets: effect.presets.map(withoutSourceLine) }),
+    ...(effect.derived?.length && { derived: effect.derived.map(withoutSourceLine) }),
     ...(effect.markers?.length && { markers: effect.markers.map(withoutSourceLine) }),
     ...(effect.motions?.length && { motions: effect.motions.map(withoutSourceLine), poses: effect.poses.map(withoutSourceLine) }),
     ...(effect.joints?.length && { joints: effect.joints.map(withoutSourceLine) }),
@@ -48,7 +53,7 @@ export function namedPreset(effect, name) {
 }
 
 export function planRuntime(payload, { scene, event, inputs = {}, variant, preset } = {}) {
-  if (![1, 2].includes(payload.version) || !payload.timeline || !Array.isArray(payload.cues)) {
+  if (![1, 2, 3].includes(payload.version) || !payload.timeline || !Array.isArray(payload.cues)) {
     throw new TypeError('Unsupported GSpec runtime payload.');
   }
   const equipment = preset === undefined ? undefined : namedPreset(payload, preset);

@@ -17,7 +17,8 @@ effect puzzle_chain {
 
 | Command | Settings |
 | --- | --- |
-| `input` | Numeric `name`, `default`, `min`, `max`. |
+| `input` | Named editor control. Numeric inputs use `default`, `min`, `max`, and an optional `unit`. Additional types are `choice`, `boolean`, `color`, and `range`. |
+| `derive` | Named number calculated with `+`, `-`, `*`, `/`, and parentheses. Declare the result `unit` for a physical quantity. |
 | `timeline` | `length` in milliseconds, optional `seed`, `loop`, `visualLimit`, and `voiceLimit`. |
 | `cue` | `at`, optional repeat `count` and `every`, target, visual, audio, and appearance. |
 | `key` | Named `cue`, `property`, cue-relative `at`, `value`, and optional `ease`. |
@@ -38,6 +39,23 @@ effect puzzle_chain {
 | `segment` | Play a named `cue` only inside the enabled `at` and `length` intervals. `active=false` mutes an interval. Time is relative to each cue start. |
 
 Numeric cue fields accept a literal with its unit or `$inputName`. Input values are clamped to the declared input range and the setting's range. For a count binding, zero suppresses the cue.
+
+The same references can drive motion settings, poses, and marker times. A marker driven by a parameter shows its resolved time in the editor. Set `label`, `description`, and `group` to organize the controls. For example:
+
+```gspec
+input name=distance default=180 min=50 max=280 unit=px label="Distance" group="Flight"
+input name=speed default=300 min=150 max=600 unit=px/s group="Flight"
+input name=sparks type=range default=40:140 min=0 max=320 unit=px/s group="Impact"
+input name=palette type=color default=#FF8A42
+input name=particle type=choice default=dot choices=dot,streak
+input name=silent type=boolean default=false
+derive name=arrival unit=ms value=200ms+$distance/$speed
+marker name=hit at=$arrival
+cue at=0ms sync=@hit visual=particles audio=impact
+  color=$palette shape=$particle mute=$silent speedMin=$sparks.min speedMax=$sparks.max
+```
+
+Use quotes for labels and formulas containing spaces. For a range, use `.min` and `.max` to reference individual bounds. Use an explicit unit on values inside a formula. A legacy unitless input still binds directly to the target field in its native unit.
 
 | Controls | Examples |
 | --- | --- |

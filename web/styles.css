@@ -170,6 +170,9 @@ summary { min-height: 27px; align-content: center; }
 .bus-meters span { font-family: var(--mono); text-align: end; }
 .inspector-inputs:not(:empty) { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 8px; }
 .inspector-inputs output { color: var(--violet); font-family: var(--mono); }
+.inspector-inputs fieldset { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; min-width: 0; }
+.inspector-inputs select { color: inherit; max-width: 100%; }
+.input-status:empty { display: none; }
 .timeline-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; margin-bottom: 6px; }
 .effect-metrics { color: var(--muted); font-size: 0.72rem; margin-block-end: 8px; }
 .sprite-preview { display: block; width: 100%; height: auto; margin-block: 8px; border-radius: 4px; }

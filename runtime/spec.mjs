@@ -1,5 +1,6 @@
 import { contactKinds } from './game-event.mjs';
 import { triangulateOutline } from './area.mjs';
+import { colorValue, convertParameter, declareInput, inputTypes, inputUnits, readInputValue, reference, resolveParameters } from './parameters.mjs';
 
 const ranges = {
   speed: [1, 120, 'tiles/s'],
@@ -104,7 +105,8 @@ const parameters = {
   sound: ['wave', 'from', 'to', 'duration', 'noise'],
   cinematic: ['windup', 'hitstop', 'shake', 'sparks', 'afterglow'],
   storm: ['bolts', 'reach', 'stagger', 'forks'],
-  input: ['name', 'default', 'min', 'max'],
+  input: ['name', 'default', 'min', 'max', 'type', 'unit', 'choices', 'label', 'description', 'group'],
+  derive: ['name', 'unit', 'value'],
   timeline: ['length', 'loop', 'seed', 'visualLimit', 'voiceLimit', 'particleLimit', 'lodNear', 'lodFar'],
   cue: ['name', ...cueSettings],
   variant: ['name', 'cue', ...cueSettings],
@@ -126,7 +128,9 @@ const parameters = {
 };
 
 const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'priority', 'frame', 'layer', 'echoCount', 'impactSparks']);
-const repeatable = new Set(['input', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'segment']);
+const repeatable = new Set(['input', 'derive', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'segment']);
+const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'marker']);
+const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playback', 'facing']);
 const booleanSettings = new Set(['loop', 'sampleLoop', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow']);
 const enumValues = {
   loop: ['true', 'false'],
@@ -192,8 +196,6 @@ export class SpecError extends Error {
   }
 }
 
-const reference = /^\$[a-z][\w-]*$/i;
-
 export function cueFields(group) {
   const fields = group === 'visual' ? [...sharedFields, ...visualFields] : group === 'audio' ? [...sharedFields, ...audioFields] : parameters.cue;
   return fields.filter((key) => key !== 'name').map((key) => {
@@ -202,15 +204,58 @@ export function cueFields(group) {
   });
 }
 
-export function resolveCueValues(cue, inputs) {
-  const result = { ...cue };
-  for (const [key, value] of Object.entries(cue)) {
-    if (typeof value !== 'string' || !reference.test(value)) continue;
-    const [min, max] = ranges[key];
-    const bounded = Math.max(key === 'count' ? 0 : min, Math.min(max, inputs[value.slice(1)]));
-    result[key] = integerSettings.has(key) ? Math.floor(bounded) : bounded;
+export function resolveFields(item, lookup) {
+  const result = { ...item };
+  for (const [key, value] of Object.entries(item)) {
+    const binding = typeof value === 'string' && reference.exec(value);
+    if (!binding) continue;
+    try {
+      const parameter = lookup(binding[1], binding[2]);
+      const selected = parameter.value;
+      if (Object.hasOwn(ranges, key)) {
+        if (typeof selected !== 'number' || !Number.isFinite(selected)) throw new RangeError(key + ' needs a numeric parameter.');
+        const [min, max, unit] = ranges[key];
+        const bounded = Math.max(key === 'count' ? 0 : min, Math.min(max, convertParameter(parameter, unit)));
+        result[key] = integerSettings.has(key) ? Math.floor(bounded) : bounded;
+      } else if (booleanSettings.has(key) && typeof selected === 'boolean') {
+        result[key] = selected;
+      } else if (key === 'color' && typeof selected === 'string' && colorValue.test(selected)) {
+        result[key] = selected;
+      } else if (parameterChoices.has(key) && parameter.choices?.every((choice) => enumValues[key].includes(choice))) {
+        result[key] = selected;
+      } else {
+        throw new RangeError('Parameter ' + value + ' cannot be used for ' + key + '.');
+      }
+    } catch (error) {
+      throw new SpecError(item.line ?? 1, error.message);
+    }
   }
   return result;
+}
+
+export function resolveCueValues(cue, inputs) {
+  return resolveFields(cue, (name) => ({ value: inputs[name] }));
+}
+
+export function resolveMotionFields(effect, lookup) {
+  const { length } = effect.timeline;
+  const markers = (effect.markers ?? []).map((marker) => resolveFields(marker, lookup));
+  const markerTimes = new Map(markers.map(({ name, at }) => [name, at]));
+  const timesByMotion = new Map();
+  const poses = (effect.poses ?? []).map((entry) => {
+    const pose = resolveFields(entry, lookup);
+    const at = pose.sync ? markerTimes.get(pose.sync.slice(1)) + pose.offset : pose.at;
+    if (!(at >= 0 && at <= length)) throw new SpecError(pose.line ?? 1, '포즈가 타임라인 범위를 벗어났습니다.');
+    const times = timesByMotion.get(pose.motion) ?? new Set();
+    if (times.has(at)) throw new SpecError(pose.line ?? 1, '같은 시점에 포즈가 이미 있습니다: ' + at + 'ms');
+    times.add(at);
+    timesByMotion.set(pose.motion, times);
+    return pose;
+  });
+  for (const marker of markers) {
+    if (marker.at >= length) throw new SpecError(marker.line ?? 1, '마커는 타임라인 종료보다 앞서야 합니다.');
+  }
+  return { markerTimes, poses, motions: (effect.motions ?? []).map((item) => resolveFields(item, lookup)) };
 }
 
 export function variantCues(effect, name) {
@@ -246,10 +291,10 @@ function parseValue(key, value, line, column, allowReference = false) {
   if (key === 'inputs') {
     const entries = new Map();
     for (const entry of value.split(',')) {
-      const binding = /^([a-z][\w-]*):(-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)$/i.exec(entry);
-      if (!binding || !Number.isFinite(Number(binding[2]))) throw invalid('inputs에는 이름:숫자,이름:숫자를 입력하세요.');
+      const binding = /^([a-z][\w-]*):([^,\s]+)$/i.exec(entry);
+      if (!binding) throw invalid('inputs에는 이름:값,이름:값을 입력하세요.');
       if (entries.has(binding[1])) throw invalid(`inputs의 이름은 한 번만 입력하세요: ${binding[1]}`);
-      entries.set(binding[1], Number(binding[2]));
+      entries.set(binding[1], binding[2]);
     }
     return Object.fromEntries(entries);
   }
@@ -275,7 +320,15 @@ function parseValue(key, value, line, column, allowReference = false) {
     if (/^[\w./-]+\.wav$/i.test(value) && !value.startsWith('/') && !value.split('/').some((part) => !part || part === '..')) return value;
     throw invalid(`${key}에는 프로젝트 기준 WAV 경로를 입력하세요.`);
   }
-  if (key === 'value') return value;
+  if (key === 'type' && inputTypes.includes(value)) return value;
+  if (key === 'type') throw invalid('type: ' + inputTypes.join(', '));
+  if (key === 'unit' && inputUnits.includes(value)) return value;
+  if (key === 'unit') throw invalid('지원하지 않는 단위입니다: ' + value);
+  if (['value', 'default', 'min', 'max', 'choices', 'label', 'description', 'group'].includes(key)) {
+    return value.startsWith('"') && value.endsWith('"') ? value.slice(1, -1) : value;
+  }
+  if (allowReference && reference.test(value) && (Object.hasOwn(ranges, key) || key === 'color' ||
+      booleanSettings.has(key) || parameterChoices.has(key))) return value;
   if (key === 'outline') {
     try { triangulateOutline(value); }
     catch (error) { throw invalid(error.message); }
@@ -291,15 +344,8 @@ function parseValue(key, value, line, column, allowReference = false) {
     return booleanSettings.has(key) ? value === 'true' : value;
   }
 
-  if (allowReference && Object.hasOwn(ranges, key) && reference.test(value)) return value;
-  if (key === 'default' || key === 'min' || key === 'max') {
-    const number = Number(value);
-    if (/^-?\d+(\.\d+)?$/.test(value) && Number.isFinite(number)) return number;
-    throw invalid(`${key}에는 숫자를 입력하세요.`);
-  }
-
   if (key === 'color') {
-    if (/^#[\da-f]{6}$/i.test(value)) return value;
+    if (colorValue.test(value)) return value;
     throw invalid('color는 #RRGGBB 형식이어야 합니다.');
   }
 
@@ -322,7 +368,7 @@ function parseValue(key, value, line, column, allowReference = false) {
 
 export function parseSpec(source) {
   const lines = source.split(/\r?\n/)
-    .map((text, index) => ({ text: text.replace(/(^|\s)\/\/.*$/, '').trimEnd(), number: index + 1 }))
+    .map((text, index) => ({ text: text.replace(/"[^"]*"|(^|\s)\/\/.*$/g, (part, comment) => comment === undefined ? part : '').trimEnd(), number: index + 1 }))
     .filter((line) => line.text);
   const versionLine = lines[0];
   if (/^\s*gspec\b/i.test(versionLine?.text ?? '')) {
@@ -343,7 +389,9 @@ export function parseSpec(source) {
 
   const commands = [];
   for (const { text, number } of lines) {
-    const words = [...text.matchAll(/\S+/g)].map(({ 0: word, index }) => ({ word, line: number, column: index + 1 }));
+    if ((text.match(/"/g)?.length ?? 0) % 2) throw new SpecError(number, '따옴표를 닫으세요.');
+    const words = [...text.matchAll(/(?:[^\s"]|"[^"]*")+/g)].map(({ 0: word, index }) => ({ word, line: number, column: index + 1 }));
+    if (!words.length) throw new SpecError(number, '따옴표를 닫으세요.');
     if (/^\w+=/.test(words[0].word) && commands.length) {
       commands.at(-1).assignments.push(...words);
     } else {
@@ -353,6 +401,7 @@ export function parseSpec(source) {
   }
 
   const inputs = {};
+  const derived = new Map();
   const cues = [];
   const variants = [];
   const presets = new Map();
@@ -377,26 +426,32 @@ export function parseSpec(source) {
     const values = {};
 
     for (const { word, line: number, column } of assignments) {
-      const pair = word.match(/^(\w+)=([^=]+)$/);
+      const pair = word.match(/^(\w+)=((?:"[^"]*"|[^="])+)$/);
       if (!pair) throw new SpecError(number, '설정은 이름=값 형식으로 입력하세요.', column);
 
       const [, key, value] = pair;
       if (!expected.includes(key)) throw new SpecError(number, `${command}에 ${key} 설정은 없습니다.`, column);
       if (Object.hasOwn(values, key)) throw new SpecError(number, `${key}는 한 번만 설정하세요.`, column);
-      values[key] = parseValue(key, value, number, column + key.length + 1, command === 'cue' || command === 'variant');
+      values[key] = parseValue(key, value, number, column + key.length + 1, parameterCommands.has(command));
     }
 
     const resolved = { ...optional[command], ...values };
     const required = { cue: ['at'], variant: ['name', 'cue'], timeline: ['length'], pose: ['motion'], impact: ['at'], camera: [],
-      clock: ['channel', 'at', 'length', 'rate'], transition: ['fromState', 'toState', 'when'] }[command] ?? expected;
+      clock: ['channel', 'at', 'length', 'rate'], transition: ['fromState', 'toState', 'when'],
+      input: ['name', 'default'], derive: ['name', 'value'] }[command] ?? expected;
     const missing = required.filter((key) => !Object.hasOwn(resolved, key));
     if (missing.length) throw new SpecError(line, `${missing.join(', ')} 값을 입력하세요.`);
 
-    if (command === 'input') {
-      const { name, min, max, default: fallback } = resolved;
-      if (Object.hasOwn(inputs, name)) throw new SpecError(line, `이미 정의된 입력입니다: ${name}`);
-      if (min > max || fallback < min || fallback > max) throw new SpecError(line, '기본값은 min과 max 사이여야 합니다.');
-      inputs[name] = { min, max, default: fallback };
+    if (command === 'input' || command === 'derive') {
+      const { name, ...settings } = resolved;
+      if (Object.hasOwn(inputs, name) || derived.has(name)) throw new SpecError(line, '이미 정의된 입력입니다: ' + name);
+      if (command === 'derive') {
+        if (derived.size >= 64) throw new SpecError(line, '최대 64개의 계산 파라미터를 정의할 수 있습니다.');
+        derived.set(name, { name, ...settings, line });
+      } else {
+        try { Object.defineProperty(inputs, name, { enumerable: true, value: declareInput(settings) }); }
+        catch (error) { throw new SpecError(line, error.message); }
+      }
     } else if (command === 'cue') {
       if (resolved.visual === 'none' && resolved.audio === 'none') throw new SpecError(line, 'cue에는 시각 효과 또는 소리가 필요합니다.');
       if (resolved.audio === 'sample' && !resolved.sample && !resolved.sampleSet) throw new SpecError(line, 'audio=sample에는 sample 경로가 필요합니다.');
@@ -445,7 +500,11 @@ export function parseSpec(source) {
       throw new SpecError(footer.number, 'timeline에는 cue로 효과를 정의하세요.');
     }
     const namedCues = new Map();
-    const defaults = Object.fromEntries(Object.entries(inputs).map(([key, input]) => [key, input.default]));
+    effect.inputs = inputs;
+    if (derived.size) effect.derived = [...derived.values()];
+    let defaults;
+    try { defaults = resolveParameters(effect); }
+    catch (error) { throw new SpecError(effect.derived?.[0]?.line ?? header.number, error.message); }
     function validateScope(item) {
       if (item.onState && !states.has(item.onState)) throw new SpecError(item.line, `레이어에 사용할 상태를 찾을 수 없습니다: ${item.onState}`);
       if (item.onState && item.sync?.startsWith('@')) throw new SpecError(item.line, '상태 기준에서는 전역 마커를 사용할 수 없습니다.');
@@ -453,12 +512,7 @@ export function parseSpec(source) {
     }
     function validateCue(cue) {
       validateScope(cue);
-      for (const value of Object.values(cue)) {
-        if (typeof value === 'string' && reference.test(value) && !Object.hasOwn(inputs, value.slice(1))) {
-          throw new SpecError(cue.line, `정의되지 않은 입력입니다: ${value}`);
-        }
-      }
-      const resolved = resolveCueValues(cue, defaults);
+      const resolved = resolveFields(cue, defaults);
       if (resolved.at >= effect.timeline.length) throw new SpecError(cue.line, 'cue의 시작은 타임라인 종료보다 앞서야 합니다.');
       if (cue.audio === 'sample' && !cue.sample && !cue.sampleSet) throw new SpecError(cue.line, 'audio=sample에는 sample 경로가 필요합니다.');
       if ((cue.farGain != null || cue.farCutoff != null || cue.farSample) && !cue.audioDistance) {
@@ -498,8 +552,12 @@ export function parseSpec(source) {
         if (!names.has(preset.variant)) throw new SpecError(preset.line, `프리셋의 변형을 찾을 수 없습니다: ${preset.variant}`);
         for (const [name, value] of Object.entries(preset.inputs)) {
           if (!Object.hasOwn(inputs, name)) throw new SpecError(preset.line, `프리셋의 입력을 찾을 수 없습니다: ${name}`);
-          const { min, max } = inputs[name];
-          if (value < min || value > max) throw new SpecError(preset.line, `프리셋 입력 ${name}에는 ${min}–${max} 범위의 값을 입력하세요.`);
+          const input = inputs[name];
+          try { preset.inputs[name] = readInputValue(input, value); }
+          catch (error) {
+            const bounds = !input.type ? input.min + '–' + input.max + ' 범위의 값을 입력하세요.' : error.message;
+            throw new SpecError(preset.line, '프리셋 입력 ' + name + ': ' + bounds);
+          }
         }
       }
       effect.presets = [...presets.values()];
@@ -532,42 +590,37 @@ export function parseSpec(source) {
         for (const item of synced) if (!overrides.has(item.name)) validateSync(item, getSource);
       }
     }
-    effect.inputs = inputs;
     effect.cues = cues;
-    for (const marker of markers.values()) {
-      if (marker.at >= effect.timeline.length) throw new SpecError(marker.line, '마커는 타임라인 종료보다 앞서야 합니다.');
-    }
-    const poseTimes = new Map();
+    const posed = new Set();
     for (const pose of poses) {
       if (!motions.has(pose.motion)) throw new SpecError(pose.line, `모션을 찾을 수 없습니다: ${pose.motion}`);
       if (pose.frame && !motions.get(pose.motion).sprite) throw new SpecError(pose.line, 'frame에는 스프라이트 모션이 필요합니다.');
-      const marker = pose.sync && markers.get(pose.sync.slice(1));
-      if (pose.sync && !marker) throw new SpecError(pose.line, `마커를 찾을 수 없습니다: ${pose.sync}`);
-      const at = marker ? marker.at + pose.offset : pose.at;
-      if (at < 0 || at > effect.timeline.length) throw new SpecError(pose.line, '포즈가 타임라인 범위를 벗어났습니다.');
-      const times = poseTimes.get(pose.motion) ?? new Set();
-      if (times.has(at)) throw new SpecError(pose.line, `같은 시점에 포즈가 이미 있습니다: ${at}ms`);
-      times.add(at);
-      poseTimes.set(pose.motion, times);
+      if (pose.sync && !markers.has(pose.sync.slice(1))) throw new SpecError(pose.line, '마커를 찾을 수 없습니다: ' + pose.sync);
+      posed.add(pose.motion);
     }
     for (const motion of motions.values()) {
       if (!['origin', 'impact', 'attached', 'screen'].includes(motion.target)) throw new SpecError(motion.line, '지원하지 않는 모션 기준점입니다.');
       if (motion.target === 'attached' && !motion.anchor) throw new SpecError(motion.line, 'target=attached에는 anchor가 필요합니다.');
-      if (!poseTimes.has(motion.name)) throw new SpecError(motion.line, '모션에는 하나 이상의 pose가 필요합니다.');
+      if (!posed.has(motion.name)) throw new SpecError(motion.line, '모션에는 하나 이상의 pose가 필요합니다.');
     }
     for (const item of [...joints.values(), ...zones.values()]) {
       if (!motions.has(item.motion)) throw new SpecError(item.line, `모션을 찾을 수 없습니다: ${item.motion}`);
-    }
-    for (const zone of zones.values()) {
-      validateScope(zone);
-      const marker = zone.sync && markers.get(zone.sync.slice(1));
-      if (zone.sync && (!zone.sync.startsWith('@') || !marker)) throw new SpecError(zone.line, 'zone의 sync에는 등록된 @marker가 필요합니다.');
-      if ((marker?.at ?? zone.at) >= effect.timeline.length) throw new SpecError(zone.line, 'zone은 타임라인 종료보다 앞서야 합니다.');
     }
     if (markers.size) effect.markers = [...markers.values()];
     if (motions.size) {
       effect.motions = [...motions.values()];
       effect.poses = poses;
+    }
+    const { markerTimes } = resolveMotionFields(effect, defaults);
+    for (const preset of presets.values()) {
+      try { resolveMotionFields(effect, resolveParameters(effect, preset.inputs)); }
+      catch (error) { throw new SpecError(preset.line, '프리셋 ' + preset.name + ': ' + error.message); }
+    }
+    for (const zone of zones.values()) {
+      validateScope(zone);
+      const at = zone.sync ? markerTimes.get(zone.sync.slice(1)) : zone.at;
+      if (zone.sync && (!zone.sync.startsWith('@') || at === undefined)) throw new SpecError(zone.line, 'zone의 sync에는 등록된 @marker가 필요합니다.');
+      if (at >= effect.timeline.length) throw new SpecError(zone.line, 'zone은 타임라인 종료보다 앞서야 합니다.');
     }
     if (joints.size) effect.joints = [...joints.values()];
     if (zones.size) effect.zones = [...zones.values()];
@@ -600,9 +653,9 @@ export function parseSpec(source) {
     if (buses.size) effect.buses = [...buses.values()];
     const cameraTimes = new Set();
     for (const key of camera) {
-      const marker = key.sync && markers.get(key.sync.slice(1));
-      if (key.sync && !marker) throw new SpecError(key.line, `마커를 찾을 수 없습니다: ${key.sync}`);
-      const at = marker ? marker.at + key.offset : key.at;
+      const marker = key.sync && markerTimes.get(key.sync.slice(1));
+      if (key.sync && marker === undefined) throw new SpecError(key.line, '마커를 찾을 수 없습니다: ' + key.sync);
+      const at = key.sync ? marker + key.offset : key.at;
       if (at < 0 || at > effect.timeline.length || cameraTimes.has(at)) {
         throw new SpecError(key.line, '카메라 키의 시간이 범위를 벗어났거나 겹칩니다.');
       }
