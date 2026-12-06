@@ -106,7 +106,7 @@ const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness'
   'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape', 'flashShape', 'sprite', 'motion', 'echoCount', 'echoGap', 'floor', 'bounce', 'friction', 'impactSparks', 'layer', 'parallax'];
 const audioFields = ['audio', 'audioGroup', 'gain', 'gainJitter', 'pitch', 'pitchJitter', 'sample', 'sampleSet', 'sampleStart', 'sampleEnd', 'delay', 'attack', 'release',
   'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'mute', 'duck', 'duckGroups', 'cooldown', 'audioDistance', 'farGain', 'farCutoff', 'farSample'];
-const sharedFields = ['at', 'every', 'count', 'target', 'anchor', 'spread', 'areaWidth', 'areaHeight', 'outline', 'lifetime', 'when', 'material', 'contact', 'minImpact', 'minStress', 'flightOnly', 'flightContact',
+const sharedFields = ['at', 'offset', 'every', 'count', 'target', 'anchor', 'spread', 'areaWidth', 'areaHeight', 'outline', 'lifetime', 'when', 'material', 'contact', 'minImpact', 'minStress', 'flightOnly', 'flightContact',
   'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority', 'throughWalls', 'throughLevels', 'tileMaterial', 'speaker', 'onState', 'stopWithState', 'follow'];
 const cueSettings = [...sharedFields, ...visualFields, ...audioFields];
 export const materials = ['stone', 'metal', 'wood', 'dirt', 'water', 'glass'];
@@ -119,6 +119,7 @@ const parameters = {
   input: ['name', 'default', 'min', 'max', 'type', 'unit', 'choices', 'label', 'description', 'group'],
   derive: ['name', 'unit', 'value'],
   timeline: ['length', 'loop', 'seed', 'visualLimit', 'voiceLimit', 'particleLimit', 'lodNear', 'lodFar'],
+  template: ['phase', 'tags'],
   cue: ['name', ...cueSettings],
   variant: ['name', 'cue', ...cueSettings],
   preset: ['name', 'variant', 'inputs'],
@@ -164,6 +165,7 @@ const enumValues = {
   flightContact: ['any', ...flightContactKinds],
   flightPath: ['straight', 'arc', 'curve'],
   splitBy: ['distance', 'time', 'contact'],
+  phase: ['cast', 'flight', 'impact', 'tail'],
   playback: ['inherit', 'once', 'hold', 'loop', 'pingpong'],
   role: ['contact', 'receiver', 'sensor'],
   channel: ['motion', 'visual', 'camera', 'audio'],
@@ -183,6 +185,7 @@ const enumValues = {
 const optional = {
   timeline: { loop: false, seed: 1 },
   preset: { variant: 'base', inputs: {} },
+  template: { tags: [] },
   key: { ease: 'linear' },
   impact: { hold: 0, shake: 0, sync: null, onState: null },
   motion: { target: 'origin', anchor: null, sprite: null, size: 28, color: '#82DED1', layer: 0, playback: 'inherit', flip: false },
@@ -334,6 +337,11 @@ function parseValue(key, value, line, column, allowReference = false) {
         names.some((name) => !/^[a-z][\w-]*$/i.test(name))) throw invalid('분열 모션 이름을 최대 8개까지 입력하세요.');
     return names;
   }
+  if (key === 'tags') {
+    const tags = value.split(',');
+    if (tags.length > 16 || tags.some((tag) => !/^[\p{L}\d_-]+$/u.test(tag))) throw invalid('태그를 쉼표로 구분해 입력하세요.');
+    return [...new Set(tags)];
+  }
   if (key === 'sync') {
     if (/^(?:[a-z][\w-]*\.[a-z][\w-]*|@[a-z][\w-]*)$/i.test(value)) return value;
     throw invalid('sync에는 cue.marker 또는 @marker를 입력하세요.');
@@ -398,7 +406,7 @@ function parseValue(key, value, line, column, allowReference = false) {
   return number;
 }
 
-export function parseSpec(source) {
+export function readSpecCommands(source) {
   const lines = source.split(/\r?\n/)
     .map((text, index) => ({ text: text.replace(/"[^"]*"|(^|\s)\/\/.*$/g, (part, comment) => comment === undefined ? part : '').trimEnd(), number: index + 1 }))
     .filter((line) => line.text);
@@ -412,7 +420,6 @@ export function parseSpec(source) {
 
   if (!match) throw new SpecError(header?.number ?? 1, '첫 줄에 effect 이름 { 을 입력하세요.');
 
-  const effect = { name: match[1], version: 1 };
   const footer = lines.pop();
 
   if (footer?.text.trim() !== '}') {
@@ -431,6 +438,13 @@ export function parseSpec(source) {
       commands.push({ name, line: number, assignments });
     }
   }
+
+  return { name: match[1], header, footer, commands };
+}
+
+export function parseSpec(source) {
+  const { name, header, footer, commands } = readSpecCommands(source);
+  const effect = { name, version: 1 };
 
   const inputs = {};
   const derived = new Map();
@@ -546,6 +560,7 @@ export function parseSpec(source) {
     function validateCue(cue) {
       validateScope(cue);
       const resolved = resolveFields(cue, defaults);
+      if (resolved.offset && !resolved.sync) throw new SpecError(cue.line, 'offset에는 sync가 필요합니다.');
       if ((resolved.flightOnly || ['flight-branches', 'flight-contacts'].includes(resolved.target)) && !effect.flight) {
         throw new SpecError(cue.line, '이 레이어에는 flight가 필요합니다.');
       }

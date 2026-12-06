@@ -3,7 +3,7 @@ import { gameParameters, sceneFromGameEvent } from './game-event.mjs';
 import { clockElapsed, wallDuration } from './clocks.mjs';
 import { reference } from './parameters.mjs';
 
-const withoutSourceLine = ({ line, ...item }) => item;
+const withoutSourceLine = ({ line, component, ...item }) => item;
 
 export function serializeRuntime(effect, { variant, preset, inputs = {}, scene = {}, spriteClips, spriteFiles, audioFiles } = {}) {
   const equipment = preset === undefined ? undefined : namedPreset(effect, preset);

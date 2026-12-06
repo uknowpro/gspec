@@ -1,0 +1,8 @@
+gspec 1
+effect part_impact_chime {
+  template phase=impact tags=착탄,마법,sound
+  timeline length=720ms seed=1902
+  input name=level default=52 min=0 max=100 unit=%
+  cue name=transient at=0ms audio=impact gain=$level filter=highpass cutoff=650Hz lifetime=142ms
+  cue name=resonance at=25ms audio=bell gain=27% pitch=755Hz lifetime=395ms
+}

@@ -8,9 +8,10 @@ import { drawCueEffects, projectWorldView } from '../runtime/visuals.mjs';
 import { decodePCM16Wav, mixTimelineChannels } from '../runtime/audio.mjs';
 import { completionAt, insertStatement, offsetAt, setFirstColor, snapPlayhead, statementNames, stepFrame, writeStatementSetting } from './editor-tools.mjs';
 import { cueFields, keyProperties, materials, variantCues } from '../runtime/spec.mjs';
-import { exportEffect, layoutFrames } from './export-assets.mjs';
+import { exportEffect, layoutFrames, zipFiles } from './export-assets.mjs';
 import { namedPreset, runtimeMarkers, serializeRuntime } from '../runtime/runtime.mjs';
 import { formatInputValue, readInputValue, reference as parameterReference } from '../runtime/parameters.mjs';
+import { componentImports, parseComposedSpec, projectBundleFiles } from '../runtime/components.mjs';
 import { drawSampleScene, examples, sampleScene } from './samples.mjs';
 import { decodeSpritePages, importSpriteFiles, readPng, replaceSpriteSource, spritePath, spriteStore } from './sprite-project.mjs';
 import { spriteGenStates } from './sprite-gen.mjs';
@@ -50,6 +51,13 @@ const audioStatus = get('audio-status');
 const sampleRate = 44100;
 const examplePath = (name) => `/examples/${name}.gspec`;
 const defaultExamplePath = examplePath('thunder_domain');
+const builtInComponents = [
+  ['part_cast_sigil', '시전 마법진', '시각 cast 마법'],
+  ['part_flight_embers', '투사체 불티', '시각 flight 궤적'],
+  ['part_impact_burst', '착탄 화염', '시각 impact 폭발'],
+  ['part_tail_embers', '잔불', '시각 tail 장판'],
+  ['part_impact_chime', '착탄 공명음', 'sound impact 효과음 마법'],
+];
 const sampleGroups = {
   impact: ['충돌', ['ground_impact', 'projectile_lab', 'material_lab', 'counter_step', 'mine_resonance', 'load_test']],
   projectile: ['투사체', ['projectile_lab', 'range_patterns', 'guided_fireball']],
@@ -128,13 +136,18 @@ let previewMaterial = '';
 let previewEvent = '';
 let gameEvent;
 let previewPlacement;
+let comparisonPreset;
 let preferences;
 let preferenceKey;
 let preferenceTimer;
-const projectFiles = projectEditor(source, (text) => {
+const componentSources = new Map();
+const hasComponents = (text) => /^\s*use\s/m.test(text);
+const editorSpec = (text) => hasComponents(text) ? parseComposedSpec(text, (path) => componentSources.get(path)) : parseSpec(text);
+const projectFiles = projectEditor(source, async (text) => {
+  componentSources.clear();
   source.value = text;
   editHistory.reset(text);
-  compile(true);
+  await compile(true);
   restoreDocumentPreferences();
 }, defaultExamplePath);
 const sprites = spriteStore(projectFiles.hasProject);
@@ -527,11 +540,14 @@ function spriteClipMap(assets) {
 
 function updateComparison() {
   const motionComparison = comparingMotion && timeline?.motions?.length;
-  const variant = motionComparison ? activeVariant : activeVariant === 'base' ? alternateVariant ?? effect.variants?.[0]?.name : 'base';
+  const alternate = activeVariant === 'base' ? alternateVariant ?? effect.variants?.[0]?.name : 'base';
+  const preset = motionComparison ? undefined : effect.presets?.find(({ name }) => name === comparisonPreset)
+    ?? (alternate === undefined ? effect.presets?.[0] : undefined);
+  const variant = motionComparison ? activeVariant : preset?.variant ?? alternate;
   const stationary = previewScene.rootMotion === 'inPlace';
   const alternateScene = motionComparison ? { ...previewScene, rootMotion: stationary ? 'authored' : 'inPlace' } : previewScene;
   comparisonTimeline = timeline && (motionComparison || comparing && variant != null)
-    ? planTimeline(effect, alternateScene, inputValues, { variant, spriteClips: spriteClipMap(spriteAssets) }) : undefined;
+    ? planTimeline(effect, alternateScene, preset ? preset.inputs : inputValues, { variant, spriteClips: spriteClipMap(spriteAssets) }) : undefined;
   get('flash-effect-field').hidden = ![timeline, comparisonTimeline].some((plan) => plan?.events.some(({ visual }) => visual === 'flash'));
   get('comparison-stage').hidden = !comparisonTimeline;
   get('primary-variant-label').hidden = !comparisonTimeline;
@@ -539,7 +555,8 @@ function updateComparison() {
   get('compare-variant').setAttribute('aria-pressed', String(Boolean(comparing && comparisonTimeline)));
   get('compare-motion').setAttribute('aria-pressed', String(Boolean(motionComparison && comparisonTimeline)));
   get('primary-variant-label').textContent = motionComparison ? (stationary ? '제자리' : '이동') : activeVariant === 'base' ? '기본' : activeVariant;
-  get('comparison-label').textContent = motionComparison ? (stationary ? '이동' : '제자리') : variant === 'base' ? '기본' : variant ?? '';
+  get('comparison-label').textContent = motionComparison ? (stationary ? '이동' : '제자리') : preset?.name ?? (variant === 'base' ? '기본' : variant ?? '');
+  get('compare-preset-field').hidden = !comparing || !effect.presets?.length;
   const listener = get('compare-audio');
   listener.options[0].textContent = `왼쪽 · ${get('primary-variant-label').textContent}`;
   listener.options[1].textContent = `오른쪽 · ${get('comparison-label').textContent}`;
@@ -740,6 +757,7 @@ function updateControls() {
   const missingSprite = timeline?.events.some(({ visual, sprite }) => visual === 'sprite' && !spriteAssets.has(sprite))
     || timeline?.motions?.some(({ sprite }) => sprite && !spriteAssets.has(sprite));
   get('export-assets').disabled = !valid || preparingAudio || preparingSprites || Boolean(missingSprite);
+  get('template-bundle').disabled = !valid || !timeline;
   get('sprite-use').disabled = !valid || !timeline || !loadedSprite;
   play.classList.toggle('playing', playing);
   get('play-label').textContent = playing ? '일시정지' : startAtBeginning ? (reverse ? '끝에서 재생' : '처음부터 재생') : '재생';
@@ -801,13 +819,13 @@ function showCueProperties() {
   const picker = get('variant-picker');
   picker.replaceChildren(new Option('기본', 'base'), ...variants.map((name) => new Option(name)));
   picker.value = activeVariant;
-  get('compare-variant').disabled = !variants.length;
-  get('variant-create-panel').hidden = !cue.name;
+  get('compare-variant').disabled = !variants.length && !effect.presets?.length;
+  get('variant-create-panel').hidden = !cue.name || Boolean(cue.component);
   const solo = get('solo-layer');
   solo.disabled = cue.audio === 'none';
   solo.setAttribute('aria-pressed', String(soloCue === selectedCue));
   const muteLayer = get('mute-layer');
-  muteLayer.disabled = cue.audio === 'none' || (activeVariant !== 'base' && !cue.name);
+  muteLayer.disabled = cue.audio === 'none' || Boolean(cue.component) || (activeVariant !== 'base' && !cue.name);
   muteLayer.setAttribute('aria-pressed', String(Boolean(cue.mute)));
   const group = get('cue-group').value;
   const kind = cueKind(cue);
@@ -831,7 +849,7 @@ function showCueProperties() {
     }
     control.dataset.field = field.key;
     control.value = cue[field.key] ?? '';
-    control.disabled = activeVariant !== 'base' && !cue.name;
+    control.disabled = Boolean(cue.component) || activeVariant !== 'base' && !cue.name;
     label.append(`${field.key}${field.unit ? ` (${field.unit})` : ''}`, control);
     control.addEventListener('change', () => {
       if (!control.value || !control.reportValidity()) return;
@@ -857,11 +875,12 @@ function showCueSegments(cue) {
     const enabled = document.createElement('input');
     enabled.type = 'checkbox';
     enabled.checked = segment.active;
+    enabled.disabled = Boolean(segment.component);
     enabled.addEventListener('change', () => editCue(segment, 'active', String(enabled.checked)));
     label.append(`${segment.at}–${segment.at + segment.length}ms`, enabled);
     return label;
   }));
-  get('split-layer').disabled = !cue.name || cueSelection.size !== 1;
+  get('split-layer').disabled = !cue.name || Boolean(cue.component) || cueSelection.size !== 1;
 }
 
 function showVariantDiff() {
@@ -920,12 +939,15 @@ function showPresets() {
   list.replaceChildren(new Option('선택', ''), ...presets.map(({ name }) => new Option(name)));
   list.value = activePreset ?? '';
   list.disabled = !presets.length;
+  const compare = get('compare-preset');
+  compare.replaceChildren(new Option('자동', ''), ...presets.map(({ name }) => new Option(name)));
+  compare.value = comparisonPreset ?? '';
 }
 
 function showKeyframes(cue) {
   const container = get('keyframes');
   const form = get('add-keyframe');
-  form.hidden = !cue.name;
+  form.hidden = !cue.name || Boolean(cue.component);
   const units = Object.fromEntries(cueFields().map(({ key, unit }) => [key, unit ?? '']));
   const rows = (effect.keyframes ?? []).filter((key) => key.cue === cue.name).map((key) => {
     const row = document.createElement('label');
@@ -933,6 +955,7 @@ function showKeyframes(cue) {
     field.type = 'number';
     field.step = 'any';
     field.value = key.value;
+    field.disabled = Boolean(key.component);
     field.addEventListener('change', () => {
       if (field.value) editCue(key, 'value', field.value + units[key.property]);
     });
@@ -943,6 +966,7 @@ function showKeyframes(cue) {
 }
 
 function editCue(cue, key, value) {
+  if (cue.component) return;
   source.value = writeStatementSetting(source.value, cue.line, key, value);
   source.dispatchEvent(new Event('input'));
 }
@@ -1078,7 +1102,26 @@ function compile(newDocument = false) {
   highlightSource();
 
   try {
-    const parsed = parseSpec(source.value);
+    const text = source.value;
+    if (hasComponents(text)) {
+      const missing = [...new Set(componentImports(text).map(({ path }) => path))].filter((path) => !componentSources.has(path));
+      if (missing.length) {
+        valid = false;
+        setStatus('ready', '구성요소 불러오는 중');
+        updateControls();
+        return Promise.all(missing.map(async (path) => [path, await projectFiles.readComponent(path)]))
+          .then((files) => {
+            if (source.value !== text) return;
+            for (const [path, content] of files) componentSources.set(path, content);
+            return compile(newDocument);
+          }).catch((error) => {
+            if (source.value !== text) return;
+            setStatus('error', error.message);
+            updateControls();
+          });
+      }
+    }
+    const parsed = editorSpec(text);
     const changed = newDocument === true || parsed.name !== effect?.name;
     const nextOrigin = changed ? (parsed.storm || parsed.timeline ? stormOrigin : defaultOrigin) : origin;
     if (changed) {
@@ -1093,6 +1136,7 @@ function compile(newDocument = false) {
       reverse = false;
       comparing = false;
       comparingMotion = false;
+      comparisonPreset = undefined;
       comparisonFocus = 'all';
       get('compare-focus').value = 'all';
       get('compare-audio').value = 'left';
@@ -1134,10 +1178,65 @@ function compile(newDocument = false) {
   showCueProperties();
   setCueSelection(get('layer-tracks'), cueSelection);
   showMotionMarkers();
+  showComponents();
   showPresets();
   showMixer();
   updateControls();
 }
+
+function showComponents() {
+  const panel = get('component-editor');
+  const markers = valid ? effect?.markers ?? [] : [];
+  panel.hidden = !markers.length;
+  if (panel.hidden) return;
+  const markerSelect = get('component-marker');
+  const currentMarker = markerSelect.value;
+  markerSelect.replaceChildren(...markers.map(({ name }) => new Option(name, name)));
+  if (markers.some(({ name }) => name === currentMarker)) markerSelect.value = currentMarker;
+  const anchors = [...(effect.joints ?? [])].map(({ name }) => new Option(name, name));
+  get('component-anchor').replaceChildren(new Option('기본 위치', ''), ...anchors);
+  filterComponents();
+}
+
+function filterComponents() {
+  const picker = get('component-picker');
+  const previous = picker.value;
+  const terms = get('component-search').value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const options = builtInComponents.map(([name, title, tags]) => [examplePath(name).slice(1), title, tags])
+    .concat(projectFiles.componentFiles().map((path) => [path, path, '프로젝트']));
+  picker.replaceChildren(...options.filter((entry) => terms.every((term) => entry.join(' ').toLowerCase().includes(term)))
+    .map(([path, label]) => new Option(label, path)));
+  if ([...picker.options].some(({ value }) => value === previous)) picker.value = previous;
+  get('attach-component').querySelector('button[type="submit"]').disabled = !picker.options.length;
+}
+
+get('component-search').addEventListener('input', filterComponents);
+get('attach-component').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!valid) return;
+  const form = event.currentTarget;
+  const path = form.elements.component.value;
+  const marker = form.elements.marker.value;
+  const anchor = form.elements.anchor.value;
+  const status = get('component-status');
+  if (!path || !marker) return;
+  const before = source.value;
+  try {
+    const aliases = new Set(componentImports(before).map(({ alias }) => alias));
+    let index = 1;
+    while (aliases.has('part_' + index)) index++;
+    const declaration = 'use path=' + path + ' as=part_' + index + ' sync=@' + marker + (anchor ? ' anchor=' + anchor : '');
+    if (!componentSources.has(path)) componentSources.set(path, await projectFiles.readComponent(path));
+    if (source.value !== before) return;
+    const next = insertStatement(before, declaration);
+    editorSpec(next);
+    source.value = next;
+    source.dispatchEvent(new Event('input'));
+    status.value = '연결됨 · ' + path;
+  } catch (error) {
+    status.value = error.message;
+  }
+});
 
 function showMotionMarkers() {
   const selector = get('motion-marker-name');
@@ -1493,7 +1592,7 @@ get('edit-motion-marker').addEventListener('submit', (event) => {
   if (!valid || !marker || !Number.isFinite(time)) return;
   const next = writeStatementSetting(source.value, marker.line, 'at', `${time}ms`);
   try {
-    parseSpec(next);
+    editorSpec(next);
     source.value = next;
     source.dispatchEvent(new Event('input'));
     seekTime(time / 1000, false);
@@ -1522,7 +1621,7 @@ get('edit-camera-time').addEventListener('submit', (event) => {
   const next = writeStatementSetting(source.value, key.line, marker ? 'offset' : 'at', `${value}ms`);
   const status = get('camera-time-status');
   try {
-    parseSpec(next);
+    editorSpec(next);
     source.value = next;
     source.dispatchEvent(new Event('input'));
     seekTime(time / 1000, false);
@@ -1546,7 +1645,7 @@ get('edit-cue-time').addEventListener('submit', (event) => {
       const adjusted = Math.round((cue[key] + delta.valueAsNumber) * 1e6) / 1e6;
       text = writeStatementSetting(text, cue.line, key, `${adjusted}ms`);
     }
-    parseSpec(text);
+    editorSpec(text);
     source.value = text;
     source.dispatchEvent(new Event('input'));
     result.value = `${cues.length}개 큐에 적용`;
@@ -1577,7 +1676,7 @@ get('split-layer').addEventListener('click', () => {
     : insertStatement(source.value, segment(current.at, time - current.at));
   updated = insertStatement(updated, segment(time, current.at + current.length - time));
   try {
-    parseSpec(updated);
+    editorSpec(updated);
     source.value = updated;
     source.dispatchEvent(new Event('input'));
     status.value = `${time}ms에서 구간 분리`;
@@ -1658,7 +1757,7 @@ get('create-preset').addEventListener('submit', (event) => {
   const updated = insertStatement(source.value, settings.join(' '));
   const status = get('preset-status');
   try {
-    parseSpec(updated);
+    editorSpec(updated);
     activePreset = name;
     source.value = updated;
     source.dispatchEvent(new Event('input'));
@@ -1687,6 +1786,10 @@ function refreshComparison() {
 get('compare-variant').addEventListener('click', () => {
   comparing = !comparing;
   comparingMotion = false;
+  refreshComparison();
+});
+get('compare-preset').addEventListener('change', (event) => {
+  comparisonPreset = event.target.value || undefined;
   refreshComparison();
 });
 get('compare-motion').addEventListener('click', () => {
@@ -1766,7 +1869,7 @@ get('toggle-code').addEventListener('click', () => setCodeOpen(get('source-panel
 get('cue-to-code').addEventListener('click', () => {
   const cue = effect.cues[selectedCue];
   const override = effect.variants?.find(({ name, cue: target }) => name === activeVariant && target === cue.name);
-  const { line } = override ?? cue;
+  const { line } = override ?? cue.component ?? cue;
   jumpToCode(line, 1, source.value.split('\n')[line - 1].length + 1);
 });
 function selectCueAtCursor() {
@@ -1798,6 +1901,28 @@ get('example-picker').addEventListener('change', async (event) => {
 get('example-copy').addEventListener('click', () => {
   const filename = `${effect.name}-copy.gspec`;
   if (!projectFiles.saveCopy(filename)) download(source.value, 'text/plain', filename);
+});
+get('template-bundle').addEventListener('click', async (event) => {
+  if (!valid || !timeline) return;
+  const button = event.currentTarget;
+  const name = effect.name + '-project.zip';
+  button.disabled = true;
+  try {
+    const files = await projectBundleFiles(effect, source.value, {
+      readComponent: (path) => componentSources.get(path) ?? projectFiles.readComponent(path),
+      readSprite: async (path) => (await sprites.load(path)).data,
+      readAudio: async (path) => {
+        const response = await fetch('/api/project/audio?path=' + encodeURIComponent(path));
+        if (!response.ok) throw new Error('WAV 파일을 읽을 수 없습니다: ' + path);
+        return response.arrayBuffer();
+      },
+    });
+    download(zipFiles(files), 'application/zip', name);
+  } catch (error) {
+    setStatus('error', error.message);
+  } finally {
+    updateControls();
+  }
 });
 scrub.addEventListener('input', () => seekTime(Number(scrub.value)));
 get('timeline-position').addEventListener('change', (event) => {

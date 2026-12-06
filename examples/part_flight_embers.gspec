@@ -1,0 +1,10 @@
+gspec 1
+effect part_flight_embers {
+  template phase=flight tags=투사체,궤적,visual
+  timeline length=1200ms seed=557
+  input name=width default=15 min=5 max=45 unit=px
+  cue name=trail at=0ms every=22ms count=40 visual=glow size=$width
+    color=#FF8328 opacity=72% lifetime=280ms blend=screen
+  cue name=embers at=0ms every=35ms count=24 visual=particles shape=dot amount=6
+    speedMin=18px/s speedMax=56px/s cone=90deg direction=180deg color=#FFAE48 lifetime=320ms
+}

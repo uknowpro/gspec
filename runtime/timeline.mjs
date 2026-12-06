@@ -157,7 +157,10 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const cueStart = (cue, { start: base, end }) => {
     const fallback = base + cue.at;
     if (!cue.sync) return fallback;
-    if (cue.sync.startsWith('@')) return markerTimes.get(cue.sync.slice(1)) ?? fallback;
+    if (cue.sync.startsWith('@')) {
+      const marker = markerTimes.get(cue.sync.slice(1));
+      return marker === undefined ? fallback : marker + (cue.offset ?? 0);
+    }
     const [name, marker] = cue.sync.split('.');
     const source = markerSources.get(name);
     const markers = source && spriteClips?.[source.sprite]?.markers;
@@ -168,7 +171,8 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     if (clocks.visual && clockElapsed(clocks.visual, start, end) <= time) return fallback;
     const elapsed = clocks.visual ? wallDuration(clocks.visual, start, time, limit) : time;
     if ((cue.onState && start + elapsed >= end) || !segmentActive({ segments: segmentsByCue.get(source.name) }, elapsed)) return fallback;
-    return clocks.visual ? Math.round((start + elapsed) * 1e6) / 1e6 : start + elapsed;
+    const scheduled = start + elapsed + (cue.offset ?? 0);
+    return clocks.visual ? Math.round(scheduled * 1e6) / 1e6 : scheduled;
   };
 
   const impacts = (effect.impacts ?? []).flatMap((impact) => spansFor(impact).flatMap((span) => {
@@ -198,7 +202,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     const lifetime = loop ? Math.min(length, cue.lifetime) : cue.lifetime;
     for (const [occurrence, span] of spansFor(cue).entries()) {
       const at = cueStart(cue, span);
-      if (at >= span.end) continue;
+      if (at < span.start || at >= span.end) continue;
       const scene = joint ? { ...context, anchors: { ...context.anchors,
         [joint.name]: motionPoint(attachedMotion, at, joint) } } : context;
       const targets = pointsFor(cue, count, scene, random, facing);

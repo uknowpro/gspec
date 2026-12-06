@@ -440,6 +440,20 @@ async function verifyMotion(window) {
       });
       get('game-event-form').requestSubmit();
       if (flightTime.valueAsNumber !== 410) throw new Error('The engine impact did not move the landing marker.');
+      get('component-editor').open = true;
+      select('component-picker', 'examples/part_impact_burst.gspec');
+      select('component-marker', 'land');
+      get('attach-component').requestSubmit();
+      await waitFor(() => get('component-status').value.includes('연결됨') &&
+        get('source').value.includes('use path=examples/part_impact_burst.gspec'), 'attaching a reusable impact component');
+      if (![...get('layer-list').querySelectorAll('button')].some((button) => button.textContent.includes('part_1_flash'))) {
+        throw new Error('The referenced component is missing from the effect timeline.');
+      }
+      get('compare-variant').click();
+      select('compare-preset', 'high_arc');
+      if (get('comparison-stage').hidden || get('comparison-label').textContent !== 'high_arc') {
+        throw new Error('A named flight preset cannot be compared on the same preview.');
+      }
       return { motion: motionExport, flightImpactMs: flightTime.valueAsNumber };
     })().catch((error) => ({ error: error.stack || error.message }))
   `, true);

@@ -49,6 +49,7 @@
             <label>용도 <select id="example-category"></select></label>
             <label>예제 <select class="sample-picker" id="example-picker"><option value="" hidden>예제 선택</option></select></label>
             <button class="button subtle compact" id="example-copy" type="button" disabled>예제 복제</button>
+            <button class="button subtle compact" id="template-bundle" type="button" disabled>편집 에셋 ZIP</button>
           </div>
         </details>
         <div class="library-section" id="layer-list-panel" hidden>
@@ -265,6 +266,17 @@
             <output id="game-event-status" role="status"></output>
           </form>
         </details>
+        <details class="effect-inspector" id="component-editor" hidden>
+          <summary>구성요소</summary>
+          <form id="attach-component" class="inspector-settings">
+            <label>검색 <input id="component-search" type="search"></label>
+            <label>구성요소 <select id="component-picker" name="component" required></select></label>
+            <label>발동 마커 <select id="component-marker" name="marker" required></select></label>
+            <label>부착점 <select id="component-anchor" name="anchor"></select></label>
+            <button class="button outline compact" type="submit">연결</button>
+            <output id="component-status" role="status"></output>
+          </form>
+        </details>
         <details class="effect-inspector" id="motion-markers" open hidden>
           <summary>모션 마커</summary>
           <form id="edit-motion-marker" class="inspector-settings">
@@ -319,6 +331,7 @@
             <label>변형 <select id="variant-picker"></select></label>
             <button class="button subtle compact" id="compare-variant" type="button" aria-pressed="false">기본과 나란히 비교</button>
             <label id="compare-alignment-field" hidden>비교 기준 <select id="compare-alignment"></select></label>
+            <label id="compare-preset-field" hidden>비교 프리셋 <select id="compare-preset"></select></label>
             <label id="compare-focus-field" hidden>비교 항목 <select id="compare-focus">
               <option value="all">전체</option><option value="afterimage">잔상</option><option value="flash">섬광</option>
               <option value="camera">카메라</option><option value="audio">효과음</option>

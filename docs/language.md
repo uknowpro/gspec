@@ -75,7 +75,20 @@ See [Projectile Lab](../examples/projectile_lab.gspec) for a layered effect with
 
 Save a named combination with `preset name=reinforced variant=steel inputs=strength:64`. Applying it fills the declared inputs and selects the variant. Inputs omitted from a preset use the effect defaults. The editor can write the current variant and input values as a preset. Runtime JSON and batch export also accept the preset name.
 
-## Motion and contact markers
+## Reusable components
+
+A component is a complete cue-based `.gspec` with `template phase=cast|flight|impact|tail`. Add comma-separated `tags` for its use cases. Components can use numeric or typed inputs, formulas, keys, and segments. A component's cue times are relative to its invocation and use its caller's marker.
+
+```gspec
+use path=components/flare.gspec as=blast sync=@land
+use path=examples/part_impact_chime.gspec as=chime sync=@land
+```
+
+Set a unique alias for each use. Its inputs and cues receive that alias as a prefix. Set `anchor=tip` on a flight component to attach its origin cues to that moving joint. Impact and tail components bind their origin cues at the impact position. Skip the chime or use a different audio component for a silent or alternate mix.
+
+Open **Components** in the editor to connect built-in or project components to a marker. Store reusable project parts under `components/`. The editable project ZIP contains the sources and the sprite/WAV files they reference. The normal engine ZIP contains the compiled cue plan and sampled assets.
+
+## Motion, markers, and projectiles
 
 A `flight` takes an origin motion and two authored marker names. The planner updates `land` to the actual landing time and drives `target=impact` from the same landing point. Flight motions use generated poses rather than authored `pose` rows. [Guided Fireball](../examples/guided_fireball.gspec)
 

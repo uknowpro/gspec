@@ -66,7 +66,7 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
       savedSource = text.replace(/\r\n?/g, '\n');
       revision = response.headers.get('ETag') ?? '';
       if (!path) samplePath = sample;
-      loadSource(savedSource);
+      await loadSource(savedSource);
       markDirty();
       announce(path || project?.name || '');
       return true;
@@ -163,6 +163,14 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
     },
     exampleName() {
       return activePath ? '' : samplePath.split('/').at(-1).replace(/\.gspec$/, '');
+    },
+    componentFiles() {
+      return project?.files.filter((path) => path.startsWith('components/')) ?? [];
+    },
+    async readComponent(path) {
+      const builtin = path.startsWith('examples/');
+      const destination = builtin ? '/' + path : endpoint('file', path);
+      return (await request(destination)).text();
     },
     async restoreDocument(key, fallback) {
       if (typeof key !== 'string') return;
