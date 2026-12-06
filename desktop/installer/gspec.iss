@@ -86,7 +86,7 @@ begin
     EditorReady := SaveStringToFile(ExpandConstant('{app}\app-{#GSpecVersion}\gspec-install-verified'), '{#GSpecVersion}', False);
   if not EditorReady then begin
     Log('The GSpec startup check failed: ' + IntToStr(ExitCode));
-    SuppressibleMsgBox('The new GSpec editor did not pass its startup check.', mbCriticalError, MB_OK, IDOK);
+    RaiseException('The new GSpec editor did not pass its startup check.');
   end;
 end;
 #endif

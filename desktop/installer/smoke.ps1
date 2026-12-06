@@ -11,7 +11,8 @@ $installRoot = Join-Path $testRoot 'programs'
 $profile = Join-Path $testRoot 'profile'
 $project = Join-Path $testRoot 'project'
 $fixture = Join-Path $testRoot 'fixture'
-$priorVersion = '0.5.3'
+$priorVersion = '0.5.4'
+$legacyDir = Join-Path $installRoot 'app-0.5.2'
 $priorExe = Join-Path $installRoot "app-$priorVersion/GSpec.exe"
 $appDir = Join-Path $installRoot "app-$Version"
 $uninstaller = Join-Path $installRoot 'unins000.exe'
@@ -31,14 +32,24 @@ try {
     & $compiler /Qp /DGSpecVersion=99.0.0 "/DBuildDir=$fixture" "/DManifestFile=$brokenManifest" "/O$testRoot" /Fbroken-setup (Join-Path $PSScriptRoot 'gspec.iss')
     if ($LASTEXITCODE) { throw 'The broken desktop fixture failed to compile.' }
 
-    $priorSetup = Join-Path $testRoot 'previous-setup.exe'
-    Invoke-WebRequest -Uri 'https://github.com/uknowpro/gspec/releases/download/v0.5.3/gspec-desktop-v0.5.3-windows-x64-setup.exe' -OutFile $priorSetup
-    if ((Get-FileHash -LiteralPath $priorSetup -Algorithm SHA256).Hash -ne 'b8e7a43e7a7eb48768995dc3e13b462db1e96b8439de059b6c7b602666bde599') {
-        throw 'The released GSpec 0.5.3 installer did not match the pinned SHA-256.'
-    }
     $options = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
-    Install-GSpec $priorSetup ($options + ('/DIR="' + $installRoot + '"'))
+    $published = [ordered]@{
+        '0.5.2' = '825c75f101f180bc93f66cb05b491e912fb2b60c2ee1f45da37c7c300c6e190c'
+        '0.5.4' = '348a0f59a9f263a471e34ca6af8bd36abcd5552e422e27872a7d23ce6deae2d3'
+    }
+    foreach ($oldVersion in $published.Keys) {
+        $oldSetup = Join-Path $testRoot "gspec-$oldVersion-setup.exe"
+        Invoke-WebRequest -Uri "https://github.com/uknowpro/gspec/releases/download/v$oldVersion/gspec-desktop-v$oldVersion-windows-x64-setup.exe" -OutFile $oldSetup
+        if ((Get-FileHash -LiteralPath $oldSetup -Algorithm SHA256).Hash -ne $published[$oldVersion]) {
+            throw "The released GSpec $oldVersion installer did not match the pinned SHA-256."
+        }
+        Install-GSpec $oldSetup ($options + ('/DIR="' + $installRoot + '"'))
+    }
     if (!(Test-Path -LiteralPath $priorExe)) { throw 'The prior version did not install.' }
+    if (!(Test-Path -LiteralPath (Join-Path $legacyDir 'GSpec.exe')) -or
+        (Test-Path -LiteralPath (Join-Path $legacyDir 'gspec-install-files.json'))) {
+        throw 'The legacy fixture should be installed without a cleanup inventory.'
+    }
 
     Set-Content -LiteralPath (Join-Path $profile 'editor-preferences.json') -Value '{"panels":{"inspector":300,"appearance":"contrast"}}' -Encoding ascii
     @{ project = $project } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $profile 'desktop-session.json') -Encoding utf8NoBOM
@@ -53,6 +64,9 @@ try {
     if ((Get-ItemProperty -LiteralPath 'HKCU:\Software\GSpec').InstalledVersion -ne $priorVersion -or
         $shell.CreateShortcut($link).TargetPath -ne $priorExe -or !(Test-Path -LiteralPath $priorExe)) {
         throw 'The failed update did not keep the prior installation active.'
+    }
+    if (Test-Path -LiteralPath (Join-Path $installRoot 'app-99.0.0/broken-build.txt')) {
+        throw 'The failed update left install files behind.'
     }
 
     node $upgrade $installRoot $installer $priorVersion $Version
@@ -71,13 +85,18 @@ try {
     if ($current.InstallRoot -ne $installRoot -or $current.InstalledVersion -ne $Version) { throw 'Windows did not register the upgraded version.' }
     $shortcut = $shell.CreateShortcut($link)
     if ($shortcut.TargetPath -ne $executable) { throw 'The Start menu still points to the previous version.' }
-    if (!(Test-Path -LiteralPath $priorExe)) { throw 'The previous executable was not kept for recovery.' }
+    if (!(Test-Path -LiteralPath $priorExe)) { throw 'The previous executable disappeared before the new app was opened.' }
 
     $env:GSPEC_DESKTOP_SMOKE = '1'
     $env:GSPEC_DESKTOP_SESSION_SMOKE = $profile
     $app = Start-Process -FilePath $executable -WindowStyle Hidden -PassThru
     if (!$app.WaitForExit(30000)) { $app.Kill(); throw 'The updated desktop timed out during session restore.' }
     if ($app.ExitCode -ne 0) { throw 'The updated desktop could not reopen the prior session.' }
+    $installedVersions = @(Get-ChildItem -LiteralPath $installRoot -Directory -Filter 'app-*')
+    if ($installedVersions.Count -ne 1 -or $installedVersions[0].FullName -ne $appDir) {
+        throw "Startup left unexpected version folders: $($installedVersions.Name -join ', ')"
+    }
+    Write-Host "Startup removed v0.5.2 and v0.5.4 and kept only v$Version."
     Remove-Item Env:GSPEC_DESKTOP_SMOKE,Env:GSPEC_DESKTOP_SESSION_SMOKE
 
     $env:GSPEC_DESKTOP_EXECUTABLE = $executable

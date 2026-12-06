@@ -341,6 +341,13 @@ function reportError(error) {
   }
 }
 
+async function cleanWindowsInstall() {
+  const version = app.getVersion();
+  const root = await windowsInstallRoot(process.execPath, version);
+  if (root) await pruneInstalledVersions(root, version);
+  await pruneInstallerCache(app.getPath('userData'), version);
+}
+
 app.whenReady().then(async () => {
   if (!primaryInstance) return;
   ipcMain.handle('desktop-update:status', (event) => windowsUpdates && editorSender(event) ? updateStatus() : null);
@@ -393,6 +400,7 @@ app.whenReady().then(async () => {
         document.documentElement.dataset.appearance === 'contrast' && response.ok && (await response.text()).includes('effect update_fixture');
     })()`);
     if (!retained) throw new Error('The updated editor did not restore the prior settings and project.');
+    if (process.platform === 'win32') await cleanWindowsInstall();
     console.log('Updated desktop restored the saved project and preferences.');
     app.exit(0);
     return;
@@ -402,12 +410,7 @@ app.whenReady().then(async () => {
     app.exit(0);
   }
   if (windowsUpdates) {
-    const cleanup = async () => {
-      const root = await windowsInstallRoot(process.execPath, app.getVersion());
-      if (root) await pruneInstalledVersions(root, app.getVersion());
-      await pruneInstallerCache(app.getPath('userData'), app.getVersion());
-    };
-    void cleanup().catch((error) => console.warn(`GSpec update cleanup: ${error.message}`));
+    void cleanWindowsInstall().catch((error) => console.warn(`GSpec update cleanup: ${error.message}`));
     if (availableUpdate) {
       try { readyInstaller = await cachedInstaller(availableUpdate, app.getPath('userData')); }
       catch (error) { console.warn(`GSpec update cache: ${error.message}`); }

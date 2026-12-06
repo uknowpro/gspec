@@ -1,6 +1,9 @@
-const { lstat, readdir, readFile, rmdir, unlink } = require('node:fs/promises');
+const { createHash } = require('node:crypto');
+const { lstat, readdir, readFile, rmdir, unlink, writeFile } = require('node:fs/promises');
 const { join } = require('node:path');
+const { setTimeout: delay } = require('node:timers/promises');
 const { compareVersions } = require('./updates.cjs');
+const legacy = require('./windows-install-0.5.2.json');
 
 const versionName = '(0|[1-9]\\d{0,11})\\.(0|[1-9]\\d{0,11})\\.(0|[1-9]\\d{0,11})';
 const appFolder = new RegExp(`^app-(${versionName})$`);
@@ -23,8 +26,22 @@ function packagePath(relative) {
     /^[\w-][\w. -]*$/.test(part) && !/[. ]$/.test(part));
 }
 
+async function legacyManifest(folder, manifest, version) {
+  if (version !== legacy.version) return;
+  const resources = join(folder, 'resources');
+  if (!(await fileInfo(resources))?.isDirectory()) return;
+  const archive = join(resources, 'app.asar');
+  const info = await fileInfo(archive);
+  if (!info?.isFile() || info.size > 256 * 1024) return;
+  const digest = createHash('sha256').update(await readFile(archive)).digest('hex');
+  if (digest !== legacy.archiveSha256) return;
+  // Save the verified inventory so a later startup can finish an interrupted cleanup.
+  await writeFile(manifest, JSON.stringify({ version, files: legacy.files }), { flag: 'wx' });
+}
+
 async function removeListedFiles(folder, version) {
   const manifest = join(folder, manifestName);
+  if (!(await fileInfo(manifest))) await legacyManifest(folder, manifest, version);
   const info = await fileInfo(manifest);
   if (!info?.isFile() || info.size > 256 * 1024) return;
   const data = JSON.parse(await readFile(manifest, 'utf8'));
@@ -53,30 +70,31 @@ async function removeListedFiles(folder, version) {
 
 async function pruneInstalledVersions(root, currentVersion) {
   if (!(await fileInfo(root))?.isDirectory()) return;
-  const installed = (await readdir(root, { withFileTypes: true }))
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => ({ name: entry.name, version: appFolder.exec(entry.name)?.[1] }))
-    .filter(({ version }) => version && compareVersions(version, currentVersion) < 0)
-    .sort((a, b) => compareVersions(b.version, a.version));
-  let keptPrevious = false;
-  for (const { name, version } of installed) {
-    const folder = join(root, name);
-    if (!(await fileInfo(folder))?.isDirectory()) continue;
-    try {
-      if (!keptPrevious && await isVerifiedVersion(folder, version)) {
-        keptPrevious = true;
-        continue;
+  if (!appFolder.test('app-' + currentVersion)) return;
+  const currentFolder = join(root, 'app-' + currentVersion);
+  if (!(await fileInfo(currentFolder))?.isDirectory() || !await isVerifiedVersion(currentFolder, currentVersion)) return;
+  for (const entry of await readdir(root, { withFileTypes: true })) {
+    const version = appFolder.exec(entry.name)?.[1];
+    if (!entry.isDirectory() || !version || compareVersions(version, currentVersion) >= 0) continue;
+    const folder = join(root, entry.name);
+    for (const retry of [0, 300, 900]) {
+      if (retry) await delay(retry);
+      if (!(await fileInfo(folder))?.isDirectory()) break;
+      try {
+        await removeListedFiles(folder, version);
+        break;
+      } catch (error) {
+        if (retry === 900 || !['EPERM', 'EACCES', 'EBUSY'].includes(error.code)) {
+          console.warn('GSpec ' + version + ' cleanup: ' + error.message);
+          break;
+        }
       }
-      await removeListedFiles(folder, version);
     }
-    catch (error) { console.warn(`GSpec ${version} cleanup: ${error.message}`); }
   }
 }
 
 async function isVerifiedVersion(folder, version) {
   if (!(await fileInfo(join(folder, 'GSpec.exe')))?.isFile()) return false;
-  // The first Inno Setup release predates the startup check receipt.
-  if (version === '0.5.2') return true;
   const receipt = join(folder, verifiedName);
   const info = await fileInfo(receipt);
   return Boolean(info?.isFile() && info.size <= 50 && await readFile(receipt, 'utf8') === version);

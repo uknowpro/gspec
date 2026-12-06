@@ -30,7 +30,7 @@ Open a pack and choose an item in the selection list. Use **Export selection** f
 The sample release ZIP stores shared files once. Create an output directory, then run the unpack command with the downloaded archive. Each resulting ZIP includes an inventory and its source files.
 
 ~~~sh
-gspec builds unpack --into samples gspec-samples-v0.5.4.zip
+gspec builds unpack --into samples gspec-samples-v0.5.5.zip
 ~~~
 
 ## Engine imports
