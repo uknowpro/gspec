@@ -221,10 +221,11 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     return clocks.visual ? Math.round(scheduled * 1e6) / 1e6 : scheduled;
   };
 
-  const impacts = (effect.impacts ?? []).flatMap((impact) => spansFor(impact).flatMap((span) => {
-    const at = cueStart(impact, span);
-    return at < span.end ? [{ ...impact, at }] : [];
-  })).sort((a, b) => a.at - b.at);
+  const impacts = (effect.impacts ?? []).map((impact) => resolveFields(impact, lookup))
+    .flatMap((impact) => spansFor(impact).flatMap((span) => {
+      const at = cueStart(impact, span);
+      return at < span.end ? [{ ...impact, at }] : [];
+    })).sort((a, b) => a.at - b.at);
   const visualHolds = [];
   const motionHolds = [];
   for (const { motion, actors, at, hold, freeze = 'both', holdPolicy } of impacts) {
@@ -335,6 +336,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
           x: point.x + offsetX, y: point.y + offsetY, entity: point.id ?? null,
           anchorX: point.x, anchorY: point.y, follows: cue.target === 'attached' && cue.follow !== false,
           facingOffset: targetFacing + heading, sourceId: context.sourceId, ...(surfaceMode && { surfaceMode }),
+          ...(cue.visual === 'decal' && cue.facing === 'surface' && (target.normal || normal) && { surfaceAligned: true }),
           fromX: from.x + offsetX,
           fromY: from.y + offsetY,
           visual: cue.visual, audio: cue.audio, size: cue.size, color: response?.color ?? cue.color,
@@ -390,7 +392,8 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     visualLimit, voiceLimit, visualEvents, visualWindow, particleLimit, ...(flashLimit !== undefined && { flashLimit: flashLimit / 100 }),
     lodNear, lodFar, camera: context.camera ?? context.origin,
     ...(weatherScene && { weatherScene }),
-    ...(weatherScene || events.some(({ target }) => target === 'world-field') ? { worldField: true } : {}),
+    ...(weatherScene || events.some(({ target, visual, space }) => target === 'world-field' || visual === 'screen' || space === 'screen')
+      ? { worldField: true } : {}),
     ...(context.occluders?.length && { occluders: context.occluders }),
     sceneId: context.sceneId, ...(cameraTrack && { cameraTrack }), ...(Object.keys(clocks).length && { clocks }),
     ...(flight && { flight: { launch: flight.launch, end: flight.end, landing: flight.landing, contacts: flight.contacts, branches: flight.branches } }),
@@ -515,7 +518,7 @@ export function visibilityAt(plan, milliseconds, camera = plan.camera, stateTime
       const event = events[index];
       const wallAge = at - event.time;
       if (wallAge < 0) break;
-      if (onlyVisual && event.visual !== onlyVisual) continue;
+      if (onlyVisual && event.visual !== onlyVisual && !(onlyVisual === 'flash' && event.visual === 'hitwash')) continue;
       if (event.stateEnd !== undefined && at + freeze >= event.stateEnd) continue;
       if (event.visual !== 'none' && wallAge < (event.visualDuration ?? event.activeFor ?? event.lifetime) && segmentActive(event, wallAge)) {
         const age = clockElapsed(plan.clocks?.visual, event.time, at, plan.loop ? plan.duration : undefined);
@@ -528,6 +531,18 @@ export function visibilityAt(plan, milliseconds, camera = plan.camera, stateTime
   if (plan.loop && time < window) collect(time + plan.duration);
   collect(time);
   const total = result.length + culled;
+  if (result.some(({ event }) => event.visual === 'decal' && event.decalGroup)) {
+    const decals = result.filter(({ event }) => event.visual === 'decal' && event.decalGroup)
+      .sort((left, right) => (right.event.priority ?? 0) - (left.event.priority ?? 0) || left.age - right.age);
+    const seen = new Map(), excluded = new Set();
+    for (const item of decals) {
+      const { decalGroup, decalLimit = 12 } = item.event;
+      const previous = seen.get(decalGroup) ?? { size: 0, limit: decalLimit };
+      if (previous.size >= previous.limit) excluded.add(item);
+      else { previous.size++; seen.set(decalGroup, previous); }
+    }
+    for (let index = result.length - 1; index >= 0; index--) if (excluded.has(result[index])) result.splice(index, 1);
+  }
   if (!countParticles && !budget.particles && !budget.far &&
     !result.some(({ event }) => event.visual === 'particles' && (preciseParticles(event) || event.lodCoverage))
     && (result.length <= (budget.layers ?? result.length) || !result.some(({ event }) => event.priority))) {

@@ -22,6 +22,7 @@ export const examples = {
   projectile_lab: { title: '탄도 실험실', description: '총구에서 충돌과 장전까지. 재질과 변형을 바꿔 빛과 소리를 비교합니다.', scene: 'range', poster: 276, material: 'stone' },
   crowd_pulse: { title: '포위망 파동', description: '경고 신호, 광역 공격, 획득 효과를 파편과 동시 발음 한도 안에서 재생합니다.', scene: 'crowd', poster: 1044 },
   material_lab: { title: '충돌 재질 실험실', description: '나무, 유리, 물, 돌에서 같은 충돌이 어떻게 달라지는지 확인합니다.', scene: 'surface', poster: 322, material: 'glass' },
+  surface_response: { title: '피격 윤곽과 표면 자국', description: '장갑판 윤곽, 서리·그을음·균열 자국, 방향 경고와 저섬광 프리셋을 확인합니다.', scene: 'surface', poster: 1320, material: 'metal' },
   counter_step: { title: '반격과 연속 타격', description: '대시, 연속 타격, 반사, 마무리 타격의 박자와 정점을 비교합니다.', scene: 'targets', poster: 793 },
   range_patterns: { title: '투사체 패턴', description: '단발, 연사, 관통, 범위 충돌을 변형으로 비교합니다.', scene: 'range', poster: 245 },
   guided_fireball: { title: '가변 궤적 파이어볼', description: '궤적과 사거리, 속도, 폭발 범위를 바꾸면 실제 착탄점과 시간이 함께 바뀝니다.', scene: 'range', poster: 890 },
@@ -117,6 +118,12 @@ export function sampleScene(effect, origin, inputs = {}) {
       beamObstacles: [{ x: 196, y: 65, width: 12, height: 57, material: 'metal' },
         { x: 145, y: 76, width: 8, height: 38, material: 'glass' },
         { x: 42, y: 32, width: 9, height: 60, material: 'stone' }],
+    }),
+    ...(effect.name === 'surface_response' && {
+      impact: { x: 185, y: 128 },
+      anchors: { plate: { x: 176, y: 102 } },
+      surfaceNormal: { x: 0, y: -1 },
+      occluders: [{ x: 146, y: 105, width: 69, height: 26, layer: 1 }],
     }),
     ...(fields && {
       anchors: { focus: { x: 183, y: 101 }, center: { x: 189, y: 102 }, frontpoint: { x: 47, y: 111 } },

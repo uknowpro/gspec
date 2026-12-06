@@ -113,6 +113,13 @@ const ranges = {
   voiceLimit: [1, 128, ''],
   particleLimit: [1, 40000, ''],
   flashLimit: [0, 1000, '%'],
+  flashRepeat: [1, 12, ''],
+  washWidth: [0.5, 24, 'px'],
+  decalWidth: [0.5, 512, 'px'],
+  decalDepth: [0.5, 256, 'px'],
+  decalLimit: [1, 100, ''],
+  decalFade: [0, 100, '%'],
+  screenAmount: [0, 100, '%'],
   lodNear: [0, 4096, 'px'],
   lodFar: [0, 4096, 'px'],
   flightSpeed: [1, 6000, 'px/s'],
@@ -212,13 +219,15 @@ const beamFields = ['beamFrom', 'beamTo', 'beamRange', 'beamMode', 'beamBounces'
 const breathFields = ['breathSweep', 'sweepMode', 'breathCone', 'breathPulses', 'breathProfile', 'breathCollision'];
 const weatherFields = ['weatherKind', 'weatherCount', 'weatherSpeed', 'weatherLength', 'weatherWind',
   'weatherDensity', 'weatherVariation', 'weatherAccumulation', 'weatherFogHeight', 'weatherWorld', 'weatherSplash'];
+const feedbackFields = ['flashRepeat', 'flashRecovery', 'washKind', 'washWidth', 'decalKind', 'decalWidth', 'decalDepth',
+  'decalGroup', 'decalLimit', 'decalFade', 'screenKind', 'screenAmount', 'space'];
 const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness', 'trailLength', 'bloom',
   'sizeCurve', 'opacityCurve',
   'trailWidth', 'tailWidth', 'tailColor', 'ribbonTime', 'ribbonSamples', 'ribbonSpacing', 'ribbonBreak', 'ribbonStyle',
   'endColor', 'endScale', 'endOpacity', 'swirl', 'swirlRate',
   'flameLength', 'flameWidth', 'coreWidth', 'coreColor', 'flameBend',
   'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape', 'flashShape', 'sprite', 'motion', 'echoCount', 'echoGap',
-  ...echoFields, ...weatherFields, 'smearWindow', 'smearStretch', 'floor', 'bounce', 'friction', 'impactSparks', 'layer', 'parallax'];
+  ...echoFields, ...weatherFields, ...feedbackFields, 'smearWindow', 'smearStretch', 'floor', 'bounce', 'friction', 'impactSparks', 'layer', 'parallax'];
 const audioFields = ['audio', 'audioGroup', 'gain', 'gainCurve', 'gainJitter', 'pitch', 'pitchJitter', 'sample', 'sampleSet', 'sampleStart', 'sampleEnd',
   'delay', 'thunderDistance', 'thunderSpeed', 'attack', 'release',
   'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'sampleCrossfade', 'sampleChannels', 'sampleRepeat', 'soundStage', 'drive',
@@ -300,15 +309,16 @@ const parameters = {
 };
 
 const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'priority', 'frame', 'layer', 'echoCount', 'impactSparks', 'burstSize', 'ribbonSamples', 'occurrence', 'fps', 'contactEmit', 'expireEmit']);
-for (const field of ['beamBounces', 'beamBranches', 'breathPulses', 'weatherCount']) integerSettings.add(field);
+for (const field of ['beamBounces', 'beamBranches', 'breathPulses', 'weatherCount', 'flashRepeat', 'decalLimit']) integerSettings.add(field);
 const repeatable = new Set(['input', 'derive', 'require', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'root', 'phase', 'field', 'motionmark', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'segment']);
-const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'root', 'marker', 'flight']);
+const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'root', 'marker', 'flight', 'impact']);
 const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playback', 'facing', 'flightPath', 'splitBy', 'emission', 'density',
   'beamMode', 'chainRule', 'sweepMode', 'breathProfile', 'ribbonStyle', 'surfaceMode', 'particleHeading', 'maskChannel', 'maskMode', 'maskOp', 'flashFallback', 'soundMaterial', 'audioClock', 'sampleChannels',
-  'echoMode', 'echoClock', 'echoFadeClock', 'echoHold', 'echoFade', 'echoSpace', 'stencilMode', 'waveMerge', 'weatherKind']);
+  'echoMode', 'echoClock', 'echoFadeClock', 'echoHold', 'echoFade', 'echoSpace', 'stencilMode', 'waveMerge', 'weatherKind',
+  'washKind', 'decalKind', 'screenKind', 'space']);
 const colorFields = new Set(['color', 'endColor', 'tailColor', 'coreColor', 'echoTint']);
 const curveFields = new Set(['sizeCurve', 'opacityCurve', 'gainCurve', 'flightSpeedCurve', 'branchSpeedCurve', 'emitterCurve', 'stressCurve',
-  'particleScaleCurve', 'particleOpacityCurve', 'particleSpinCurve', 'particleColorCurve', 'weatherDensity']);
+  'particleScaleCurve', 'particleOpacityCurve', 'particleSpinCurve', 'particleColorCurve', 'weatherDensity', 'flashRecovery']);
 const booleanSettings = new Set(['loop', 'sampleLoop', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow', 'flightOnly',
   'orient', 'tileResponse', 'pixelSnap', 'removeDC', 'breathCollision', 'clipArea', 'weatherWorld', 'weatherSplash']);
 const enumValues = {
@@ -329,6 +339,10 @@ const enumValues = {
   weatherKind: ['rain', 'snow', 'dust', 'leaves', 'embers', 'fog'],
   weatherWorld: ['true', 'false'],
   weatherSplash: ['true', 'false'],
+  washKind: ['solid', 'rim', 'sweep'],
+  decalKind: ['scorch', 'frost', 'crack'],
+  screenKind: ['border', 'direction', 'vignette', 'blur'],
+  space: ['world', 'screen', 'attached'],
   waveMerge: ['first', 'priority', 'blend'],
   breathCollision: ['true', 'false'],
   surfaceMode: ['bounce', 'slide', 'stick', 'vanish'],
@@ -365,7 +379,7 @@ const enumValues = {
   contact: ['any', ...contactKinds],
   overlap: ['stack', 'restart', 'ignore'],
   visual: ['none', 'ring', 'flash', 'glow', 'light', 'particles', 'trail', 'tracer', 'arc', 'bolt', 'beam', 'rain', 'weather',
-    'sprite', 'veil', 'afterimage', 'ribbon', 'flame', 'smear'],
+    'sprite', 'veil', 'afterimage', 'ribbon', 'flame', 'smear', 'hitwash', 'decal', 'screen'],
   echoMode: ['time', 'cel', 'distance'],
   echoClock: ['motion', 'visual', 'wall'],
   echoFadeClock: ['motion', 'visual', 'wall'],
@@ -644,7 +658,7 @@ function parseValue(key, value, line, column, allowReference = false, fps = 60) 
     return value;
   }
   if (['name', 'variant', 'cue', 'when', 'anchor', 'mirrorAnchor', 'speaker', 'motion', 'initial', 'fromState', 'toState', 'onState', 'onPhase',
-    'extends', 'startSignal', 'stopSignal', 'damageArea', 'visualArea'].includes(key)) {
+    'extends', 'startSignal', 'stopSignal', 'damageArea', 'visualArea', 'decalGroup'].includes(key)) {
     if (/^[a-z][\w-]*$/i.test(value)) return value;
     throw invalid('name에는 영문으로 시작하는 식별자를 입력하세요.');
   }
@@ -880,9 +894,10 @@ export function parseSpec(source) {
       if (cue.visual === 'ribbon' && (cue.target !== 'attached' || !joints.has(cue.anchor))) {
         throw new SpecError(cue.line, 'visual=ribbon은 모션의 joint에 부착해야 합니다.');
       }
-      if (['afterimage', 'smear'].includes(cue.visual) && !motions.has(cue.motion)) {
+      if (['afterimage', 'smear', 'hitwash'].includes(cue.visual) && !motions.has(cue.motion)) {
         throw new SpecError(cue.line, `visual=${cue.visual}에는 등록된 motion이 필요합니다.`);
       }
+      if (resolved.space === 'attached' && resolved.target !== 'attached') throw new SpecError(cue.line, 'Attached space requires target=attached.');
       if (cue.visual === 'particles' && resolved.floor != null && !(resolved.gravity > 0)) throw new SpecError(cue.line, '입자 바닥에는 양수인 gravity가 필요합니다.');
       if (cue.impactSparks != null && (cue.visual !== 'particles' || resolved.floor == null)) {
         throw new SpecError(cue.line, 'impactSparks에는 바닥이 지정된 파티클이 필요합니다.');

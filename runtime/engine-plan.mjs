@@ -4,9 +4,17 @@ import { resolvePackAsset } from './pack.mjs';
 import { readRuntimePack } from './pack-payload.mjs';
 import { opticsAt } from './optics.mjs';
 
-function engineEvent({ name, time, delay, activeFor, stateEnd, visual, audio, x, y, fromX, fromY, gain, gainScale, color, size, seed, flightHit }) {
+function engineEvent(cue) {
+  const { name, time, delay, activeFor, stateEnd, visual, audio, x, y, fromX, fromY, gain, gainScale, color, size, seed, flightHit } = cue;
+  const feedback = visual === 'screen' ? { kind: cue.screenKind ?? 'border', amount: cue.screenAmount ?? 65, direction: cue.direction }
+    : visual === 'decal' ? { kind: cue.decalKind ?? 'scorch', width: cue.decalWidth, depth: cue.decalDepth, fade: cue.decalFade,
+      group: cue.decalGroup, limit: cue.decalLimit, direction: (cue.direction ?? 0) + (cue.facingOffset ?? 0) + (cue.surfaceAligned ? 90 : 0) }
+      : visual === 'hitwash' ? { kind: cue.washKind ?? 'solid', width: cue.washWidth, motion: cue.motion,
+        repeat: cue.flashRepeat, recovery: cue.flashRecovery, fallback: cue.flashFallback } : undefined;
   return { name, timeMs: time, audioAtMs: time + (delay ?? 0), durationMs: Math.min(activeFor, (stateEnd ?? Infinity) - time),
-    visual, audio, x, y, fromX, fromY, gain: gain * (gainScale ?? 1), color, size, seed, ...(flightHit && { flightHit }) };
+    visual, audio, x, y, fromX, fromY, gain: gain * (gainScale ?? 1), color, size, seed, ...(flightHit && { flightHit }),
+    ...(feedback && { feedback: { ...feedback, opacity: cue.opacity, curves: cue.curves,
+      space: cue.space ?? (visual === 'screen' ? 'screen' : 'world'), layer: cue.layer ?? 0 } }) };
 }
 
 function enginePack(payload, options) {

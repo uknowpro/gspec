@@ -267,6 +267,14 @@ Use `visual=weather` with `weatherKind=rain|snow|dust|leaves|embers|fog`. Weathe
 
 Exclude indoor areas with `areaExclude`. Add rectangular `weatherSurfaces` to the scene or game event and mark each `kind` as `water`, `roof`, `ground`, or `ledge`. Enable `weatherSplash` for rain contacts and `weatherAccumulation` for snow or dust. `weatherFogHeight` confines fog to the specified percentage of the view measured upward from its bottom. Add `thunderDistance` and `thunderSpeed` on an audio cue synced to a flash to delay the sound by distance divided by propagation speed in project coordinates. [Stormglass Weather](../examples/stormglass_weather.gspec)
 
+## Contact and screen feedback
+
+Use `visual=hitwash motion=shield` to tint the current pose. `washKind` can be `solid`, `rim`, or `sweep`. `flashRepeat` and `flashRecovery` shape each flash independently of color keyframes. `flashFallback=outline` keeps a silhouette when reducing the preview flash level. Use layer order and scene occluders to place the feedback in front of or behind world geometry.
+
+`visual=decal` draws `scorch`, `frost`, or `crack` marks. Use `facing=surface` to align to the tangent of the host's collision normal. `decalGroup` and `decalLimit` cap visible marks while `decalFade` sets when the mark begins fading through its lifetime. Set `space=screen` to keep cue coordinates independent of world camera projections. Use `space=attached` with an attached cue for motion or scene anchors.
+
+`visual=screen` supports `border`, `direction`, `vignette`, and `blur`. The engine planner returns feedback settings with each scheduled event. [Surface Response](../examples/surface_response.gspec) includes low-flash and reduced-motion presets, directional marks, and a pose-following shield flash.
+
 Use `target=chain` with `chainRange` for the maximum hop and `chainRule=nearest|farthest|sequence` to choose its order. Sequence uses entity IDs. With `target=propagate tileResponse=true`, scene `tileResponses` can change a material's delay, color, gain multiplier, or lifetime multiplier. Cues sharing a `waveGroup` emit once per tile or pixel position within the configured `mergeWindow`.
 
 `field name=storm at=180ms warning=320ms activeFor=700ms linger=400ms` defines three consecutive windows. A cue with `field=storm fieldPhase=warning|active|linger` starts relative to its window and ends when that phase closes. The runtime exposes these spans as `areaPhases`. [Fieldcraft Lab](../examples/fieldcraft_lab.gspec)

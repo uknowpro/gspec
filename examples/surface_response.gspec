@@ -1,0 +1,51 @@
+gspec 1
+effect surface_response {
+  timeline length=2800ms seed=91130 visualLimit=160 particleLimit=490 flashLimit=95%
+  input name=wash type=choice default=sweep choices=solid,rim,sweep group=Feedback
+  input name=stain type=choice default=crack choices=crack,scorch,frost group=Feedback
+  input name=screen type=choice default=direction choices=direction,border,blur,vignette group=Feedback
+  input name=brightness default=74 min=0 max=100 unit=% group=Feedback
+  input name=warning default=#9FE4FF type=color group=Feedback
+  input name=stain_color default=#B7869E type=color group=Feedback
+  input name=jostle default=4 min=0 max=8 unit=px group=Feedback
+  marker name=contact at=540ms
+  marker name=secondary at=860ms
+  marker name=heavy at=1230ms
+  impact at=0ms sync=@heavy freeze=none shake=$jostle shakeAngle=19deg shakeDecay=220ms
+  motion name=shield sprite=sprite-samples/frost-seal.sprite.json target=attached anchor=plate size=78px playback=hold layer=2
+  pose motion=shield at=0ms frame=1
+  pose motion=shield at=510ms frame=1
+  pose motion=shield at=630ms x=6px y=-5px angle=13deg frame=1 ease=out
+  pose motion=shield at=920ms x=3px frame=1 ease=smooth
+  pose motion=shield at=1230ms frame=1
+  pose motion=shield at=1360ms x=11px y=-3px angle=-8deg frame=1
+  pose motion=shield at=1930ms frame=1 ease=out
+
+  cue name=wash at=0ms sync=@contact count=3 every=345ms target=attached anchor=plate visual=hitwash motion=shield
+    washKind=$wash washWidth=2px flashRepeat=2 flashRecovery=0:1/0.14:0.85/0.66:0.12/1:0
+    flashFallback=outline color=$warning opacity=$brightness layer=3 lifetime=470ms
+  key cue=wash property=color at=90ms value=#FCFCFF ease=out
+  key cue=wash property=color at=360ms value=#7C91DC ease=smooth
+  cue name=plate_rim at=0ms sync=@heavy visual=hitwash motion=shield washKind=rim washWidth=3px
+    color=$warning opacity=82% layer=4 lifetime=580ms
+  cue name=main_flash at=0ms sync=@contact count=3 every=345ms target=impact visual=flash
+    flashShape=directional facing=surface flashFallback=outline color=$warning size=33px opacity=$brightness lifetime=270ms layer=4
+    flashRepeat=2 flashRecovery=0:1/0.33:0.24/1:0
+  cue name=front_scatter at=0ms sync=@heavy target=impact visual=particles color=$warning
+    shape=square size=26px amount=24 cone=84deg facing=surface speedMin=34px/s speedMax=145px/s
+    opacity=82% lifetime=320ms layer=4
+  cue name=behind_glow at=0ms sync=@secondary target=attached anchor=plate visual=glow size=52px
+    color=$warning opacity=44% lifetime=520ms layer=-1
+  cue name=surface_mark at=0ms sync=@contact count=3 every=340ms target=impact visual=decal
+    decalKind=$stain decalGroup=damage decalLimit=2 decalWidth=37px decalDepth=12px decalFade=66%
+    facing=surface color=$stain_color coreColor=$warning opacity=79% lifetime=1500ms layer=-3
+  cue name=screen_hint at=0ms sync=@heavy target=screen visual=screen screenKind=$screen screenAmount=54%
+    direction=165deg size=27px color=$warning lifetime=510ms layer=20
+
+  preset name=hit
+  preset name=steel_edge inputs=wash:rim,stain:scorch,warning:#FFDCC4,stain_color:#4A463F,screen:border
+  preset name=frozen_plate inputs=wash:solid,stain:frost,warning:#B1E6FF,stain_color:#315BA1,screen:vignette
+  preset name=soft_focus inputs=wash:sweep,stain:frost,brightness:48,screen:blur
+  preset name=low_flash inputs=brightness:0,wash:rim,screen:direction,warning:#F6E7B0
+  preset name=reduced_motion inputs=jostle:0,wash:rim,brightness:33,screen:border
+}

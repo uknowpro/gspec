@@ -11,6 +11,7 @@ import { beamAt } from './fields.mjs';
 import { beamThickness, breathAxis } from './beam-path.mjs';
 import { opticFields } from './optics.mjs';
 import { paintWeather, weatherFrame } from './weather.mjs';
+import { hitEnvelope, paintDecal, paintScreenFeedback } from './hit-feedback.mjs';
 
 export { particleStates } from './particles.mjs';
 
@@ -412,7 +413,7 @@ function ribbon(context, event, plan, time, age, anchors) {
   }
 }
 
-const painters = { ring, flash, glow, particles, trail, tracer, arc, bolt, beam, rain, veil, flame,
+const painters = { ring, flash, glow, particles, trail, tracer, arc, bolt, beam, rain, veil, flame, decal: paintDecal,
   light: (context, { size, color, bloom }) => light(context, color, size, Math.min(1, (bloom ?? 90) / 100)) };
 
 function visibleCel(asset, event, age, poseFrame) {
@@ -423,34 +424,56 @@ function visibleCel(asset, event, age, poseFrame) {
 
 const tintSurfaces = new WeakMap();
 
-function tintSprite(context, image, frame, tint) {
+function tintSprite(context, image, frame, tint, wash, padding) {
   let surface = tintSurfaces.get(context);
   if (!surface) {
     surface = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(1, 1) : document.createElement('canvas');
     tintSurfaces.set(context, surface);
   }
   const { x, y, width, height } = frame;
-  if (surface.width !== width) surface.width = width;
-  if (surface.height !== height) surface.height = height;
+  const fullWidth = width + 2 * padding, fullHeight = height + 2 * padding;
+  if (surface.width !== fullWidth) surface.width = fullWidth;
+  if (surface.height !== fullHeight) surface.height = fullHeight;
   const paint = surface.getContext('2d');
   paint.globalCompositeOperation = 'source-over';
-  paint.clearRect(0, 0, width, height);
-  paint.drawImage(image, x, y, width, height, 0, 0, width, height);
+  paint.clearRect(0, 0, fullWidth, fullHeight);
+  if (padding) {
+    for (let i = 0; i < 12; i++) {
+      const angle = i / 12 * fullCircle;
+      paint.drawImage(image, x, y, width, height, padding + Math.round(Math.cos(angle) * padding),
+        padding + Math.round(Math.sin(angle) * padding), width, height);
+    }
+  } else paint.drawImage(image, x, y, width, height, 0, 0, width, height);
   paint.globalCompositeOperation = 'source-in';
   paint.fillStyle = tint;
-  paint.fillRect(0, 0, width, height);
+  if (wash?.kind === 'sweep') {
+    const [px, py] = frame.pivot;
+    const gradient = paint.createRadialGradient(px, py, 0, px, py, Math.hypot(width, height) * (0.12 + wash.progress * 0.82));
+    gradient.addColorStop(0, tint);
+    gradient.addColorStop(0.72, tint);
+    gradient.addColorStop(1, tint + '00');
+    paint.fillStyle = gradient;
+  }
+  paint.fillRect(0, 0, fullWidth, fullHeight);
+  if (padding) {
+    paint.globalCompositeOperation = 'destination-out';
+    paint.drawImage(image, x, y, width, height, padding, padding, width, height);
+  }
   return surface;
 }
 
-function drawSprite(context, asset, event, frame, tint) {
+function drawSprite(context, asset, event, frame, tint, wash) {
   if (!frame) return;
   const { page, x, y, width, height, pivot } = frame;
   const scale = event.size / asset.extent;
   if (event.direction) context.rotate(event.direction * radians);
   if (frame.flipX) context.scale(-1, 1);
   context.imageSmoothingEnabled = false;
-  const image = tint ? tintSprite(context, asset.images[page], frame, tint) : asset.images[page];
-  context.drawImage(image, tint ? 0 : x, tint ? 0 : y, width, height, -pivot[0] * scale, -pivot[1] * scale, width * scale, height * scale);
+  const padding = wash?.kind === 'rim' ? Math.min(24, Math.max(1, Math.round(wash.width / scale))) : 0;
+  const image = tint ? tintSprite(context, asset.images[page], frame, tint, wash, padding) : asset.images[page];
+  const span = width + padding * 2, depth = height + padding * 2;
+  context.drawImage(image, tint ? 0 : x, tint ? 0 : y, span, depth,
+    -(pivot[0] + padding) * scale, -(pivot[1] + padding) * scale, span * scale, depth * scale);
 }
 
 function motionDrawable(motion, time, sprites) {
@@ -463,7 +486,7 @@ function motionDrawable(motion, time, sprites) {
   return { motion, pose, sprite, frame, layer: (motion.layer ?? 0) + (frame?.layer ?? 0) };
 }
 
-function drawMotion(context, { motion, pose, sprite, frame }, anchors, { tint, smear } = {}) {
+function drawMotion(context, { motion, pose, sprite, frame }, anchors, { tint, smear, wash } = {}) {
   const point = motion.target === 'attached' ? anchors?.[motion.anchor] ?? motion.origin : motion.origin;
   context.save();
   context.translate(point.x + pose.x, point.y + pose.y);
@@ -475,9 +498,14 @@ function drawMotion(context, { motion, pose, sprite, frame }, anchors, { tint, s
   context.rotate(pose.angle * radians);
   context.scale((motion.flip ? -1 : 1) * pose.scale / 100, pose.scale / 100);
   if (motion.sprite) {
-    drawSprite(context, sprite, motion, frame, tint);
+    drawSprite(context, sprite, motion, frame, tint, wash);
   } else {
     const length = motion.size;
+    if (wash?.kind === 'sweep') {
+      context.beginPath();
+      context.arc(0, 0, length * (0.10 + wash.progress * 0.70), 0, fullCircle);
+      context.clip();
+    }
     context.strokeStyle = tint ?? '#102326';
     context.lineWidth = length * 0.13;
     context.fillStyle = tint ?? motion.color;
@@ -489,8 +517,10 @@ function drawMotion(context, { motion, pose, sprite, frame }, anchors, { tint, s
     context.lineTo(length * 0.2, length * 0.34);
     context.lineTo(-length * 0.42, length * 0.31);
     context.closePath();
-    context.fill();
+    if (wash?.kind !== 'rim') context.fill();
+    else context.lineWidth = wash.width;
     context.stroke();
+    if (wash?.kind === 'rim') { context.restore(); return; }
     context.fillStyle = tint ?? '#15353b';
     context.fillRect(-length * 0.21, -length * 0.12, length * 0.59, length * 0.21);
     context.fillStyle = tint ?? '#fff4c9';
@@ -646,8 +676,9 @@ export function drawCueEffects(canvas, plan, milliseconds, {
   const stats = visibility ?? visibilityAt(plan, impact.time, camera, milliseconds, onlyVisual,
     { profile, viewport: cullingViewport, countParticles });
   if (plan.flashLimit !== undefined) {
-    const total = stats.visible.reduce((sum, { event, age }) => event.visual !== 'flash' ? sum
-      : sum + (event.curves?.opacity || event.opacityCurve ? valueAt(event, 'opacity', age) : event.opacity * (1 - age / event.lifetime) ** 0.8), 0);
+    const total = stats.visible.reduce((sum, { event, age }) => !['flash', 'hitwash'].includes(event.visual) ? sum
+      : sum + hitEnvelope(event, age) * (event.curves?.opacity || event.opacityCurve
+        ? valueAt(event, 'opacity', age) : event.opacity * (1 - age / event.lifetime) ** 0.8), 0);
     if (total > plan.flashLimit) flashStrength = Math.min(flashStrength, plan.flashLimit / total);
   }
   const blurCap = renderBlurCap(profile);
@@ -669,6 +700,30 @@ export function drawCueEffects(canvas, plan, milliseconds, {
       clipForeground(context, plan, layer, view, viewport);
       drawMotion(context, drawable, anchors);
       context.restore();
+      continue;
+    }
+    if (event.visual === 'hitwash') {
+      const track = plan.motionByName?.get(event.motion);
+      const actor = track && motionDrawable(track, motionTime, sprites);
+      if (!actor) continue;
+      const kind = flashStrength === 0 && event.flashFallback === 'outline' ? 'rim' : event.washKind ?? 'solid';
+      const strength = kind === 'rim' ? Math.max(0.25, flashStrength) : flashStrength;
+      if (!strength) continue;
+      const progress = age / event.lifetime;
+      context.save();
+      clipForeground(context, plan, layer, view, viewport);
+      clipCueAreas(context, plan, event);
+      context.globalCompositeOperation = blendModes[event.blend] ?? 'source-over';
+      context.globalAlpha = valueAt(event, 'opacity', age) * strength * hitEnvelope(event, age) * (1 - progress) ** 0.6;
+      drawMotion(context, actor, anchors, { tint: valueAt(event, 'color', age),
+        wash: { kind, width: event.washWidth ?? 2, progress } });
+      context.restore();
+      continue;
+    }
+    if (event.visual === 'screen') {
+      const direction = valueAt(event, 'direction', age) + (event.facingOffset ?? 0);
+      const opacity = valueAt(event, 'opacity', age) * (1 - age / event.lifetime);
+      paintScreenFeedback(context, canvas, plan, { ...event, direction, color: valueAt(event, 'color', age), size: valueAt(event, 'size', age) }, age, opacity);
       continue;
     }
     if (event.visual === 'afterimage') {
@@ -730,7 +785,8 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     if (event.visual === 'flash' && !flashStrength && event.flashFallback !== 'outline') continue;
     const t = age / event.lifetime;
     context.save();
-    clipForeground(context, plan, layer, view, viewport);
+    if (event.space === 'screen') context.setTransform(canvas.width / plan.width, 0, 0, canvas.height / plan.height, 0, 0);
+    else clipForeground(context, plan, layer, view, viewport);
     clipCueAreas(context, plan, event);
     if (view && event.parallax != null && event.parallax !== 100) {
       const { x, y, scale } = parallaxOffset(plan, view, event.parallax);
@@ -757,7 +813,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
       : sprite || event.visual === 'weather' || (event.visual === 'particles' && (event.endOpacity !== undefined || event.particleOpacityCurve))
         ? event.opacity : event.opacity * (1 - t) ** 0.8;
     if (event.visual === 'flash') {
-      const strength = context.globalAlpha;
+      const strength = context.globalAlpha * hitEnvelope(event, age);
       if (event.flashFallback === 'outline' && flashStrength < 1) {
         context.save();
         context.globalAlpha = strength * (1 - flashStrength) * 0.55 * Math.min(1, t * 6);
@@ -765,6 +821,10 @@ export function drawCueEffects(canvas, plan, milliseconds, {
         context.restore();
       }
       context.globalAlpha = strength * flashStrength;
+    }
+    if (event.visual === 'decal') {
+      const fade = (event.decalFade ?? 68) / 100;
+      context.globalAlpha = event.opacity * (t < fade ? 1 : Math.max(0, (1 - t) / Math.max(0.001, 1 - fade)));
     }
     if (sprite) drawSprite(context, sprite, adjusted, frame, event.curves?.color && adjusted.color);
     else if (event.visual === 'weather') {
