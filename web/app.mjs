@@ -6,7 +6,7 @@ import { projectEditor } from './project-ui.mjs';
 import { planTimeline } from '../runtime/timeline.mjs';
 import { drawCueEffects, projectWorldView } from '../runtime/visuals.mjs';
 import { decodePCM16Wav, mixTimelineChannels } from '../runtime/audio.mjs';
-import { completionAt, insertStatement, offsetAt, setFirstColor, snapPlayhead, statementNames, stepFrame, writeStatementSetting } from './editor-tools.mjs';
+import { completionAt, editSelectedCues, insertStatement, moveSharedMarkers, offsetAt, setFirstColor, snapPlayhead, statementNames, stepFrame, writeStatementSetting } from './editor-tools.mjs';
 import { cueFields, keyProperties, materials, variantCues } from '../runtime/spec.mjs';
 import { exportEffect, layoutFrames, zipFiles } from './export-assets.mjs';
 import { namedPreset, runtimeMarkers, serializeRuntime } from '../runtime/runtime.mjs';
@@ -36,6 +36,9 @@ const source = get('source');
 const editHistory = sourceHistory();
 const terrain = get('terrain');
 const previewBuffer = document.createElement('canvas');
+let localBackground;
+let backgroundLoad = 0;
+let opaqueBackground = 'scene';
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const reference = referenceVideo(get('reference-panel'), download);
 const groupMeters = busMeters(get('bus-meters'), get('edit-bus').elements.group);
@@ -438,7 +441,7 @@ function drawPreview(canvas, plan, time = position, focus = 'all') {
   const onlyVisual = { camera: 'none', audio: 'none', afterimage: 'afterimage', flash: 'flash' }[focus];
   const projectView = Boolean(view && plan.worldField);
   let stats;
-  if (projectView) drawSampleScene(target, previewScene, origin, time);
+  if (projectView) drawPreviewBackground(target, time);
   else stats = drawPreviewScene(target, plan, camera.strength, time, view, onlyVisual);
   if (outline) {
     const context = canvas.getContext('2d');
@@ -471,8 +474,25 @@ function drawPreview(canvas, plan, time = position, focus = 'all') {
   return stats;
 }
 
+function drawPreviewBackground(canvas, time) {
+  if (!localBackground || get('preview-background').value !== 'local') {
+    drawSampleScene(canvas, previewScene, origin, time);
+    return;
+  }
+  const context = canvas.getContext('2d');
+  const { width, height } = canvas;
+  const scale = Math.max(width / localBackground.width, height / localBackground.height);
+  context.save();
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  context.fillStyle = '#161822';
+  context.fillRect(0, 0, width, height);
+  context.drawImage(localBackground, (width - localBackground.width * scale) / 2, (height - localBackground.height * scale) / 2,
+    localBackground.width * scale, localBackground.height * scale);
+  context.restore();
+}
+
 function drawPreviewScene(canvas, plan, screenStrength, time, view, onlyVisual, projectView = false) {
-  if (!transparent && !projectView) drawSampleScene(canvas, previewScene, origin, time);
+  if (!transparent && !projectView) drawPreviewBackground(canvas, time);
   const stats = drawCueEffects(canvas, plan, time * 1000, { transparent, sprites: spriteAssets,
     shake: screenStrength, flashStrength: Number(get('flash-effect-level').value) / 100, showZones: get('show-zones').checked, view, onlyVisual, projectView });
   if (get('show-origin').checked) {
@@ -482,6 +502,17 @@ function drawPreviewScene(canvas, plan, screenStrength, time, view, onlyVisual, 
     context.save();
     context.setTransform(canvas.width / plan.width, 0, 0, canvas.height / plan.height, 0, 0);
     if (projectView) projectWorldView(context, plan, view);
+    const path = plan.flight && plan.motionByName.get(effect.flight.motion)?.poses;
+    if (path?.length) {
+      context.beginPath();
+      context.moveTo(path[0].x, path[0].y);
+      for (const { x, y } of path.slice(1)) context.lineTo(x, y);
+      context.strokeStyle = '#a3e9ffb0';
+      context.lineWidth = 0.65;
+      context.setLineDash([2, 3]);
+      context.stroke();
+      context.setLineDash([]);
+    }
     for (const [label, point, color] of [['원점', previewScene.origin, '#ffffff'], ['발생 위치', previewScene.impact, '#ffe09f'],
       ...(plan.flight ? [['실제 착탄', plan.flight.landing, '#a3e9ff']] : []),
       ...(sprite ? [['스프라이트 피벗', sprite, '#b9f2ce']] : [])]) {
@@ -519,6 +550,14 @@ function updatePeak() {
 function render() {
   let phase = '지형 미리보기';
   const metrics = get('effect-metrics');
+  const customBackdrop = !timeline && !transparent && localBackground && get('preview-background').value === 'local';
+  const legacyCanvas = customBackdrop ? previewBuffer : terrain;
+  if (customBackdrop) {
+    if (legacyCanvas.width !== terrain.width) legacyCanvas.width = terrain.width;
+    if (legacyCanvas.height !== terrain.height) legacyCanvas.height = terrain.height;
+    drawPreviewBackground(terrain, position);
+  }
+  const legacyTransparent = Boolean(transparent || customBackdrop);
   get('audio-diagnostics').hidden = !timeline;
   if (timeline) {
     const focus = comparisonTimeline ? comparisonFocus : 'all';
@@ -531,18 +570,25 @@ function render() {
     if (metrics.value !== stats) metrics.value = stats;
     phase = timeline.loop ? '반복 타임라인' : '이펙트 타임라인';
   } else if (storm) {
-    drawStorm(terrain, effect, storm, position, { transparent, screenStrength: screenEffectStrength() });
+    drawStorm(legacyCanvas, effect, storm, position, { transparent: legacyTransparent, screenStrength: screenEffectStrength() });
     if (position < storm.first) phase = '전하 축적';
     else if (position < storm.last + 0.16) phase = '광역 낙뢰';
     else phase = position < storm.lastArrival + effect.pulse.duration / 1000 ? '지면 전류' : '잔광';
   } else if (effect?.cinematic) {
-    drawCinematic(terrain, effect, position, origin, { transparent, screenStrength: screenEffectStrength() });
+    drawCinematic(legacyCanvas, effect, position, origin, { transparent: legacyTransparent, screenStrength: screenEffectStrength() });
     const { windup, hitstop } = effect.cinematic;
     const elapsed = position * 1000 - windup;
     const travel = pulseDuration(effect.pulse, origin) * 1000 - effect.pulse.duration;
     phase = elapsed < 0 ? '충전' : elapsed <= hitstop ? '타격' : elapsed < hitstop + travel ? '지형 전파' : '잔향';
   } else {
-    drawTerrain(terrain, effect?.pulse, position, origin, { transparent });
+    drawTerrain(legacyCanvas, effect?.pulse, position, origin, { transparent: legacyTransparent });
+  }
+  if (customBackdrop) {
+    const context = terrain.getContext('2d');
+    context.save();
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.drawImage(previewBuffer, 0, 0);
+    context.restore();
   }
   const badge = get('stage-phase');
   if (badge.textContent !== phase) badge.textContent = phase;
@@ -598,6 +644,38 @@ function updateTimeline() {
   showCameraTime();
   drawWaveform();
   render();
+  if (get('frame-review').open) updateFrameReview();
+}
+
+function updateFrameReview() {
+  const list = get('frame-review-list');
+  if (!valid || !timeline) {
+    list.replaceChildren();
+    return;
+  }
+  const frameStep = 1 / 30;
+  const times = [...new Set([-2, -1, 0, 1, 2].map((offset) => Math.max(0, Math.min(duration, position + offset * frameStep))))];
+  list.replaceChildren(...times.map((time) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'button subtle frame-review-card';
+    button.setAttribute('aria-current', String(time === position));
+    for (const [plan, offset] of [[timeline, 0], ...(comparisonTimeline ? [[comparisonTimeline, comparisonOffset]] : [])]) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 144;
+      canvas.height = 80;
+      drawPreview(canvas, plan, Math.min(plan.duration / 1000, Math.max(0, time + offset)), comparisonTimeline ? comparisonFocus : 'all');
+      button.append(canvas);
+    }
+    const label = document.createElement('span');
+    label.textContent = `${Math.round(time * 1000)}ms`;
+    button.append(label);
+    button.addEventListener('click', () => {
+      seekTime(time, false);
+      for (const card of list.children) card.setAttribute('aria-current', String(card === button));
+    });
+    return button;
+  }));
 }
 
 function spriteClipMap(assets) {
@@ -758,6 +836,12 @@ function prepareScene(draft = effect, nextOrigin = origin, fetchSprites = true) 
   const placement = timeline ? previewScene.impact : { x: origin * tile + 6, y: ground[origin] };
   get('position-x').value = placement.x;
   get('position-y').value = placement.y;
+  const flightStats = get('flight-preview-stats');
+  flightStats.hidden = !timeline?.flight;
+  if (timeline?.flight) {
+    const { launch, end, landing } = timeline.flight;
+    flightStats.value = `비행 ${Math.round(end - launch)}ms · 착탄 (${landing.x.toFixed(1)}, ${landing.y.toFixed(1)}) px`;
+  }
   updateComparison();
   updateAudition();
   scheduleBusMeters();
@@ -849,6 +933,8 @@ function updateControls() {
   get('save-timing').disabled = !valid || preparingAudio || preparingSprites;
   get('camera-editor').hidden = !valid || !effect?.cameraKeys?.[selectedCameraIndex];
   get('timeline-edit').hidden = !valid || !effect?.cues?.length || activeVariant !== 'base';
+  get('edit-cue-values').hidden = cueSelection.size < 2;
+  get('frame-review').hidden = !valid || !timeline;
   get('cue-count').value = `${cueSelection.size}개 선택`;
   get('loop-preview').disabled = !valid;
   get('loop-preview').setAttribute('aria-pressed', String(loopEnabled()));
@@ -1123,6 +1209,30 @@ function showInputs() {
   const groups = new Map();
   const status = get('preview-input-status');
   status.value = '';
+  const restore = (group) => {
+    const previous = inputValues;
+    const preset = activePreset;
+    inputValues = Object.fromEntries(Object.entries(inputValues).filter(([name]) => !Object.hasOwn(effect.inputs, name) ||
+      group !== undefined && (effect.inputs[name].group ?? '') !== group));
+    activePreset = undefined;
+    try {
+      refreshPreview(false);
+      showPresets();
+      showInputs();
+    } catch (error) {
+      inputValues = previous;
+      activePreset = preset;
+      status.value = error.message;
+    }
+  };
+  const resetButton = (label, group) => {
+    const button = document.createElement('button');
+    button.className = 'button subtle compact input-reset';
+    button.type = 'button';
+    button.textContent = label;
+    button.addEventListener('click', () => restore(group));
+    return button;
+  };
   for (const [name, input] of Object.entries(effect.inputs ?? {})) {
     let current;
     try { current = readInputValue(input, inputValues[name] ?? input.default, false); }
@@ -1149,7 +1259,11 @@ function showInputs() {
           control.min = String(index ? values[0] : input.min);
           control.max = String(index ? input.max : values[1]);
         }
-        outputs[index].value = String(values[index]) + (input.unit ?? '');
+        if (outputs[index]) {
+          outputs[index].min = control.min;
+          outputs[index].max = control.max;
+          outputs[index].value = String(values[index]);
+        }
       }
     };
     for (let index = 0; index < values.length; index++) {
@@ -1164,19 +1278,34 @@ function showInputs() {
         control.type = 'range';
         control.min = String(input.min);
         control.max = String(input.max);
-        control.step = Number.isInteger(input.min) && Number.isInteger(input.max) ? '1' : 'any';
+        control.step = 'any';
       }
-      const output = document.createElement('output');
-      output.hidden = !numeric;
+      const title = (input.label ?? name) + (range ? (index ? ' 상한' : ' 하한') : '');
+      const row = document.createElement('div');
+      row.className = 'parameter-row';
+      const exact = numeric ? document.createElement('input') : undefined;
       controls.push(control);
-      outputs.push(output);
-      label.append((input.label ?? name) + (range ? (index ? ' 상한' : ' 하한') : ''), control, output);
-      section.append(label);
-      const update = () => {
+      outputs.push(exact);
+      label.append(title, control);
+      row.append(label);
+      if (exact) {
+        exact.type = 'number';
+        exact.step = 'any';
+        exact.setAttribute('aria-label', `${title} 정확한 값${input.unit ? ` (${input.unit})` : ''}`);
+        row.append(exact, input.unit ?? '');
+      }
+      section.append(row);
+      const update = (event) => {
         if (!valid) return;
+        const editor = event.currentTarget;
+        if (numeric && (!Number.isFinite(editor.valueAsNumber) || !editor.checkValidity())) {
+          status.value = editor.validationMessage || '유효한 숫자를 입력하세요.';
+          updateDisplay();
+          return;
+        }
         const previous = inputValues[name];
         const before = values[index];
-        values[index] = input.type === 'boolean' ? control.checked : numeric ? control.valueAsNumber : control.value;
+        values[index] = input.type === 'boolean' ? editor.checked : numeric ? editor.valueAsNumber : editor.value;
         if (values[index] === before) return;
         inputValues[name] = range ? [...values] : values[0];
         try {
@@ -1194,9 +1323,12 @@ function showInputs() {
       };
       control.addEventListener('change', update);
       if (numeric || input.type === 'color') control.addEventListener('input', update);
+      exact?.addEventListener('change', update);
     }
     updateDisplay();
   }
+  for (const [group, section] of groups) section.append(resetButton('그룹 기본값', group));
+  if (fields.childElementCount) fields.append(resetButton('모두 기본값'));
   get('preview-inputs').replaceChildren(fields);
   const color = explicitColor();
   if (color) get('effect-color').value = color;
@@ -1751,23 +1883,36 @@ get('edit-cue-time').addEventListener('submit', (event) => {
   event.preventDefault();
   const { action, delta } = event.currentTarget.elements;
   if (!valid || activeVariant !== 'base' || !Number.isFinite(delta.valueAsNumber)) return;
-  const key = action.value;
   const cues = [...cueSelection].map((index) => effect.cues[index]);
   const result = get('cue-time-status');
   try {
-    let text = source.value;
-    for (const cue of cues) {
-      if (!Number.isFinite(cue[key])) throw new RangeError('입력에 연결된 값은 코드에서 편집하세요.');
-      if (key === 'at' && cue.sync) throw new RangeError('마커에 연결된 시작점은 해당 마커에서 편집하세요.');
-      const adjusted = Math.round((cue[key] + delta.valueAsNumber) * 1e6) / 1e6;
-      text = writeStatementSetting(text, cue.line, key, `${adjusted}ms`);
-    }
+    const text = action.value === 'marker' ? moveSharedMarkers(source.value, effect, cues, delta.valueAsNumber)
+      : editSelectedCues(source.value, cues, cueFields().find(({ key }) => key === action.value), delta.valueAsNumber, { relative: true });
     editorSpec(text);
     source.value = text;
     source.dispatchEvent(new Event('input'));
     result.value = `${cues.length}개 큐에 적용`;
   } catch (error) {
     result.value = error.message;
+  }
+});
+const batchCueFields = cueFields().filter(({ key }) => ['size', 'opacity', 'spread', 'gain', 'count', 'every', 'offsetX', 'offsetY', 'delay', 'lifetime'].includes(key));
+get('edit-cue-values').elements.field.replaceChildren(...batchCueFields.map(({ key, unit }) => new Option(`${key}${unit ? ` (${unit})` : ''}`, key)));
+get('edit-cue-values').addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (!valid || activeVariant !== 'base' || cueSelection.size < 2) return;
+  const { field, value, mode } = event.currentTarget.elements;
+  const status = get('cue-values-status');
+  const rows = [...cueSelection].map((index) => effect.cues[index]);
+  try {
+    const updated = editSelectedCues(source.value, rows, batchCueFields.find(({ key }) => key === field.value), value.valueAsNumber,
+      { relative: mode.value === 'relative' });
+    editorSpec(updated);
+    source.value = updated;
+    source.dispatchEvent(new Event('input'));
+    status.value = `${rows.length}개 레이어에 적용`;
+  } catch (error) {
+    status.value = error.message;
   }
 });
 get('split-layer').addEventListener('click', () => {
@@ -2116,17 +2261,47 @@ mute.addEventListener('click', () => {
   updatePeak();
 });
 function setBackground(background) {
-  transparent = background !== 'scene';
+  transparent = !['scene', 'local'].includes(background);
+  if (!transparent) opaqueBackground = background;
   get('preview-background').value = background;
   get('contrast-outline').disabled = !transparent || !timeline;
   get('transparent-preview').setAttribute('aria-pressed', String(transparent));
   get('stage-frame').toggleAttribute('data-transparent', transparent);
   get('stage-frame').dataset.background = background;
   render();
+  if (get('frame-review').open) updateFrameReview();
 }
 get('contrast-outline').addEventListener('change', render);
-get('transparent-preview').addEventListener('click', () => setBackground(transparent ? 'scene' : 'checker'));
+get('transparent-preview').addEventListener('click', () => setBackground(transparent ? opaqueBackground : 'checker'));
 get('preview-background').addEventListener('change', (event) => setBackground(event.target.value));
+get('local-background').addEventListener('change', async (event) => {
+  const file = event.target.files[0];
+  if (!file) return;
+  const generation = ++backgroundLoad;
+  const status = get('background-status');
+  try {
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 24 * 1024 * 1024) {
+      throw new RangeError('24MB 이하 PNG, JPEG 또는 WebP를 선택하세요.');
+    }
+    const bitmap = await createImageBitmap(file);
+    if (generation !== backgroundLoad || bitmap.width > 8192 || bitmap.height > 8192) {
+      bitmap.close();
+      if (generation === backgroundLoad) throw new RangeError('너비와 높이가 8192px 이하인 이미지를 선택하세요.');
+      return;
+    }
+    localBackground?.close();
+    localBackground = bitmap;
+    get('preview-background').querySelector('[value="local"]').disabled = false;
+    status.value = file.name;
+    setBackground('local');
+  } catch (error) {
+    if (generation === backgroundLoad) status.value = error.message;
+  } finally {
+    if (generation === backgroundLoad) event.target.value = '';
+  }
+});
+get('frame-review').addEventListener('toggle', (event) => { if (event.currentTarget.open) updateFrameReview(); });
+get('refresh-frame-review').addEventListener('click', updateFrameReview);
 get('effect-volume').addEventListener('input', (event) => {
   previewVolume = Number(event.target.value) / 100;
   if (volume && !muted) volume.gain.value = previewVolume;

@@ -243,8 +243,11 @@
                 <option value="checker">투명 격자</option>
                 <option value="light">밝게</option>
                 <option value="dark">어둡게</option>
+                <option value="local" disabled>로컬 이미지</option>
               </select>
             </label>
+            <label>배경 이미지 <input id="local-background" type="file" accept="image/png,image/jpeg,image/webp"></label>
+            <output id="background-status" role="status"></output>
             <label><input type="checkbox" id="contrast-outline" disabled> 대비 윤곽</label>
             <label>첫 효과 색상 <input type="color" id="effect-color" value="#76efff" disabled></label>
             <label>재생 음량 <input type="range" id="effect-volume" min="0" max="100" value="75"></label>
@@ -257,6 +260,7 @@
             <label id="flash-effect-field" hidden>섬광 강도 <input id="flash-effect-level" type="range" min="0" max="100" value="100"></label>
             <label>위치 X <input id="position-x" type="number" min="0" max="360" step="any"></label>
             <label>위치 Y <input id="position-y" type="number" min="0" max="200" step="any"></label>
+            <output id="flight-preview-stats" hidden></output>
           </div>
           <div class="inspector-inputs" id="preview-inputs"></div>
           <output id="preview-input-status" class="input-status" aria-live="polite"></output>
@@ -312,11 +316,18 @@
           <summary>선택 큐 시간 편집</summary>
           <form id="edit-cue-time" class="timeline-tools">
             <output id="cue-count"></output>
-            <label>변경 <select name="action"><option value="at">시작 이동</option><option value="lifetime">길이 조절</option></select></label>
+            <label>변경 <select name="action"><option value="at">시작 이동</option><option value="lifetime">길이 조절</option><option value="marker">공유 마커 이동</option></select></label>
             <label>차이 (ms) <input type="number" name="delta" value="10" step="any" required></label>
             <button class="button outline compact" type="submit">적용</button>
             <button class="button subtle compact" id="split-layer" type="button">재생 위치에서 나누기</button>
             <output id="cue-time-status" role="status"></output>
+          </form>
+          <form id="edit-cue-values" class="timeline-tools" hidden>
+            <label>속성 <select name="field"></select></label>
+            <label>방식 <select name="mode"><option value="set">값 설정</option><option value="relative">차이만큼 조절</option></select></label>
+            <label>값 <input type="number" name="value" step="any" required></label>
+            <button class="button outline compact" type="submit">선택에 일괄 적용</button>
+            <output id="cue-values-status" role="status"></output>
           </form>
           <div id="cue-segments" class="cue-properties"></div>
         </details>
@@ -399,6 +410,11 @@
           </div>
           </div>
           <input id="scrub" type="range" min="0" max="0" step="0.001" value="0" aria-label="미리보기 재생 위치" disabled>
+          <details id="frame-review" class="audio-diagnostics" hidden>
+            <summary>프레임 비교</summary>
+            <button class="button subtle compact" id="refresh-frame-review" type="button">현재 위치 주변 프레임</button>
+            <div id="frame-review-list" class="frame-review-list"></div>
+          </details>
           <details id="audio-diagnostics" class="audio-diagnostics" hidden>
             <summary>렌더링 및 오디오 진단</summary>
             <output id="effect-metrics" class="effect-metrics" aria-live="off"></output>

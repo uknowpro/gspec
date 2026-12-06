@@ -41,6 +41,10 @@ effect puzzle_chain {
 
 Numeric cue fields accept a literal with its unit or `$inputName`. Input values are clamped to the declared input range and the setting's range. For a count binding, zero suppresses the cue.
 
+The editor pairs numeric sliders with exact values and lets you restore a parameter group to its defaults. Shift-select layers to set a shared property or change each value by the same amount in one undo step. Moving selected marker-linked cues changes their offsets. Use the shared-marker action to move every cue and pose bound to that marker. Flight landing markers follow the path and host contact.
+
+Load a local PNG, JPEG, or WebP behind the preview and open the frame comparison to inspect nearby poses, including both sides of an active preset comparison. The image stays local to the preview.
+
 The same references can drive motion settings, poses, and marker times. A marker driven by a parameter shows its resolved time in the editor. Set `label`, `description`, and `group` to organize the controls. For example:
 
 ```gspec

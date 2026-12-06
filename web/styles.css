@@ -172,6 +172,14 @@ summary { min-height: 27px; align-content: center; }
 .inspector-inputs output { color: var(--violet); font-family: var(--mono); }
 .inspector-inputs fieldset { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; min-width: 0; }
 .inspector-inputs select { color: inherit; max-width: 100%; }
+.parameter-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.parameter-row input[type="range"] { width: min(16vw, 106px); }
+.parameter-row input[type="number"] { width: 7ch; }
+#flight-preview-stats { font-size: 12px; color: var(--muted); }
+.frame-review-list { display: flex; gap: 6px; flex-wrap: wrap; }
+.frame-review-card { display: grid; justify-items: center; padding: 3px; background: #1c1926; }
+.frame-review-card canvas { display: block; width: 88px; height: 49px; }
+.frame-review-card[aria-current="true"] { outline: 1px solid var(--violet); }
 .input-status:empty { display: none; }
 .timeline-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; margin-bottom: 6px; }
 .effect-metrics { color: var(--muted); font-size: 0.72rem; margin-block-end: 8px; }

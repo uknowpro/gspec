@@ -392,9 +392,21 @@ async function verifyMotion(window) {
       [...lanes.querySelectorAll('.track-label button')].find((button) => button.textContent === 'core')
         .dispatchEvent(new MouseEvent('click', { shiftKey: true, bubbles: true }));
       if (get('cue-count').value !== '2개 선택') throw new Error('Shift selection did not select both cues.');
+      timeEditor.elements.delta.value = '10000';
       timeEditor.requestSubmit();
       if (!get('source').value.includes('cue name=charge at=340ms')) throw new Error('A rejected batch move partially applied.');
+      const selectedCode = get('source').value;
+      const bulkEdit = get('edit-cue-values');
+      bulkEdit.elements.field.value = 'opacity';
+      bulkEdit.elements.value.value = '63';
+      bulkEdit.requestSubmit();
+      if (get('cue-values-status').value !== '2개 레이어에 적용' || get('source').value.split('opacity=63%').length !== 3) {
+        throw new Error('A property was not applied to both selected layers.');
+      }
+      get('undo-source').click();
+      if (get('source').value !== selectedCode) throw new Error('Batch edit was not undone atomically.');
       lanes.querySelector('button[data-cue="0"]').click();
+      timeEditor.elements.delta.value = '10';
       timeEditor.requestSubmit();
       if (!get('source').value.includes('cue name=charge at=350ms')) throw new Error('The selected cue did not move.');
       get('timeline-position').value = '500';
@@ -435,6 +447,24 @@ async function verifyMotion(window) {
       velocity.value = '340';
       velocity.dispatchEvent(new Event('input'));
       if (flightTime.valueAsNumber <= fast) throw new Error('The travel-speed slider did not update timing live.');
+      const exactVelocity = velocity.closest('.parameter-row').querySelector('input[type="number"]');
+      exactVelocity.value = '400.5';
+      exactVelocity.dispatchEvent(new Event('change'));
+      if (velocity.value !== '400.5' || !get('flight-preview-stats').value.includes('착탄')) throw new Error('Exact speed was not applied to the preview.');
+      const backdrop = document.createElement('canvas');
+      backdrop.width = 32;
+      backdrop.height = 20;
+      backdrop.getContext('2d').fillRect(0, 0, 32, 20);
+      const backgroundFiles = new DataTransfer();
+      backgroundFiles.items.add(new File([await new Promise((resolve) => backdrop.toBlob(resolve))], 'backdrop.png', { type: 'image/png' }));
+      get('local-background').files = backgroundFiles.files;
+      get('local-background').dispatchEvent(new Event('change'));
+      await waitFor(() => get('preview-background').value === 'local', 'loading a local reference background');
+      get('frame-review').open = true;
+      get('refresh-frame-review').click();
+      if (get('frame-review-list').querySelectorAll('canvas').length < 3) throw new Error('Frame comparison did not render neighboring frames.');
+      get('frame-review').open = false;
+      select('preview-background', 'scene');
       get('game-event-input').value = JSON.stringify({
         flightContacts: [{ at: 410, kind: 'impact', point: { x: 150, y: 112 } }],
       });

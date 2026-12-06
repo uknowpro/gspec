@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { completionAt, offsetAt, setFirstColor, snapPlayhead, stepFrame } from '../web/editor-tools.mjs';
+import { completionAt, editSelectedCues, moveSharedMarkers, offsetAt, setFirstColor, snapPlayhead, stepFrame, writeStatementSetting } from '../web/editor-tools.mjs';
+import { cueFields, parseSpec } from '../runtime/spec.mjs';
 import { alignComparisonAudio } from '../web/comparison.mjs';
 import { referenceFrameAt, referenceFrameTimes } from '../web/reference-video.mjs';
 
@@ -45,7 +46,6 @@ test('comparison audio aligns both channels to the primary playhead and pads the
   assert.deepEqual([...mix.left], [1, 2, 3, 4]);
   assert.equal(alignComparisonAudio(mix, 0, .4, 10), mix);
 });
-import { writeStatementSetting } from '../web/editor-tools.mjs';
 
 test('edits only the selected cue and keeps comments and line endings', () => {
   const source = '  cue name=first at=10ms color=#000000\r\n  cue name=two at=15ms // keep\r\n    color=#FFFFFF\r\n}';
@@ -53,4 +53,20 @@ test('edits only the selected cue and keeps comments and line endings', () => {
   assert.equal(changed, source.replace('#FFFFFF', '#AABBCC'));
   assert.equal(writeStatementSetting(changed, 2, 'gain', '40%'), changed.replace('at=15ms //', 'at=15ms gain=40% //'));
   assert.equal(writeStatementSetting(source, 2, 'gain', 'unexpected field'), source);
+});
+
+test('batch timing edits preserve links and shift shared markers once', () => {
+  const text = `effect wave {
+  timeline length=1000ms
+  marker name=contact at=300ms
+  cue name=first at=0ms sync=@contact offset=50ms visual=ring
+  cue name=second at=0ms sync=@contact audio=force
+}`;
+  const effect = parseSpec(text);
+  const cueTime = cueFields().find(({ key }) => key === 'at');
+  const updated = editSelectedCues(text, effect.cues, cueTime, 20, { relative: true });
+  assert.deepEqual(parseSpec(updated).cues.map(({ sync, offset }) => [sync, offset]), [['@contact', 70], ['@contact', 20]]);
+  const shared = moveSharedMarkers(text, effect, effect.cues, 20);
+  assert.equal(shared, text.replace('at=300ms', 'at=320ms'));
+  assert.throws(() => moveSharedMarkers(text, { ...effect, flight: { land: '@contact' } }, effect.cues, 20), /착탄/);
 });
