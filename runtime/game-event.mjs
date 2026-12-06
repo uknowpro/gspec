@@ -1,5 +1,6 @@
 import { normalizeAreaShape } from './area-shapes.mjs';
 import { surfaceStates } from './sound-materials.mjs';
+import { soundRooms } from './sound-space.mjs';
 
 const id = /^[a-zA-Z0-9][\w.-]{0,63}$/;
 export const contactKinds = ['impact', 'bounce', 'slide', 'break'];
@@ -67,6 +68,10 @@ export function sceneFromGameEvent(event, scene = {}) {
     if (!surfaceStates.includes(event.surfaceState)) throw new TypeError('Invalid game event surface state.');
     result.surfaceState = event.surfaceState;
   }
+  if (event.audioSpace != null) {
+    if (!soundRooms.includes(event.audioSpace)) throw new TypeError('Invalid game event audio space.');
+    result.audioSpace = event.audioSpace;
+  }
   for (const name of ['origin', 'impact', 'target', 'camera', 'listener']) if (event[name] != null) result[name] = eventPoint(event[name], name);
   if (event.flightContacts != null) {
     if (!Array.isArray(event.flightContacts) || event.flightContacts.length > 64) throw new TypeError('Invalid flight contacts.');
@@ -127,6 +132,12 @@ export function sceneFromGameEvent(event, scene = {}) {
       if (key === 'beamObstacles' && rectangle.material != null) {
         if (typeof rectangle.material !== 'string' || !id.test(rectangle.material)) throw new TypeError('Invalid beam obstacle material.');
         return { ...bounds, material: rectangle.material };
+      }
+      if (key === 'audioObstacles') for (const field of ['openness', 'transmission']) {
+        if (rectangle[field] == null) continue;
+        const value = rectangle[field];
+        if (!Number.isFinite(value) || value < 0 || value > 1) throw new TypeError(`Invalid audio obstacle ${field}.`);
+        bounds[field] = value;
       }
       return bounds;
     });

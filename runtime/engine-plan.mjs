@@ -22,8 +22,15 @@ function engineEvent(cue) {
         repeat: cue.flashRepeat, recovery: cue.flashRecovery, fallback: cue.flashFallback } : undefined;
   const light = visual === 'light' ? { role: cue.lightRole ?? 'foreground', intensity: cue.lightIntensity ?? cue.bloom ?? 90,
     angle: cue.lightAngle, direction: (cue.direction ?? 0) + (cue.facingOffset ?? 0), anchor: cue.anchor, curves: cue.curves } : undefined;
+  const spatial = audio !== 'none' && cue.placement ? {
+    ...cue.placement, near: cue.audioDistance?.[0] ?? 0, far: cue.audioDistance?.[1] ?? 0,
+    panStrength: (cue.spatialPan ?? 0) * cue.placement.width / 100,
+    lowPassHz: Math.min(cue.filter === 'lowpass' ? cue.cutoff ?? 1800 : 20000, cue.placement.occludedCutoff ?? 20000),
+  } : undefined;
   return { name, timeMs: time, audioAtMs: time + (delay ?? 0), durationMs: Math.min(activeFor, (stateEnd ?? Infinity) - time),
     visual, audio, x, y, fromX, fromY, gain: gain * (gainScale ?? 1), color, size, seed, ...(flightHit && { flightHit }),
+    ...(audio !== 'none' && { audioGroup: cue.audioGroup, ...(cue.sample && { sample: cue.sample }) }),
+    ...(spatial && { spatial }), ...(cue.sampleBlend && { sampleBlend: cue.sampleBlend }),
     ...(feedback && { feedback: { ...feedback, opacity: cue.opacity, curves: cue.curves,
       space: cue.space ?? (visual === 'screen' ? 'screen' : 'world'), layer: cue.layer ?? 0 } }), ...(light && { light }) };
 }

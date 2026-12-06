@@ -8,9 +8,23 @@ public static class GSpecLivePlan
 {
     [Serializable] public sealed class Cue
     {
-        public string name, visual, audio, color, asset, step, instance;
+        public string name, visual, audio, color, asset, step, instance, audioGroup, sample;
         public float timeMs, audioAtMs, durationMs, x, y, fromX, fromY, gain, size, tune;
         public long seed;
+        public SpatialSound spatial;
+        public SampleBlend sampleBlend;
+    }
+
+    [Serializable] public sealed class SpatialSound
+    {
+        public float near, far, pan, panStrength, width, distance, obstruction, lowPassHz, send;
+        public string room;
+    }
+
+    [Serializable] public sealed class SampleBlend
+    {
+        public string near, far;
+        public float mix;
     }
 
     [Serializable] public sealed class Marker
@@ -59,5 +73,20 @@ public static class GSpecLivePlan
     {
         while (cursor < plan.events.Length && plan.events[cursor].timeMs <= milliseconds)
             onCue(plan.events[cursor++]);
+    }
+
+    public static void ApplySpatialSound(Cue cue, AudioSource source, AudioLowPassFilter lowPass = null, float takeWeight = 1f)
+    {
+        if (cue?.spatial == null || source == null) return;
+        var settings = cue.spatial;
+        source.volume = Mathf.Clamp01(cue.gain * takeWeight);
+        source.spatialBlend = 0f;
+        source.panStereo = Mathf.Clamp(settings.pan / 100f, -1f, 1f);
+        source.reverbZoneMix = Mathf.Clamp01(settings.send);
+        if (lowPass != null)
+        {
+            lowPass.cutoffFrequency = Mathf.Clamp(settings.lowPassHz, 10f, 22000f);
+            lowPass.enabled = settings.lowPassHz < 20000f;
+        }
     }
 }

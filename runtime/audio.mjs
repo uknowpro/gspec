@@ -4,6 +4,7 @@ import { stretchWithPitch } from './audio-stretch.mjs';
 import { designedLength, designedVoice } from './sound-design.mjs';
 import { sampleChannels, snapSampleIndex, voiceProcessor } from './audio-processing.mjs';
 import { grainTexture } from './sound-texture.mjs';
+import { roomReflections } from './sound-space.mjs';
 
 const tau = Math.PI * 2;
 const voiceLength = { impact: 0.34, thunder: 1.45, bell: 0.43, rain: 2, whoosh: 0.52 };
@@ -128,15 +129,63 @@ export function synthStageSamples(event, stage, rate = 44100, assets = new Map()
   return makeVoice(voice, rate, undefined, seconds, undefined, undefined, assets.get(event.textureSample));
 }
 
-export function eventAudioDuration(event, assets, plan) {
+function sampleTakes(event, assets) {
+  if (event.audio !== 'sample') return [];
+  if (event.sampleBlend) {
+    const { near, far, mix } = event.sampleBlend;
+    const close = assets.get(near);
+    const distant = assets.get(far);
+    if (close?.samples.length && distant?.samples.length) return [
+      { source: close, weight: Math.cos(mix * Math.PI / 2) },
+      { source: distant, weight: Math.sin(mix * Math.PI / 2) },
+    ];
+    const available = close?.samples.length ? close : distant;
+    if (available?.samples.length) return [{ source: available, weight: 1 }];
+  }
+  const source = assets.get(event.sample);
+  return source?.samples.length ? [{ source, weight: 1 }] : [];
+}
+
+function mixedVoice(event, rate, takes, seconds, texture, right = false) {
+  if (!takes.length) return makeVoice(event, rate, undefined, seconds, undefined, undefined, texture);
+  const tracks = takes.map(({ source, weight, seconds: length }) => {
+    const channels = sampleChannels(event, source);
+    return { samples: makeVoice(event, rate, source, length, right ? channels.second ?? channels.main : channels.main,
+      channels.subtract, texture), weight };
+  });
+  if (tracks.length === 1) return tracks[0].samples;
+  const mixed = new Float32Array(Math.round(seconds * rate));
+  for (const { samples, weight } of tracks) for (let index = 0; index < samples.length; index++) mixed[index] += samples[index] * weight;
+  return mixed;
+}
+
+function withReflections(voice, taps, rate, right = false) {
+  if (!taps || !voice.length) return voice;
+  const combined = new Float32Array(voice.length + taps.at(-1)[0]);
+  combined.set(voice);
+  const cutoff = 1 - Math.exp(-tau * 1850 / rate);
+  for (const [delay, amount, bias] of taps) {
+    const gain = amount * (right ? 2 - bias : bias);
+    let filtered = 0;
+    for (let index = 0; index < voice.length; index++) {
+      filtered += (voice[index] - filtered) * cutoff;
+      combined[index + delay] += filtered * gain;
+    }
+  }
+  return combined;
+}
+
+export function eventAudioDuration(event, assets = new Map(), plan) {
   const bus = plan?.buses?.[event.audioGroup];
   if (event.audio === 'none' || event.mute || bus?.mute || bus?.gain === 0) return 0;
-  const source = event.audio === 'sample' ? assets.get(event.sample) : undefined;
-  if (event.audio === 'sample' && !source?.samples.length) return 0;
+  const takes = sampleTakes(event, assets);
+  if (event.audio === 'sample' && !takes.length) return 0;
   const start = event.time + (event.delay ?? 0);
   const clock = audioClock(event, plan);
-  const duration = voiceSeconds(event, source, clock, start) * 1000;
-  return audioWallDuration(event, clock, start, duration, plan);
+  const dry = takes.length ? Math.max(...takes.map(({ source }) => voiceSeconds(event, source, clock, start))) : voiceSeconds(event, undefined, clock, start);
+  const tail = dry && (roomReflections(event.placement, 1000)?.at(-1)[0] ?? 0);
+  const duration = audioWallDuration(event, clock, start, dry * 1000 + tail, plan);
+  return Math.max(0, Math.min(duration, (event.stateEnd ?? Infinity) - start));
 }
 
 function audioWallDuration(event, clock, start, duration, plan) {
@@ -177,7 +226,8 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), {
       ...(includeStems && { stems: new Map() }), ...(includeGroupStems && { groupStems: new Map() }) };
   }
   const output = new Float32Array(Math.round(plan.duration * rate / 1000));
-  const right = audible.some((event) => event.pan || sampleChannels(event, assets.get(event.sample)).second) ? new Float32Array(output.length) : null;
+  const right = audible.some((event) => event.pan || event.placement?.room || sampleTakes(event, assets).some(({ source }) => sampleChannels(event, source).second))
+    ? new Float32Array(output.length) : null;
   const width = Math.max(1, Math.round(rate * 0.005));
   const occupancy = new Uint8Array(Math.ceil(output.length / width));
   const occupancyByGroup = new Map();
@@ -198,15 +248,20 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), {
     if (start - lastByCue.get(key) < event.cooldown * rate / 1000) { merged++; return false; }
     lastByCue.set(key, start);
     return true;
-  }).sort((a, b) => (b.event.priority ?? 0) - (a.event.priority ?? 0) || a.start - b.start);
+  }).sort((a, b) => (b.event.priority ?? 0) - (a.event.priority ?? 0)
+    || (a.event.placement?.distance ?? 0) - (b.event.placement?.distance ?? 0) || a.start - b.start);
   const accepted = [];
   for (const { event, start } of candidates) {
-    const source = event.audio === 'sample' ? assets.get(event.sample) : undefined;
-    if (event.audio === 'sample' && !source?.samples.length) continue;
+    const sources = sampleTakes(event, assets);
+    if (event.audio === 'sample' && !sources.length) continue;
     const startMs = start * 1000 / rate;
     const clock = audioClock(event, plan);
-    const seconds = voiceSeconds(event, source, clock, startMs);
-    const duration = audioWallDuration(event, clock, startMs, seconds * 1000, plan);
+    const takes = sources.map((take) => ({ ...take, seconds: voiceSeconds(event, take.source, clock, startMs) }));
+    const seconds = takes.length ? Math.max(...takes.map((take) => take.seconds)) : voiceSeconds(event, undefined, clock, startMs);
+    if (!seconds) continue;
+    const taps = roomReflections(event.placement, rate);
+    const tail = (taps?.at(-1)[0] ?? 0) * 1000 / rate;
+    const duration = Math.min(audioWallDuration(event, clock, startMs, seconds * 1000 + tail, plan), (event.stateEnd ?? Infinity) - startMs);
     const length = Math.round(duration * rate / 1000);
     const count = plan.loop ? length : Math.min(length, output.length - start);
     if (count <= 0 || !output.length) continue;
@@ -243,7 +298,7 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), {
         if (groupOccupancy) groupOccupancy[block]++;
       }
     }
-    accepted.push({ event, spans, count, start, source, seconds, clock });
+    accepted.push({ event, spans, count, start, takes, seconds, clock, taps });
     if (!event.duck) continue;
     for (const target of event.duckGroups ?? ['ambience']) {
       if (target === audioGroupName(event)) continue;
@@ -273,12 +328,15 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), {
   const groupStems = includeGroupStems ? allocate(groupStemNames) : null;
   const limited = allocate(limitedGroups);
   const limitedStems = new Map(limitedGroups.map((name) => [name, new Set()]));
+  const busLevels = {};
   const stemTracks = [...(stems?.values() ?? []), ...(groupStems?.values() ?? [])];
-  for (const { event, spans, count, start, source, seconds, clock } of accepted) {
-    const channels = sampleChannels(event, source);
+  for (const { event, spans, count, start, takes, seconds, clock, taps } of accepted) {
     const texture = assets.get(event.textureSample);
-    const voice = makeVoice(event, rate, source, seconds, channels.main, channels.subtract, texture);
-    const secondVoice = channels.second && makeVoice(event, rate, source, seconds, channels.second, undefined, texture);
+    const dry = mixedVoice(event, rate, takes, seconds, texture);
+    const secondDry = takes.some(({ source }) => sampleChannels(event, source).second)
+      ? mixedVoice(event, rate, takes, seconds, texture, true) : undefined;
+    const voice = withReflections(dry, taps, rate);
+    const secondVoice = secondDry || taps ? withReflections(secondDry ?? dry, taps, rate, true) : undefined;
     const groupName = audioGroupName(event);
     const tracks = [stems?.get(stemName(event)), groupStems?.get(groupName)].filter(Boolean);
     const groupMix = limited.get(groupName);
@@ -287,6 +345,7 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), {
     const rightOutput = groupMix?.right ?? right;
     const ducking = duckingByGroup.get(groupName);
     const pan = (event.pan ?? 0) / 100;
+    const stereoWidth = event.placement?.width ?? 1;
     const leftGain = 1 - Math.max(0, pan);
     const rightGain = 1 + Math.min(0, pan);
     const groupGain = (plan.buses?.[event.audioGroup]?.gain ?? 100) / 100 * (event.packGain ?? 1);
@@ -299,6 +358,8 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), {
       const frame = (start + index) % output.length;
       const sample = readVoice(voice, pitched, index, clock, elapsedSamples);
       const second = secondVoice ? readVoice(secondVoice, pitchedRight, index, clock, elapsedSamples) : sample;
+      const center = (sample + second) / 2;
+      const side = (sample - second) / 2 * stereoWidth;
       let gain = groupGain;
       if (ducking) {
         const block = Math.floor(frame / width);
@@ -306,8 +367,8 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), {
         const following = ducking[block + 1] ?? (plan.loop ? ducking[0] : current);
         gain *= 1 - (current + (following - current) * (frame % width) / width);
       }
-      const mixedLeft = sample * gain * leftGain;
-      const mixedRight = second * gain * rightGain;
+      const mixedLeft = (center + side) * gain * leftGain;
+      const mixedRight = (center - side) * gain * rightGain;
       leftOutput[frame] += mixedLeft;
       if (rightOutput) rightOutput[frame] += mixedRight;
       for (const stem of tracks) {
@@ -322,8 +383,12 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), {
     const contributions = limitedStems.get(name);
     let gain = 1;
     const release = 1 - Math.exp(-1 / (rate * 0.024));
+    let before = 0;
+    let limitedFrames = 0;
     for (let i = 0; i < output.length; i++) {
       const amplitude = Math.max(Math.abs(track.left[i]), Math.abs(track.right?.[i] ?? 0));
+      before = Math.max(before, amplitude);
+      if (amplitude > ceiling) limitedFrames++;
       gain = Math.min(gain + (1 - gain) * release, ceiling / (amplitude || ceiling));
       output[i] += track.left[i] * gain;
       if (right) right[i] += track.right[i] * gain;
@@ -332,6 +397,7 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), {
         if (stem.right) stem.right[i] *= gain;
       }
     }
+    busLevels[name] = { ceiling, before, limitedFrames };
   }
 
   let peak = 0;
@@ -356,7 +422,7 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), {
     }
   }
   const rms = Math.sqrt(energy / Math.max(1, output.length * (right ? 2 : 1)));
-  return { left: output, right, peak, rms, clipped, voices, dropped, merged, ...(stems && { stems }), ...(groupStems && { groupStems }) };
+  return { left: output, right, peak, rms, clipped, voices, dropped, merged, busLevels, ...(stems && { stems }), ...(groupStems && { groupStems }) };
 }
 
 export function decodeWav(bytes) {

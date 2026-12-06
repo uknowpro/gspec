@@ -13,7 +13,7 @@ import { planFlight } from './flight.mjs';
 import { maskRuns, sampleMask } from './mask.mjs';
 import { seededRandom } from './random.mjs';
 import { chainPoints, insideEffectArea, mergeWaveEvents, planFields, sampleField } from './fields.mjs';
-import { firstSweep } from './geometry.mjs';
+import { soundPlacement } from './sound-space.mjs';
 import { outsideWorldViewport, renderBudget } from './render-profile.mjs';
 import { mixHexColor } from './color.mjs';
 import { interruptionFor, planCaptions } from './director.mjs';
@@ -303,25 +303,21 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
           soundTake = Math.floor(audioRandom() * (cue.takeCount - Number(avoid)));
           if (avoid && soundTake >= lastTake) soundTake++;
         }
-        let distanceMix = 0;
-        if (cue.audioDistance) {
-          const [near, far] = cue.audioDistance;
+        let placement;
+        if (cue.audio !== 'none' && (cue.audioDistance || cue.spatialPan || cue.occlusion || cue.audioSpace)) {
           const source = joint && time !== at && cue.follow !== false ? motionPoint(attachedMotion, time, joint) : point;
-          const distance = Math.hypot(source.x + offsetX - listener.x, source.y + offsetY - listener.y);
-          distanceMix = Math.max(0, Math.min(1, (distance - near) / (far - near)));
+          placement = soundPlacement(cue, scene, listener, { x: source.x + offsetX, y: source.y + offsetY });
         }
-        if (sampleChoices?.length > 1 && nearSample === lastSample && !(distanceMix >= 0.5 && cue.farSample)) {
+        const distanceMix = placement?.mix ?? 0;
+        if (sampleChoices?.length > 1 && nearSample === lastSample && !(distanceMix >= 1 && cue.farSample)) {
           const alternatives = sampleChoices.filter((path) => path !== lastSample);
           nearSample = alternatives[Math.floor(selection * alternatives.length)];
         }
         const sample = distanceMix >= 0.5 ? cue.farSample ?? nearSample : nearSample;
-        const distanceGain = 1 - distanceMix * (1 - (cue.farGain ?? 100) / 100);
+        const sampleBlend = cue.farSample && nearSample && nearSample !== cue.farSample && distanceMix > 0 && distanceMix < 1
+          ? { near: nearSample, far: cue.farSample, mix: distanceMix } : undefined;
         const impactGain = cue.impactScale && Number.isFinite(scene.impactSpeed)
           ? 1 + cue.impactScale / 100 * (Math.min(2, Math.sqrt(Math.max(0, scene.impactSpeed) / (cue.impactReference ?? 120))) - 1) : 1;
-        const occluded = cue.occlusion && scene.audioObstacles?.length
-          && firstSweep(listener, { x: point.x + offsetX, y: point.y + offsetY }, scene.audioObstacles);
-        const obstacleGain = occluded ? 1 - cue.occlusion / 100 * 0.78 : 1;
-        const cutoff = cue.cutoff ?? 1800;
         const pointKey = point.id ?? `${point.x}:${point.y}`;
         const previous = lastByPoint.get(pointKey);
         if (previous && time < Math.min(previous.time + previous.lifetime, previous.stateEnd ?? Infinity)) {
@@ -355,15 +351,17 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
           ...(response?.amount !== undefined && { amount: Math.min(500, Math.round(cue.amount * response.amount)) }),
           ...(response?.speed !== undefined && cue.speedMin != null && { speedMin: cue.speedMin * response.speed }),
           ...(response?.speed !== undefined && cue.speedMax != null && { speedMax: cue.speedMax * response.speed }),
-          gain: cue.gain / 100, pitch: cue.pitch, sample, gainScale: gainScale * distanceGain * impactGain * obstacleGain * (response?.gain ?? 1), pitchOffset,
-          ...(occluded && { occludedCutoff: cue.occlusionCutoff ?? 950 }),
+          gain: cue.gain / 100, pitch: cue.pitch, sample, gainScale: gainScale * (placement?.gain ?? 1) * impactGain * (response?.gain ?? 1), pitchOffset,
+          ...(sampleBlend && { sampleBlend }),
+          ...(placement && { placement, pan: placement.pan }),
+          ...(placement?.occludedCutoff && { occludedCutoff: placement.occludedCutoff }),
           ...(cue.soundMaterial === 'scene' && { soundMaterial: target.material ?? scene.material }),
           ...(cue.surfaceState === 'scene' && { surfaceState: target.surfaceState ?? scene.surfaceState ?? 'dry' }),
           ...(cue.audio === 'step' && cue.stepSpeed === undefined && Number.isFinite(scene.motionSpeed) && { stepSpeed: scene.motionSpeed }),
           ...(cue.audio === 'breakage' && cue.contactForce === undefined && Number.isFinite(scene.impactSpeed)
             && { contactForce: Math.max(0, Math.min(150, scene.impactSpeed / (cue.impactReference ?? 120) * 75)) }),
           ...(soundTake !== undefined && { soundTake }),
-          ...(cue.farCutoff != null && { cutoff: cutoff + distanceMix * (cue.farCutoff - cutoff) }),
+          ...(placement?.cutoff != null && { cutoff: placement.cutoff }),
           opacity: cue.opacity / 100, lifetime: eventLifetime, activeFor: eventLifetime, seed,
           ...(target.contact && { flightHit: { ...target.contact, normal: target.normal, material: target.material } }),
           ...(areaCue.fieldVisualArea && { fieldVisualArea: areaCue.fieldVisualArea }),
@@ -373,7 +371,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
         };
         if (segmentsByCue.has(cue.name)) event.segments = segmentsByCue.get(cue.name);
         events.push(event);
-        if (sampleChoices) lastSample = sample;
+        if (sampleChoices && !(distanceMix >= 1 && cue.farSample)) lastSample = nearSample;
         if (soundTake !== undefined) lastTake = soundTake;
         if (cue.overlap === 'restart' || cue.overlap === 'ignore') {
           lastByPoint.set(pointKey, event);

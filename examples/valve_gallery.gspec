@@ -1,0 +1,32 @@
+gspec 1
+effect valve_gallery {
+  timeline length=3820ms seed=55731 voiceLimit=8
+  input name=listener_distance default=120 min=8 max=320 unit=px
+  input name=portal default=38 min=0 max=100 unit=%
+  input name=room type=choice default=room choices=dry,room,cave,outdoor
+  bus audioGroup=fx gain=91% ceiling=46% voiceLimit=2
+  bus audioGroup=ambience gain=76% ceiling=64% voiceLimit=4
+  bus audioGroup=ui gain=84% ceiling=67%
+  bus audioGroup=voice gain=87% ceiling=64%
+  cue name=valve at=180ms target=attached anchor=valve count=3 every=164ms lifetime=360ms gain=92% priority=4
+    audio=sample sample=examples/media/mineral_grit.wav farSample=examples/media/distant_valve.wav
+    audioDistance=24px:232px farGain=16% filter=lowpass cutoff=5600Hz farCutoff=460Hz spatialPan=61%
+    distanceGainCurve=0:1/0.33:0.82/0.7:0.43/1:0.16 distanceCutoffCurve=0:0/0.36:0.65/1:1
+    distanceWidthCurve=0:1/0.41:0.79/1:0.38 occlusion=83% occlusionCutoff=760Hz audioSpace=scene reverbSend=51%
+  cue name=duct at=840ms target=attached anchor=valve audio=fire audioGroup=ambience
+    pitch=79Hz toneMix=33% drive=29% crackle=11% attack=18ms bodySpan=1100ms tailSpan=1520ms lifetime=1650ms gain=94%
+    audioDistance=26px:340px farGain=39% filter=lowpass cutoff=2700Hz farCutoff=550Hz spatialPan=31%
+    occlusion=68% occlusionCutoff=670Hz audioSpace=scene reverbSend=54%
+  cue name=warning at=1230ms audio=bell audioGroup=ui pan=-27% duck=58% duckGroups=ambience
+    count=2 every=138ms pitch=721Hz gain=93% lifetime=376ms
+  cue name=announcement at=1820ms audio=bell audioGroup=voice pan=-9% duck=68% duckGroups=ambience,fx
+    pitch=394Hz attack=31ms lifetime=368ms gain=68%
+  cue name=pressure_lock at=2340ms target=attached anchor=valve audio=mechanism soundMaterial=metal propAction=close
+    audioDistance=24px:232px spatialPan=57% farWidth=34% farGain=32% filter=lowpass cutoff=6100Hz farCutoff=700Hz
+    occlusion=88% occlusionCutoff=870Hz audioSpace=scene reverbSend=62% lifetime=460ms gain=89% contactForce=109%
+  preset name=beside inputs=listener_distance:21,portal:100,room:room
+  preset name=open_hall inputs=listener_distance:120,portal:100,room:room
+  preset name=shut_hall inputs=listener_distance:120,portal:0,room:room
+  preset name=cavern inputs=listener_distance:154,portal:70,room:cave
+  preset name=outdoors inputs=listener_distance:231,portal:100,room:outdoor
+}

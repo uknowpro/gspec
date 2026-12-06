@@ -283,6 +283,16 @@ Use `audio=breakage` with `contactForce` for a quiet tap, a short crack, or a fu
 
 Set `takeCount` and `takeSpread` on a repeating cue to control seeded timbral variation and avoid immediately repeating a take index. Use `pitchJitter` and `gainJitter` to set independent pitch and level ranges. [Contact Studio](../examples/contact_studio.gspec) includes eight named presets. Batch export one job per `preset` with `"channels":"audio"` and `"stems":true` for the mix and individual layers.
 
+## Spatial mixing
+
+Set `audioDistance` to the near and far distance in scene pixels. `farSample` blends the two takes with equal-power gains. `distanceGainCurve` and `distanceWidthCurve` set normalized levels, while `distanceCutoffCurve` interpolates between `cutoff` and `farCutoff`. Set `spatialPan` to scale left and right placement and `farWidth` to narrow distant stereo samples.
+
+Pass `event.audioObstacles` with rectangles and normalized `openness` or `transmission`. A closed opaque door uses zero for both. `audioSpace=scene` reads `event.audioSpace` (`dry`, `room`, `cave`, or `outdoor`) and `reverbSend` sets how strongly it contributes. [Valve Gallery](../examples/valve_gallery.gspec) demonstrates changing a listener's distance and opening a door with the sound source fixed.
+
+Group voice limits and the master limit reserve explicit priority first, then distance. `duck` and `duckGroups` let alerts, voice and effects selectively lower other buses. The editor shows momentary peaks, full-mix peaks and RMS, limiter activity, and stereo energy retained in mono. Measured exports include the same statistics for validation.
+
+Unity `GSpecLivePlan.ApplySpatialSound` applies the planned gain, pan, reverb send and optional low-pass filter. Godot `GSpecLivePlan.apply_spatial_sound` applies gain, distance and panning to `AudioStreamPlayer2D` and cutoff to an optional low-pass effect on a dedicated audio bus. The live event carries a near/far sample pair and blend position for hosts that schedule their own clips. Engine asset adapters can instead play the rendered WAV, which includes GSpec's room reflections. [Unity AudioSource](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/AudioSource.html), [Godot AudioStreamPlayer2D](https://docs.godotengine.org/en/stable/classes/class_audiostreamplayer2d.html)
+
 ## Contact and screen feedback
 
 Use `visual=hitwash motion=shield` to tint the current pose. `washKind` can be `solid`, `rim`, or `sweep`. `flashRepeat` and `flashRecovery` shape each flash independently of color keyframes. `flashFallback=outline` keeps a silhouette when reducing the preview flash level. Use layer order and scene occluders to place the feedback in front of or behind world geometry.

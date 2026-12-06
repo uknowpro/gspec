@@ -55,6 +55,7 @@ export const examples = {
   surface_audio_lab: { title: '재질·이동 효과음 실험실', description: '발걸음, 표면 마찰, 파열, 통과음, 전기와 얼음의 레이어를 들어 봅니다.', scene: 'surface', poster: 1010 },
   contact_studio: { title: '발걸음과 장비 작업실', description: '신발과 바닥을 바꾸고, 낮은 접촉음·재질별 파손음·장치가 열리고 닫히는 소리를 비교합니다.', scene: 'surface', poster: 135 },
   mix_bridge_lab: { title: '믹싱·차폐 실험실', description: '벽 너머 소리와 버스 한도, 레이어별 재생 속도를 비교합니다.', scene: 'range', poster: 720 },
+  valve_gallery: { title: '밸브실 공간음', description: '밸브 소리가 거리, 문 열림, 실내와 동굴의 잔향에 따라 달라지고 경보음은 환경음을 낮춥니다.', scene: 'surface', poster: 1240 },
   prism_repeater: { title: '프리즘 연사', description: '빛의 연사, 유리 파편, 발사 뒤 잔광을 확인합니다.', scene: 'range', poster: 610 },
   aurora_bastion: { title: '오로라 결계', description: '안전한 출입구를 남기고 주문의 예고, 파동과 잔류를 비교합니다.', scene: 'range', poster: 1395 },
   dusk_rainline: { title: '황혼의 비 전선', description: '월드 좌표를 따라 구름, 빗줄기, 물결이 차례로 지나갑니다.', scene: 'weather', poster: 2050 },
@@ -115,6 +116,13 @@ export function sampleScene(effect, origin, inputs = {}) {
     ...(flightContacts && { flightContacts }),
     ...(effect.name === 'mix_bridge_lab' && {
       listener: { x: 82, y: 118 }, audioObstacles: [{ x: 151, y: 68, width: 24, height: 88 }],
+    }),
+    ...(effect.name === 'valve_gallery' && {
+      anchors: { valve: { x: 286, y: 108 } },
+      listener: { x: 286 - (inputs.listener_distance ?? effect.inputs.listener_distance.default), y: 108 },
+      audioSpace: inputs.room ?? effect.inputs.room.default,
+      audioObstacles: [{ x: 231, y: 75, width: 12, height: 72, transmission: 0.06,
+        openness: (inputs.portal ?? effect.inputs.portal.default) / 100 }],
     }),
     ...(effect.name === 'refracted_breath' && {
       anchors: { prism: { x: 278, y: 95 } },

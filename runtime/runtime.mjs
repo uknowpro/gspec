@@ -5,7 +5,7 @@ import { reference } from './parameters.mjs';
 import { echoFields } from './spec.mjs';
 
 const withoutSourceLine = ({ line, component, ...item }) => item;
-const v3Cue = (cue) => ['force', 'fire', 'frost', 'lightning', 'breakage', 'friction', 'step', 'flyby'].includes(cue.audio) ||
+const v3Cue = (cue) => ['force', 'fire', 'frost', 'lightning', 'breakage', 'friction', 'step', 'flyby', 'mechanism'].includes(cue.audio) ||
   ['ribbon', 'flame', 'smear', 'beam', 'weather', 'hitwash', 'decal', 'screen'].includes(cue.visual)
   || ['mask', 'annulus', 'front', 'chain'].includes(cue.target) || ['drive', 'soundStage', 'sampleCrossfade', 'sampleChannels', 'sampleRepeat', 'emission', 'density',
     'tileResponse', 'areaInclude', 'areaExclude', 'areaStencil', 'waveGroup', 'waveMerge', 'breathSweep', 'emitterTime', 'emitterCurve', 'particleLife',
@@ -15,6 +15,7 @@ const v3Cue = (cue) => ['force', 'fire', 'frost', 'lightning', 'breakage', 'fric
     'pixelSnap', 'edgeLight', 'flashFallback', 'soundMaterial', 'resonanceMix', 'impactScale', 'crackle', 'stressCurve',
     'electricHum', 'iceCrystal', 'iceAir', 'doppler', 'scrape', 'thunderDistance', 'flashRepeat', 'flashRecovery', 'space',
     'attackSpan', 'bodySpan', 'tailSpan', 'attackLevel', 'bodyLevel', 'tailLevel', 'partials', 'textureSample',
+    'distanceGainCurve', 'distanceCutoffCurve', 'distanceWidthCurve', 'farWidth', 'spatialPan', 'audioSpace', 'reverbSend',
     'trimSnap', 'removeDC', 'noiseGate', 'eqLow', 'eqHigh', 'compression', 'occlusion', 'audioClock',
     'endScale', 'endColor', 'endOpacity', 'swirl', 'opacityCurve', 'sizeCurve', 'gainCurve', ...echoFields].some((field) => cue[field] != null);
 

@@ -384,8 +384,8 @@
         </details>
         <details class="effect-inspector" id="audio-buses" hidden>
           <summary>오디오 그룹 믹스</summary>
-          <p class="effect-metrics">그룹별 단독 피크</p>
           <div id="bus-meters" class="bus-meters"></div>
+          <output id="bus-mix-details" role="status"></output>
           <form id="edit-bus" class="inspector-settings">
             <label>그룹 <select name="group"><option value="fx">효과음</option><option value="ambience">환경음</option><option value="voice">음성</option><option value="ui">UI</option></select></label>
             <label>볼륨 (%) <input type="number" name="gain" min="0" max="100" value="100" step="any" required></label>

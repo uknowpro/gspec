@@ -31,3 +31,17 @@ static func events_between(plan: Dictionary, previous_ms: float, current_ms: flo
 		if start > previous_ms:
 			selected.push_back(row)
 	return selected
+
+
+static func apply_spatial_sound(cue: Dictionary, player: AudioStreamPlayer2D, low_pass: AudioEffectLowPassFilter = null, take_weight: float = 1.0, units_per_pixel: float = 1.0) -> void:
+	var spatial: Dictionary = cue.get("spatial", {})
+	if spatial.is_empty() or not is_instance_valid(player):
+		return
+	player.volume_db = linear_to_db(maxf(0.00001, float(cue.get("gain", 1.0)) * take_weight))
+	player.attenuation = 0.0
+	player.panning_strength = clampf(float(spatial.get("panStrength", 0.0)), 0.0, 1.0)
+	var distance_limit := maxf(float(spatial.get("far", 0.0)), float(spatial.get("distance", 0.0)))
+	if distance_limit > 0.0:
+		player.max_distance = maxf(1.0, distance_limit * maxf(units_per_pixel, 0.00001) + 1.0)
+	if is_instance_valid(low_pass):
+		low_pass.cutoff_hz = clampf(float(spatial.get("lowPassHz", 20000.0)), 1.0, 20500.0)

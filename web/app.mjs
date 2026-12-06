@@ -6,7 +6,7 @@ import { projectEditor } from './project-ui.mjs';
 import { planTimeline } from '../runtime/timeline.mjs';
 import { drawCueEffects, projectWorldView } from '../runtime/visuals.mjs';
 import { decodePCM16Wav, mixTimelineChannels } from '../runtime/audio.mjs';
-import { auditSound, sampleChannels, snapSampleIndex, waveformStats } from '../runtime/audio-processing.mjs';
+import { auditSound, mixedBusStats, sampleChannels, snapSampleIndex, stereoFoldReport, waveformStats } from '../runtime/audio-processing.mjs';
 import { completionAt, editSelectedCues, formatStructuredSource, insertStatement, moveSharedMarkers, offsetAt, retimeCues, sectionNames, setFirstColor, snapPlayhead, statementNames, stepFrame, writeStatementSetting } from './editor-tools.mjs';
 import { cueFields, keyProperties, materials, readSpecCommands, variantCues } from '../runtime/spec.mjs';
 import { buildFingerprint, exportEffect, layoutFrames, zipFiles } from './export-assets.mjs';
@@ -58,7 +58,7 @@ let backgroundLoad = 0;
 let opaqueBackground = 'scene';
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const reference = referenceVideo(get('reference-panel'), download);
-const groupMeters = busMeters(get('bus-meters'), get('edit-bus').elements.group);
+const groupMeters = busMeters(get('bus-meters'), get('edit-bus').elements.group, get('bus-mix-details'));
 const waveform = get('waveform');
 const scrub = get('scrub');
 const play = get('play');
@@ -94,7 +94,7 @@ const sampleGroups = {
   area: ['광역', ['aurora_bastion', 'faultline_watch', 'fieldcraft_lab', 'frost_spell', 'flame_breath_spell', 'storm_patterns', 'pressure_front', 'thunder_domain', 'violet_rift', 'arc_circuit', 'crowd_pulse', 'mine_resonance']],
   environment: ['환경', ['stormglass_weather', 'beacon_director', 'dusk_rainline', 'snowfall_environment', 'after_the_rain', 'load_test', 'window_hours']],
   interface: ['UI 피드백', ['soft_ui_sound', 'reward_reveal', 'puzzle_chain', 'screen_alert', 'board_feedback', 'window_hours']],
-  audio: ['효과음', ['harmonic_workbench', 'contact_studio', 'soft_ui_sound', 'surface_audio_lab', 'mix_bridge_lab', 'element_sound_lab', 'projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
+  audio: ['효과음', ['harmonic_workbench', 'contact_studio', 'valve_gallery', 'soft_ui_sound', 'surface_audio_lab', 'mix_bridge_lab', 'element_sound_lab', 'projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
   motion: ['모션', ['motion_trace_lab', 'motion_route_lab', 'platform_contacts', 'relay_intercept', 'signal_relay', 'inspection_cycle', 'recovery_drill', 'landing_profile', 'counter_step', 'range_patterns']],
 };
 get('example-category').replaceChildren(new Option('전체', ''), ...Object.entries(sampleGroups).map(([key, [label]]) => new Option(label, key)));
@@ -1380,6 +1380,7 @@ function showCueProperties() {
   if (cue.audio === 'step') visibleAudio.push('footwear', 'stepPhase', 'stepSpeed', 'stepWeight');
   if (['breakage', 'mechanism'].includes(cue.audio)) visibleAudio.push('contactForce');
   if (cue.audio === 'mechanism') visibleAudio.push('propAction');
+  if (cue.audioDistance || cue.audioSpace || cue.occlusion) visibleAudio.push('audioDistance', 'farGain', 'farCutoff', 'farWidth', 'spatialPan', 'audioSpace', 'reverbSend', 'occlusion');
   const visibleVisual = cue.visual === 'afterimage' ? [...visualFields, 'motion', 'echoMode', 'echoCount', 'echoGap', 'echoDistance', 'echoLife', 'echoTint', 'echoFade']
     : cue.visual === 'smear' ? [...visualFields, 'motion', 'smearWindow', 'smearStretch'] : visualFields;
   const common = { visual: visibleVisual, audio: visibleAudio, timing: timingFields }[group] ?? basic;
@@ -2235,9 +2236,13 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
     }) : undefined;
     if (runtime && (runtime.spriteClips || current.timeline.markers?.length)) layout.markers = runtimeMarkers(current.timeline, runtime.spriteClips);
     if (hasAudio) layout.audio = `${layout.name}.wav`;
+    const measured = layout.measure && runtime && hasAudio ? mixTimelineChannels(current.timeline, sampleRate, current.audioAssets,
+      { includeStems, includeGroupStems: true }) : undefined;
     if (layout.measure && runtime && hasAudio) {
       runtime.audioMetrics = { onsetsMs: audioOnsets(current.samples, current.rightSamples, sampleRate), sampleRate,
-        left: auditSound(current.samples, sampleRate), ...(current.rightSamples && { right: auditSound(current.rightSamples, sampleRate) }) };
+        left: auditSound(current.samples, sampleRate), ...(current.rightSamples && { right: auditSound(current.rightSamples, sampleRate) }),
+        mono: stereoFoldReport(current.samples, current.rightSamples), dropped: measured.dropped,
+        buses: Object.fromEntries([...measured.groupStems].map(([name, track]) => [name, mixedBusStats(track, measured.busLevels[name], sampleRate)])) };
     }
     const outputPath = (file) => projectFiles.outputPath(file) ?? file;
     let fingerprint;
@@ -2253,8 +2258,8 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
       media.files.push({ name: 'gspec-build.json', bytes: new TextEncoder().encode(JSON.stringify({ version: 1, fingerprint })) });
     }
     if (hasAudio && current.timeline && (includeStems || includeGroupStems)) {
-      const { stems, groupStems } = mixTimelineChannels(current.timeline, sampleRate, current.audioAssets, { includeStems, includeGroupStems });
-      for (const [directory, tracks] of [['stems', stems], ['groups', groupStems]]) {
+      const { stems, groupStems } = measured ?? mixTimelineChannels(current.timeline, sampleRate, current.audioAssets, { includeStems, includeGroupStems });
+      for (const [directory, tracks] of [['stems', stems], ['groups', includeGroupStems ? groupStems : null]]) {
         for (const [name, { left, right }] of tracks ?? []) media.files.push({
           name: `audio/${directory}/${name}.wav`, bytes: new Uint8Array(encodeWav(left, sampleRate, right, wavFormat)),
         });

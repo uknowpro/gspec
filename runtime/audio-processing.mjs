@@ -86,6 +86,30 @@ export function waveformStats(samples, from = 0, to = samples.length) {
   return { peak, rms, dc: dc / count, clipped };
 }
 
+export function stereoFoldReport(left, right) {
+  let mono = 0, cross = 0, leftEnergy = 0, rightEnergy = 0;
+  for (let index = 0; index < left.length; index++) {
+    const l = left[index], r = right?.[index] ?? l;
+    leftEnergy += l * l;
+    rightEnergy += r * r;
+    cross += l * r;
+    mono += ((l + r) / 2) ** 2;
+  }
+  const stereo = (leftEnergy + rightEnergy) / 2;
+  return {
+    correlation: leftEnergy && rightEnergy ? cross / Math.sqrt(leftEnergy * rightEnergy) : 0,
+    retainedEnergy: stereo ? mono / stereo : 1,
+    cancellation: Boolean(stereo && mono / stereo < 0.25),
+  };
+}
+
+export function mixedBusStats(track, limiter, rate) {
+  const left = waveformStats(track.left);
+  const right = track.right && waveformStats(track.right);
+  return { peak: Math.max(left.peak, right?.peak ?? 0), rms: right ? Math.sqrt((left.rms ** 2 + right.rms ** 2) / 2) : left.rms,
+    ...(limiter && { ...limiter, limitedMs: limiter.limitedFrames * 1000 / rate }) };
+}
+
 export function auditSound(samples, rate) {
   const stats = waveformStats(samples);
   const filter = 1 - Math.exp(-tau * 3100 / rate);

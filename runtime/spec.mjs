@@ -2,6 +2,7 @@ import { contactKinds, flightContactKinds } from './game-event.mjs';
 import { readStructure, sourceRows } from './spec-structure.mjs';
 import { triangulateOutline } from './area.mjs';
 import { footwearKinds, soundSurfaces, surfaceStates } from './sound-materials.mjs';
+import { soundRooms } from './sound-space.mjs';
 import { colorValue, convertParameter, declareInput, inputTypes, inputUnits, readCurve, readInputValue, reference, resolveParameters } from './parameters.mjs';
 
 const ranges = {
@@ -200,6 +201,9 @@ const ranges = {
   compression: [0, 100, '%'],
   compressAt: [-72, 0, 'dB'],
   ceiling: [1, 100, '%'],
+  farWidth: [0, 100, '%'],
+  spatialPan: [0, 100, '%'],
+  reverbSend: [0, 100, '%'],
   occlusion: [0, 100, '%'],
   occlusionCutoff: [20, 12000, 'Hz'],
   flightRange: [1, 4096, 'px'],
@@ -258,7 +262,8 @@ const audioFields = ['audio', 'audioGroup', 'gain', 'gainCurve', 'gainJitter', '
   'soundMaterial', 'resonanceMix', 'impactScale', 'impactReference', 'stressCurve', 'crackle', 'electricHum', 'iceCrystal', 'iceAir', 'doppler', 'scrape',
   'footwear', 'surfaceState', 'stepSpeed', 'stepWeight', 'stepPhase', 'contactForce', 'propAction', 'takeCount', 'takeSpread',
   'trimSnap', 'removeDC', 'noiseGate', 'eqLow', 'eqHigh', 'compression', 'compressAt', 'occlusion', 'occlusionCutoff', 'audioClock',
-  'mute', 'duck', 'duckGroups', 'cooldown', 'audioDistance', 'farGain', 'farCutoff', 'farSample'];
+  'mute', 'duck', 'duckGroups', 'cooldown', 'audioDistance', 'farGain', 'farCutoff', 'farSample', 'farWidth', 'spatialPan',
+  'distanceGainCurve', 'distanceCutoffCurve', 'distanceWidthCurve', 'audioSpace', 'reverbSend'];
 const sharedFields = ['at', 'offset', 'every', 'count', 'target', 'anchor', 'spread', 'areaWidth', 'areaHeight', 'outline', 'lifetime', 'when', 'material', 'contact', 'minImpact', 'minStress', 'flightOnly', 'flightContact',
   'innerRadius', 'frontSpeed', 'areaInclude', 'areaExclude', 'areaStencil', 'stencilMode', 'clipArea', 'chainRange', 'chainRule', 'tileResponse', 'waveGroup', 'waveMerge', 'mergeWindow',
   'field', 'fieldPhase', ...beamFields, ...breathFields, 'folder',
@@ -343,11 +348,12 @@ const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'root', '
 const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playback', 'facing', 'flightPath', 'splitBy', 'emission', 'density',
   'beamMode', 'chainRule', 'sweepMode', 'breathProfile', 'ribbonStyle', 'surfaceMode', 'particleHeading', 'maskChannel', 'maskMode', 'maskOp', 'flashFallback', 'soundMaterial', 'audioClock', 'sampleChannels',
   'echoMode', 'echoClock', 'echoFadeClock', 'echoHold', 'echoFade', 'echoSpace', 'stencilMode', 'waveMerge', 'weatherKind',
-  'washKind', 'decalKind', 'screenKind', 'space', 'lightRole', 'soundStage', 'textureStage', 'footwear', 'surfaceState', 'stepPhase', 'propAction']);
+  'washKind', 'decalKind', 'screenKind', 'space', 'lightRole', 'soundStage', 'textureStage', 'footwear', 'surfaceState', 'stepPhase', 'propAction', 'audioSpace']);
 const colorFields = new Set(['color', 'endColor', 'tailColor', 'coreColor', 'echoTint']);
 const curveFields = new Set(['sizeCurve', 'opacityCurve', 'gainCurve', 'flightSpeedCurve', 'branchSpeedCurve', 'emitterCurve', 'stressCurve',
   'particleScaleCurve', 'particleOpacityCurve', 'particleSpinCurve', 'particleColorCurve', 'weatherDensity', 'flashRecovery',
-  'attackCurve', 'bodyCurve', 'tailCurve', 'toneCurve', 'noiseCurve', 'resonanceCurve', 'textureCurve']);
+  'attackCurve', 'bodyCurve', 'tailCurve', 'toneCurve', 'noiseCurve', 'resonanceCurve', 'textureCurve',
+  'distanceGainCurve', 'distanceCutoffCurve', 'distanceWidthCurve']);
 const booleanSettings = new Set(['loop', 'sampleLoop', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow', 'flightOnly',
   'orient', 'tileResponse', 'pixelSnap', 'removeDC', 'breathCollision', 'clipArea', 'weatherWorld', 'weatherSplash']);
 const enumValues = {
@@ -391,6 +397,7 @@ const enumValues = {
   surfaceState: ['scene', ...surfaceStates],
   stepPhase: ['heel', 'toe', 'both'],
   propAction: ['open', 'slide', 'close'],
+  audioSpace: ['scene', ...soundRooms],
   tileMaterial: ['any', ...materials],
   throughWalls: ['true', 'false'],
   throughLevels: ['true', 'false'],
@@ -934,9 +941,11 @@ export function parseSpec(source) {
       if (resolved.flightContact && resolved.target !== 'flight-contacts') throw new SpecError(cue.line, 'flightContact에는 target=flight-contacts가 필요합니다.');
       if (resolved.at >= effect.timeline.length) throw new SpecError(cue.line, 'cue의 시작은 타임라인 종료보다 앞서야 합니다.');
       if (cue.audio === 'sample' && !cue.sample && !cue.sampleSet) throw new SpecError(cue.line, 'audio=sample에는 sample 경로가 필요합니다.');
-      if ((cue.farGain != null || cue.farCutoff != null || cue.farSample) && !cue.audioDistance) {
+      if ((cue.farGain != null || cue.farCutoff != null || cue.farSample || cue.farWidth != null || cue.distanceGainCurve ||
+        cue.distanceCutoffCurve || cue.distanceWidthCurve) && !cue.audioDistance) {
         throw new SpecError(cue.line, '거리별 오디오 설정에는 audioDistance가 필요합니다.');
       }
+      if (cue.distanceCutoffCurve && cue.farCutoff == null) throw new SpecError(cue.line, 'distanceCutoffCurve에는 farCutoff가 필요합니다.');
       if (cue.farSample && cue.audio !== 'sample') throw new SpecError(cue.line, 'farSample에는 audio=sample이 필요합니다.');
       if (cue.farCutoff != null && cue.filter === 'none') throw new SpecError(cue.line, 'farCutoff에는 lowpass 또는 highpass 필터가 필요합니다.');
       if (cue.visual === 'sprite' && !cue.sprite) throw new SpecError(cue.line, 'visual=sprite에는 sprite 경로가 필요합니다.');
