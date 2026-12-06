@@ -6,6 +6,8 @@ import { generatedSpriteName, imageAssetKinds, imageLayers, rasterizePackImage, 
 import { readAtlasOptions } from './pack-sprite-layers.mjs';
 import { packFields } from './pack-authoring.mjs';
 import { buildPalette } from './pack-palettes.mjs';
+import { readUISkin } from './ui-skin.mjs';
+import { motionSpriteDefinitions } from './actor-rig.mjs';
 
 const headerPattern = /^([a-z]+)\s+(?:"([a-z][\w-]*)"|([a-z][\w-]*))\s*\{$/i;
 const assetPath = /^(?:[a-z\d][\w.-]*\/)*[a-z\d][\w.-]*\.gspec$/i;
@@ -297,6 +299,7 @@ function mapEffectImages(effect, map) {
   }
   return { ...effect, ...(effect.cues && { cues: effect.cues.map(fields) }),
     ...(effect.motions && { motions: effect.motions.map(fields) }),
+    ...(effect.equipment && { equipment: effect.equipment.map(fields) }), ...(effect.actorViews && { actorViews: effect.actorViews.map(fields) }),
     ...(effect.variants && { variants: effect.variants.map((variant) => ({ ...variant, overrides: fields(variant.overrides) })) }) };
 }
 
@@ -422,7 +425,7 @@ function parsePackTree(source, read, active, compiled) {
     checkImageSources(asset, []);
     const effect = asset.effect;
     if (!effect) continue;
-    for (const fields of [...effect.cues ?? [], ...effect.motions ?? [], ...(effect.variants ?? []).map(({ overrides }) => overrides)]) {
+    for (const fields of [...effect.cues ?? [], ...motionSpriteDefinitions(effect), ...(effect.variants ?? []).map(({ overrides }) => overrides)]) {
       for (const path of [fields.sprite, fields.maskWith, fields.areaStencil]) {
         const name = generatedSpriteName(path);
         if (name && !assets.get(name)?.image && !imageSources.has(name)) throw new SpecError(asset.line, 'Unknown generated image: ' + name + '.');
@@ -433,12 +436,20 @@ function parsePackTree(source, read, active, compiled) {
   const presets = new Map();
   const pools = new Map();
   const atlases = new Map();
+  const skins = new Map();
   const exports = new Set();
   for (const block of blocks.filter(({ type }) => type === 'pool')) {
     if (assets.has(block.name) || pools.has(block.name)) throw new SpecError(block.line, 'Duplicate pack name: ' + block.name + '.');
     pools.set(block.name, readPool(block, assets));
   }
   for (const block of blocks) {
+    if (block.type === 'ui') {
+      if (assets.has(block.name) || skins.has(block.name) || block.name.length > 64 ||
+        blocks.some((entry) => ['atlas', 'pool', 'sequence'].includes(entry.type) && entry.name === block.name))
+        throw new SpecError(block.line, 'Use a unique UI skin name up to 64 characters.');
+      skins.set(block.name, readUISkin(block, assets, namedBlocks, packSettings));
+      continue;
+    }
     if (block.type === 'atlas') {
       if (atlases.has(block.name) || assets.has(block.name) || block.name.length > 64) throw new SpecError(block.line, 'Use a unique atlas name up to 64 characters.');
       const first = block.body.findIndex(({ text }) => headerPattern.test(text.trim()));
@@ -469,7 +480,7 @@ function parsePackTree(source, read, active, compiled) {
     if (sequences.has(block.name) || assets.has(block.name) || pools.has(block.name)) throw new SpecError(block.line, 'Duplicate pack name: ' + block.name + '.');
     sequences.set(block.name, readSequence(block, assets, pools));
   }
-  return { kind: 'pack', version: 1, name, line: root.line, assets, sequences, inputs: shared.inputs, presets, pools, atlases, buses: shared.buses,
+  return { kind: 'pack', version: 1, name, line: root.line, assets, sequences, inputs: shared.inputs, presets, pools, atlases, skins, buses: shared.buses,
     exports: exports.size ? exports : new Set(assets.keys()), imageSources };
 }
 
@@ -608,7 +619,7 @@ export function renamePackAsset(source, before, after) {
   if (!/^[a-z][\w-]*$/i.test(after)) throw new RangeError('Use a valid asset name.');
   const { blocks } = readPackBlocks(source);
   const target = blocks.find(({ type, name }) => assetTypes.has(type) && name === before);
-  if (!target || blocks.some(({ type, name }) => [...assetTypes, 'pool', 'sequence'].includes(type) && name === after)) {
+  if (!target || blocks.some(({ type, name }) => [...assetTypes, 'pool', 'sequence', 'ui'].includes(type) && name === after)) {
     throw new RangeError('Use a unique name for an existing asset.');
   }
   if (imageAssetKinds.has(target.type) && after.length > 64) throw new RangeError('Image asset names can use up to 64 characters.');
@@ -618,6 +629,10 @@ export function renamePackAsset(source, before, after) {
   };
   renameLabel(target);
   for (const block of blocks) {
+    if (block.type === 'ui') for (const { number } of block.body) {
+      lines[number - 1] = lines[number - 1].replace(/^(\s*(?:normal|hover|pressed|disabled|focus|sprite|track|fill|motion|sound)\s*=\s*)("?)([a-z][\w-]*)\2(\s*(?:(?:\/\/|#).*)?)$/i,
+        (match, prefix, quote, name, tail) => name === before ? prefix + quote + after + quote + tail : match);
+    }
     if (block.type === 'atlas') for (const { number } of block.body) {
       lines[number - 1] = lines[number - 1].replace(/^(\s*sprite\s*=\s*)("?)([a-z][\w-]*)\2(?=\s|$)/i,
         (match, prefix, quote, name) => name === before ? prefix + quote + after + quote : match);

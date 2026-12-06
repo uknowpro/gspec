@@ -102,13 +102,13 @@ const builtInComponents = [
   ['part_lightning_arc', '전격과 저음 울림', 'sound impact lightning 효과음'],
 ];
 const sampleGroups = {
-  pack: ['멀티 자산', ['ember_breath_kit', 'thunder_kit', 'palette_foundry', 'prism_reef', 'furnace_seal', 'relay_tokens', 'survey_fixtures', 'particle_pressure']],
+  pack: ['멀티 자산', ['ember_breath_kit', 'thunder_kit', 'palette_foundry', 'prism_reef', 'furnace_seal', 'relay_tokens', 'relay_console', 'survey_fixtures', 'particle_pressure']],
   impact: ['충돌', ['surface_response', 'ground_impact', 'projectile_lab', 'material_lab', 'counter_step', 'mine_resonance', 'load_test']],
   projectile: ['투사체', ['prism_repeater', 'flight_corridor', 'flight_response_lab', 'guided_fireball', 'guided_fire_arrow', 'projectile_lab', 'range_patterns', 'shooter_ricochet']],
   breath: ['브레스', ['flame_breath_spell', 'refracted_breath', 'ember_breath_kit', 'fieldcraft_lab']],
   area: ['광역', ['aurora_bastion', 'faultline_watch', 'fieldcraft_lab', 'frost_spell', 'flame_breath_spell', 'storm_patterns', 'pressure_front', 'thunder_domain', 'violet_rift', 'arc_circuit', 'crowd_pulse', 'mine_resonance']],
   environment: ['환경', ['stormglass_weather', 'beacon_director', 'dusk_rainline', 'snowfall_environment', 'after_the_rain', 'load_test', 'window_hours']],
-  interface: ['UI 피드백', ['soft_ui_sound', 'reward_reveal', 'puzzle_chain', 'screen_alert', 'board_feedback', 'window_hours']],
+  interface: ['UI 피드백', ['relay_console', 'soft_ui_sound', 'reward_reveal', 'puzzle_chain', 'screen_alert', 'board_feedback', 'window_hours']],
   audio: ['효과음', ['harmonic_workbench', 'contact_studio', 'valve_gallery', 'reservoir_loop', 'relay_score', 'jingle_signals', 'soft_ui_sound', 'surface_audio_lab', 'mix_bridge_lab', 'element_sound_lab', 'projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
   motion: ['모션', ['survey_walk', 'survey_fixtures', 'field_operator', 'motion_trace_lab', 'motion_route_lab', 'platform_contacts', 'relay_intercept', 'signal_relay', 'inspection_cycle', 'recovery_drill', 'landing_profile', 'counter_step', 'range_patterns']],
 };
@@ -2411,12 +2411,13 @@ if (batchMode) window.gspecExportJob = async (job) => {
     if (!job?.file || !await projectFiles.openProjectFile(job.file)) throw new Error('Project file not found.');
     if (!valid) throw new Error(get('status-text').textContent);
     if (isPackDocument(source.value)) {
-      if ([Boolean(job.asset), Boolean(job.sequence), Boolean(job.atlas), job.bundle === true].filter(Boolean).length > 1) {
-        throw new RangeError('Select one pack asset, sequence, atlas, or bundle.');
+      if ([Boolean(job.asset), Boolean(job.sequence), Boolean(job.atlas), Boolean(job.skin), job.bundle === true].filter(Boolean).length > 1) {
+        throw new RangeError('Select one pack asset, sequence, atlas, UI skin, or bundle.');
       }
       const pack = parsePack(source.value, (path) => componentSources.get(path));
       const selection = job.asset ? { type: 'asset', name: job.asset }
-        : job.sequence ? { type: 'sequence', name: job.sequence } : job.atlas ? { type: 'atlas', name: job.atlas } : { type: 'bundle' };
+        : job.sequence ? { type: 'sequence', name: job.sequence } : job.atlas ? { type: 'atlas', name: job.atlas }
+          : job.skin ? { type: 'skin', name: job.skin } : { type: 'bundle' };
       return await savePackExport(pack, selection, {
         scene: { width: 360, height: 200, origin: { x: 84, y: 122 }, impact: { x: 192, y: 105 }, ...job.scene },
         event: job.event, signals: job.signals, inputs: job.inputs, preset: job.preset,

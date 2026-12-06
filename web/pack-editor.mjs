@@ -4,6 +4,7 @@ import { loadPackImages, packBrowserImages } from './generated-pack-images.mjs';
 import { formatInputValue } from '../runtime/parameters.mjs';
 import { buildSpriteAtlas } from './pack-atlas.mjs';
 import { activeCaptions } from '../runtime/director.mjs';
+import { skinResources, uiButtonStates } from '../runtime/ui-skin.mjs';
 
 const rate = 44100;
 
@@ -28,7 +29,9 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
 
   function paint(time = seek.valueAsNumber) {
     if (!preview) return;
-    paintPackPreview(canvas, preview, time, previewSprites, layer, { tile: get('tile').checked, channel: get('channel').value, matte: get('matte').value });
+    paintPackPreview(canvas, preview, time, previewSprites, layer, { tile: get('tile').checked, channel: get('channel').value, matte: get('matte').value,
+      ...(preview.skin && { uiWidget: get('ui-widget').value, uiState: get('ui-state').value, uiWidth: get('ui-width').valueAsNumber,
+        uiHeight: get('ui-height').valueAsNumber, uiScale: Number(get('ui-scale').value), uiProgress: get('ui-progress').valueAsNumber }) });
     const image = preview.image?.metadata;
     const progress = preview.duration ? Math.round(time) + ' / ' + preview.duration + ' ms' : '';
     get('time').value = [image && image.width + ' × ' + image.height + ' px', progress].filter(Boolean).join(' · ');
@@ -87,6 +90,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       ['스프라이트', 'asset', [...pack.assets.values()].filter(({ kind }) => kind === 'sprite')],
       ['마스크', 'asset', [...pack.assets.values()].filter(({ kind }) => kind === 'mask')],
       ['팔레트', 'asset', [...pack.assets.values()].filter(({ kind }) => kind === 'palette')],
+      ['게임 UI', 'skin', [...(pack.skins?.values() ?? [])]],
       ['아틀라스', 'atlas', [...pack.atlases.values()]],
       ['시퀀스', 'sequence', [...pack.sequences.values()]],
     ]) {
@@ -112,6 +116,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     get('measure').disabled = false;
     get('compare').hidden = true;
     get('tile-field').hidden = get('channel-field').hidden = get('matte-field').hidden = get('atlas-field').hidden = true;
+    get('ui-controls').hidden = true;
     get('tile').checked = false;
     get('channel').value = '';
     if (!name) {
@@ -120,7 +125,9 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     }
     status.value = '미리보기 준비 중';
     try {
-      const assets = type === 'sequence' ? [...pack.assets.values()] : type === 'asset' ? [pack.assets.get(name)] : [];
+      const skin = type === 'skin' && pack.skins.get(name);
+      const assets = type === 'sequence' ? [...pack.assets.values()] : type === 'asset' ? [pack.assets.get(name)]
+        : skin ? [...skinResources(skin).timed].map((asset) => pack.assets.get(asset)) : [];
       const paths = packMedia(assets);
       const results = await Promise.allSettled([
         ...[...paths.sprites].filter((path) => !generatedSpriteName(path) && !sprites.has(path)).map(async (path) => {
@@ -151,6 +158,12 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       seek.max = preview.duration;
       seek.value = 0;
       get('play').disabled = seek.disabled = !preview.duration;
+      if (preview.skin) {
+        get('ui-controls').hidden = false;
+        get('ui-widget').replaceChildren(...Object.values(skin.widgets).map(({ name }) => new Option(name)));
+        get('ui-state').replaceChildren(...uiButtonStates.map((name) => new Option(name)));
+        selectWidget();
+      }
       const image = preview.image?.metadata;
       get('tile-field').hidden = !(image?.repeatX || image?.repeatY);
       get('channel-field').hidden = !image?.channels;
@@ -191,6 +204,26 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     } catch (error) {
       if (current === generation) status.value = error.message;
     }
+  }
+
+  function selectWidget() {
+    if (!preview?.skin) return;
+    stop();
+    const widget = preview.skin.widgets[get('ui-widget').value];
+    if (!widget) return;
+    get('ui-state-field').hidden = widget.kind !== 'button';
+    get('ui-progress-field').hidden = widget.kind !== 'gauge';
+    get('ui-width-field').hidden = get('ui-height-field').hidden = widget.kind === 'icon';
+    get('ui-progress').value = widget.progress ?? 50;
+    get('ui-state').value = 'normal';
+    preview.uiMotion = preview.widgetAsset(widget.motion);
+    const sound = preview.widgetAsset(widget.sound);
+    preview.duration = Math.max(preview.uiMotion?.duration ?? 0, sound?.duration ?? 0);
+    preview.mix = sound?.mix;
+    seek.max = preview.duration;
+    seek.value = 0;
+    get('play').disabled = seek.disabled = !preview.duration;
+    paint();
   }
 
   function showComparison() {
@@ -288,6 +321,8 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
   get('channel').addEventListener('change', () => paint());
   get('matte').addEventListener('change', () => paint());
   get('atlas-page').addEventListener('change', selectAtlasPage);
+  get('ui-widget').addEventListener('change', selectWidget);
+  for (const key of ['ui-state', 'ui-width', 'ui-height', 'ui-scale', 'ui-progress']) get(key).addEventListener('input', () => paint());
   get('play').addEventListener('click', async () => {
     if (playing) { stop(); return; }
     if (!preview?.duration) return;
@@ -332,7 +367,8 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       if (pack !== document) imageSources = undefined;
       pack = document;
       element.hidden = false;
-      showChoices(nextSelection ?? (picker.value || (pack.sequences.size ? 'sequence:' + pack.sequences.keys().next().value : '')));
+      showChoices(nextSelection ?? (picker.value || (pack.skins?.size ? 'skin:' + pack.skins.keys().next().value
+        : pack.sequences.size ? 'sequence:' + pack.sequences.keys().next().value : '')));
       nextSelection = undefined;
       const previous = preset.value;
       preset.replaceChildren(new Option('기본', ''), ...[...pack.presets.keys()].map((name) => new Option(name, name)));

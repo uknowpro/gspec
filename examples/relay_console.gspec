@@ -1,0 +1,737 @@
+gspec 1
+pack relay_console {
+  input accent {
+    type = color
+    default = #74E4CD
+  }
+  input base {
+    type = color
+    default = #182F43
+  }
+  input warm {
+    type = color
+    default = #F2BF76
+  }
+  sprite action_rest {
+    width = 96
+    height = 42
+    border = "14,13,14,13"
+    layer shell {
+      shape = rect
+      x = 0
+      y = 0
+      width = 96
+      height = 42
+      radius = 11
+      fill = #478979
+    }
+    layer body {
+      shape = rect
+      x = 2
+      y = 2
+      width = 92
+      height = 38
+      radius = 10
+      fill = $base
+    }
+    layer key {
+      shape = rect
+      x = 13
+      y = 13
+      width = 10
+      height = 13
+      radius = 3
+      fill = $accent
+    }
+    layer inscription {
+      shape = rect
+      x = 30
+      y = 15
+      width = 52
+      height = 3
+      radius = 1
+      fill = $accent
+    }
+    layer subline {
+      shape = rect
+      x = 30
+      y = 21
+      width = 38
+      height = 2
+      radius = 1
+      fill = #478979
+    }
+  }
+  sprite action_hover {
+    width = 96
+    height = 42
+    border = "14,13,14,13"
+    layer shell {
+      shape = rect
+      x = 0
+      y = 0
+      width = 96
+      height = 42
+      radius = 11
+      fill = $accent
+    }
+    layer body {
+      shape = rect
+      x = 2
+      y = 2
+      width = 92
+      height = 38
+      radius = 10
+      fill = #27566A
+    }
+    layer key {
+      shape = rect
+      x = 13
+      y = 13
+      width = 10
+      height = 13
+      radius = 3
+      fill = $accent
+    }
+    layer inscription {
+      shape = rect
+      x = 30
+      y = 15
+      width = 52
+      height = 3
+      radius = 1
+      fill = $accent
+    }
+    layer subline {
+      shape = rect
+      x = 30
+      y = 21
+      width = 38
+      height = 2
+      radius = 1
+      fill = $accent
+    }
+  }
+  sprite action_pressed {
+    width = 96
+    height = 42
+    border = "14,13,14,13"
+    layer shell {
+      shape = rect
+      x = 0
+      y = 0
+      width = 96
+      height = 42
+      radius = 11
+      fill = #4C9A80
+    }
+    layer body {
+      shape = rect
+      x = 2
+      y = 2
+      width = 92
+      height = 38
+      radius = 10
+      fill = #102E39
+    }
+    layer key {
+      shape = rect
+      x = 13
+      y = 15
+      width = 10
+      height = 13
+      radius = 3
+      fill = $warm
+    }
+    layer inscription {
+      shape = rect
+      x = 30
+      y = 17
+      width = 52
+      height = 3
+      radius = 1
+      fill = $warm
+    }
+    layer subline {
+      shape = rect
+      x = 30
+      y = 23
+      width = 38
+      height = 2
+      radius = 1
+      fill = #4C9A80
+    }
+  }
+  sprite action_disabled {
+    width = 96
+    height = 42
+    border = "14,13,14,13"
+    layer shell {
+      shape = rect
+      x = 0
+      y = 0
+      width = 96
+      height = 42
+      radius = 11
+      fill = #566270
+    }
+    layer body {
+      shape = rect
+      x = 2
+      y = 2
+      width = 92
+      height = 38
+      radius = 10
+      fill = #283441
+    }
+    layer key {
+      shape = rect
+      x = 13
+      y = 13
+      width = 10
+      height = 13
+      radius = 3
+      fill = #72818B
+    }
+    layer inscription {
+      shape = rect
+      x = 30
+      y = 15
+      width = 52
+      height = 3
+      radius = 1
+      fill = #72818B
+    }
+    layer subline {
+      shape = rect
+      x = 30
+      y = 21
+      width = 38
+      height = 2
+      radius = 1
+      fill = #566270
+    }
+  }
+  sprite action_focused {
+    width = 96
+    height = 42
+    border = "14,13,14,13"
+    layer shell {
+      shape = rect
+      x = 0
+      y = 0
+      width = 96
+      height = 42
+      radius = 11
+      fill = $warm
+    }
+    layer body {
+      shape = rect
+      x = 2
+      y = 2
+      width = 92
+      height = 38
+      radius = 10
+      fill = #1C3D50
+    }
+    layer key {
+      shape = rect
+      x = 13
+      y = 13
+      width = 10
+      height = 13
+      radius = 3
+      fill = $accent
+    }
+    layer inscription {
+      shape = rect
+      x = 30
+      y = 15
+      width = 52
+      height = 3
+      radius = 1
+      fill = $accent
+    }
+    layer subline {
+      shape = rect
+      x = 30
+      y = 21
+      width = 38
+      height = 2
+      radius = 1
+      fill = $warm
+    }
+  }
+  sprite console_frame {
+    width = 80
+    height = 52
+    border = "14,14,14,14"
+    layer shell {
+      shape = rect
+      x = 0
+      y = 0
+      width = 80
+      height = 52
+      radius = 12
+      fill = $accent
+    }
+    layer glass {
+      shape = rect
+      x = 2
+      y = 2
+      width = 76
+      height = 48
+      radius = 10
+      fill = $base
+    }
+    layer top_rail {
+      shape = rect
+      x = 13
+      y = 7
+      width = 54
+      height = 2
+      radius = 1
+      fill = #42677F
+    }
+    layer bottom_rail {
+      shape = rect
+      x = 13
+      y = 43
+      width = 54
+      height = 2
+      radius = 1
+      fill = #3D586B
+    }
+    layer northwest {
+      shape = rect
+      x = 7
+      y = 7
+      width = 4
+      height = 4
+      radius = 1
+      fill = $warm
+    }
+    layer southeast {
+      shape = rect
+      x = 69
+      y = 41
+      width = 4
+      height = 4
+      radius = 1
+      fill = $warm
+    }
+  }
+  sprite bar_track {
+    width = 128
+    height = 24
+    border = "9,7,9,7"
+    layer rim {
+      shape = rect
+      x = 0
+      y = 0
+      width = 128
+      height = 24
+      radius = 7
+      fill = #446074
+    }
+    layer well {
+      shape = rect
+      x = 2
+      y = 2
+      width = 124
+      height = 20
+      radius = 5
+      fill = #132637
+    }
+  }
+  sprite health_fill {
+    width = 128
+    height = 24
+    layer base {
+      shape = rect
+      x = 2
+      y = 2
+      width = 124
+      height = 20
+      radius = 5
+      fill = #EC986F
+    }
+    layer light {
+      shape = rect
+      x = 5
+      y = 4
+      width = 118
+      height = 4
+      radius = 2
+      fill = $warm
+    }
+  }
+  sprite mana_fill {
+    width = 128
+    height = 24
+    layer base {
+      shape = rect
+      x = 2
+      y = 2
+      width = 124
+      height = 20
+      radius = 5
+      fill = #368D9B
+    }
+    layer light {
+      shape = rect
+      x = 5
+      y = 4
+      width = 118
+      height = 4
+      radius = 2
+      fill = $accent
+    }
+  }
+  sprite xp_fill {
+    width = 128
+    height = 24
+    layer base {
+      shape = rect
+      x = 2
+      y = 2
+      width = 124
+      height = 20
+      radius = 5
+      fill = #637BB5
+    }
+    layer light {
+      shape = rect
+      x = 5
+      y = 4
+      width = 118
+      height = 4
+      radius = 2
+      fill = #C7DCF2
+    }
+  }
+  sprite ring_track {
+    width = 68
+    height = 68
+    layer outer {
+      shape = ellipse
+      x = 1
+      y = 1
+      width = 66
+      height = 66
+      fill = #426A7C
+    }
+    layer inner {
+      shape = ellipse
+      x = 6
+      y = 6
+      width = 56
+      height = 56
+      fill = $base
+    }
+    layer core {
+      shape = ellipse
+      x = 19
+      y = 19
+      width = 30
+      height = 30
+      fill = #2D4C62
+    }
+    layer pip {
+      shape = ellipse
+      x = 26
+      y = 26
+      width = 16
+      height = 16
+      fill = $accent
+    }
+  }
+  mask ring_band {
+    width = 68
+    height = 68
+    layer outer {
+      shape = ellipse
+      width = 68
+      height = 68
+    }
+    layer core {
+      shape = ellipse
+      x = 8
+      y = 8
+      width = 52
+      height = 52
+      operation = subtract
+    }
+  }
+  sprite ring_fill {
+    width = 68
+    height = 68
+    layer core {
+      shape = ellipse
+      mask = ring_band
+      x = 0
+      y = 0
+      width = 68
+      height = 68
+      fill = $accent
+    }
+    layer focus {
+      shape = ellipse
+      mask = ring_band
+      x = 12
+      y = 2
+      width = 43
+      height = 34
+      fill = $warm
+    }
+  }
+  sprite inventory_cell {
+    width = 48
+    height = 48
+    layer edge {
+      shape = rect
+      x = 0
+      y = 0
+      width = 48
+      height = 48
+      radius = 9
+      fill = $accent
+    }
+    layer face {
+      shape = rect
+      x = 2
+      y = 2
+      width = 44
+      height = 44
+      radius = 8
+      fill = $base
+    }
+    layer highlight {
+      shape = rect
+      x = 8
+      y = 8
+      width = 32
+      height = 3
+      radius = 1
+      fill = #42677F
+    }
+    layer gem {
+      shape = rect
+      x = 16
+      y = 14
+      width = 17
+      height = 20
+      radius = 4
+      fill = $accent
+    }
+    layer core {
+      shape = rect
+      x = 20
+      y = 18
+      width = 9
+      height = 12
+      radius = 2
+      fill = #31596F
+    }
+  }
+  sprite map_pin {
+    width = 48
+    height = 48
+    layer halo {
+      shape = ellipse
+      x = 4
+      y = 3
+      width = 40
+      height = 38
+      fill = $base
+    }
+    layer edge {
+      shape = ellipse
+      x = 8
+      y = 7
+      width = 32
+      height = 30
+      fill = $accent
+    }
+    layer center {
+      shape = ellipse
+      x = 15
+      y = 14
+      width = 18
+      height = 16
+      fill = $base
+    }
+    layer tail {
+      shape = rect
+      x = 22
+      y = 30
+      width = 4
+      height = 13
+      radius = 2
+      fill = $accent
+    }
+    layer light {
+      shape = ellipse
+      x = 20
+      y = 17
+      width = 8
+      height = 8
+      fill = $warm
+    }
+  }
+  sprite status_badge {
+    width = 48
+    height = 48
+    layer edge {
+      shape = ellipse
+      x = 3
+      y = 3
+      width = 42
+      height = 42
+      fill = $warm
+    }
+    layer core {
+      shape = ellipse
+      x = 6
+      y = 6
+      width = 36
+      height = 36
+      fill = $base
+    }
+    layer line {
+      shape = rect
+      x = 22
+      y = 9
+      width = 5
+      height = 19
+      radius = 2
+      fill = $warm
+    }
+    layer dot {
+      shape = rect
+      x = 22
+      y = 31
+      width = 5
+      height = 6
+      radius = 2
+      fill = $warm
+    }
+  }
+  sprite loading_glyph {
+    width = 48
+    height = 48
+    layer track {
+      shape = ellipse
+      x = 5
+      y = 5
+      width = 38
+      height = 38
+      fill = #3B6474
+    }
+    layer hole {
+      shape = ellipse
+      x = 9
+      y = 9
+      width = 30
+      height = 30
+      fill = $base
+    }
+    layer arm {
+      shape = rect
+      x = 21
+      y = 0
+      width = 6
+      height = 14
+      radius = 3
+      fill = $accent
+    }
+    layer pip {
+      shape = ellipse
+      x = 20
+      y = 20
+      width = 8
+      height = 8
+      fill = $warm
+    }
+  }
+  motion load_spin {
+    timeline length=1000ms loop=true
+    motion name=loader sprite=pack-sprites/loading_glyph.sprite.json size=51px
+    motionclip motion=loader clipPlayback=loop
+    cel frame=1 exposure=125ms repeat=8
+    pose motion=loader at=0ms angle=0deg
+    pose motion=loader at=250ms angle=90deg
+    pose motion=loader at=500ms angle=180deg
+    pose motion=loader at=750ms angle=270deg
+    pose motion=loader at=1000ms angle=360deg
+  }
+  sound confirm {
+    timeline length=430ms seed=683
+    cue name=tap at=0ms audio=bell pitch=574Hz lifetime=152ms gain=53% audioGroup=ui
+    cue name=lift at=82ms audio=bell pitch=842Hz lifetime=230ms gain=34% audioGroup=ui
+  }
+  sound warning {
+    timeline length=390ms seed=182
+    cue name=warning at=0ms audio=force attackSpan=35ms bodySpan=140ms tailSpan=215ms lifetime=225ms gain=58% audioGroup=ui
+    cue name=ring at=75ms audio=bell pitch=426Hz lifetime=250ms gain=39% audioGroup=ui
+  }
+  ui dashboard {
+    button activate {
+      normal = action_rest
+      hover = action_hover
+      pressed = action_pressed
+      disabled = action_disabled
+      focus = action_focused
+      sound = confirm
+    }
+    panel dialogue {
+      sprite = console_frame
+    }
+    gauge health {
+      track = bar_track
+      fill = health_fill
+      shape = linear
+      progress = 76%
+      steps = 25%,50%,75%,100%
+    }
+    gauge mana {
+      track = bar_track
+      fill = mana_fill
+      shape = linear
+      progress = 51%
+      steps = 25%,50%,75%,100%
+    }
+    gauge experience {
+      track = bar_track
+      fill = xp_fill
+      shape = linear
+      progress = 67%
+      steps = 25%,50%,75%,100%
+    }
+    gauge cooldown {
+      track = ring_track
+      fill = ring_fill
+      shape = ring
+      thickness = 8
+      progress = 64%
+      steps = 25%,50%,75%,100%
+    }
+    icon skill_slot {
+      sprite = inventory_cell
+    }
+    icon inventory {
+      sprite = inventory_cell
+    }
+    icon minimap {
+      sprite = map_pin
+    }
+    icon loader {
+      sprite = loading_glyph
+      motion = load_spin
+    }
+    icon warning {
+      sprite = status_badge
+      sound = warning
+    }
+  }
+}

@@ -191,6 +191,14 @@
             <label>팩 프리셋 <select data-pack-preset></select></label>
           </div>
           <canvas data-pack-canvas width="720" height="400" aria-label="팩 연출 미리보기"></canvas>
+          <div class="inspector-settings" data-pack-ui-controls hidden>
+            <label>UI 항목 <select data-pack-ui-widget></select></label>
+            <label data-pack-ui-state-field>상태 <select data-pack-ui-state></select></label>
+            <label data-pack-ui-width-field>너비 (px) <input data-pack-ui-width type="range" min="32" max="650" value="212"></label>
+            <label data-pack-ui-height-field>높이 (px) <input data-pack-ui-height type="range" min="20" max="350" value="94"></label>
+            <label>화면 배율 <select data-pack-ui-scale><option value="1">1×</option><option value="2">2×</option><option value="3">3×</option></select></label>
+            <label data-pack-ui-progress-field>채움 <input data-pack-ui-progress type="range" min="0" max="100" value="50"></label>
+          </div>
           <output data-pack-caption class="scene-caption" hidden></output>
           <div class="pack-controls">
             <button class="button primary compact" data-pack-play type="button">재생</button>

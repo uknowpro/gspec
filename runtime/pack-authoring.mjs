@@ -1,5 +1,6 @@
 import { cueFields } from './spec.mjs';
 import { sourceRows } from './spec-structure.mjs';
+import { uiWidgetFields } from './ui-skin.mjs';
 
 const geometry = ['shape', 'x', 'y', 'width', 'height', 'radius', 'fill', 'texture', 'points'];
 const transform = ['offsetX', 'offsetY', 'rotate', 'opacity', 'blend', 'flipX', 'flipY', 'alignX', 'alignY', 'snap'];
@@ -58,10 +59,13 @@ export function packFieldHint(source, caret) {
   const type = stack.at(-1);
   if (type === 'layer' && stack.at(-2) === 'mask') return packFields.maskLayer.join(' · ');
   if (Object.hasOwn(packFields, type)) return packFields[type].join(' · ');
-  if (type === 'effect' || type === 'sound') return 'timeline · input · marker · cue · variant · preset';
+  if (type === 'effect' || type === 'sound') return 'timeline · input · marker · music · pattern · cue · variant · preset';
+  if (type === 'motion') return 'timeline · motion · motionclip · cel · clipmark · pose · root · joint';
+  if (type === 'ui') return 'button · panel · gauge · icon';
+  if (stack.at(-2) === 'ui' && Object.hasOwn(uiWidgetFields, type)) return uiWidgetFields[type].join(' · ');
   if (['cue', 'visual', 'audio'].includes(type)) return cueFields(type === 'cue' ? undefined : type)
     .filter(({ key }) => !stack.includes('sound') || !['sprite', 'visual'].includes(key))
     .map(({ key, unit }) => unit ? `${key} (${unit})` : key).join(' · ');
-  if (type === 'pack') return 'asset · effect · sound · texture · sprite · mask · palette · atlas · input · pool · sequence · preset · export';
+  if (type === 'pack') return 'asset · effect · motion · sound · texture · sprite · mask · palette · atlas · ui · input · pool · sequence · preset · export';
   return '';
 }

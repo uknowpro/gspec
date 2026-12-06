@@ -5,8 +5,17 @@ import { resolvePackAsset } from '../runtime/pack.mjs';
 import { planRuntime, runtimeMarkers, serializeRuntime } from '../runtime/runtime.mjs';
 import { drawCueEffects } from '../runtime/visuals.mjs';
 import { motionSpriteDefinitions } from '../runtime/actor-rig.mjs';
+import { paintUISkin } from './ui-skin-preview.mjs';
 
 export function buildPackPreview(pack, selection, settings, { scene, sprites, audio, masks, preparePayload, images }) {
+  if (selection.type === 'skin') {
+    const skin = pack.skins.get(selection.name);
+    if (!skin) throw new RangeError('Unknown UI skin.');
+    const resources = { scene, sprites, audio, masks, preparePayload, images };
+    return { skin, images, markers: [], duration: 0, widgetAsset(name) {
+      return name ? buildPackPreview(pack, { type: 'asset', name }, settings, resources) : undefined;
+    } };
+  }
   const makePayload = preparePayload ?? (({ effect, kind }) => {
     return serializeRuntime(effect, { scene, spriteClips: Object.fromEntries([...sprites].map(([name, item]) => [name, item.clip])),
       spriteMasks: masks(effect, sprites), channels: kind === 'sound' ? 'audio' : 'both' });
@@ -34,6 +43,18 @@ export function buildPackPreview(pack, selection, settings, { scene, sprites, au
 }
 
 export function paintPackPreview(canvas, preview, time, sprites, layer, view = {}) {
+  if (preview.skin) {
+    const widget = preview.skin.widgets[view.uiWidget] ?? Object.values(preview.skin.widgets)[0];
+    paintUISkin(canvas, widget, preview.images, layer, view);
+    if (preview.uiMotion?.plan && time > 0 && time < preview.uiMotion.duration) {
+      layer.width = canvas.width;
+      layer.height = canvas.height;
+      drawCueEffects(layer, preview.uiMotion.plan, time, { transparent: true, sprites });
+      const size = Math.min(canvas.height, canvas.width) * 0.60;
+      canvas.getContext('2d').drawImage(layer, (canvas.width - size) / 2, (canvas.height - size) / 2, size, size);
+    }
+    return;
+  }
   if (preview.image) {
     const context = canvas.getContext('2d');
     const { canvas: imageCanvas, pixels, metadata } = preview.frame?.(time) ?? preview.image;
