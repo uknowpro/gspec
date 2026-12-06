@@ -84,6 +84,10 @@ const ranges = {
   echoBreakDistance: [1, 4096, 'px'],
   smearWindow: [1, 250, 'ms'],
   smearStretch: [100, 400, '%'],
+  stride: [1, 4096, 'px'],
+  blendTime: [0, 2000, 'ms'],
+  enterAt: [0, 120000, 'ms'],
+  occurrence: [1, 64, ''],
   floor: [0, 4096, 'px'],
   bounce: [0, 95, '%'],
   friction: [0, 100, '%'],
@@ -134,7 +138,7 @@ const audioFields = ['audio', 'audioGroup', 'gain', 'gainJitter', 'pitch', 'pitc
   'mute', 'duck', 'duckGroups', 'cooldown', 'audioDistance', 'farGain', 'farCutoff', 'farSample'];
 const sharedFields = ['at', 'offset', 'every', 'count', 'target', 'anchor', 'spread', 'areaWidth', 'areaHeight', 'outline', 'lifetime', 'when', 'material', 'contact', 'minImpact', 'minStress', 'flightOnly', 'flightContact',
   'density', 'emission', 'burstSize',
-  'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority', 'throughWalls', 'throughLevels', 'tileMaterial', 'speaker', 'onState', 'stopWithState', 'follow'];
+  'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority', 'throughWalls', 'throughLevels', 'tileMaterial', 'speaker', 'onState', 'onPhase', 'stopWithState', 'follow'];
 const cueSettings = [...sharedFields, ...visualFields, ...audioFields];
 export const materials = ['stone', 'metal', 'wood', 'dirt', 'water', 'glass'];
 
@@ -151,26 +155,29 @@ const parameters = {
   variant: ['name', 'cue', ...cueSettings],
   preset: ['name', 'variant', 'inputs'],
   key: ['cue', 'property', 'at', 'value', 'ease'],
-  impact: ['at', 'hold', 'shake', 'sync', 'onState', 'motion'],
+  impact: ['at', 'hold', 'shake', 'sync', 'onState', 'onPhase', 'motion'],
   marker: ['name', 'at'],
-  motion: ['name', 'target', 'anchor', 'sprite', 'size', 'color', 'layer', 'playback', 'flip'],
+  motion: ['name', 'target', 'anchor', 'sprite', 'size', 'color', 'layer', 'playback', 'flip', 'stride'],
   pose: ['motion', 'at', 'sync', 'offset', 'x', 'y', 'angle', 'scale', 'frame', 'ease'],
+  root: ['motion', 'at', 'sync', 'offset', 'x', 'y', 'ease'],
+  phase: ['name', 'motion', 'at', 'length'],
+  motionmark: ['name', 'motion', 'motionEvent', 'occurrence'],
   flight: ['motion', 'launch', 'land', 'flightSpeed', 'flightRange', 'flightPath', 'arcHeight', 'curveOffset', 'orient',
     'control1x', 'control1y', 'control2x', 'control2y', 'branches', 'splitBy', 'splitDistance', 'splitTime', 'branchAngle'],
-  joint: ['name', 'motion', 'x', 'y', 'anchor'],
-  zone: ['name', 'motion', 'x', 'y', 'radius', 'at', 'sync', 'lifetime', 'role', 'onState'],
+  joint: ['name', 'motion', 'x', 'y', 'anchor', 'mirrorAnchor'],
+  zone: ['name', 'motion', 'x', 'y', 'radius', 'at', 'sync', 'lifetime', 'role', 'onState', 'onPhase'],
   clock: ['channel', 'at', 'length', 'rate', 'ramp', 'pitchMode', 'variant'],
   bus: ['audioGroup', 'gain', 'mute'],
   machine: ['initial'],
   state: ['name', 'motion', 'lock'],
-  transition: ['fromState', 'toState', 'when', 'minSpeed', 'buffer', 'windows'],
+  transition: ['fromState', 'toState', 'when', 'minSpeed', 'buffer', 'windows', 'priority', 'blendTime', 'enterAt'],
   camera: ['at', 'sync', 'offset', 'x', 'y', 'scale', 'color', 'opacity', 'ease'],
   segment: ['cue', 'at', 'length', 'active'],
 };
 
-const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'priority', 'frame', 'layer', 'echoCount', 'impactSparks', 'burstSize', 'ribbonSamples']);
-const repeatable = new Set(['input', 'derive', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'segment']);
-const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'marker', 'flight']);
+const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'priority', 'frame', 'layer', 'echoCount', 'impactSparks', 'burstSize', 'ribbonSamples', 'occurrence']);
+const repeatable = new Set(['input', 'derive', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'root', 'phase', 'motionmark', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'segment']);
+const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'root', 'marker', 'flight']);
 const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playback', 'facing', 'flightPath', 'splitBy', 'emission', 'density',
   'echoMode', 'echoClock', 'echoFadeClock', 'echoHold', 'echoFade', 'echoSpace']);
 const colorFields = new Set(['color', 'endColor', 'tailColor', 'coreColor', 'echoTint']);
@@ -209,6 +216,7 @@ const enumValues = {
   echoHold: ['freeze', 'continue'],
   echoFade: ['linear', 'out', 'step'],
   echoSpace: ['world', 'screen'],
+  motionEvent: ['start', 'apex', 'stop', 'reverse'],
   density: ['even', 'center', 'edge'],
   emission: ['steady', 'single', 'pulse'],
   audio: ['none', 'impact', 'thunder', 'bell', 'rain', 'whoosh', 'sample', 'force', 'fire', 'frost', 'lightning'],
@@ -230,6 +238,8 @@ const optional = {
   impact: { hold: 0, shake: 0, sync: null, onState: null },
   motion: { target: 'origin', anchor: null, sprite: null, size: 28, color: '#82DED1', layer: 0, playback: 'inherit', flip: false },
   pose: { sync: null, offset: 0, x: 0, y: 0, angle: 0, scale: 100, frame: null, ease: 'linear' },
+  root: { sync: null, offset: 0, x: 0, y: 0, ease: 'linear' },
+  motionmark: { occurrence: 1 },
   flight: { flightRange: 360, flightPath: 'straight', arcHeight: 54, curveOffset: 48, orient: true,
     splitBy: 'distance', splitDistance: 85, splitTime: 300, branchAngle: 24 },
   joint: { x: 0, y: 0, anchor: null },
@@ -306,21 +316,24 @@ export function resolveMotionFields(effect, lookup, overrides) {
     ...resolveFields(marker, lookup), ...(overrides?.has(marker.name) && { at: overrides.get(marker.name) }),
   }));
   const markerTimes = new Map(markers.map(({ name, at }) => [name, at]));
-  const timesByMotion = new Map();
-  const poses = (effect.poses ?? []).map((entry) => {
-    const pose = resolveFields(entry, lookup);
-    const at = pose.sync ? markerTimes.get(pose.sync.slice(1)) + pose.offset : pose.at;
-    if (!(at >= 0 && at <= length)) throw new SpecError(pose.line ?? 1, '포즈가 타임라인 범위를 벗어났습니다.');
-    const times = timesByMotion.get(pose.motion) ?? new Set();
-    if (times.has(at)) throw new SpecError(pose.line ?? 1, '같은 시점에 포즈가 이미 있습니다: ' + at + 'ms');
-    times.add(at);
-    timesByMotion.set(pose.motion, times);
-    return pose;
-  });
+  function resolveTrack(rows) {
+    const timesByMotion = new Map();
+    return (rows ?? []).map((entry) => {
+      const pose = resolveFields(entry, lookup);
+      const at = pose.sync ? markerTimes.get(pose.sync.slice(1)) + pose.offset : pose.at;
+      if (!(at >= 0 && at <= length)) throw new SpecError(pose.line ?? 1, '포즈가 타임라인 범위를 벗어났습니다.');
+      const times = timesByMotion.get(pose.motion) ?? new Set();
+      if (times.has(at)) throw new SpecError(pose.line ?? 1, '같은 시점에 포즈가 이미 있습니다: ' + at + 'ms');
+      times.add(at);
+      timesByMotion.set(pose.motion, times);
+      return pose;
+    });
+  }
   for (const marker of markers) {
     if (marker.at >= length) throw new SpecError(marker.line ?? 1, '마커는 타임라인 종료보다 앞서야 합니다.');
   }
-  return { markerTimes, poses, motions: (effect.motions ?? []).map((item) => resolveFields(item, lookup)) };
+  return { markerTimes, poses: resolveTrack(effect.poses), roots: resolveTrack(effect.roots),
+    motions: (effect.motions ?? []).map((item) => resolveFields(item, lookup)) };
 }
 
 export function variantCues(effect, name) {
@@ -414,7 +427,7 @@ function parseValue(key, value, line, column, allowReference = false) {
     catch (error) { throw invalid(error.message); }
     return value;
   }
-  if (['name', 'variant', 'cue', 'when', 'anchor', 'speaker', 'motion', 'initial', 'fromState', 'toState', 'onState'].includes(key)) {
+  if (['name', 'variant', 'cue', 'when', 'anchor', 'mirrorAnchor', 'speaker', 'motion', 'initial', 'fromState', 'toState', 'onState', 'onPhase'].includes(key)) {
     if (/^[a-z][\w-]*$/i.test(value)) return value;
     throw invalid('name에는 영문으로 시작하는 식별자를 입력하세요.');
   }
@@ -496,6 +509,9 @@ export function parseSpec(source) {
   const markers = new Map();
   const motions = new Map();
   const poses = [];
+  const roots = [];
+  const phases = new Map();
+  const motionMarks = new Map();
   const joints = new Map();
   const zones = new Map();
   const clocks = [];
@@ -522,7 +538,8 @@ export function parseSpec(source) {
     }
 
     const resolved = { ...optional[command], ...values };
-    const required = { cue: ['at'], variant: ['name', 'cue'], timeline: ['length'], pose: ['motion'], impact: ['at'], camera: [],
+    const required = { cue: ['at'], variant: ['name', 'cue'], timeline: ['length'], pose: ['motion'], root: ['motion'], impact: ['at'], camera: [],
+      motion: ['name'], joint: ['name', 'motion'], zone: ['name', 'motion'],
       clock: ['channel', 'at', 'length', 'rate'], transition: ['fromState', 'toState', 'when'],
       input: ['name', 'default'], derive: ['name', 'value'],
       flight: ['motion', 'launch', 'land', 'flightSpeed'] }[command] ?? expected;
@@ -564,21 +581,21 @@ export function parseSpec(source) {
     } else if (command === 'transition') {
       const { fromState: from, toState: to, ...settings } = resolved;
       transitions.push({ from, to, ...settings, line });
-    } else if (['marker', 'motion', 'joint', 'zone', 'state'].includes(command)) {
-      const definitions = { marker: markers, motion: motions, joint: joints, zone: zones, state: states }[command];
+    } else if (['marker', 'motion', 'joint', 'zone', 'state', 'phase', 'motionmark'].includes(command)) {
+      const definitions = { marker: markers, motion: motions, joint: joints, zone: zones, state: states, phase: phases, motionmark: motionMarks }[command];
       if (definitions.has(resolved.name)) throw new SpecError(line, `이미 정의된 ${command}입니다: ${resolved.name}`);
       definitions.set(resolved.name, { ...resolved, line });
-    } else if (command === 'pose' || command === 'camera') {
+    } else if (['pose', 'root', 'camera'].includes(command)) {
       if (Object.hasOwn(resolved, 'at') === Boolean(resolved.sync)) throw new SpecError(line, `${command}에는 at 또는 sync 중 하나가 필요합니다.`);
       if (resolved.sync && !resolved.sync.startsWith('@')) throw new SpecError(line, `${command}의 sync에는 @marker를 입력하세요.`);
       if (!resolved.sync && resolved.offset) throw new SpecError(line, 'offset은 sync와 함께 사용하세요.');
-      (command === 'pose' ? poses : camera).push({ ...resolved, line });
+      ({ pose: poses, root: roots, camera })[command].push({ ...resolved, line });
     } else {
       effect[command] = resolved;
     }
   }
 
-  if (cues.length || effect.timeline || keys.length || impacts.length || variants.length || presets.size || markers.size || motions.size || poses.length || joints.size || zones.size || clocks.length || buses.size || effect.machine || states.size || transitions.length || camera.length || segments.length || effect.flight) {
+  if (cues.length || effect.timeline || keys.length || impacts.length || variants.length || presets.size || markers.size || motions.size || poses.length || roots.length || phases.size || motionMarks.size || joints.size || zones.size || clocks.length || buses.size || effect.machine || states.size || transitions.length || camera.length || segments.length || effect.flight) {
     if (!effect.timeline || !(cues.length || motions.size)) throw new SpecError(footer.number, 'timeline과 하나 이상의 cue 또는 motion이 필요합니다.');
     if ((effect.timeline.lodFar ?? 0) > 0 && (effect.timeline.lodNear ?? 0) >= effect.timeline.lodFar) {
       throw new SpecError(commands.find(({ name }) => name === 'timeline').line, 'lodNear는 lodFar보다 가까워야 합니다.');
@@ -594,8 +611,9 @@ export function parseSpec(source) {
     catch (error) { throw new SpecError(effect.derived?.[0]?.line ?? header.number, error.message); }
     function validateScope(item) {
       if (item.onState && !states.has(item.onState)) throw new SpecError(item.line, `레이어에 사용할 상태를 찾을 수 없습니다: ${item.onState}`);
-      if (item.onState && item.sync?.startsWith('@')) throw new SpecError(item.line, '상태 기준에서는 전역 마커를 사용할 수 없습니다.');
-      if (item.stopWithState && !item.onState) throw new SpecError(item.line, 'stopWithState에는 onState가 필요합니다.');
+      if (item.onPhase && !phases.has(item.onPhase)) throw new SpecError(item.line, `레이어에 사용할 모션 구간을 찾을 수 없습니다: ${item.onPhase}`);
+      if ((item.onState || item.onPhase) && item.sync?.startsWith('@')) throw new SpecError(item.line, '상태나 모션 구간 기준에서는 전역 마커를 사용할 수 없습니다.');
+      if (item.stopWithState && !item.onState && !item.onPhase) throw new SpecError(item.line, 'stopWithState에는 onState 또는 onPhase가 필요합니다.');
     }
     function validateCue(cue) {
       validateScope(cue);
@@ -666,7 +684,7 @@ export function parseSpec(source) {
     }
     function validateSync(item, getSource) {
       if (item.sync?.startsWith('@')) {
-        if (!markers.has(item.sync.slice(1))) throw new SpecError(item.line, `마커를 찾을 수 없습니다: ${item.sync}`);
+        if (!markers.has(item.sync.slice(1)) && !motionMarks.has(item.sync.slice(1))) throw new SpecError(item.line, `마커를 찾을 수 없습니다: ${item.sync}`);
         return;
       }
       const sourceName = item.sync?.split('.')[0];
@@ -675,7 +693,9 @@ export function parseSpec(source) {
       if (!source || sourceName === item.name) {
         throw new SpecError(item.line, `동기화에 사용할 레이어를 찾을 수 없습니다: ${sourceName}`);
       }
-      if ((item.onState ?? null) !== (source.onState ?? null)) throw new SpecError(item.line, '스프라이트 마커와 참조 레이어는 같은 상태에 있어야 합니다.');
+      if ((item.onState ?? null) !== (source.onState ?? null) || item.onPhase !== source.onPhase) {
+        throw new SpecError(item.line, '스프라이트 마커와 참조 레이어는 같은 상태와 구간에 있어야 합니다.');
+      }
     }
     for (const impact of impacts) validateScope(impact);
     for (const item of [...cues, ...impacts]) validateSync(item, (name) => namedCues.get(name));
@@ -720,10 +740,23 @@ export function parseSpec(source) {
       if (pose.sync && !markers.has(pose.sync.slice(1))) throw new SpecError(pose.line, '마커를 찾을 수 없습니다: ' + pose.sync);
       posed.add(pose.motion);
     }
+    for (const root of roots) {
+      if (!motions.has(root.motion) || flying.has(root.motion)) throw new SpecError(root.line, 'root에는 직접 작성한 모션이 필요합니다.');
+      if (root.sync && !markers.has(root.sync.slice(1))) throw new SpecError(root.line, 'root의 마커를 찾을 수 없습니다: ' + root.sync);
+    }
+    for (const phase of phases.values()) {
+      if (!motions.has(phase.motion) || phase.at + phase.length > effect.timeline.length) {
+        throw new SpecError(phase.line, 'phase에는 등록된 모션과 타임라인 안의 구간을 입력하세요.');
+      }
+    }
+    for (const mark of motionMarks.values()) {
+      if (!motions.has(mark.motion) || markers.has(mark.name)) throw new SpecError(mark.line, 'motionmark에는 등록된 모션과 고유한 마커 이름이 필요합니다.');
+    }
     for (const motion of motions.values()) {
       if (!['origin', 'impact', 'attached', 'screen'].includes(motion.target)) throw new SpecError(motion.line, '지원하지 않는 모션 기준점입니다.');
       if (motion.target === 'attached' && !motion.anchor) throw new SpecError(motion.line, 'target=attached에는 anchor가 필요합니다.');
       if (!posed.has(motion.name) && !flying.has(motion.name)) throw new SpecError(motion.line, '모션에는 pose 또는 flight가 필요합니다.');
+      if (motion.stride != null && !motion.sprite) throw new SpecError(motion.line, 'stride에는 스프라이트 모션이 필요합니다.');
     }
     for (const item of [...joints.values(), ...zones.values()]) {
       if (!motions.has(item.motion)) throw new SpecError(item.line, `모션을 찾을 수 없습니다: ${item.motion}`);
@@ -733,6 +766,9 @@ export function parseSpec(source) {
       effect.motions = [...motions.values()];
       effect.poses = poses;
     }
+    if (roots.length) effect.roots = roots;
+    if (phases.size) effect.phases = [...phases.values()];
+    if (motionMarks.size) effect.motionMarks = [...motionMarks.values()];
     const { markerTimes } = resolveMotionFields(effect, defaults);
     for (const preset of presets.values()) {
       try { resolveMotionFields(effect, resolveParameters(effect, preset.inputs)); }
@@ -800,13 +836,14 @@ export function parseSpec(source) {
       }
       const choices = new Set();
       for (const transition of transitions) {
-        const id = `${transition.from}:${transition.when}`;
+        const id = `${transition.from}:${transition.when}:${transition.priority ?? 0}:${transition.minSpeed}`;
         if (!states.has(transition.from) || !states.has(transition.to) || choices.has(id)) {
-          throw new SpecError(transition.line, '전이 상태가 정의되어 있어야 하며 상태별 이벤트는 한 번만 설정하세요.');
+          throw new SpecError(transition.line, '전이 상태를 정의하고 같은 이벤트의 우선순위 또는 최소 속도를 다르게 설정하세요.');
         }
         if (transition.windows?.at(-1).end <= states.get(transition.from).lock) {
           throw new SpecError(transition.line, 'windows에 상태 lock 이후의 구간이 필요합니다.');
         }
+        if ((transition.enterAt ?? 0) >= effect.timeline.length) throw new SpecError(transition.line, 'enterAt이 타임라인을 벗어났습니다.');
         choices.add(id);
       }
       effect.states = [...states.values()];

@@ -5,6 +5,7 @@ import { indexTerrainTiles, propagationPoints } from './terrain-wave.mjs';
 import { easings, motionPoint, planMotions } from './motion.mjs';
 import { clockElapsed, planClocks, wallDuration } from './clocks.mjs';
 import { activeMotionTime, planMotionStates, plannedTransitionWindows } from './motion-state.mjs';
+import { addMotionMarkers, defineMotionBlends, planMotionPhases } from './motion-details.mjs';
 import { planCamera } from './camera.mjs';
 import { sampleOutline, triangulateOutline } from './area.mjs';
 import { particleStates } from './particles.mjs';
@@ -141,10 +142,10 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   }
   const motionFields = resolveMotionFields(effect, lookup, flight && new Map([[flight.landingName, flight.end]]));
   const { markerTimes } = motionFields;
-  const cameraTrack = planCamera(effect.cameraKeys, markerTimes);
   const clocks = planClocks(effect.clocks?.filter((clock) => !clock.variant || clock.variant === (variant ?? 'base')));
   const motions = planMotions(motionFields, context, markerTimes, clocks.motion, spriteClips, flight);
-  const states = planMotionStates(effect.machine, effect.states, effect.transitions, context.motionSignals, length);
+  const decisions = [];
+  const states = planMotionStates(effect.machine, effect.states, effect.transitions, context.motionSignals, length, decisions);
   const transitionWindows = plannedTransitionWindows(states, effect.states, effect.transitions);
   const byState = new Map();
   for (const span of states) {
@@ -152,8 +153,6 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     byState.get(span.state).push(span);
   }
   const fullTimeline = [{ start: 0, end: length }];
-  const spansFor = ({ onState, flightOnly }) => onState ? byState.get(onState) ?? []
-    : flightOnly && flight ? [{ start: flight.launch, end: flight.end }] : fullTimeline;
   if (states.length) {
     const usedInMachine = new Set(effect.states.map(({ motion }) => motion));
     for (const motion of motions) if (usedInMachine.has(motion.name)) {
@@ -161,15 +160,26 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     }
   }
   const motionByName = new Map(motions.map((motion) => [motion.name, motion]));
+  defineMotionBlends(states, motionByName);
+  addMotionMarkers(markerTimes, effect.motionMarks, motionByName, length);
+  const cameraTrack = planCamera(effect.cameraKeys, markerTimes);
+  const phases = planMotionPhases(effect.phases, motionByName, length);
+  const spansFor = ({ onState, onPhase, flightOnly }) => {
+    if (onPhase) return phases.filter(({ name, state }) => name === onPhase && (!onState || state === onState));
+    if (onState) return byState.get(onState) ?? [];
+    return flightOnly && flight ? [{ start: flight.launch, end: flight.end }] : fullTimeline;
+  };
   const joints = new Map((effect.joints ?? []).map((joint) => [joint.name, joint]));
   const markerSources = new Map(definitions.filter((cue) => cue.visual === 'sprite' && visibleToScene(cue) && cue.count > 0)
     .map((cue) => [cue.name, cue]));
+  const derivedMarkers = new Set(effect.motionMarks?.map(({ name }) => name));
   const cueStart = (cue, { start: base, end }) => {
     const fallback = base + cue.at;
     if (!cue.sync) return fallback;
     if (cue.sync.startsWith('@')) {
-      const marker = markerTimes.get(cue.sync.slice(1));
-      return marker === undefined ? fallback : marker + (cue.offset ?? 0);
+      const name = cue.sync.slice(1);
+      const marker = markerTimes.get(name);
+      return marker === undefined ? derivedMarkers.has(name) ? Infinity : fallback : marker + (cue.offset ?? 0);
     }
     const [name, marker] = cue.sync.split('.');
     const source = markerSources.get(name);
@@ -180,7 +190,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     const limit = Math.max(0, end - start);
     if (clocks.visual && clockElapsed(clocks.visual, start, end) <= time) return fallback;
     const elapsed = clocks.visual ? wallDuration(clocks.visual, start, time, limit) : time;
-    if ((cue.onState && start + elapsed >= end) || !segmentActive({ segments: segmentsByCue.get(source.name) }, elapsed)) return fallback;
+    if (((cue.onState || cue.onPhase) && start + elapsed >= end) || !segmentActive({ segments: segmentsByCue.get(source.name) }, elapsed)) return fallback;
     const scheduled = start + elapsed + (cue.offset ?? 0);
     return clocks.visual ? Math.round(scheduled * 1e6) / 1e6 : scheduled;
   };
@@ -271,7 +281,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
           gain: cue.gain / 100, pitch: cue.pitch, sample, gainScale: gainScale * distanceGain, pitchOffset,
           ...(cue.farCutoff != null && { cutoff: cutoff + distanceMix * (cue.farCutoff - cutoff) }),
           opacity: cue.opacity / 100, lifetime, activeFor: lifetime, seed,
-          ...(cue.onState && { stateStart: span.start }),
+          ...((cue.onState || cue.onPhase) && { stateStart: span.start }),
           ...((cue.stopWithState || cue.flightOnly) && { stateEnd: span.end }),
         };
         if (segmentsByCue.has(cue.name)) event.segments = segmentsByCue.get(cue.name);
@@ -306,10 +316,11 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     ...(flight && { flight: { launch: flight.launch, end: flight.end, landing: flight.landing, contacts: flight.contacts, branches: flight.branches } }),
     ...(effect.buses?.length && { buses: Object.fromEntries(effect.buses.map((bus) => [bus.audioGroup, bus])) }),
     ...(markerTimes.size && { markers: [...markerTimes].map(([name, timeMs]) => ({ name, timeMs })) }),
-    ...(states.length && { states }), ...(transitionWindows.length && { transitionWindows }), ...(motions.length && { motions, motionByName, joints,
+    ...(states.length && { states }), ...(transitionWindows.length && { transitionWindows }), ...(decisions.length && { transitionDecisions: decisions }),
+    ...(phases.length && { phases }), ...(motions.length && { motions, motionByName, joints,
       zones: (effect.zones ?? []).filter((zone) => motionByName.has(zone.motion)).flatMap((zone) => spansFor(zone).flatMap((span) => {
         const at = cueStart(zone, span);
-        return at < span.end ? [{ ...zone, at, lifetime: zone.onState ? Math.min(zone.lifetime, span.end - at) : zone.lifetime }] : [];
+        return at < span.end ? [{ ...zone, at, lifetime: zone.onState || zone.onPhase ? Math.min(zone.lifetime, span.end - at) : zone.lifetime }] : [];
       })) }) };
 }
 

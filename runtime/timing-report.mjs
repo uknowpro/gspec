@@ -21,6 +21,12 @@ export function timingReport(plan, { spriteClips = {}, audioAssets = new Map() }
   for (const { state, when, start, end } of plan.transitionWindows ?? []) {
     rows.push({ type: 'transition_window', name: `${state}.${when}`, start, end, x: '', y: '' });
   }
+  for (const { from, to, event, at, availableAt, reason } of plan.transitionDecisions ?? []) {
+    rows.push({ type: `transition_${reason}`, name: [from, event, to].filter(Boolean).join('.'), start: at, end: availableAt ?? at, x: '', y: '' });
+  }
+  for (const { name, motion, start, end } of plan.phases ?? []) {
+    rows.push({ type: 'motion_phase', name: `${motion}.${name}`, start, end, x: '', y: '' });
+  }
   for (const { sourceIndex, time, x, y } of plan.cameraTrack ?? []) {
     if (sourceIndex !== undefined) rows.push({ type: 'camera', name: String(sourceIndex + 1), start: time, end: time, x, y });
   }

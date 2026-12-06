@@ -1,6 +1,6 @@
 import { clockElapsed } from './clocks.mjs';
 import { activeMotionTime } from './motion-state.mjs';
-import { motionFrameAt, poseAt } from './motion.mjs';
+import { motionFrameAt, motionPoseAt } from './motion.mjs';
 import { impactAt, playheadTime, segmentActive } from './timeline.mjs';
 import { echoFields } from './spec.mjs';
 
@@ -48,7 +48,7 @@ function stateFor(plan, event, time) {
 function trace(plan, event, motion, step, state) {
   const current = timesAt(plan, motion, step);
   const previous = state.previous;
-  const pose = current.local === undefined ? undefined : poseAt(motion, current.local);
+  const pose = motionPoseAt(motion, current.visual, current.local);
   const gap = pose && previous?.pose ? Math.hypot(pose.x - previous.pose.x, pose.y - previous.pose.y) : 0;
   const mode = event.echoMode ?? 'time';
   const amount = mode === 'distance' ? event.echoDistance ?? 18 : event.echoGap ?? 32;

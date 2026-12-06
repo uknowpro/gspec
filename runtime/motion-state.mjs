@@ -8,37 +8,54 @@ function firstTransitionAt(transition, state, enteredAt, signalAt) {
   return Infinity;
 }
 
-export function planMotionStates(machine, states, transitions, signals, duration) {
+export function planMotionStates(machine, states, transitions, signals, duration, decisions = []) {
   if (!machine) return [];
   const byName = new Map(states.map((state) => [state.name, state]));
   const spans = [];
   let current = byName.get(machine.initial);
   let start = 0;
+  let entry;
   let buffered;
-  const switchTo = (next, at) => {
-    if (at > start) spans.push({ state: current.name, motion: current.motion, start, end: at });
-    current = byName.get(next);
+  const addSpan = (end) => spans.push({ state: current.name, motion: current.motion, start, end, ...entry });
+  const switchTo = (transition, at) => {
+    if (at > start) addSpan(at);
+    entry = { ...(transition.enterAt > 0 && { enterAt: transition.enterAt }),
+      ...(transition.blendTime > 0 && { blendTime: transition.blendTime, fromMotion: current.motion }) };
+    current = byName.get(transition.to);
     start = at;
   };
   for (const signal of [...(signals ?? [])].sort((a, b) => a.at - b.at)) {
     if (signal.at >= duration) break;
     if (buffered && buffered.at <= signal.at) {
-      switchTo(buffered.to, buffered.at);
+      switchTo(buffered.transition, buffered.at);
       buffered = undefined;
     }
-    const transition = transitions.find(({ from, when, minSpeed }) => from === current.name
-      && when === signal.event && (signal.speed ?? 0) >= minSpeed);
-    if (!transition) continue;
-    const availableAt = firstTransitionAt(transition, current, start, signal.at);
-    if (signal.at === availableAt) {
-      switchTo(transition.to, signal.at);
+    const from = current.name;
+    const matching = transitions.filter(({ from: state, when }) => state === from && when === signal.event);
+    const candidates = matching.filter(({ minSpeed }) => (signal.speed ?? 0) >= minSpeed)
+      .map((transition) => ({ transition, at: firstTransitionAt(transition, current, start, signal.at) }))
+      .sort((a, b) => (b.transition.priority ?? 0) - (a.transition.priority ?? 0) || b.transition.minSpeed - a.transition.minSpeed);
+    const accepted = candidates.find(({ transition, at }) => at <= signal.at + transition.buffer && at < duration);
+    if (!accepted) {
+      const reason = !matching.length ? 'event' : !candidates.length ? 'speed' : 'window';
+      decisions.push({ at: signal.at, event: signal.event, from, reason });
+      continue;
+    }
+    const { transition, at } = accepted;
+    if (at === signal.at) {
+      if (buffered) buffered.decision.reason = 'superseded';
+      decisions.push({ at, event: signal.event, from, to: transition.to, reason: 'accepted' });
+      switchTo(transition, at);
       buffered = undefined;
-    } else if (availableAt <= signal.at + transition.buffer && availableAt < duration) {
-      buffered = { to: transition.to, at: availableAt };
+    } else {
+      if (buffered) buffered.decision.reason = 'superseded';
+      const decision = { at: signal.at, availableAt: at, event: signal.event, from, to: transition.to, reason: 'buffered' };
+      decisions.push(decision);
+      buffered = { transition, at, decision };
     }
   }
-  if (buffered) switchTo(buffered.to, buffered.at);
-  spans.push({ state: current.name, motion: current.motion, start, end: duration });
+  if (buffered) switchTo(buffered.transition, buffered.at);
+  addSpan(duration);
   return spans;
 }
 
@@ -59,10 +76,11 @@ export function activeMotionTime(motion, time) {
   if (motion.intervals && !span) return undefined;
   const start = span?.start ?? 0;
   const hold = motion.holds?.find(({ at, end }) => at >= start && time >= at && time < end);
-  return (hold?.at ?? time) - start;
+  return (hold?.at ?? time) - start + (span?.enterAt ?? 0);
 }
 
 export function scheduledPoses(motion) {
   if (!motion.intervals) return motion.poses.map(({ time }) => time);
-  return motion.intervals.flatMap(({ start, end }) => motion.poses.map(({ time }) => start + time).filter((time) => time < end));
+  return motion.intervals.flatMap(({ start, end, enterAt = 0 }) => motion.poses.map(({ time }) => start + time - enterAt)
+    .filter((time) => time >= start && time < end));
 }

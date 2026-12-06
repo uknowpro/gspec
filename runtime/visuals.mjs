@@ -1,6 +1,6 @@
 import { impactAt, seededRandom, valueAt, visibilityAt } from './timeline.mjs';
 import { spriteFrameAt } from './sprites.mjs';
-import { motionContactsAt, motionPoint, motionZonesAt, poseAt } from './motion.mjs';
+import { motionContactsAt, motionFrameAt, motionPoint, motionPoseAt, motionZonesAt } from './motion.mjs';
 import { clockElapsed } from './clocks.mjs';
 import { activeMotionTime } from './motion-state.mjs';
 import { particleStates } from './particles.mjs';
@@ -299,12 +299,12 @@ function drawSprite(context, asset, event, frame, tint) {
 }
 
 function motionDrawable(motion, time, sprites) {
-  time = activeMotionTime(motion, time);
-  if (time === undefined) return undefined;
-  const pose = poseAt(motion, time);
+  const local = activeMotionTime(motion, time);
+  if (local === undefined) return undefined;
+  const pose = motionPoseAt(motion, time, local);
   const sprite = motion.sprite && sprites?.get(motion.sprite);
-  const age = sprite && Math.max(0, clockElapsed(motion.clock, motion.poses[0].time, time));
-  const frame = visibleCel(sprite, motion, age, pose.frame);
+  const age = sprite && Math.max(0, clockElapsed(motion.clock, motion.poses[0].time, local));
+  const frame = sprite && (motion.clip ? motionFrameAt(motion, local, pose) : visibleCel(sprite, motion, age, pose.frame));
   return { motion, pose, sprite, frame, layer: (motion.layer ?? 0) + (frame?.layer ?? 0) };
 }
 
@@ -347,10 +347,11 @@ function drawMotion(context, { motion, pose, sprite, frame }, anchors, { tint, s
 export function smearAt(motion, time, event) {
   if (!motion) return undefined;
   const now = activeMotionTime(motion, time);
-  const previous = activeMotionTime(motion, Math.max(0, time - (event.smearWindow ?? 25)));
+  const earlier = Math.max(0, time - (event.smearWindow ?? 25));
+  const previous = activeMotionTime(motion, earlier);
   if (now === undefined || previous === undefined || previous >= now) return undefined;
-  const start = poseAt(motion, previous);
-  const end = poseAt(motion, now);
+  const start = motionPoseAt(motion, earlier, previous);
+  const end = motionPoseAt(motion, time, now);
   const x = end.x - start.x;
   const y = end.y - start.y;
   const length = Math.hypot(x, y);

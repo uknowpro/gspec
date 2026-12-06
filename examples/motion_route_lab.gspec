@@ -1,0 +1,30 @@
+gspec 1
+effect motion_route_lab {
+  timeline length=1500ms seed=8819
+  motion name=carrier sprite=sprite-samples/ember-arrow.sprite.json size=35px stride=42px
+  pose motion=carrier at=0ms angle=0deg
+  pose motion=carrier at=185ms y=-8px angle=-8deg
+  pose motion=carrier at=450ms y=0px angle=-3deg
+  pose motion=carrier at=760ms angle=180deg
+  pose motion=carrier at=1070ms angle=180deg scale=86%
+  pose motion=carrier at=1200ms angle=180deg scale=100%
+  root motion=carrier at=0ms x=0px y=0px
+  root motion=carrier at=185ms x=39px y=-22px ease=in
+  root motion=carrier at=550ms x=170px y=0px ease=out
+  root motion=carrier at=760ms x=170px y=0px
+  root motion=carrier at=1070ms x=92px y=0px ease=out
+  root motion=carrier at=1200ms x=92px y=0px
+  phase name=approach motion=carrier at=0ms length=550ms
+  phase name=pivot motion=carrier at=550ms length=210ms
+  phase name=recovery motion=carrier at=760ms length=460ms
+  motionmark name=apex motion=carrier motionEvent=apex
+  motionmark name=reverse motion=carrier motionEvent=reverse
+  motionmark name=brake motion=carrier motionEvent=stop occurrence=2
+  joint name=tip motion=carrier x=10px y=0px
+  cue name=approach_echo at=32ms onPhase=approach stopWithState=true visual=afterimage motion=carrier echoMode=distance
+    echoDistance=16px echoTint=#8BBFFF echoFade=out opacity=63% lifetime=620ms
+  cue name=airlight at=0ms sync=@apex target=attached anchor=tip follow=false visual=glow color=#9FCFFF opacity=65% size=27px lifetime=270ms
+  cue name=reverse_glint at=0ms sync=@reverse target=attached anchor=tip follow=false visual=flash color=#FFF6BD size=22px lifetime=190ms
+  cue name=brake_wave at=0ms sync=@brake target=attached anchor=tip follow=false visual=ring color=#A9E9FF size=20px lifetime=320ms
+  cue name=departure at=10ms onPhase=recovery visual=smear motion=carrier smearStretch=160% opacity=42% lifetime=160ms
+}

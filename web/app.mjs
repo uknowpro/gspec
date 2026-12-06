@@ -72,7 +72,7 @@ const sampleGroups = {
   environment: ['환경', ['snowfall_environment', 'after_the_rain', 'load_test', 'window_hours']],
   interface: ['UI 피드백', ['reward_reveal', 'puzzle_chain', 'screen_alert', 'board_feedback', 'window_hours']],
   audio: ['효과음', ['element_sound_lab', 'projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
-  motion: ['모션', ['motion_trace_lab', 'platform_contacts', 'relay_intercept', 'signal_relay', 'inspection_cycle', 'recovery_drill', 'landing_profile', 'counter_step', 'range_patterns']],
+  motion: ['모션', ['motion_trace_lab', 'motion_route_lab', 'platform_contacts', 'relay_intercept', 'signal_relay', 'inspection_cycle', 'recovery_drill', 'landing_profile', 'counter_step', 'range_patterns']],
 };
 get('example-category').replaceChildren(new Option('전체', ''), ...Object.entries(sampleGroups).map(([key, [label]]) => new Option(label, key)));
 
@@ -1024,7 +1024,7 @@ function explicitColor() {
 const basicFields = ['at', 'target', 'offsetX', 'offsetY', 'visual', 'audio', 'size', 'color', 'gain'];
 const visualFields = ['visual', 'sprite', 'size', 'color', 'opacity', 'blend', 'count', 'lifetime'];
 const audioFields = ['audio', 'sample', 'gain', 'pitch', 'pan', 'audioGroup', 'mute'];
-const timingFields = ['at', 'lifetime', 'every', 'onState', 'stopWithState', 'sync', 'delay', 'attack', 'release', 'cooldown'];
+const timingFields = ['at', 'lifetime', 'every', 'onState', 'onPhase', 'stopWithState', 'sync', 'delay', 'attack', 'release', 'cooldown'];
 
 function showLayerList(cues) {
   const list = get('layer-list');
@@ -1093,7 +1093,8 @@ function showCueProperties() {
     : cue.visual === 'smear' ? [...visualFields, 'motion', 'smearWindow', 'smearStretch'] : visualFields;
   const common = { visual: visibleVisual, audio: visibleAudio, timing: timingFields }[group] ?? basic;
   const focused = document.activeElement?.dataset.field;
-  const scoped = effect.states?.length ? cueFields(group) : cueFields(group).filter(({ key }) => key !== 'onState' && key !== 'stopWithState');
+  const scoped = cueFields(group).filter(({ key }) => (key !== 'onState' || effect.states?.length) && (key !== 'onPhase' || effect.phases?.length) &&
+    (key !== 'stopWithState' || effect.states?.length || effect.phases?.length));
   const fields = new Map(scoped.map((field) => {
     const label = document.createElement('label');
     const control = document.createElement(field.choices ? 'select' : 'input');
@@ -1548,7 +1549,7 @@ get('attach-component').addEventListener('submit', async (event) => {
 function showMotionMarkers() {
   const selector = get('motion-marker-name');
   const selected = selector.value;
-  const markers = valid ? effect.markers ?? [] : [];
+  const markers = valid ? [...(effect.markers ?? []), ...(effect.motionMarks ?? [])] : [];
   get('motion-markers').hidden = !markers.length;
   selector.replaceChildren(...markers.map(({ name }) => new Option(name)));
   if (markers.some(({ name }) => name === selected)) selector.value = selected;
@@ -1557,14 +1558,15 @@ function showMotionMarkers() {
 
 function showMarkerTime() {
   const selected = effect?.markers?.find(({ name }) => name === get('motion-marker-name').value);
+  const derived = effect?.motionMarks?.find(({ name }) => name === get('motion-marker-name').value);
   const field = get('motion-marker-time');
   const computed = selected && effect?.flight?.land === '@' + selected.name;
-  const bound = computed || (typeof selected?.at === 'string' && parameterReference.test(selected.at));
+  const bound = derived || computed || (typeof selected?.at === 'string' && parameterReference.test(selected.at));
   field.disabled = bound;
   get('edit-motion-marker').querySelector('button[type="submit"]').disabled = bound;
-  field.value = bound ? timeline?.markers?.find(({ name }) => name === selected.name)?.timeMs ?? '' : selected?.at ?? '';
+  field.value = bound ? timeline?.markers?.find(({ name }) => name === (selected ?? derived).name)?.timeMs ?? '' : selected?.at ?? '';
   get('motion-marker-status').value = computed ? '궤적과 속도로 계산한 착탄 시간입니다.'
-    : bound ? selected.at + ' 파라미터를 조절하세요.' : '';
+    : derived ? `${derived.motion}의 ${derived.motionEvent} 지점에서 계산합니다.` : bound ? selected.at + ' 파라미터를 조절하세요.' : '';
 }
 
 function showMixer() {
@@ -2063,7 +2065,7 @@ get('split-layer').addEventListener('click', () => {
   const selected = effect?.cues?.[selectedCue];
   const cursor = position * 1000;
   const belongsToCue = ({ id }) => id.startsWith(`${selectedCue}:`);
-  const event = selected?.onState
+  const event = selected?.onState || selected?.onPhase
     ? timeline?.events.findLast((item) => belongsToCue(item) && item.time <= cursor && cursor < (item.stateEnd ?? Infinity))
     : timeline?.events.find(belongsToCue);
   if (!valid || !selected?.name || !event || cueSelection.size !== 1 || activeVariant !== 'base') return;

@@ -63,6 +63,47 @@ export function drawLayerTracks({ tracks, markers, cues, timeline, duration, sel
     }
     rows.append(label, track);
   }
+  if (timeline.transitionDecisions?.length) {
+    const label = document.createElement('span');
+    label.className = 'track-label';
+    label.textContent = '입력 판단';
+    const track = document.createElement('div');
+    track.className = 'track lane-track';
+    const reasons = { accepted: '승인', buffered: '대기', superseded: '새 입력으로 교체', event: '일치하는 이벤트 없음',
+      speed: '필요 속도 미달', window: '전이 허용 구간 밖' };
+    for (const { from, to, event, at, availableAt, reason } of timeline.transitionDecisions) {
+      const marker = document.createElement('button');
+      marker.type = 'button';
+      marker.className = 'lane-marker';
+      marker.dataset.kind = 'transition';
+      marker.style.left = `clamp(0px, calc(${percent(at)}% - 14px), calc(100% - 28px))`;
+      marker.title = `${from} · ${event} · ${reasons[reason]}${to ? ` · ${to}` : ''}${availableAt ? ` · ${availableAt}ms` : ''}`;
+      marker.setAttribute('aria-label', marker.title);
+      marker.addEventListener('click', () => seek(at / 1000, false));
+      track.append(marker);
+    }
+    rows.append(label, track);
+  }
+  if (timeline.phases?.length) {
+    const label = document.createElement('span');
+    label.className = 'track-label';
+    label.textContent = '모션 구간';
+    const track = document.createElement('div');
+    track.className = 'track lane-track';
+    for (const { name, motion, start, end } of timeline.phases) {
+      const region = document.createElement('button');
+      region.type = 'button';
+      region.className = 'lane-region';
+      region.dataset.kind = 'motion';
+      region.style.left = `min(${percent(start)}%, calc(100% - 28px))`;
+      region.style.width = `${percent(end) - percent(start)}%`;
+      region.title = `${motion} · ${name} · ${start}–${end} ms`;
+      region.setAttribute('aria-label', region.title);
+      region.addEventListener('click', () => seek(start / 1000, false));
+      track.append(region);
+    }
+    rows.append(label, track);
+  }
   for (const motion of timeline.motions ?? []) {
     const label = document.createElement('span');
     label.className = 'track-label';
@@ -92,6 +133,24 @@ export function drawLayerTracks({ tracks, markers, cues, timeline, duration, sel
       track.append(key);
     }
     rows.append(label, track);
+    if (motion.root) {
+      const rootLabel = document.createElement('span');
+      rootLabel.className = 'track-label';
+      rootLabel.textContent = `${motion.name} 루트`;
+      const rootTrack = document.createElement('div');
+      rootTrack.className = 'track lane-track';
+      for (const time of scheduledPoses({ ...motion, poses: motion.root }).slice(0, 240)) {
+        const key = document.createElement('button');
+        key.className = 'lane-marker pose-marker';
+        key.type = 'button';
+        key.style.left = `clamp(0px, calc(${percent(time)}% - 14px), calc(100% - 28px))`;
+        key.title = `${motion.name} 루트 · ${Math.round(time)} ms`;
+        key.setAttribute('aria-label', key.title);
+        key.addEventListener('click', () => seek(time / 1000, false));
+        rootTrack.append(key);
+      }
+      rows.append(rootLabel, rootTrack);
+    }
   }
   if (timeline.cameraTrack?.length) {
     const label = document.createElement('span');
