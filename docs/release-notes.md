@@ -1,12 +1,8 @@
-# GSpec 0.5.1
+# GSpec 0.5.2
 
-GSpec generates visual effects, sound, and timing from a shared `.gspec` format. The portable browser editor and Electron app use the same local Go host.
+- Group visual effects, sound effects, and existing `.gspec` files in a named pack. Share typed inputs and presets while keeping per-asset overrides.
+- Trigger sequences using delays, asset markers, or game events. Use material and speed to select weighted sound takes, avoid recent repeats, and limit overlapping voices.
+- Preview individual assets or sequences in the pack editor. Export one asset, one sequence, or a bundle with shared media and an event plan for Godot or Unity.
+- On Windows, run the unsigned `-setup.exe` for a per-user desktop install. The portable browser edition ships as a ZIP. Use **Help → Check for Updates** to download and verify a desktop update. Setup keeps projects and editor preferences.
 
-- Author distance- or cel-based afterimages, directional smears, root movement, and interruptible animation blends. Inspect path handles, marker dependencies, pivots, and pixel differences.
-- Reuse typed parameters, nested components, preset overlays, and locked project dependencies across effects.
-- Build guided projectiles, swept contacts, per-actor hit stop, movable beams, sweeping breath effects, layered area phases, and terrain responses. Shape particles with emission curves, moving vortices, rotated surfaces, and layered masks.
-- Synthesize material footsteps, friction, breakage, and passing sounds. Trim and route WAV channels, shape layers with EQ and compression, and preserve stem levels through bus limits.
-- Export padded atlases with variable frame timing and PCM16, PCM24, or Float32 WAV. Watch project inputs, explain incremental builds, and verify completed archives. Godot and Unity can consume live event plans and continue to import baked frames.
-- Explore four new shooter, area spell, weather, and sound-only examples. Export optional render coverage and audio onset diagnostics. Runtime versions 1 through 3 remain readable.
-
-Download the package for your OS and compare it with `SHA256SUMS`. Ubuntu desktop uses a `.deb` installer. Desktop builds are unsigned.
+Start with [Thunder Kit](https://github.com/uknowpro/gspec/blob/v0.5.2/examples/thunder_kit.gspec). Package checksums are in `SHA256SUMS`.

@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import updates from '../desktop/updates.cjs';
+import session from '../desktop/session.cjs';
 
 const tag = 'v0.6.0';
 const name = `gspec-desktop-${tag}-windows-x64-setup.exe`;
@@ -39,4 +44,50 @@ test('desktop update checks require a stable release and a verified Windows inst
   ]) {
     await assert.rejects(checkForWindowsUpdate('0.5.99', mock({ ...release, assets: [{ ...asset, ...changed }] })), /unavailable/);
   }
+});
+
+test('downloads accept only the release CDN and keep only complete, verified installers', async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), 'gspec-update-test-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const file = Buffer.from('GSpec test installer');
+  const update = { tag, fileName: name, url, digest: createHash('sha256').update(file).digest('hex'), size: file.length };
+  const cdn = 'https://release-assets.githubusercontent.com/release/fixture';
+  const seen = [];
+  const verified = await updates.downloadInstaller(update, async (address, options) => {
+    seen.push(address);
+    assert.equal(options.redirect, 'manual');
+    return address === url ? Response.redirect(cdn) : new Response(file);
+  }, folder);
+  assert.deepEqual(seen, [url, cdn]);
+  assert.deepEqual(await readFile(verified.path), file);
+  await verified.cleanup();
+
+  for (const address of ['http://release-assets.githubusercontent.com/a', 'https://example.com/setup.exe', 'https://github.com/other/release.exe']) {
+    await assert.rejects(updates.downloadInstaller(update, async () => Response.redirect(address), folder), /unexpected/);
+  }
+  const bytes = (content) => async () => new Response(content);
+  await assert.rejects(updates.downloadInstaller(update, bytes(file.subarray(0, -1)), folder), /checksum/);
+  await assert.rejects(updates.downloadInstaller(update, bytes(Buffer.alloc(file.length)), folder), /checksum/);
+  await assert.rejects(updates.downloadInstaller(update, bytes(Buffer.alloc(file.length + 1)), folder), /larger/);
+  await assert.rejects(updates.downloadInstaller({ ...update, fileName: '../setup.exe' }, bytes(file), folder), /metadata/);
+  assert.deepEqual(await readdir(folder), []);
+});
+
+test('the desktop restores projects from a shared profile and leaves prior editor settings intact', async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), 'gspec-session-test-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const profile = join(folder, 'profile');
+  const original = join(folder, 'first game');
+  const current = join(folder, 'second game');
+  await Promise.all([profile, original, current].map((directory) => mkdir(directory)));
+  const settings = join(profile, 'editor-preferences.json');
+  await writeFile(settings, '{"panels":{"inspector":300}}');
+  assert.equal(session.restoreProject(profile), undefined);
+  session.rememberProject(profile, original);
+  assert.equal(session.restoreProject(profile), original);
+  session.rememberProject(profile, current);
+  assert.equal(session.restoreProject(profile), current);
+  assert.equal(await readFile(settings, 'utf8'), '{"panels":{"inspector":300}}');
+  await rm(current, { recursive: true });
+  assert.equal(session.restoreProject(profile), undefined);
 });

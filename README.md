@@ -32,7 +32,7 @@ npm --prefix desktop run smoke
 
 Packages appear under `desktop/out/`. The app bundles the local host and the shared editor. Use **File → Open Project** to work directly in a game directory. On Windows, `npm --prefix desktop run installer` builds the Setup EXE with Inno Setup 6.
 
-Use **Help → Check for Updates** on Windows to check the latest stable desktop release.
+Use **Help → Check for Updates** on Windows to download and verify a stable desktop update, then open Setup. GSpec reopens the last project and keeps editor preferences in your user profile. Keep game projects in your own project directories.
 
 ## Format
 
@@ -42,11 +42,13 @@ Use **Help → Check for Updates** on Windows to check the latest stable desktop
 | `flight`, `derive`, `use` | Plan projectile paths, derive values, and compose reusable components. |
 | `key`, `impact`, `variant`, `preset` | Animate layers, time impacts, and reuse named settings. |
 | `pulse`, `sound`, `cinematic`, `storm` | Author terrain pulses and cinematic area effects. |
+| `pack`, `effect`, `sound`, `sequence`, `pool` | Group reusable assets and trigger them with markers, game events, and material-specific sound choices. |
 
 ## Cue-based examples
 
 The editor includes the files in [examples/](examples/).
 
+- [Thunder Kit](examples/thunder_kit.gspec) uses a visual and sound pack with independent asset previews, sequences, and presets. [Pack authoring and engine playback](docs/packs.md)
 - The spell presets cover [Fire Arrow](examples/guided_fire_arrow.gspec), [Fireball](examples/guided_fireball.gspec), [Blizzard](examples/frost_spell.gspec), [Fire Breath](examples/flame_breath_spell.gspec), and [Lightning](examples/storm_patterns.gspec).
 - Visual-only templates include [Snowfall](examples/snowfall_environment.gspec), [Ricochet](examples/shooter_ricochet.gspec), [Platform Contacts](examples/platform_contacts.gspec), and [Reward Reveal](examples/reward_reveal.gspec).
 - [Element Sound Lab](examples/element_sound_lab.gspec) compares staged force, fire, frost, and lightning recipes and exports them to WAV.

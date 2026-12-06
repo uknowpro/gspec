@@ -4,9 +4,12 @@ const { readFileSync, writeFileSync, renameSync } = require('node:fs');
 const { startBackend } = require('./backend.cjs');
 const { verifyEditor } = require('./smoke.cjs');
 const { readBatch, exportBatch } = require('./batch.cjs');
-const { checkForWindowsUpdate } = require('./updates.cjs');
+const { checkForWindowsUpdate, downloadInstaller, startInstaller } = require('./updates.cjs');
+const { rememberProject, restoreProject } = require('./session.cjs');
 
 const smoke = process.env.GSPEC_DESKTOP_SMOKE === '1';
+const sessionSmoke = smoke && process.env.GSPEC_DESKTOP_SESSION_SMOKE;
+if (sessionSmoke) app.setPath('userData', resolve(sessionSmoke));
 const batchArgument = process.argv.indexOf('--batch-export');
 const batch = batchArgument >= 0;
 let backend;
@@ -26,7 +29,7 @@ function editorSender(event) {
 
 function setupPreferences() {
   const path = join(app.getPath('userData'), 'editor-preferences.json');
-  if (!smoke) {
+  if (!smoke || sessionSmoke) {
     try { savedPreferences = readFileSync(path, 'utf8'); }
     catch (error) { if (error.code !== 'ENOENT') console.warn(error.message); }
   }
@@ -60,6 +63,8 @@ async function checkForUpdate() {
   if (!editor || checkingForUpdate) return;
   const window = editor;
   checkingForUpdate = true;
+  let installer;
+  let installing = false;
   try {
     const update = await checkForWindowsUpdate(app.getVersion());
     if (window.isDestroyed()) return;
@@ -69,16 +74,44 @@ async function checkForUpdate() {
     }
     const { response } = await dialog.showMessageBox(window, {
       type: 'info', message: `GSpec ${update.tag.slice(1)} is available.`,
-      buttons: ['Open release', 'Later'], defaultId: 0, cancelId: 1,
+      buttons: ['Install update', 'Release notes', 'Later'], defaultId: 0, cancelId: 2,
     });
-    if (response === 0) await shell.openExternal(update.releasePage);
+    if (response === 1) await shell.openExternal(update.releasePage);
+    if (response !== 0 || window.isDestroyed() || !await canUpdate(window)) return;
+    installing = true;
+    window.setProgressBar(2);
+    installer = await downloadInstaller(update);
+    if (window.isDestroyed()) return;
+    window.setEnabled(false);
+    if (!await canUpdate(window)) return;
+    await startInstaller(installer.path);
+    installer = undefined;
+    app.quit();
   } catch (error) {
-    if (!window.isDestroyed()) await dialog.showMessageBox(window, {
-      type: 'error', message: 'GSpec could not check for updates.', detail: error.message,
-    });
+    if (!window.isDestroyed()) {
+      window.setEnabled(true);
+      await dialog.showMessageBox(window, {
+        type: 'error', message: installing ? 'GSpec could not start the update.' : 'GSpec could not check for updates.', detail: error.message,
+      });
+    }
   } finally {
     checkingForUpdate = false;
+    if (!window.isDestroyed()) {
+      window.setEnabled(true);
+      window.setProgressBar(-1);
+    }
+    if (installer) await installer.cleanup().catch((error) => console.warn(error.message));
   }
+}
+
+async function canUpdate(window) {
+  const saved = !switching && await window.webContents.executeJavaScript('document.body?.dataset.unsaved === "false"');
+  if (saved) return true;
+  if (!window.isDestroyed()) {
+    window.setEnabled(true);
+    await dialog.showMessageBox(window, { type: 'warning', message: 'Save your work and finish opening the project before updating.' });
+  }
+  return false;
 }
 
 function applicationMenu() {
@@ -132,6 +165,7 @@ async function showEditor(directory) {
     backend = replacement;
     replacement = undefined;
     project = directory;
+    if (project && !smoke && !batch) rememberProject(app.getPath('userData'), resolve(project));
   } finally {
     pendingOrigin = undefined;
     replacement?.stop();
@@ -160,7 +194,24 @@ app.whenReady().then(async () => {
   }
   Menu.setApplicationMenu(applicationMenu());
   setupPreferences();
-  await showEditor(process.env.GSPEC_PROJECT);
+  const restored = (!smoke || sessionSmoke) && !process.env.GSPEC_PROJECT ? restoreProject(app.getPath('userData')) : undefined;
+  try { await showEditor(process.env.GSPEC_PROJECT || restored); }
+  catch (error) {
+    if (!restored || sessionSmoke) throw error;
+    console.warn(error.message);
+    await showEditor();
+  }
+  if (sessionSmoke) {
+    const retained = await editor.webContents.executeJavaScript(`(async () => {
+      const preferences = JSON.parse(await window.gspecPreferences.read());
+      const response = await fetch('/api/project/file?path=update-fixture.gspec');
+      return preferences.panels.inspector === 300 && response.ok && (await response.text()).includes('effect update_fixture');
+    })()`);
+    if (!retained) throw new Error('The updated editor did not restore the prior settings and project.');
+    console.log('Updated desktop restored the saved project and preferences.');
+    app.exit(0);
+    return;
+  }
   if (smoke) {
     await verifyEditor(editor);
     app.exit(0);
