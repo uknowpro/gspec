@@ -6,16 +6,21 @@ effect guided_fireball {
   input name=speed default=360 min=170 max=700 unit=px/s label="Travel speed" group="Flight"
   input name=shape type=choice default=arc choices=straight,arc,curve label="Trajectory" group="Flight"
   input name=height default=48 min=0 max=105 unit=px label="Arc height" group="Flight"
+  input name=split_time default=1700 min=45 max=1900 unit=ms group="Flight"
+  input name=preview_contact type=choice default=clear choices=clear,bounce
   input name=radius default=47 min=13 max=100 unit=px label="Shockwave radius" group="Impact"
   input name=ember_speeds type=range default=35:215 min=0 max=350 unit=px/s label="Embers" group="Impact"
+  input name=field default=0 min=0 max=10 group="Impact"
   input name=accent type=color default=#FFB36B group="Impact"
   input name=silent type=boolean default=true label="Mute sound" group="Audio"
   derive name=burst_size unit=px value=$radius*2.8
   marker name=cast at=300ms
   marker name=land at=1000ms
   motion name=orb sprite=sprite-samples/fire-orb.sprite.json size=57px
+  motion name=left sprite=sprite-samples/fire-orb.sprite.json size=44px
+  motion name=right sprite=sprite-samples/fire-orb.sprite.json size=44px
   flight motion=orb launch=@cast land=@land flightSpeed=$speed flightRange=$distance
-    flightPath=$shape arcHeight=$height curveOffset=75px
+    flightPath=$shape arcHeight=$height curveOffset=75px branches=left,right splitBy=time splitTime=$split_time branchAngle=24deg
   joint name=tail motion=orb x=-13px y=0px
 
   cue name=charge at=60ms target=origin visual=glow size=22px color=#F87D23
@@ -36,9 +41,17 @@ effect guided_fireball {
     thickness=0.87px bloom=2px lifetime=790ms lifeSpread=37% blend=screen
   cue name=reflections at=0ms target=flight-contacts flightContact=bounce count=12
     facing=surface visual=flash flashShape=directional color=$accent size=12px lifetime=280ms
+  cue name=split_bursts at=0ms sync=@land target=flight-branches count=2 visual=sprite
+    sprite=sprite-samples/fire-burst.sprite.json size=84px lifetime=1040ms
+  cue name=ember_field at=0ms sync=@land offset=260ms target=box anchor=impact
+    areaWidth=114px areaHeight=36px count=$field every=145ms visual=glow
+    size=34px color=#F27933 opacity=57% lifetime=1020ms blend=screen
   cue name=impact_sound at=0ms sync=@land target=impact audio=impact mute=$silent gain=62% lifetime=325ms
 
   preset name=swift inputs=shape:straight,speed:590,radius:27
   preset name=high_arc inputs=height:87,speed:265,radius:63
   preset name=curved inputs=shape:curve,accent:#FFC576,speed:302
+  preset name=split inputs=split_time:175,speed:300,radius:32
+  preset name=ricochet inputs=shape:straight,preview_contact:bounce,radius:56
+  preset name=ember_field inputs=field:10,radius:57
 }

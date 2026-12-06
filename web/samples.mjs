@@ -15,6 +15,14 @@ export const examples = {
   counter_step: { title: '반격과 연속 타격', description: '대시, 연속 타격, 반사, 마무리 타격의 박자와 정점을 비교합니다.', scene: 'targets', poster: 793 },
   range_patterns: { title: '투사체 패턴', description: '단발, 연사, 관통, 범위 충돌을 변형으로 비교합니다.', scene: 'range', poster: 245 },
   guided_fireball: { title: '가변 궤적 파이어볼', description: '궤적과 사거리, 속도, 폭발 범위를 바꾸면 실제 착탄점과 시간이 함께 바뀝니다.', scene: 'range', poster: 890 },
+  guided_fire_arrow: { title: '파이어 애로우', description: '단발·분열·관통·곡사를 프리셋에서 선택합니다.', scene: 'range', poster: 610 },
+  frost_spell: { title: '블리자드 주문', description: '즉시 빙결, 이동하는 냉기 전선, 반복 타격을 비교합니다.', scene: 'range', poster: 780 },
+  flame_breath_spell: { title: '파이어 브레스', description: '짧은 분사와 지속 분사, 좌우 훑기, 잔불을 비교합니다.', scene: 'range', poster: 1310 },
+  storm_patterns: { title: '낙뢰 패턴', description: '한 지점, 연쇄, 지형 전파, 여러 지점 낙뢰를 선택합니다.', scene: 'mine', poster: 745 },
+  snowfall_environment: { title: '환경용 눈보라', description: '눈송이와 지면 눈안개를 잔눈, 돌풍, 화이트아웃으로 비교합니다.', scene: 'weather', poster: 2900 },
+  shooter_ricochet: { title: '탄환 반사와 관통', description: '표면 방향에 맞춘 도탄과 관통을 확인합니다.', scene: 'range', poster: 670 },
+  platform_contacts: { title: '플랫포머 접촉', description: '발 착지, 벽 접촉, 미끄러짐, 이중 점프의 시각 신호입니다.', scene: 'terrain', poster: 1060 },
+  reward_reveal: { title: '보상 공개', description: '획득, 강화, 희귀 보상에 다른 시각 피드백을 씁니다.', scene: 'puzzle', poster: 1060 },
   mine_resonance: { title: '동굴 채굴과 공명', description: '재질별 채굴 효과와 벽을 우회해 아래층으로 이어지는 타일 파동을 비교합니다.', scene: 'mine', poster: 585, material: 'glass' },
   load_test: { title: '충돌과 구조물 하중', description: '튕김과 마찰, 하중 경고와 보강재의 파손을 비교합니다.', scene: 'bridge', poster: 1140, material: 'wood' },
   screen_alert: { title: '상태와 경보', description: '완료, 긴급 알림, 회의 전환을 화면 좌표에 배치합니다.', scene: 'puzzle', poster: 879 },
@@ -45,7 +53,7 @@ const relayNodes = [
   { id: 'relay-d', x: 63, y: 123 },
 ];
 
-export function sampleScene(effect, origin) {
+export function sampleScene(effect, origin, inputs = {}) {
   const scene = examples[effect.name]?.scene ?? 'terrain';
   const intercept = effect.name === 'relay_intercept';
   const entities = intercept ? relayNodes : effect.name === 'range_patterns' ? [127, 177, 222].map((x, i) => ({ id: `receiver-${i}`, x, y: 103 }))
@@ -56,9 +64,19 @@ export function sampleScene(effect, origin) {
   }));
   const impact = intercept ? { x: 205, y: 116 } : scene === 'relay' ? { x: 226, y: 92 } : scene === 'range' ? { x: 155 + origin * 6, y: 98 }
     : scene === 'mine' ? { x: origin * tile + 6, y: 119 } : { x: origin * tile + 6, y: 115 };
+  const contactPreset = inputs.preview_contact ?? effect.inputs?.preview_contact?.default;
+  const flightContacts = contactPreset === 'bounce' ? [
+    { at: 560, kind: 'bounce', point: { x: 128, y: 145 }, normal: { x: 0, y: -1 } },
+    { at: 994, kind: 'impact', point: { x: impact.x, y: impact.y } },
+  ] : contactPreset === 'pierce' ? [
+    { at: 430, kind: 'pierce', point: { x: 128, y: 100 } },
+    { at: 525, kind: 'pierce', point: { x: 177, y: 100 } },
+    { at: 670, kind: 'impact', point: { x: impact.x, y: impact.y } },
+  ] : undefined;
   return {
     scene, width: 360, height: 200, entities,
     impact,
+    ...(flightContacts && { flightContacts }),
     ...(scene === 'weather' && { worldBounds: { x: -180, y: 0, width: 720, height: 200 } }),
     ...(intercept && { relayNodes: true, anchors: { pad: { x: 184, y: 143 }, bank: { x: 175, y: 96 } } }),
     ...(effect.name === 'pressure_front' && { anchors: { bank: { x: 195, y: 96 } } }),
@@ -74,6 +92,7 @@ export function sampleScene(effect, origin) {
     ...(scene === 'bridge' && { surfaceNormal: { x: 0, y: -1 }, impactSpeed: 240, stressRatio: 0.98, anchors: { joint: impact },
       occluders: [{ x: impact.x - 36, y: impact.y, width: 72, height: 7, layer: 1 }] }),
     ...(scene === 'board' && { boardLine, anchors: { cell: boardCell } }),
+    ...(effect.name === 'platform_contacts' && { anchors: { actor: { x: impact.x, y: impact.y - 35 } } }),
     ...(scene === 'dialogue' && { sceneId: 'window_room', anchors: { left: { x: 87, y: 101 }, right: { x: 273, y: 101 } } }),
     origin: intercept ? { x: 266, y: 55 } : scene === 'relay' ? { x: 66, y: 111 } : scene === 'range' ? { x: 60, y: 103 }
       : scene === 'crowd' ? { x: origin * tile + 6, y: 112 }

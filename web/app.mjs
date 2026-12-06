@@ -60,12 +60,12 @@ const builtInComponents = [
 ];
 const sampleGroups = {
   impact: ['충돌', ['ground_impact', 'projectile_lab', 'material_lab', 'counter_step', 'mine_resonance', 'load_test']],
-  projectile: ['투사체', ['projectile_lab', 'range_patterns', 'guided_fireball']],
-  area: ['광역', ['pressure_front', 'thunder_domain', 'violet_rift', 'arc_circuit', 'crowd_pulse', 'mine_resonance']],
-  environment: ['환경', ['after_the_rain', 'load_test', 'window_hours']],
-  interface: ['UI 피드백', ['puzzle_chain', 'screen_alert', 'board_feedback', 'window_hours']],
+  projectile: ['투사체', ['guided_fireball', 'guided_fire_arrow', 'projectile_lab', 'range_patterns', 'shooter_ricochet']],
+  area: ['광역', ['frost_spell', 'flame_breath_spell', 'storm_patterns', 'pressure_front', 'thunder_domain', 'violet_rift', 'arc_circuit', 'crowd_pulse', 'mine_resonance']],
+  environment: ['환경', ['snowfall_environment', 'after_the_rain', 'load_test', 'window_hours']],
+  interface: ['UI 피드백', ['reward_reveal', 'puzzle_chain', 'screen_alert', 'board_feedback', 'window_hours']],
   audio: ['효과음', ['projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
-  motion: ['모션', ['relay_intercept', 'signal_relay', 'inspection_cycle', 'recovery_drill', 'landing_profile', 'counter_step', 'range_patterns']],
+  motion: ['모션', ['platform_contacts', 'relay_intercept', 'signal_relay', 'inspection_cycle', 'recovery_drill', 'landing_profile', 'counter_step', 'range_patterns']],
 };
 get('example-category').replaceChildren(new Option('전체', ''), ...Object.entries(sampleGroups).map(([key, [label]]) => new Option(label, key)));
 
@@ -545,7 +545,9 @@ function updateComparison() {
     ?? (alternate === undefined ? effect.presets?.[0] : undefined);
   const variant = motionComparison ? activeVariant : preset?.variant ?? alternate;
   const stationary = previewScene.rootMotion === 'inPlace';
-  const alternateScene = motionComparison ? { ...previewScene, rootMotion: stationary ? 'authored' : 'inPlace' } : previewScene;
+  const alternateScene = motionComparison ? { ...previewScene, rootMotion: stationary ? 'authored' : 'inPlace' }
+    : preset && effect.flight && !gameEvent?.flightContacts ? { ...previewScene, flightContacts: sampleScene(effect, origin, preset.inputs).flightContacts }
+      : previewScene;
   comparisonTimeline = timeline && (motionComparison || comparing && variant != null)
     ? planTimeline(effect, alternateScene, preset ? preset.inputs : inputValues, { variant, spriteClips: spriteClipMap(spriteAssets) }) : undefined;
   get('flash-effect-field').hidden = ![timeline, comparisonTimeline].some((plan) => plan?.events.some(({ visual }) => visual === 'flash'));
@@ -635,7 +637,7 @@ function prepareScene(draft = effect, nextOrigin = origin, fetchSprites = true) 
   triggerPicker.disabled = !triggers.length;
   get('preview-material').disabled = !cues?.some(({ material }) => material !== 'any');
   get('preview-material').value = previewMaterial;
-  const nextPreview = sceneFromGameEvent(gameEvent, { ...sampleScene(draft, nextOrigin), event: previewEvent, material: previewMaterial });
+  const nextPreview = sceneFromGameEvent(gameEvent, { ...sampleScene(draft, nextOrigin, inputValues), event: previewEvent, material: previewMaterial });
   if (previewPlacement) nextPreview.impact = previewPlacement;
   const nextTimeline = draft.timeline ? planTimeline(draft, nextPreview, inputValues, { variant: activeVariant, spriteClips: spriteClipMap(spriteAssets) }) : undefined;
   const mix = nextTimeline ? mixTimelineChannels(nextTimeline, sampleRate, audioAssets) : {

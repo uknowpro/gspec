@@ -21,6 +21,7 @@ function distance(a, b) {
 
 function pointsFor(cue, count, scene, random, facing) {
   const { origin, target, impact, terrain, entities, width, height } = scene;
+  const center = scene.anchors?.[cue.anchor] ?? (cue.anchor === 'impact' ? impact ?? origin : origin);
   switch (cue.target) {
     case 'flight-branches':
       return (scene.flight?.branches ?? []).slice(0, count);
@@ -57,7 +58,6 @@ function pointsFor(cue, count, scene, random, facing) {
         return { x: origin.x + Math.cos(angle) * radius, y: origin.y + Math.sin(angle) * radius };
       });
     case 'sector': {
-      const center = scene.anchors?.[cue.anchor] ?? origin;
       return Array.from({ length: count }, () => {
         const angle = (cue.direction + facing + (random() - 0.5) * cue.cone) * Math.PI / 180;
         const radius = Math.sqrt(random()) * cue.spread;
@@ -65,7 +65,6 @@ function pointsFor(cue, count, scene, random, facing) {
       });
     }
     case 'box': {
-      const center = scene.anchors?.[cue.anchor] ?? origin;
       const angle = (cue.direction + facing) * Math.PI / 180;
       const cosine = Math.cos(angle);
       const sine = Math.sin(angle);
@@ -76,7 +75,6 @@ function pointsFor(cue, count, scene, random, facing) {
       });
     }
     case 'polygon': {
-      const center = scene.anchors?.[cue.anchor] ?? origin;
       return sampleOutline(triangulateOutline(cue.outline), count, center, (cue.direction + facing) * Math.PI / 180, random);
     }
     case 'line':

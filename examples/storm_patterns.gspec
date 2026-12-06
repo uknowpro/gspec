@@ -1,0 +1,21 @@
+gspec 1
+effect storm_patterns {
+  timeline length=2350ms seed=1841 visualLimit=160 particleLimit=550
+  input name=charge default=5 min=1 max=18
+  input name=width default=34 min=11 max=69 unit=px
+  marker name=storm at=580ms
+  cue name=warning at=130ms target=impact visual=glow size=72px color=#8396FF
+    opacity=60% lifetime=580ms blend=screen
+  cue name=arcs at=580ms sync=@storm target=nearest count=$charge every=76ms spread=215px
+    visual=bolt size=$width color=#B3ACFF lifetime=260ms
+  cue name=bursts at=600ms target=area count=$charge every=70ms spread=125px
+    visual=ring size=18px color=#D5CBFF thickness=1.3px opacity=84% lifetime=410ms
+  variant name=single cue=arcs target=impact count=1 size=56px
+  variant name=single cue=bursts target=impact count=1 size=51px
+  variant name=terrain cue=arcs target=propagate throughWalls=false throughLevels=true
+  variant name=multi cue=arcs target=area spread=134px every=49ms
+  preset name=single_bolt variant=single
+  preset name=chain_bolt inputs=charge:5
+  preset name=ground_current variant=terrain inputs=charge:12
+  preset name=storm_field variant=multi inputs=charge:13,width:48
+}

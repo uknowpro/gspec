@@ -9,6 +9,15 @@ effect board_feedback {
     color=#F4CF85 size=10px pitch=740Hz gain=38% pitchJitter=1st lifetime=430ms
   cue name=win_glow at=1040ms when=win target=board-line count=15 every=52ms visual=glow
     color=#FFD79A opacity=57% size=15px lifetime=475ms
+  cue name=legal_cell at=660ms when=legal target=attached anchor=cell visual=light
+    size=20px color=#8DD2FF opacity=51% lifetime=490ms
+  cue name=chain at=850ms when=chain target=board-line count=8 every=92ms visual=flash
+    size=9px color=#B6F4DA opacity=65% lifetime=380ms
   variant name=jade cue=win_line color=#93F0D4
   variant name=jade cue=win_glow color=#6CB8B2
+  variant name=silent cue=place mute=true
+  variant name=silent cue=reject mute=true
+  variant name=silent cue=win_line mute=true
+  preset name=visual_only variant=silent
+  preset name=jade_board variant=jade
 }

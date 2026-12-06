@@ -1,0 +1,27 @@
+gspec 1
+effect frost_spell {
+  timeline length=3200ms seed=7321 visualLimit=160 particleLimit=740
+  input name=travel_speed default=1600 min=130 max=1600 unit=px/s group=Flight
+  input name=zone_size default=76 min=38 max=122 unit=px group=Impact
+  input name=gusts default=0 min=0 max=34
+  input name=pulses default=1 min=1 max=5
+  input name=shards default=8 min=3 max=20
+  marker name=cast at=470ms
+  marker name=impact at=800ms
+  motion name=front size=1px
+  flight motion=front launch=@cast land=@impact flightSpeed=$travel_speed flightRange=150px
+  joint name=wind motion=front x=0px y=0px
+  cue name=seal at=60ms target=impact visual=sprite sprite=sprite-samples/frost-seal.sprite.json
+    size=152px opacity=74% layer=-4 lifetime=620ms blend=screen
+  cue name=drifting_front at=0ms sync=@cast flightOnly=true target=attached anchor=wind follow=false count=$gusts every=43ms
+    visual=glow color=#B5D9F3 size=58px opacity=39% lifetime=280ms blend=screen
+  cue name=ice_wave at=0ms sync=@impact target=impact visual=ring size=$zone_size color=#AEE8FE
+    count=$pulses every=325ms opacity=79% layer=-2 lifetime=610ms
+  cue name=crystals at=0ms sync=@impact target=box anchor=impact count=$shards every=24ms
+    areaWidth=112px areaHeight=34px visual=sprite sprite=sprite-samples/ice-spire.sprite.json size=49px lifetime=1120ms
+  cue name=frost_dust at=0ms sync=@impact target=impact count=$pulses every=325ms visual=particles shape=dot
+    size=35px amount=38 direction=-84deg cone=175deg gravity=85px/s2 speedMin=29px/s speedMax=155px/s color=#BDEBFF lifetime=520ms
+  preset name=instant_freeze
+  preset name=moving_storm inputs=travel_speed:175,gusts:30,zone_size:62
+  preset name=shattering_waves inputs=pulses:4,shards:16,zone_size:89
+}

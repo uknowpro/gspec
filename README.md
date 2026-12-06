@@ -42,6 +42,9 @@ Packages appear under `desktop/out/`. The app bundles the local host and the sha
 
 The editor includes the files in [examples/](examples/).
 
+- The spell presets cover [Fire Arrow](examples/guided_fire_arrow.gspec), [Fireball](examples/guided_fireball.gspec), [Blizzard](examples/frost_spell.gspec), [Fire Breath](examples/flame_breath_spell.gspec), and [Lightning](examples/storm_patterns.gspec).
+- Visual-only templates include [Snowfall](examples/snowfall_environment.gspec), [Ricochet](examples/shooter_ricochet.gspec), [Platform Contacts](examples/platform_contacts.gspec), and [Reward Reveal](examples/reward_reveal.gspec).
+
 - [Projectile lab](examples/projectile_lab.gspec) layers imported sprite effects, procedural motion, and material audio. [Projectile patterns](examples/range_patterns.gspec) demonstrates burst, piercing, and area variants.
 - [Counter step](examples/counter_step.gspec) uses marker-synced parries and combo timing. [Crowd pulse](examples/crowd_pulse.gspec) budgets overlapping effects and sound.
 - [Mine resonance](examples/mine_resonance.gspec) follows connected terrain. [Load test](examples/load_test.gspec) layers contact, load, and break feedback.

@@ -1,0 +1,30 @@
+gspec 1
+effect flame_breath_spell {
+  timeline length=4600ms seed=6251 visualLimit=190 particleLimit=1350
+  input name=jet_size default=220 min=58 max=330 unit=px group=Breath
+  input name=jet_time default=1020 min=500 max=2500 unit=ms group=Breath
+  input name=jets default=50 min=17 max=145
+  input name=body_count default=1 min=0 max=1
+  input name=sweep_count default=0 min=0 max=1
+  input name=cinder_patches default=0 min=0 max=22
+  marker name=ignite at=540ms
+  cue name=charge at=100ms target=origin visual=glow size=26px color=#EA4D23 opacity=78% lifetime=650ms
+  cue name=body at=0ms sync=@ignite target=origin count=$body_count visual=sprite
+    sprite=sprite-samples/ember-plume.sprite.json size=$jet_size lifetime=$jet_time opacity=82%
+  key cue=body property=opacity at=125ms value=86% ease=out
+  key cue=body property=opacity at=980ms value=72% ease=smooth
+  cue name=sweep at=0ms sync=@ignite target=origin count=$sweep_count visual=sprite
+    sprite=sprite-samples/ember-plume.sprite.json size=$jet_size direction=-33deg lifetime=$jet_time opacity=92%
+  key cue=sweep property=direction at=450ms value=12deg ease=smooth
+  key cue=sweep property=direction at=1270ms value=34deg ease=out
+  cue name=plume_sparks at=0ms sync=@ignite target=origin count=$jets every=17ms visual=particles
+    shape=streak color=#FFAE45 size=60px direction=0deg cone=22deg speedMin=121px/s speedMax=420px/s
+    thickness=0.81px gravity=-58px/s2 amount=7 opacity=73% lifetime=630ms lifeSpread=26% blend=screen
+  cue name=ground_afterfire at=1480ms target=line offsetX=109px offsetY=23px spread=86px count=$cinder_patches every=62ms
+    visual=glow size=32px color=#DD4C23 opacity=53% lifetime=1400ms blend=screen
+  preset name=quick_breath inputs=jet_size:172,jet_time:630,jets:25
+  preset name=sustained_breath inputs=jet_time:1960,jets:108
+  variant name=sweeping cue=plume_sparks cone=94deg size=46px amount=5
+  preset name=sweeping_breath variant=sweeping inputs=body_count:0,sweep_count:1,jet_time:1390,jets:71
+  preset name=afterfire inputs=jet_time:1490,jets:78,cinder_patches:19
+}

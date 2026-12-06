@@ -1,0 +1,26 @@
+gspec 1
+effect shooter_ricochet {
+  timeline length=2300ms seed=9188 visualLimit=86 particleLimit=520
+  input name=preview_contact type=choice default=bounce choices=clear,bounce,pierce
+  input name=bullet_speed default=730 min=280 max=1250 unit=px/s
+  input name=sparks default=55 min=8 max=120
+  marker name=trigger at=330ms
+  marker name=land at=780ms
+  motion name=bullet size=2px color=#FFF2C2
+  flight motion=bullet launch=@trigger land=@land flightSpeed=$bullet_speed flightRange=255px
+  joint name=trace motion=bullet x=0px y=0px
+  cue name=muzzle at=0ms sync=@trigger target=origin visual=flash flashShape=directional
+    size=16px color=#FFC28A opacity=85% lifetime=190ms
+  cue name=trace at=0ms sync=@trigger flightOnly=true target=attached anchor=trace follow=false count=95 every=12ms
+    visual=glow size=8px opacity=88% color=#FDB477 lifetime=135ms
+  cue name=ricochet at=0ms target=flight-contacts flightContact=bounce count=4 facing=surface
+    visual=particles shape=streak color=#FFCF92 direction=0deg cone=76deg
+    size=30px amount=$sparks speedMin=35px/s speedMax=255px/s lifetime=510ms
+  cue name=piercing at=0ms target=flight-contacts flightContact=pierce count=6 visual=ring
+    size=12px color=#B9ECFF thickness=1.2px lifetime=390ms
+  cue name=final at=0ms sync=@land target=impact visual=sprite
+    sprite=sprite-samples/steel-burst.sprite.json size=58px lifetime=520ms
+  preset name=ricochet inputs=preview_contact:bounce
+  preset name=pierce inputs=preview_contact:pierce
+  preset name=direct inputs=preview_contact:clear
+}

@@ -1,0 +1,36 @@
+gspec 1
+effect guided_fire_arrow {
+  timeline length=2600ms seed=5093 visualLimit=126 particleLimit=660
+  input name=arrow_speed default=620 min=200 max=1060 unit=px/s group=Flight
+  input name=route type=choice default=straight choices=straight,arc
+  input name=spread_time default=1700 min=35 max=2000 unit=ms
+  input name=preview_contact type=choice default=clear choices=clear,pierce,bounce
+  input name=sparks default=34 min=10 max=120
+  input name=heat type=color default=#FFAE4F
+  marker name=cast at=310ms
+  marker name=hit at=900ms
+  motion name=arrow sprite=sprite-samples/ember-arrow.sprite.json size=52px
+  motion name=left sprite=sprite-samples/ember-arrow.sprite.json size=42px
+  motion name=right sprite=sprite-samples/ember-arrow.sprite.json size=42px
+  flight motion=arrow launch=@cast land=@hit flightSpeed=$arrow_speed flightPath=$route
+    flightRange=240px arcHeight=66px branches=left,right splitBy=time splitTime=$spread_time branchAngle=12deg
+  joint name=tail motion=arrow x=-19px y=0px
+  joint name=left_tail motion=left x=-17px y=0px
+  joint name=right_tail motion=right x=-17px y=0px
+  cue name=draw at=0ms sync=@cast offset=-235ms target=origin visual=glow size=17px color=$heat opacity=79% lifetime=390ms
+  cue name=wake at=0ms sync=@cast flightOnly=true target=attached anchor=tail follow=false
+    visual=glow color=$heat size=11px opacity=78% lifetime=260ms count=92 every=17ms blend=screen
+  cue name=left_trace at=0ms sync=@cast flightOnly=true target=attached anchor=left_tail follow=false
+    visual=glow color=$heat size=8px opacity=81% lifetime=222ms count=71 every=22ms blend=screen
+  cue name=right_trace at=0ms sync=@cast flightOnly=true target=attached anchor=right_tail follow=false
+    visual=glow color=$heat size=8px opacity=81% lifetime=222ms count=71 every=22ms blend=screen
+  cue name=contact at=0ms target=flight-contacts flightContact=pierce count=8 visual=flash
+    flashShape=directional size=11px color=$heat lifetime=300ms
+  cue name=hit at=0ms sync=@hit target=impact visual=particles color=$heat amount=$sparks
+    direction=-84deg cone=162deg speedMin=35px/s speedMax=160px/s gravity=185px/s2 size=26px lifetime=710ms
+  cue name=side_hits at=0ms sync=@hit target=flight-branches count=2 visual=flash size=12px color=$heat lifetime=300ms
+  preset name=single
+  preset name=volley inputs=spread_time:40,sparks:50
+  preset name=piercing inputs=preview_contact:pierce,arrow_speed:550
+  preset name=lob inputs=route:arc,arrow_speed:380
+}

@@ -1,0 +1,18 @@
+gspec 1
+effect reward_reveal {
+  timeline length=2550ms seed=9921 visualLimit=112 particleLimit=550
+  input name=rarity type=color default=#FFD17E
+  input name=star_count default=38 min=9 max=94
+  input name=scale default=57 min=20 max=118 unit=px
+  marker name=reveal at=820ms
+  cue name=focus at=370ms target=screen visual=glow color=$rarity size=$scale opacity=70% lifetime=620ms
+  cue name=reward at=0ms sync=@reveal target=screen visual=ring color=$rarity size=$scale thickness=1.8px
+    opacity=88% lifetime=655ms blend=screen
+  cue name=stars at=0ms sync=@reveal target=screen visual=particles shape=dot amount=$star_count size=32px
+    color=$rarity speedMin=25px/s speedMax=150px/s gravity=85px/s2 lifeSpread=29% lifetime=995ms
+  cue name=shine at=970ms target=screen visual=flash flashShape=directional direction=-38deg color=$rarity size=43px
+    opacity=66% lifetime=365ms blend=screen
+  preset name=pickup inputs=scale:27,star_count:12,rarity:#B7EF9C
+  preset name=upgrade inputs=scale:57,star_count:38,rarity:#89CFFF
+  preset name=legendary inputs=scale:99,star_count:73,rarity:#FFC491
+}

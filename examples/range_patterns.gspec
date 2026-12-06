@@ -21,4 +21,8 @@ effect range_patterns {
   variant name=splash cue=surface size=112px
   variant name=splash cue=fragments target=area count=12 every=18ms spread=66px amount=9 opacity=82%
   variant name=splash cue=dust size=105px
+  preset name=single
+  preset name=burst variant=burst
+  preset name=piercing variant=pierce
+  preset name=area variant=splash inputs=strength:42
 }

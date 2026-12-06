@@ -1,0 +1,50 @@
+// Soft snow, curling powder clouds, and two wind swells over a snowy pass.
+gspec 1
+effect snowfall_environment {
+  timeline length=5200ms seed=8129 visualLimit=32 voiceLimit=8
+  marker name=front at=1180ms
+  marker name=second_gust at=2730ms
+
+  cue name=low_cloud at=0ms target=screen visual=sprite sprite=sprite-samples/drifting-powder.sprite.json
+    size=360px layer=-5 opacity=0% lifetime=5200ms
+  key cue=low_cloud property=opacity at=650ms value=18% ease=smooth
+  key cue=low_cloud property=opacity at=1610ms value=89% ease=smooth
+  key cue=low_cloud property=opacity at=2230ms value=55% ease=smooth
+  key cue=low_cloud property=opacity at=3080ms value=94% ease=smooth
+  key cue=low_cloud property=opacity at=4720ms value=27% ease=smooth
+  key cue=low_cloud property=opacity at=5190ms value=0% ease=smooth
+
+  cue name=drifting_flakes at=0ms target=screen visual=sprite sprite=sprite-samples/drifting-flakes.sprite.json
+    size=360px layer=1 opacity=0% lifetime=5200ms
+  key cue=drifting_flakes property=opacity at=450ms value=62% ease=out
+  key cue=drifting_flakes property=opacity at=1480ms value=95% ease=smooth
+  key cue=drifting_flakes property=opacity at=3360ms value=98% ease=smooth
+  key cue=drifting_flakes property=opacity at=4780ms value=51% ease=smooth
+  key cue=drifting_flakes property=opacity at=5190ms value=0% ease=smooth
+
+  cue name=gust_flakes at=0ms target=screen visual=sprite sprite=sprite-samples/gust-flakes.sprite.json
+    size=360px layer=3 opacity=0% lifetime=5200ms
+  key cue=gust_flakes property=opacity at=750ms value=10% ease=smooth
+  key cue=gust_flakes property=opacity at=1600ms value=88% ease=smooth
+  key cue=gust_flakes property=opacity at=2180ms value=63% ease=smooth
+  key cue=gust_flakes property=opacity at=3050ms value=96% ease=smooth
+  key cue=gust_flakes property=opacity at=4320ms value=37% ease=smooth
+  key cue=gust_flakes property=opacity at=5200ms value=0% ease=smooth
+
+  cue name=visibility_drop at=0ms target=screen visual=veil color=#D5E4ED layer=-6
+    opacity=0% lifetime=5200ms
+  key cue=visibility_drop property=opacity at=680ms value=3% ease=smooth
+  key cue=visibility_drop property=opacity at=1500ms value=22% ease=smooth
+  key cue=visibility_drop property=opacity at=2260ms value=15% ease=smooth
+  key cue=visibility_drop property=opacity at=3020ms value=27% ease=smooth
+  key cue=visibility_drop property=opacity at=4500ms value=9% ease=smooth
+  key cue=visibility_drop property=opacity at=5200ms value=0% ease=smooth
+
+  variant name=snowfall cue=low_cloud lifetime=1ms
+  variant name=snowfall cue=gust_flakes lifetime=1ms
+  variant name=snowfall cue=visibility_drop lifetime=1ms
+  variant name=gusts cue=visibility_drop lifetime=1ms
+  preset name=gentle_snow variant=snowfall
+  preset name=drifting_gusts variant=gusts
+  preset name=whiteout
+}
