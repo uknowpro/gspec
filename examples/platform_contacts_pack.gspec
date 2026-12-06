@@ -1,0 +1,86 @@
+gspec 1
+
+pack "platform_contacts_pack" {
+  asset "material_contacts" {
+    kind = effect
+    path = "examples/contact_studio.gspec"
+  }
+
+  asset "movement_clips" {
+    kind = effect
+    path = "examples/platform_contacts.gspec"
+  }
+
+  effect "landing" {
+    timeline length=1240ms seed=2231
+    marker name=land at=190ms
+    cue name=skid at=0ms sync=@land target=impact visual=particles color=#FFF0BE size=28px amount=31
+      speedMin=22px/s speedMax=115px/s direction=-90deg cone=165deg lifetime=460ms
+    cue name=stone at=0ms sync=@land audio=step soundMaterial=stone contactForce=68% gain=58% lifetime=360ms
+  }
+
+  effect "wall_jump" {
+    timeline length=1260ms seed=6631
+    marker name=wall at=150ms
+    cue name=brace at=0ms sync=@wall facing=surface target=impact visual=flash flashShape=directional color=#92DDFF size=37px lifetime=330ms
+    cue name=departure at=0ms sync=@wall target=origin offsetY=12px visual=ring color=#FFDAA8 size=35px lifetime=470ms
+    cue name=hand at=0ms sync=@wall audio=mechanism soundMaterial=wood propAction=close gain=38% lifetime=390ms
+  }
+
+  effect "double_step" {
+    timeline length=1370ms seed=3024
+    cue name=jump at=110ms target=origin visual=arc color=#9DD8EC size=24px thickness=2.2px lifetime=440ms
+    cue name=boost at=380ms target=origin visual=ring color=#B3F1E6 size=43px thickness=3.2px lifetime=544ms
+    cue name=air at=375ms audio=whoosh color=#89CCE6 pitch=355Hz gain=36% lifetime=445ms
+  }
+
+  sprite "jump_crest" {
+    width = 28
+    height = 34
+    layer "body" {
+      shape = rect
+      x = 11
+      y = 12
+      width = 6
+      height = 17
+      fill = #90C9D8
+      radius = 3
+    }
+    layer "tip" {
+      shape = ellipse
+      x = 5
+      y = 4
+      width = 18
+      height = 15
+      fill = #C1FFEE
+    }
+    layer "jet" {
+      shape = ellipse
+      x = 10
+      y = 23
+      width = 8
+      height = 10
+      fill = #EBBE8F
+    }
+  }
+
+  sequence "training_lane" {
+    length = 6200ms
+    play "land" {
+      asset = landing
+      at = 0ms
+    }
+    play "climb" {
+      asset = wall_jump
+      at = 1400ms
+    }
+    play "second_jump" {
+      asset = double_step
+      at = 2800ms
+    }
+    play "surface" {
+      asset = material_contacts
+      at = 4020ms
+    }
+  }
+}

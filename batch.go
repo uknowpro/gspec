@@ -82,7 +82,7 @@ func batchBrowser(preferred string) (string, error) {
 	if preferred != "" {
 		return exec.LookPath(preferred)
 	}
-	candidates := []string{"chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "microsoft-edge", "msedge", "chrome"}
+	candidates := []string{"google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "microsoft-edge", "msedge", "chrome"}
 	switch runtime.GOOS {
 	case "windows":
 		for _, key := range []string{"ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"} {

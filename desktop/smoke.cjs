@@ -61,6 +61,15 @@ async function verifyEditor(window) {
       if (!get('example-picker').querySelector('option[value="flame_breath_spell"]')) {
         throw new Error('Fire Breath is missing from the first page of examples.');
       }
+      select('example-category', 'kits');
+      if (get('example-picker').options.length !== 8 || get('example-more').hidden !== true) {
+        throw new Error('The seven genre packs should be available without paging.');
+      }
+      select('example-picker', 'fire_breath_collection');
+      const packSelection = document.querySelector('[data-pack-selection]');
+      const packExport = document.querySelector('[data-pack-export]');
+      await waitFor(() => get('filename').textContent === 'fire_breath_collection.gspec' &&
+        packSelection.value === 'sequence:four_casts' && !packExport.disabled, 'opening the Fire Breath collection');
       select('example-category', 'breath');
       select('example-picker', 'flame_breath_spell');
       await waitFor(() => get('filename').textContent === 'flame_breath_spell.gspec' && !get('play').disabled, 'opening Fire Breath');

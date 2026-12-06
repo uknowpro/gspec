@@ -1,7 +1,10 @@
-# GSpec 0.5.3
+# GSpec 0.5.4
 
-- Windows desktop checks for new stable releases once per day and shows the result in the editor. Background downloads are opt-in under **Help → Download Updates in Background**.
-- Save your edits and choose **Restart and update** to apply a verified download. Setup checks that the new editor starts before switching the Start menu shortcut. GSpec restores the last project and editor preferences.
-- GSpec retains the previous installation and cleans older installer-owned files after a successful launch.
+- Author sprite materials, tilesets, UI skins, parallax backgrounds, collision shapes, prefab scenarios, and procedural meshes in `.gspec` packs.
+- Customize particle motion, broad terrain effects, projectiles, breaths, layered sound, spatial mixes, loops, and adaptive music.
+- Browse assets by name, tag, and dependency. Apply shared palettes and edit groups of assets with a common undo history.
+- Use named build profiles, retry failed jobs, verify generated archives, and bundle packs with shared files.
+- Import generated content into Unity or Godot. Use the frame, timing, and collision files in GameMaker or the lightweight web player.
+- Download seven example packs covering Fire Breath, Blizzard, ballistics, platform contacts, puzzles, weather, and interactive props.
 
-From 0.5.2, use **Help → Check for Updates** or run the new Windows Setup. Setup is unsigned. The portable browser edition remains a ZIP, and package checksums are listed in `SHA256SUMS`.
+On Windows, use **Help → Check for Updates** and choose **Restart and update** when the download is ready. The release includes an unsigned Windows installer, the macOS desktop archive, an Ubuntu desktop package, portable builds, and the example library. Verify downloads with `SHA256SUMS`.

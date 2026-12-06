@@ -1,0 +1,142 @@
+gspec 1
+
+pack "puzzle_board_pack" {
+  asset "combo" {
+    kind = effect
+    path = "examples/puzzle_chain.gspec"
+  }
+
+  asset "result" {
+    kind = effect
+    path = "examples/reward_reveal.gspec"
+  }
+
+  asset "board_motion" {
+    kind = effect
+    path = "examples/board_feedback.gspec"
+  }
+
+  effect "invalid_placement" {
+    timeline length=1140ms seed=9541
+    cue name=blocked at=124ms target=impact visual=ring color=#FF9B8F opacity=95% size=39px thickness=3.2px lifetime=255ms
+    cue name=rebound at=272ms target=impact visual=ring color=#CF6975 opacity=77% size=28px thickness=2.3px lifetime=320ms
+    cue name=reject at=125ms audio=bell pitch=223Hz gain=51% release=120ms lifetime=310ms
+  }
+
+  sprite "tile_clear" {
+    width = 48
+    height = 48
+    layer "chip" {
+      shape = rect
+      x = 2
+      y = 2
+      width = 44
+      height = 44
+      fill = #305763
+      radius = 9
+    }
+    layer "fill" {
+      shape = rect
+      x = 6
+      y = 6
+      width = 36
+      height = 36
+      fill = #4EA89E
+      radius = 8
+    }
+    layer "pin" {
+      shape = ellipse
+      x = 16
+      y = 16
+      width = 16
+      height = 16
+      fill = #A6F4C0
+    }
+  }
+
+  sprite "tile_blocked" {
+    width = 48
+    height = 48
+    layer "chip" {
+      shape = rect
+      x = 2
+      y = 2
+      width = 44
+      height = 44
+      fill = #433342
+      radius = 9
+    }
+    layer "fill" {
+      shape = rect
+      x = 6
+      y = 6
+      width = 36
+      height = 36
+      fill = #915C72
+      radius = 8
+    }
+    layer "pin" {
+      shape = ellipse
+      x = 18
+      y = 18
+      width = 12
+      height = 12
+      fill = #F8B48F
+    }
+  }
+
+  sprite "board_frame" {
+    width = 42
+    height = 42
+    border = "10,10,10,10"
+    layer "housing" {
+      shape = rect
+      x = 0
+      y = 0
+      width = 42
+      height = 42
+      fill = #222A49
+      radius = 8
+    }
+    layer "plate" {
+      shape = rect
+      x = 3
+      y = 3
+      width = 36
+      height = 36
+      fill = #394869
+      radius = 6
+    }
+  }
+
+  ui "board_hud" {
+    button "piece" {
+      normal = tile_clear
+      pressed = tile_blocked
+      disabled = tile_blocked
+    }
+    panel "tray" {
+      sprite = board_frame
+    }
+  }
+
+  sequence "board_round" {
+    length = 6200ms
+    play "chain" {
+      asset = combo
+      at = 0ms
+    }
+    play "invalid" {
+      asset = invalid_placement
+      at = 1600ms
+    }
+    play "board" {
+      asset = board_motion
+      at = 2980ms
+    }
+    play "unlock" {
+      asset = result
+      at = 4100ms
+    }
+  }
+}

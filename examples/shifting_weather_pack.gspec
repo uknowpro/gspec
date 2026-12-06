@@ -1,0 +1,130 @@
+gspec 1
+
+pack "shifting_weather_pack" {
+  asset "snowfront" {
+    kind = effect
+    path = "examples/snowfall_environment.gspec"
+  }
+
+  asset "roof_rain" {
+    kind = effect
+    path = "examples/stormglass_weather.gspec"
+  }
+
+  asset "clearing" {
+    kind = effect
+    path = "examples/after_the_rain.gspec"
+  }
+
+  asset "station_loop" {
+    kind = effect
+    path = "examples/reservoir_loop.gspec"
+  }
+
+  preset "rain_shift" {
+    override "roof_rain" {
+      variant = rain
+      inputs = weather:rain,wind:-42,population:265,lightning:1,ground_snow:0
+    }
+  }
+
+  meta "roof_rain" {
+    preset = rain_shift
+    tags = storm,rain
+  }
+
+  environment "weather_horizon" {
+    width = 480px
+    height = 220px
+    duration = 9800ms
+    seed = 78196
+    phase "rain" {
+      at = 0ms
+      zenith = #344766
+      horizon = #A9BECA
+      ambient = #BCD0DD
+      weather = rain
+    }
+    phase "mist" {
+      at = 3500ms
+      zenith = #44596E
+      horizon = #C4C9CD
+      ambient = #DDDFDA
+      weather = fog
+    }
+    phase "snow" {
+      at = 6900ms
+      zenith = #18233D
+      horizon = #8B9AB2
+      ambient = #B8D0FB
+      weather = snow
+    }
+    layer "sky_cloud" {
+      kind = cloud
+      size = 180px
+      y = 25%
+      depth = 10%
+      distance = 60%
+      color = #BCC2D7
+    }
+    layer "far_ridge" {
+      kind = ridge
+      size = 220px
+      y = 55%
+      depth = 28%
+      distance = 71%
+      color = #607C92
+    }
+    layer "low_fog" {
+      kind = fog
+      size = 172px
+      y = 63%
+      depth = 53%
+      density = 77%
+      color = #BCCACD
+    }
+    layer "near_ridge" {
+      kind = ridge
+      size = 164px
+      y = 83%
+      depth = 84%
+      distance = 25%
+      color = #34465B
+    }
+    prop "station_window" {
+      kind = window
+      at = "184,170"
+      color = #FFD794
+      size = 37px
+      socket = "0,1"
+      loop = 880ms
+      light = warm
+    }
+    light "warm" {
+      kind = grid
+      at = "184,170"
+      color = #E9B981
+      size = 95px
+    }
+  }
+
+  sequence "weather_watch" {
+    length = 14000ms
+    play "rain" {
+      asset = roof_rain
+      at = 0ms
+    }
+    play "snow" {
+      asset = snowfront
+      at = 4420ms
+    }
+    play "clear" {
+      asset = clearing
+      at = 9210ms
+    }
+    play "ambient" {
+      asset = station_loop
+      at = 0ms
+    }
+  }
+}

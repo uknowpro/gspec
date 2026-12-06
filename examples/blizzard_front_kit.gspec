@@ -1,0 +1,110 @@
+gspec 1
+
+pack "blizzard_front_kit" {
+  asset "freezing_front" {
+    kind = effect
+    path = "examples/frost_spell.gspec"
+  }
+
+  asset "snow_veil" {
+    kind = effect
+    path = "examples/stormglass_weather.gspec"
+  }
+
+  preset "whiteout" {
+    override "freezing_front" {
+      inputs = travel_speed:175,gusts:30,zone_size:62,pulses:3,shards:11
+    }
+    override "snow_veil" {
+      inputs = ground_snow:68,population:220
+    }
+  }
+
+  meta "freezing_front" {
+    preset = whiteout
+    tags = frost,spell
+  }
+
+  meta "snow_veil" {
+    preset = whiteout
+    tags = frost,weather
+  }
+
+  effect "rime_ground" {
+    timeline length=2400ms seed=7194
+    cue name=creep at=80ms target=terrain visual=decal decalKind=frost decalWidth=112px decalDepth=23px
+      color=#D3EDFC opacity=69% lifetime=2200ms
+    cue name=crystal at=200ms target=impact visual=particles color=#CBF1FF amount=34
+      speedMin=15px/s speedMax=78px/s gravity=130px/s2 lifetime=780ms
+    cue name=veil at=0ms target=screen visual=glow color=#CDE6FA size=190px opacity=24% lifetime=2250ms
+    key cue=veil property=opacity at=1800ms value=0% ease=smooth
+  }
+
+  sprite "frost_track" {
+    width = 40
+    height = 40
+    layer "track" {
+      shape = ellipse
+      x = 1
+      y = 1
+      width = 38
+      height = 38
+      fill = #19344F
+    }
+    layer "center" {
+      shape = ellipse
+      x = 6
+      y = 6
+      width = 28
+      height = 28
+      fill = #506A86
+    }
+  }
+
+  sprite "frost_fill" {
+    width = 40
+    height = 40
+    layer "ring" {
+      shape = ellipse
+      x = 1
+      y = 1
+      width = 38
+      height = 38
+      fill = #ACECFD
+    }
+    layer "snow" {
+      shape = ellipse
+      x = 6
+      y = 6
+      width = 28
+      height = 28
+      fill = #CBDDFD
+    }
+  }
+
+  ui "hazard_meter" {
+    gauge "ice_charge" {
+      track = frost_track
+      fill = frost_fill
+      shape = ring
+      thickness = 5
+      progress = 70%
+    }
+  }
+
+  sequence "freeze_over" {
+    length = 8100ms
+    play "storm" {
+      asset = snow_veil
+      at = 0ms
+    }
+    play "front" {
+      asset = freezing_front
+      at = 950ms
+    }
+    play "rime" {
+      asset = rime_ground
+      at = 2100ms
+    }
+  }
+}

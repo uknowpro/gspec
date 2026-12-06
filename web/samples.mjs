@@ -76,6 +76,13 @@ export const examples = {
   recovery_drill: { title: '드론 복구 훈련', description: '방어, 반동, 전력 손실, 전송 성공에 서로 다른 모션·빛·소리를 연결합니다.', scene: 'relay', poster: 732 },
   pressure_front: { title: '압력 전선', description: '부채꼴 경보가 넓은 압력 파동으로 바뀌고 카메라와 잔류 입자가 뒤따릅니다.', scene: 'relay', poster: 1205 },
   landing_profile: { title: '착지 실험실', description: '흙과 물에서 발자국·착지·급정지에 반응하는 파편과 소리를 비교합니다.', scene: 'terrain', poster: 1075, material: 'dirt' },
+  fire_breath_collection: { title: '불꽃 브레스 네 가지', description: '짧은 분사, 지속 분사, 왕복 훑기, 바닥에 남는 잔불을 같은 시퀀스에서 비교합니다.', scene: 'range', poster: 975 },
+  blizzard_front_kit: { title: '블리자드 전선과 서리 장판', description: '시야를 가리는 눈보라, 이동 빙결, 장판과 위험도 게이지를 함께 시험합니다.', scene: 'weather', poster: 2150 },
+  ballistics_range_pack: { title: '슈팅 훈련장 팩', description: '유도 탄도와 도탄, 광선, 금속 충돌음과 발사체 아이콘을 묶었습니다.', scene: 'range', poster: 4150 },
+  platform_contacts_pack: { title: '플랫포머 접점 팩', description: '지면 착지, 벽차기, 이중 점프, 도약 표식과 재질별 접촉음을 살펴봅니다.', scene: 'terrain', poster: 2270 },
+  puzzle_board_pack: { title: '퍼즐 판과 결과 피드백', description: '연쇄, 잘못된 배치, 성공 보상과 판 UI 스킨을 함께 편집합니다.', scene: 'board', poster: 840 },
+  shifting_weather_pack: { title: '날씨 전환과 환경음 팩', description: '비·눈·안개, 시차 배경과 긴 환경음 루프를 같은 장소에 배치합니다.', scene: 'weather', poster: 3120 },
+  prop_interaction_pack: { title: '정비소 소품 팩', description: '상자, 미닫이문, 선로 스위치의 모션과 접촉 마커, 재질음, 작동 범위를 확인합니다.', scene: 'relay', poster: 1800 },
 };
 
 const mineTiles = Array.from({ length: 15 * 7 }, (_, index) => {

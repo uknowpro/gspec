@@ -11,7 +11,7 @@ $installRoot = Join-Path $testRoot 'programs'
 $profile = Join-Path $testRoot 'profile'
 $project = Join-Path $testRoot 'project'
 $fixture = Join-Path $testRoot 'fixture'
-$priorVersion = '0.5.2'
+$priorVersion = '0.5.3'
 $priorExe = Join-Path $installRoot "app-$priorVersion/GSpec.exe"
 $appDir = Join-Path $installRoot "app-$Version"
 $uninstaller = Join-Path $installRoot 'unins000.exe'
@@ -32,9 +32,9 @@ try {
     if ($LASTEXITCODE) { throw 'The broken desktop fixture failed to compile.' }
 
     $priorSetup = Join-Path $testRoot 'previous-setup.exe'
-    Invoke-WebRequest -Uri 'https://github.com/uknowpro/gspec/releases/download/v0.5.2/gspec-desktop-v0.5.2-windows-x64-setup.exe' -OutFile $priorSetup
-    if ((Get-FileHash -LiteralPath $priorSetup -Algorithm SHA256).Hash -ne '825c75f101f180bc93f66cb05b491e912fb2b60c2ee1f45da37c7c300c6e190c') {
-        throw 'The released GSpec 0.5.2 installer did not match the pinned SHA-256.'
+    Invoke-WebRequest -Uri 'https://github.com/uknowpro/gspec/releases/download/v0.5.3/gspec-desktop-v0.5.3-windows-x64-setup.exe' -OutFile $priorSetup
+    if ((Get-FileHash -LiteralPath $priorSetup -Algorithm SHA256).Hash -ne 'b8e7a43e7a7eb48768995dc3e13b462db1e96b8439de059b6c7b602666bde599') {
+        throw 'The released GSpec 0.5.3 installer did not match the pinned SHA-256.'
     }
     $options = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
     Install-GSpec $priorSetup ($options + ('/DIR="' + $installRoot + '"'))

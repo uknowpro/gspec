@@ -106,6 +106,8 @@ const builtInComponents = [
   ['part_lightning_arc', '전격과 저음 울림', 'sound impact lightning 효과음'],
 ];
 const sampleGroups = {
+  kits: ['장르별 예제 팩', ['fire_breath_collection', 'blizzard_front_kit', 'ballistics_range_pack', 'platform_contacts_pack',
+    'puzzle_board_pack', 'shifting_weather_pack', 'prop_interaction_pack']],
   pack: ['멀티 자산', ['ember_breath_kit', 'thunder_kit', 'palette_foundry', 'prism_reef', 'furnace_seal', 'ion_materials', 'bastion_tiles', 'aurora_switchyard', 'walkway_control', 'relay_tokens', 'relay_console', 'survey_fixtures', 'particle_pressure']],
   impact: ['충돌', ['surface_response', 'ground_impact', 'projectile_lab', 'material_lab', 'counter_step', 'mine_resonance', 'load_test']],
   projectile: ['투사체', ['prism_repeater', 'flight_corridor', 'flight_response_lab', 'guided_fireball', 'guided_fire_arrow', 'projectile_lab', 'range_patterns', 'shooter_ricochet']],
@@ -253,8 +255,10 @@ async function loadPackAudio(path, signal) {
 
 async function readSourceMedia(path, signal) {
   const endpoint = path.endsWith('.wav') ? 'audio' : path.endsWith('.sprite.json') ? 'sprite' : 'image';
-  let response = await fetch('/api/project/' + endpoint + '?path=' + encodeURIComponent(path), { signal });
-  if (response.status === 404 && /^(?:sprite-samples|examples\/media)\//.test(path)) response = await fetch('/' + path, { signal });
+  const mediaURL = /^sprite-samples\/[\w.-]+\.(?:png|sprite\.json)$/i.test(path)
+    ? '/' + path : '/api/project/' + endpoint + '?path=' + encodeURIComponent(path);
+  let response = await fetch(mediaURL, { signal });
+  if (response.status === 404 && /^examples\/media\/[\w.-]+\.wav$/i.test(path)) response = await fetch('/' + path, { signal });
   if (!response.ok) throw new Error('Could not package media ' + path + ' · ' + (await response.text()).trim());
   return new Uint8Array(await response.arrayBuffer());
 }

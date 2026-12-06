@@ -122,6 +122,9 @@ jobs:
           files=(release/gspec-"$PACKAGE_LABEL"-* release/gspec-desktop-"$PACKAGE_LABEL"-*)
           test "${#files[@]}" -eq 2
           for file in "${files[@]}"; do test -s "$file"; done
+      - name: Build and verify the example library
+        if: runner.os == 'Linux'
+        run: node desktop/release-samples.mjs release
       - uses: actions/upload-artifact@v7
         with:
           name: release-${{ runner.os }}
@@ -148,8 +151,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          shopt -s nullglob
           files=(release/*.zip release/*.tar.gz release/*.deb release/*.exe)
-          test "${#files[@]}" -eq 6
+          test "${#files[@]}" -eq 7
+          test -s "release/gspec-samples-$GITHUB_REF_NAME.zip"
           (cd release && sha256sum *.zip *.tar.gz *.deb *.exe > SHA256SUMS)
           gh release create "$GITHUB_REF_NAME" "${files[@]}" release/SHA256SUMS \
             --verify-tag --title "GSpec $GITHUB_REF_NAME" --notes-file docs/release-notes.md

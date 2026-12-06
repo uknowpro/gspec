@@ -1,0 +1,90 @@
+gspec 1
+
+pack "ballistics_range_pack" {
+  asset "guided_bolt" {
+    kind = effect
+    path = "examples/flight_corridor.gspec"
+  }
+
+  asset "bank_shot" {
+    kind = effect
+    path = "examples/shooter_ricochet.gspec"
+  }
+
+  effect "relay_beam" {
+    timeline length=1100ms seed=204
+    cue name=ion_charge at=85ms visual=glow target=origin color=#FFD694 size=27px lifetime=330ms
+    cue name=trace at=312ms visual=beam target=impact beamFrom=origin beamTo=impact
+      color=#E3BD8A coreColor=#FFFFDB thickness=3px lifetime=330ms
+    cue name=hit at=314ms target=impact visual=particles amount=25 direction=-130deg cone=110deg color=#FEE2A5
+      speedMin=52px/s speedMax=235px/s gravity=210px/s2 lifetime=520ms
+  }
+
+  sound "bolted_hit" {
+    timeline length=850ms seed=993
+    cue name=bolt at=0ms audio=impact pitch=162Hz gain=77% partials=1:54%:176ms/2.1:28%:120ms/2.67:22%:90ms
+      lifetime=410ms
+    cue name=steel at=42ms audio=breakage soundMaterial=metal contactForce=79% gain=36% lifetime=535ms
+  }
+
+  sprite "bolt_icon" {
+    width = 40
+    height = 28
+    pivot = "22,14"
+    layer "amber" {
+      shape = rect
+      x = 4
+      y = 10
+      width = 30
+      height = 8
+      fill = #867665
+      radius = 2
+    }
+    layer "jacket" {
+      shape = rect
+      x = 11
+      y = 9
+      width = 19
+      height = 9
+      fill = #E6BC86
+      radius = 3
+    }
+    layer "tip" {
+      shape = rect
+      x = 23
+      y = 10
+      width = 12
+      height = 8
+      fill = #FFF0BB
+      radius = 3
+    }
+    layer "seal" {
+      shape = rect
+      x = 12
+      y = 9
+      width = 3
+      height = 9
+      fill = #3D5563
+    }
+  }
+
+  sequence "range_cycle" {
+    length = 10700ms
+    play "curve" {
+      asset = guided_bolt
+      at = 0ms
+    }
+    play "ricochet" {
+      asset = bank_shot
+      at = 3550ms
+    }
+    play "beam" {
+      asset = relay_beam
+      at = 6800ms
+    }
+    play "impact" {
+      asset = bolted_hit
+      at = 7114ms
+    }
+  }
+}

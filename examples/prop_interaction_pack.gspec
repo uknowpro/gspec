@@ -1,0 +1,379 @@
+gspec 1
+
+pack "prop_interaction_pack" {
+  sprite "lockbox" {
+    width = 64
+    height = 44
+    pivot = "32,40"
+    anchor "handle" {
+      at = "41,22"
+    }
+    anchor "contact" {
+      at = "32,40"
+    }
+    layer "chassis" {
+      shape = rect
+      x = 4
+      y = 3
+      width = 56
+      height = 35
+      radius = 6
+      fill = #705A57
+    }
+    layer "insert" {
+      shape = rect
+      x = 8
+      y = 7
+      width = 48
+      height = 26
+      radius = 4
+      fill = #BD986D
+    }
+    layer "strip" {
+      shape = rect
+      x = 10
+      y = 10
+      width = 44
+      height = 3
+      radius = 1
+      fill = #FFDC8F
+    }
+    layer "grip" {
+      shape = ellipse
+      x = 37
+      y = 19
+      width = 8
+      height = 6
+      fill = #FFDC8F
+    }
+  }
+
+  motion "lockbox_open" {
+    timeline length=1020ms seed=3184
+    motion name=hardware sprite=pack-sprites/lockbox.sprite.json size=64px
+    motionclip motion=hardware clipPlayback=hold
+    cel frame=1 exposure=180ms
+    cel frame=1 exposure=210ms
+    cel frame=1 exposure=240ms
+    cel frame=1 exposure=360ms
+    pose motion=hardware at=0ms
+    pose motion=hardware at=470ms angle=-63deg ease=smooth
+    pose motion=hardware at=990ms angle=-59deg
+    joint name=contact motion=hardware anchor=handle
+    clipmark name=contact cel=2 offset=38ms
+  }
+
+  sound "lockbox_click" {
+    timeline length=940ms seed=3884
+    cue name=handle at=0ms audio=mechanism soundMaterial=wood propAction=open pitch=219Hz
+      contactForce=78% gain=59% lifetime=550ms
+    cue name=set at=330ms audio=mechanism soundMaterial=wood propAction=close pitch=168Hz
+      contactForce=57% gain=46% lifetime=460ms
+  }
+
+  sprite "sliding_door" {
+    width = 42
+    height = 63
+    pivot = "21,59"
+    anchor "handle" {
+      at = "27,32"
+    }
+    anchor "contact" {
+      at = "21,59"
+    }
+    layer "chassis" {
+      shape = rect
+      x = 4
+      y = 3
+      width = 34
+      height = 54
+      radius = 6
+      fill = #364D5B
+    }
+    layer "insert" {
+      shape = rect
+      x = 8
+      y = 7
+      width = 26
+      height = 45
+      radius = 4
+      fill = #648DA1
+    }
+    layer "strip" {
+      shape = rect
+      x = 10
+      y = 10
+      width = 22
+      height = 3
+      radius = 1
+      fill = #8AFFD4
+    }
+    layer "grip" {
+      shape = ellipse
+      x = 23
+      y = 29
+      width = 8
+      height = 6
+      fill = #8AFFD4
+    }
+  }
+
+  motion "sliding_door_open" {
+    timeline length=1020ms seed=3162
+    motion name=hardware sprite=pack-sprites/sliding_door.sprite.json size=63px
+    motionclip motion=hardware clipPlayback=hold
+    cel frame=1 exposure=180ms
+    cel frame=1 exposure=210ms
+    cel frame=1 exposure=240ms
+    cel frame=1 exposure=360ms
+    pose motion=hardware at=0ms
+    pose motion=hardware at=480ms x=23px ease=smooth
+    pose motion=hardware at=990ms x=31px
+    joint name=contact motion=hardware anchor=handle
+    clipmark name=contact cel=2 offset=38ms
+  }
+
+  sound "sliding_door_click" {
+    timeline length=940ms seed=3903
+    cue name=handle at=0ms audio=mechanism soundMaterial=metal propAction=open pitch=197Hz
+      contactForce=78% gain=59% lifetime=550ms
+    cue name=set at=330ms audio=mechanism soundMaterial=metal propAction=close pitch=187Hz
+      contactForce=57% gain=46% lifetime=460ms
+  }
+
+  sprite "track_switch" {
+    width = 52
+    height = 48
+    pivot = "26,44"
+    anchor "handle" {
+      at = "33,24"
+    }
+    anchor "contact" {
+      at = "26,44"
+    }
+    layer "chassis" {
+      shape = rect
+      x = 4
+      y = 3
+      width = 44
+      height = 39
+      radius = 6
+      fill = #4B445D
+    }
+    layer "insert" {
+      shape = rect
+      x = 8
+      y = 7
+      width = 36
+      height = 30
+      radius = 4
+      fill = #947DA5
+    }
+    layer "strip" {
+      shape = rect
+      x = 10
+      y = 10
+      width = 32
+      height = 3
+      radius = 1
+      fill = #FFD29D
+    }
+    layer "grip" {
+      shape = ellipse
+      x = 29
+      y = 21
+      width = 8
+      height = 6
+      fill = #FFD29D
+    }
+  }
+
+  motion "track_switch_open" {
+    timeline length=1020ms seed=3172
+    motion name=hardware sprite=pack-sprites/track_switch.sprite.json size=52px
+    motionclip motion=hardware clipPlayback=hold
+    cel frame=1 exposure=180ms
+    cel frame=1 exposure=210ms
+    cel frame=1 exposure=240ms
+    cel frame=1 exposure=360ms
+    pose motion=hardware at=0ms
+    pose motion=hardware at=470ms angle=37deg ease=smooth
+    pose motion=hardware at=990ms angle=41deg
+    joint name=contact motion=hardware anchor=handle
+    clipmark name=contact cel=2 offset=38ms
+  }
+
+  sound "track_switch_click" {
+    timeline length=940ms seed=3888
+    cue name=handle at=0ms audio=mechanism soundMaterial=stone propAction=open pitch=207Hz
+      contactForce=78% gain=59% lifetime=550ms
+    cue name=set at=330ms audio=mechanism soundMaterial=stone propAction=close pitch=172Hz
+      contactForce=57% gain=46% lifetime=460ms
+  }
+
+  sequence "open_cycle" {
+    length = 5250ms
+    play "lockbox" {
+      asset = lockbox_open
+      at = 0ms
+    }
+    play "lockbox_contact" {
+      asset = lockbox_click
+      after = lockbox.contact
+    }
+    play "sliding_door" {
+      asset = sliding_door_open
+      at = 1450ms
+    }
+    play "sliding_door_contact" {
+      asset = sliding_door_click
+      after = sliding_door.contact
+    }
+    play "track_switch" {
+      asset = track_switch_open
+      at = 2900ms
+    }
+    play "track_switch_contact" {
+      asset = track_switch_click
+      after = track_switch.contact
+    }
+  }
+
+  gamekit "workshop" {
+    width = 500px
+    height = 210px
+    duration = 5000ms
+    collider "lockbox_silhouette" {
+      sprite = lockbox
+      limit = 12
+      alpha = 32
+    }
+    zone "lockbox_reach" {
+      trigger = "40,57,92,106"
+      display = "29,48,112,126"
+      event = lockbox_use
+    }
+    prefab "lockbox_assembly" {
+      play = lockbox_use
+      stop = pause_lockbox
+      destroy = retire_lockbox
+      material = wood
+      collider = lockbox_silhouette
+      lifetime = 1350ms
+      part "housing" {
+        asset = lockbox
+        at = "0,32"
+        layer = -1
+      }
+      part "motion" {
+        asset = lockbox_open
+        at = "0,32"
+      }
+      part "contact" {
+        asset = lockbox_click
+        delay = 218ms
+      }
+      socket "handle" {
+        part = housing
+        anchor = handle
+      }
+      socket "base" {
+        part = housing
+        anchor = contact
+      }
+    }
+    scenario "lockbox_activate" {
+      at = 120ms
+      zone = lockbox_reach
+      position = "90,128"
+    }
+    collider "sliding_door_silhouette" {
+      sprite = sliding_door
+      limit = 12
+      alpha = 32
+    }
+    zone "sliding_door_reach" {
+      trigger = "190,57,92,106"
+      display = "179,48,112,126"
+      event = sliding_door_use
+    }
+    prefab "sliding_door_assembly" {
+      play = sliding_door_use
+      stop = pause_sliding_door
+      destroy = retire_sliding_door
+      material = metal
+      collider = sliding_door_silhouette
+      lifetime = 1350ms
+      part "housing" {
+        asset = sliding_door
+        at = "0,32"
+        layer = -1
+      }
+      part "motion" {
+        asset = sliding_door_open
+        at = "0,32"
+      }
+      part "contact" {
+        asset = sliding_door_click
+        delay = 218ms
+      }
+      socket "handle" {
+        part = housing
+        anchor = handle
+      }
+      socket "base" {
+        part = housing
+        anchor = contact
+      }
+    }
+    scenario "sliding_door_activate" {
+      at = 1620ms
+      zone = sliding_door_reach
+      position = "240,128"
+    }
+    collider "track_switch_silhouette" {
+      sprite = track_switch
+      limit = 12
+      alpha = 32
+    }
+    zone "track_switch_reach" {
+      trigger = "340,57,92,106"
+      display = "329,48,112,126"
+      event = track_switch_use
+    }
+    prefab "track_switch_assembly" {
+      play = track_switch_use
+      stop = pause_track_switch
+      destroy = retire_track_switch
+      material = stone
+      collider = track_switch_silhouette
+      lifetime = 1350ms
+      part "housing" {
+        asset = track_switch
+        at = "0,32"
+        layer = -1
+      }
+      part "motion" {
+        asset = track_switch_open
+        at = "0,32"
+      }
+      part "contact" {
+        asset = track_switch_click
+        delay = 218ms
+      }
+      socket "handle" {
+        part = housing
+        anchor = handle
+      }
+      socket "base" {
+        part = housing
+        anchor = contact
+      }
+    }
+    scenario "track_switch_activate" {
+      at = 3120ms
+      zone = track_switch_reach
+      position = "390,128"
+    }
+  }
+}

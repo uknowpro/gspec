@@ -1,0 +1,79 @@
+gspec 1
+
+pack "fire_breath_collection" {
+  asset "short_jet" {
+    kind = effect
+    path = "examples/flame_breath_spell.gspec"
+  }
+
+  asset "sustained_jet" {
+    kind = effect
+    path = "examples/flame_breath_spell.gspec"
+  }
+
+  asset "return_sweep" {
+    kind = effect
+    path = "examples/flame_breath_spell.gspec"
+  }
+
+  asset "ember_bed" {
+    kind = effect
+    path = "examples/flame_breath_spell.gspec"
+  }
+
+  preset "showcase" {
+    override "short_jet" {
+      inputs = jet_size:172,jet_time:630,jets:25
+    }
+    override "sustained_jet" {
+      inputs = jet_time:1960,jets:108
+    }
+    override "return_sweep" {
+      variant = sweeping
+      inputs = body_count:0,sweep_count:1,jet_time:1390,jets:71
+    }
+    override "ember_bed" {
+      inputs = jet_time:1490,jets:78,cinder_patches:19
+    }
+  }
+
+  meta "short_jet" {
+    preset = showcase
+    tags = fire,breath
+  }
+
+  meta "sustained_jet" {
+    preset = showcase
+    tags = fire,breath
+  }
+
+  meta "return_sweep" {
+    preset = showcase
+    tags = fire,breath
+  }
+
+  meta "ember_bed" {
+    preset = showcase
+    tags = fire,breath
+  }
+
+  sequence "four_casts" {
+    length = 13400ms
+    play "pulse" {
+      asset = short_jet
+      at = 0ms
+    }
+    play "hold" {
+      asset = sustained_jet
+      at = 2850ms
+    }
+    play "reverse" {
+      asset = return_sweep
+      at = 6300ms
+    }
+    play "linger" {
+      asset = ember_bed
+      at = 9550ms
+    }
+  }
+}

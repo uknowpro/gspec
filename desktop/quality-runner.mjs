@@ -60,11 +60,13 @@ function run(args, exit = 0) {
   const result = spawnSync(host, args, { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 200_000 });
   if (result.error) throw result.error;
   assert.equal(result.status, exit, result.stderr + result.stdout);
+  assert.ok(result.stdout.trim(), result.stderr);
   return result.stdout.trim();
 }
 
 const buildStart = performance.now();
-const report = run(['export', '--timeout', '180s', '--progress', plan], 1).split('\n').map((line) => JSON.parse(line));
+const output = run(['export', '--timeout', '180s', '--progress', plan], 1);
+const report = output.split('\n').filter(Boolean).map((line) => JSON.parse(line));
 const buildMs = performance.now() - buildStart;
 assert.equal(report.length, jobs.length);
 assert.deepEqual(report.filter(({ error }) => error).map(({ file }) => file), ['oversize.gspec', 'missing_media.gspec']);
