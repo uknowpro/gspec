@@ -19,6 +19,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\app-{#GSpecVersion}\GSpec.exe
+CreateUninstallRegKey=EditorStartupSucceeded
 CloseApplications=yes
 RestartApplications=no
 SetupMutex=GSpecSetup-52BB0CC1
@@ -33,16 +34,30 @@ Source: "{#ManifestFile}"; DestDir: "{app}\app-{#GSpecVersion}"; DestName: "gspe
 #endif
 
 [Icons]
-Name: "{userprograms}\GSpec"; Filename: "{app}\app-{#GSpecVersion}\GSpec.exe"
+Name: "{userprograms}\GSpec"; Filename: "{app}\app-{#GSpecVersion}\GSpec.exe"; Check: EditorStartupSucceeded
 
 [Registry]
-Root: HKCU; Subkey: "Software\GSpec"; ValueType: string; ValueName: "InstallRoot"; ValueData: "{app}"; Flags: uninsdeletevalue
-Root: HKCU; Subkey: "Software\GSpec"; ValueType: string; ValueName: "InstalledVersion"; ValueData: "{#GSpecVersion}"; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\GSpec"; ValueType: string; ValueName: "InstallRoot"; ValueData: "{app}"; Flags: uninsdeletevalue; Check: EditorStartupSucceeded
+Root: HKCU; Subkey: "Software\GSpec"; ValueType: string; ValueName: "InstalledVersion"; ValueData: "{#GSpecVersion}"; Flags: uninsdeletevalue; Check: EditorStartupSucceeded
 
 [Run]
-Filename: "{app}\app-{#GSpecVersion}\GSpec.exe"; Description: "Launch GSpec"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\app-{#GSpecVersion}\GSpec.exe"; Description: "Launch GSpec"; Flags: nowait postinstall skipifsilent; Check: EditorStartupSucceeded
 
 [Code]
+var
+  EditorReady: Boolean;
+
+function EditorStartupSucceeded: Boolean;
+begin
+  Result := EditorReady;
+end;
+
+function GetCustomSetupExitCode: Integer;
+begin
+  Result := 0;
+  if not EditorStartupSucceeded then Result := 20;
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Previous: String;
@@ -61,10 +76,12 @@ procedure VerifyInstalledEditor;
 var
   ExitCode: Integer;
 begin
-  if not Exec(ExpandConstant('{app}\app-{#GSpecVersion}\GSpec.exe'),
-    '--gspec-verify-install "' + ExpandConstant('{tmp}\gspec-probe') + '"', '', SW_HIDE, ewWaitUntilTerminated, ExitCode) then
-    RaiseException('The new GSpec editor could not be launched.');
-  if ExitCode <> 0 then
-    RaiseException('The new GSpec editor did not pass its startup check.');
+  ExitCode := -1;
+  EditorReady := Exec(ExpandConstant('{app}\app-{#GSpecVersion}\GSpec.exe'),
+    '--gspec-verify-install "' + ExpandConstant('{tmp}\gspec-probe') + '"', '', SW_HIDE, ewWaitUntilTerminated, ExitCode) and (ExitCode = 0);
+  if not EditorReady then begin
+    Log('The GSpec startup check failed: ' + IntToStr(ExitCode));
+    SuppressibleMsgBox('The new GSpec editor did not pass its startup check.', mbCriticalError, MB_OK, IDOK);
+  end;
 end;
 #endif

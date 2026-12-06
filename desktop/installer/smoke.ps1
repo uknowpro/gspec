@@ -40,6 +40,11 @@ try {
     Install-GSpec $priorSetup ($options + ('/DIR="' + $installRoot + '"'))
     if (!(Test-Path -LiteralPath $priorExe)) { throw 'The prior version did not install.' }
 
+    Set-Content -LiteralPath (Join-Path $profile 'editor-preferences.json') -Value '{"panels":{"inspector":300}}' -Encoding ascii
+    @{ project = $project } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $profile 'desktop-session.json') -Encoding utf8NoBOM
+    $source = "gspec 1`neffect update_fixture {`n  timeline length=200ms`n  cue at=0ms visual=ring`n}"
+    Set-Content -LiteralPath (Join-Path $project 'update-fixture.gspec') -Value $source -Encoding ascii
+
     $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'GSpec.lnk'
     $shell = New-Object -ComObject WScript.Shell
     $upgrade = Join-Path $PSScriptRoot 'verify-upgrade.mjs'
@@ -50,10 +55,6 @@ try {
         throw 'The failed update did not keep the prior installation active.'
     }
 
-    Set-Content -LiteralPath (Join-Path $profile 'editor-preferences.json') -Value '{"panels":{"inspector":300}}' -Encoding ascii
-    @{ project = $project } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $profile 'desktop-session.json') -Encoding utf8NoBOM
-    $source = "gspec 1`neffect update_fixture {`n  timeline length=200ms`n  cue at=0ms visual=ring`n}"
-    Set-Content -LiteralPath (Join-Path $project 'update-fixture.gspec') -Value $source -Encoding ascii
     node $upgrade $installRoot $installer $priorVersion $Version
     if ($LASTEXITCODE) { throw 'The desktop could not apply the update.' }
 
@@ -86,8 +87,8 @@ finally {
         (Resolve-Path -LiteralPath $uninstaller).Path.StartsWith($testRoot + '\', [StringComparison]::OrdinalIgnoreCase)) {
         $removed = Start-Process -FilePath $uninstaller -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') -WindowStyle Hidden -PassThru -Wait
         if ($removed.ExitCode -ne 0) { throw "The installer cleanup exited with code $($removed.ExitCode)." }
-        if (!(Test-Path -LiteralPath (Join-Path $project 'update-fixture.gspec')) -or
-            !(Test-Path -LiteralPath (Join-Path $profile 'editor-preferences.json'))) {
+        if ($source -and (!(Test-Path -LiteralPath (Join-Path $project 'update-fixture.gspec')) -or
+            !(Test-Path -LiteralPath (Join-Path $profile 'editor-preferences.json')))) {
             throw 'Removing the application affected project files or preferences.'
         }
     }
