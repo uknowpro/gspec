@@ -4,6 +4,7 @@ effect aurora_bastion {
   input name=inner default=28 min=12 max=48 unit=px
   input name=current default=266 min=90 max=650 unit=px/s
   input name=charge default=#A9D6FF type=color
+  input name=silent type=boolean default=false label="Mute sound" group=Audio
   preset name=aurora
   preset name=cinder inputs=current:149,charge:#FFB17B
   marker name=ward at=270ms
@@ -21,4 +22,8 @@ effect aurora_bastion {
   cue name=residue at=0ms field=bastion fieldPhase=linger target=annulus anchor=center spread=91px innerRadius=$inner
     areaInclude=stage areaExclude=entrance visual=glow color=#877FEC opacity=58%
     count=45 every=16ms size=16px lifetime=480ms folder=residue
+  cue name=ward_note at=0ms field=bastion fieldPhase=warning audio=bell pitch=294Hz gain=26%
+    attack=25ms release=150ms lifetime=510ms mute=$silent
+  cue name=wave_sound at=30ms field=bastion audio=frost soundStage=body pitch=204Hz gain=35%
+    iceAir=63% attack=75ms release=300ms lifetime=1120ms mute=$silent
 }

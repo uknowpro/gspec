@@ -20,6 +20,20 @@ export function completionAt(text, cursor) {
   return option ? { start, end: cursor, value: `${option} ` } : null;
 }
 
+export function indentSource(text, start, end, outdent) {
+  const first = text.slice(0, start).lastIndexOf('\n') + 1;
+  const next = text.indexOf('\n', Math.max(start, end - 1));
+  const last = next === -1 ? text.length : next;
+  if (start === end && !outdent) return { from: start, to: start, value: '  ', start: start + 2, end: end + 2 };
+  const lines = text.slice(first, last).split('\n');
+  const revised = lines.map((line) => outdent ? line.replace(/^(?:\t| {1,2})/, '') : '  ' + line);
+  const value = revised.join('\n');
+  const firstShift = revised[0].length - lines[0].length;
+  const lastStart = first + value.length - revised.at(-1).length;
+  return { from: first, to: last, value, start: Math.max(first, start + firstShift),
+    end: Math.max(lastStart, end + value.length - (last - first)) };
+}
+
 export function setFirstColor(text, color) {
   if (!/^#[\da-f]{6}$/i.test(color)) return text;
   return text.replace(/(^[ \t]*[^/\n]*?\bcolor[ \t]*=[ \t]*"?)#[\da-f]{6}\b/im, (_, prefix) => prefix + color);

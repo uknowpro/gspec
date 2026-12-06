@@ -6,6 +6,7 @@ effect refracted_breath {
   input name=sweep default=21 min=-130 max=130 unit=deg group=Breath
   input name=reflections default=2 min=0 max=3 group=Beam
   input name=trace type=choice default=energy choices=ribbon,thin,energy,echo group=Trail
+  input name=silent type=boolean default=false label="Mute sound" group=Audio
 
   marker name=charge at=70ms
   marker name=first_pulse at=380ms
@@ -47,16 +48,24 @@ effect refracted_breath {
     color=#78ACFF coreColor=#E3F9FF lifetime=560ms opacity=85%
   key cue=refraction property=thickness at=100ms value=6px ease=out
   key cue=refraction property=thickness at=430ms value=2px ease=in
+  cue name=first_thrust at=0ms sync=@first_pulse audio=whoosh pitch=152Hz filter=lowpass cutoff=1420Hz
+    gain=27% lifetime=205ms mute=$silent
+  cue name=stream_sound at=0ms sync=@sustain audio=fire soundStage=body gain=32% drive=58%
+    pitch=121Hz attack=70ms release=185ms lifetime=900ms mute=$silent
+  cue name=prism_ring at=0ms sync=@reflection audio=bell pitch=552Hz gain=24% release=275ms lifetime=450ms mute=$silent
 
   variant name=frost cue=first_jet color=#85BCFF coreColor=#EFFBFF
   variant name=frost cue=stream color=#6BA9FA coreColor=#CCDFFF
   variant name=frost cue=warmth color=#ABE5FF
+  variant name=frost cue=stream_sound audio=frost pitch=280Hz gain=26%
   variant name=poison cue=first_jet color=#718D37 coreColor=#E7F2A0
   variant name=poison cue=stream color=#83A545 coreColor=#DEEF99
   variant name=poison cue=warmth color=#C0E28A
+  variant name=poison cue=stream_sound audio=whoosh pitch=93Hz filter=lowpass cutoff=670Hz gain=30%
   variant name=steam cue=first_jet color=#C5D3DF coreColor=#FFFFFF
   variant name=steam cue=stream color=#9CADBE coreColor=#ECF3F7
   variant name=steam cue=warmth color=#DAEBF5
+  variant name=steam cue=stream_sound audio=whoosh pitch=236Hz filter=highpass cutoff=640Hz gain=31%
   preset name=returning_fire
   preset name=straight inputs=flow:once,sweep:0,trace:thin
   preset name=sweep_once inputs=flow:once,sweep:43,trace:echo

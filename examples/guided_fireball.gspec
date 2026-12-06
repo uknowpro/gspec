@@ -12,7 +12,7 @@ effect guided_fireball {
   input name=ember_speeds type=range default=35:215 min=0 max=350 unit=px/s label="Embers" group="Impact"
   input name=field default=0 min=0 max=10 group="Impact"
   input name=accent type=color default=#FFB36B group="Impact"
-  input name=silent type=boolean default=true label="Mute sound" group="Audio"
+  input name=silent type=boolean default=false label="Mute sound" group="Audio"
   derive name=burst_size unit=px value=$radius*2.8
   marker name=cast at=300ms
   marker name=land at=1000ms

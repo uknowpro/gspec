@@ -3,6 +3,7 @@ effect storm_patterns {
   timeline length=2350ms seed=1841 visualLimit=160 particleLimit=550
   input name=charge default=5 min=1 max=18
   input name=width default=34 min=11 max=69 unit=px
+  input name=silent type=boolean default=false label="Mute sound" group=Audio
   marker name=storm at=580ms
   cue name=warning at=130ms target=impact visual=glow size=72px color=#8396FF
     opacity=60% lifetime=580ms blend=screen
@@ -10,6 +11,10 @@ effect storm_patterns {
     visual=bolt size=$width color=#B3ACFF lifetime=260ms
   cue name=bursts at=600ms target=area count=$charge every=70ms spread=125px
     visual=ring size=18px color=#D5CBFF thickness=1.3px opacity=84% lifetime=410ms
+  cue name=discharge_sound at=580ms sync=@storm audio=lightning soundStage=attack gain=48% crackle=76%
+    lifetime=185ms mute=$silent
+  cue name=thunder_tail at=580ms sync=@storm offset=82ms audio=lightning soundStage=tail pitch=74Hz
+    gain=30% release=325ms lifetime=755ms mute=$silent
   variant name=single cue=arcs target=impact count=1 size=56px
   variant name=single cue=bursts target=impact count=1 size=51px
   variant name=terrain cue=arcs target=propagate throughWalls=false throughLevels=true

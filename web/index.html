@@ -163,10 +163,13 @@
             <button class="button outline compact" id="save-audio" type="button" disabled>WAV 저장 <span aria-hidden="true">↓</span></button>
           </div>
         </header>
+        <div class="preview-dock" id="preview-dock">
       <section class="source-panel" id="source-panel" aria-labelledby="source-title" hidden>
         <header class="panel-header">
           <h2 id="source-title"><span class="code-icon" aria-hidden="true">&lt;/&gt;</span> 코드</h2>
           <div class="header-actions">
+            <button class="button subtle compact" id="source-find" type="button" aria-expanded="false" aria-controls="source-search">찾기</button>
+            <button class="button subtle compact" id="source-focus" type="button" aria-pressed="false">코드 집중</button>
             <button class="button subtle compact" id="undo-source" type="button" disabled>되돌리기</button>
             <button class="button subtle compact" id="redo-source" type="button" disabled>다시 실행</button>
             <button class="button subtle compact" id="format-source" type="button" hidden>블록 정렬</button>
@@ -175,16 +178,24 @@
             <button class="button subtle compact" id="reset" type="button">원본 복원</button>
           </div>
         </header>
+        <form class="source-search" id="source-search" role="search" aria-label="코드에서 찾기" hidden>
+          <input id="source-query" type="search" aria-label="찾을 문자열" placeholder="코드에서 찾기" autocomplete="off" spellcheck="false">
+          <button class="button subtle compact" id="source-previous" type="button">이전</button>
+          <button class="button subtle compact" type="submit">다음</button>
+          <button class="button subtle compact" id="source-close-search" type="button">닫기</button>
+          <output id="source-match" aria-live="polite"></output>
+        </form>
         <output class="pack-field-hint" id="pack-field-hint" hidden></output>
         <div class="editor">
           <pre class="gutter" id="gutter" aria-hidden="true"></pre>
           <div class="editor-content">
             <pre class="highlight" id="highlight" aria-hidden="true"></pre>
-            <textarea id="source" aria-label="GSpec 소스 코드" aria-describedby="compile-status" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" disabled></textarea>
+            <textarea id="source" aria-label="GSpec 소스 코드" aria-describedby="compile-status" title="Tab 들여쓰기 · Shift+Tab 내어쓰기 · Esc 편집 영역 나가기" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" disabled></textarea>
           </div>
         </div>
+        <output class="source-position" id="source-position" aria-label="커서 위치">1행 1열</output>
       </section>
-
+      <div class="preview-content">
         <section id="pack-workspace" class="pack-workspace" aria-label="멀티 자산 팩" hidden>
           <div class="pack-controls">
             <label>자산 검색 <input data-pack-search type="search" autocomplete="off"></label>
@@ -326,12 +337,14 @@
           <label>배율 <select id="preview-zoom"><option value="fit">맞춤</option><option value="1">100%</option><option value="2">200%</option></select></label>
           <label class="audio-meter" title="현재 재생 위치의 피크 레벨">피크 <meter id="peak-meter" min="0" max="1" low="0.5" high="0.9" optimum="0" value="0"></meter><span id="peak-value">−∞ dBFS</span></label>
         </div>
+        <p class="audio-status" id="audio-status" role="status" hidden></p>
+      </div>
+        </div>
         <div class="editor-footer">
           <p id="compile-status" class="status" role="status"><span class="status-dot"></span><span id="status-text">예제 불러오는 중</span></p>
           <button class="button subtle compact" id="go-to-error" type="button" hidden>오류 위치</button>
           <button class="button subtle compact" id="go-to-related-error" type="button" hidden>참조 원본</button>
         </div>
-        <p class="audio-status" id="audio-status" role="status" hidden></p>
       </section>
       <aside class="panel inspector-panel" aria-labelledby="inspector-title">
         <header class="panel-header"><h2 id="inspector-title">속성</h2></header>

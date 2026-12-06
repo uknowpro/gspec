@@ -4,6 +4,7 @@ effect shooter_ricochet {
   input name=preview_contact type=choice default=bounce choices=clear,bounce,pierce
   input name=bullet_speed default=730 min=280 max=1250 unit=px/s
   input name=sparks default=55 min=8 max=120
+  input name=silent type=boolean default=false label="Mute sound" group=Audio
   marker name=trigger at=330ms
   marker name=land at=780ms
   motion name=bullet size=2px color=#FFF2C2
@@ -20,6 +21,12 @@ effect shooter_ricochet {
     size=12px color=#B9ECFF thickness=1.2px lifetime=390ms
   cue name=final at=0ms sync=@land target=impact visual=sprite
     sprite=sprite-samples/steel-burst.sprite.json size=58px lifetime=520ms
+  cue name=report at=0ms sync=@trigger audio=impact pitch=108Hz gain=56% lifetime=205ms mute=$silent
+  cue name=bank_ping at=0ms target=flight-contacts flightContact=bounce count=4 audio=bell
+    pitch=756Hz gain=35% release=107ms lifetime=210ms mute=$silent
+  cue name=through_tick at=0ms target=flight-contacts flightContact=pierce count=6 audio=step
+    soundMaterial=metal pitch=478Hz gain=24% lifetime=133ms mute=$silent
+  cue name=stop_hit at=0ms sync=@land target=impact audio=impact pitch=152Hz gain=40% lifetime=280ms mute=$silent
   preset name=ricochet inputs=preview_contact:bounce
   preset name=pierce inputs=preview_contact:pierce
   preset name=direct inputs=preview_contact:clear

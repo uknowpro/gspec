@@ -13,7 +13,7 @@ import { motionSpriteDefinitions } from '../runtime/actor-rig.mjs';
 import { scorePreview } from './score-preview.mjs';
 import { actorPreview } from './actor-preview.mjs';
 import { encodeVorbis, vorbisEncoder } from './audio-vorbis.mjs';
-import { completionAt, editSelectedCues, formatStructuredSource, insertStatement, moveSharedMarkers, offsetAt, retimeCues, sectionNames, setFirstColor, snapPlayhead, statementNames, stepFrame, writeStatementSetting } from './editor-tools.mjs';
+import { completionAt, editSelectedCues, formatStructuredSource, indentSource, insertStatement, moveSharedMarkers, offsetAt, retimeCues, sectionNames, setFirstColor, snapPlayhead, statementNames, stepFrame, writeStatementSetting } from './editor-tools.mjs';
 import { cueFields, keyProperties, materials, readSpecCommands, variantCues } from '../runtime/spec.mjs';
 import { buildFingerprint, exportEffect, layoutFrames, motionExport, renderBufferBytes, zipFiles } from './export-assets.mjs';
 import { namedPreset, runtimeMarkers, serializeRuntime } from '../runtime/runtime.mjs';
@@ -469,6 +469,8 @@ function updatePackHelp() {
   const hint = get('pack-field-hint');
   hint.textContent = active ? packFieldHint(source.value, source.selectionStart) : '';
   hint.hidden = !hint.textContent;
+  const before = source.value.slice(0, source.selectionDirection === 'backward' ? source.selectionStart : source.selectionEnd);
+  get('source-position').value = (before.split('\n').length) + '행 ' + (before.length - before.lastIndexOf('\n')) + '열';
 }
 
 function syncScroll() {
@@ -1671,15 +1673,61 @@ function setCodeOpen(open) {
   get('source-panel').hidden = !open;
   get('toggle-code').setAttribute('aria-expanded', String(open));
   if (open) syncScroll();
+  else setCodeFocus(false);
+}
+
+function setCodeFocus(enabled) {
+  document.querySelector('.layout').classList.toggle('code-focused', enabled);
+  get('source-focus').setAttribute('aria-pressed', String(enabled));
+}
+
+function showSourceRange(start, end) {
+  source.setSelectionRange(start, end);
+  const before = source.value.slice(0, start);
+  const lineHeight = Number.parseFloat(getComputedStyle(source).lineHeight);
+  source.scrollTop = Math.max(0, (before.split('\n').length - 1) * lineHeight - source.clientHeight / 3);
+  const column = before.length - before.lastIndexOf('\n') - 1;
+  const characterWidth = Number.parseFloat(getComputedStyle(source).fontSize) * .61;
+  if (column * characterWidth > source.clientWidth || column * characterWidth < source.scrollLeft) {
+    source.scrollLeft = Math.max(0, column * characterWidth - source.clientWidth / 3);
+  }
+  syncScroll();
+  updatePackHelp();
 }
 
 function jumpToCode(line, column = 1, endColumn = column) {
   setCodeOpen(true);
   source.focus({ preventScroll: true });
-  source.setSelectionRange(offsetAt(source.value, line, column), offsetAt(source.value, line, endColumn));
-  const lineHeight = Number.parseFloat(getComputedStyle(source).lineHeight);
-  source.scrollTop = Math.max(0, (line - 1) * lineHeight - source.clientHeight / 3);
-  syncScroll();
+  showSourceRange(offsetAt(source.value, line, column), offsetAt(source.value, line, endColumn));
+}
+
+function findSource(direction = 0) {
+  const needle = get('source-query').value;
+  const matches = [];
+  if (needle) {
+    for (let index = source.value.indexOf(needle); index >= 0; index = source.value.indexOf(needle, index + needle.length)) {
+      matches.push(index);
+    }
+  }
+  const found = direction < 0
+    ? matches.findLastIndex((index) => index < source.selectionStart)
+    : matches.findIndex((index) => index >= source.selectionStart + (direction > 0 ? 1 : 0));
+  const chosen = found >= 0 ? found : direction < 0 ? matches.length - 1 : 0;
+  get('source-match').value = !needle ? '' : matches.length ? (chosen + 1) + ' / ' + matches.length : '일치 없음';
+  if (matches.length) showSourceRange(matches[chosen], matches[chosen] + needle.length);
+}
+
+function setSourceSearch(open) {
+  get('source-search').hidden = !open;
+  get('source-find').setAttribute('aria-expanded', String(open));
+  if (open) {
+    const selected = source.value.slice(source.selectionStart, source.selectionEnd);
+    const query = get('source-query');
+    if (selected && !selected.includes('\n')) query.value = selected;
+    query.select();
+    query.focus();
+    findSource();
+  } else source.focus({ preventScroll: true });
 }
 
 function showParameterTrace() {
@@ -2925,12 +2973,48 @@ get('add-impact').addEventListener('click', () => {
 });
 source.addEventListener('scroll', syncScroll);
 source.addEventListener('keydown', (event) => {
-  if (event.key !== 'Tab' || event.shiftKey || source.selectionStart !== source.selectionEnd) return;
-  const completion = completionAt(source.value, source.selectionStart);
-  if (!completion) return;
+  if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    get('source-find').focus({ preventScroll: true });
+    return;
+  }
+  const { selectionStart: start, selectionEnd: end, selectionDirection: direction, value } = source;
+  if (event.key === 'Enter' && !event.shiftKey) {
+    const prefix = value.slice(0, start);
+    const line = prefix.slice(prefix.lastIndexOf('\n') + 1);
+    const padding = /^[ \t]*/.exec(line)[0] + (/\{[ \t]*(?:\/\/.*)?$/.test(line) ? '  ' : '');
+    if (!padding) return;
+    event.preventDefault();
+    source.setRangeText('\n' + padding, start, end, 'end');
+    source.dispatchEvent(new Event('input'));
+    return;
+  }
+  if (event.key !== 'Tab') return;
   event.preventDefault();
-  source.setRangeText(completion.value, completion.start, completion.end, 'end');
+  const completion = !event.shiftKey && start === end && completionAt(value, start);
+  if (completion) source.setRangeText(completion.value, completion.start, completion.end, 'end');
+  else {
+    const edit = indentSource(value, start, end, event.shiftKey);
+    if (value.slice(edit.from, edit.to) === edit.value) return;
+    source.setRangeText(edit.value, edit.from, edit.to);
+    source.setSelectionRange(edit.start, edit.end, direction);
+  }
   source.dispatchEvent(new Event('input'));
+});
+get('source-find').addEventListener('click', () => setSourceSearch(get('source-search').hidden));
+get('source-close-search').addEventListener('click', () => setSourceSearch(false));
+get('source-search').addEventListener('submit', (event) => { event.preventDefault(); findSource(1); });
+get('source-search').addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') { event.preventDefault(); setSourceSearch(false); }
+  else if (event.key === 'Enter' && event.shiftKey) { event.preventDefault(); findSource(-1); }
+});
+get('source-previous').addEventListener('click', () => findSource(-1));
+get('source-query').addEventListener('input', () => findSource());
+get('source-focus').addEventListener('click', () => {
+  setCodeFocus(get('source-focus').getAttribute('aria-pressed') !== 'true');
+  source.focus({ preventScroll: true });
+  syncScroll();
 });
 get('go-to-error').addEventListener('click', () => {
   if (!diagnostic) return;
@@ -2943,7 +3027,10 @@ get('go-to-related-error').addEventListener('click', async () => {
     ? await projectFiles.openExample('/' + location.path) : await projectFiles.openProjectFile(location.path);
   if (opened) jumpToCode(location.line, 1);
 });
-get('toggle-code').addEventListener('click', () => setCodeOpen(get('source-panel').hidden));
+get('toggle-code').addEventListener('click', () => {
+  setCodeOpen(get('source-panel').hidden);
+  if (!get('source-panel').hidden) source.focus({ preventScroll: true });
+});
 get('cue-to-code').addEventListener('click', () => {
   const cue = effect.cues[selectedCue];
   const override = effect.variants?.find(({ name, cue: target }) => name === activeVariant && target === cue.name);
@@ -3113,6 +3200,7 @@ function updatePreviewZoom() {
 mute.addEventListener('click', () => {
   muted = !muted;
   if (volume) volume.gain.value = muted ? 0 : previewVolume;
+  packWorkspace.setMuted(muted);
   mute.textContent = muted ? '소리 켜기' : '음소거';
   mute.setAttribute('aria-pressed', String(muted));
   updatePeak();
@@ -3251,7 +3339,7 @@ get('save-timing').addEventListener('click', () => {
   download(timingCSV(report), 'text/csv', `${outputName()}.timing.csv`);
 });
 const commandLabel = /Mac/i.test(navigator.platform) ? '⌘' : 'Ctrl';
-for (const [button, key, title] of [[saveSpec, 'S', '코드 저장'], [play, 'Enter', '재생/일시정지'],
+for (const [button, key, title] of [[saveSpec, 'S', '코드 저장'], [play, 'Enter', '재생/일시정지'], [get('source-find'), 'F', '코드에서 찾기'],
   [get('previous-frame'), 'ArrowLeft', '이전 프레임'], [get('next-frame'), 'ArrowRight', '다음 프레임']]) {
   const modifier = key.startsWith('Arrow') ? 'Shift' : commandLabel;
   button.title = `${title} (${modifier}+${key.replace('ArrowLeft', '←').replace('ArrowRight', '→')})`;
@@ -3259,6 +3347,12 @@ for (const [button, key, title] of [[saveSpec, 'S', '코드 저장'], [play, 'En
 }
 window.addEventListener('keydown', (event) => {
   if (document.querySelector('dialog[open]') || event.isComposing) return;
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f' &&
+    (event.target === source || get('source-search').contains(event.target))) {
+    event.preventDefault();
+    setSourceSearch(true);
+    return;
+  }
   if ((event.ctrlKey || event.metaKey) && ['z', 'y'].includes(event.key.toLowerCase())
     && (event.target === source || !event.target.closest?.('input, textarea, select, [contenteditable]'))) {
     const redo = event.shiftKey || event.key.toLowerCase() === 'y';
@@ -3281,7 +3375,8 @@ window.addEventListener('keydown', (event) => {
   }
   if (event.key !== 'Enter' || (!event.ctrlKey && !event.metaKey) || event.repeat) return;
   event.preventDefault();
-  togglePlayback();
+  if (document.body.hasAttribute('data-pack')) get('pack-workspace').querySelector('[data-pack-play]').click();
+  else togglePlayback();
 });
 
 function applyTimelineZoom() {

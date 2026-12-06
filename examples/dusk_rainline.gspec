@@ -3,6 +3,7 @@ effect dusk_rainline {
   timeline length=3900ms seed=531 visualLimit=245 particleLimit=760
   input name=wind default=19 min=-42 max=48 unit=deg
   input name=density default=144 min=35 max=195
+  input name=rain_volume default=25 min=0 max=42 unit=% label="Rain volume" group=Audio
   preset name=shower
   preset name=squall inputs=density:195,wind:38
   marker name=front at=840ms
@@ -15,4 +16,6 @@ effect dusk_rainline {
     count=46 visual=glow color=#758DD0 size=24px opacity=57% lifetime=550ms layer=-3 folder=clouds
   cue name=runoff at=0ms field=weather fieldPhase=linger target=world-field visual=ring count=55 every=12ms
     color=#A9DBF7 size=10px opacity=40% lifetime=420ms folder=runoff
+  cue name=rain_bed at=0ms field=weather audio=whoosh audioGroup=ambience pitch=101Hz filter=highpass cutoff=730Hz
+    gain=$rain_volume attack=210ms release=480ms lifetime=2260ms
 }

@@ -70,6 +70,18 @@ async function verifyEditor(window) {
       const packExport = document.querySelector('[data-pack-export]');
       await waitFor(() => get('filename').textContent === 'fire_breath_collection.gspec' &&
         packSelection.value === 'sequence:four_casts' && !packExport.disabled, 'opening the Fire Breath collection');
+      get('mute').click();
+      get('toggle-code').click();
+      const packPlay = document.querySelector('[data-pack-play]');
+      const shortcut = () => get('source').dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true,
+      }));
+      shortcut();
+      await waitFor(() => Number(document.querySelector('[data-pack-seek]').value) > 0, 'playing the pack from the editor');
+      if (packPlay.textContent !== '정지') throw new Error('The code shortcut did not play the pack.');
+      shortcut();
+      get('toggle-code').click();
+      get('mute').click();
       select('example-category', 'breath');
       select('example-picker', 'flame_breath_spell');
       await waitFor(() => get('filename').textContent === 'flame_breath_spell.gspec' && !get('play').disabled, 'opening Fire Breath');
@@ -126,6 +138,32 @@ async function verifyEditor(window) {
       get('cue-to-code').click();
       const source = get('source');
       if (!source.value.slice(source.selectionStart, source.selectionEnd).includes('cue name=stone_crack')) throw new Error('Layer did not open its source line.');
+      const preview = get('preview-scroll').getBoundingClientRect();
+      const code = source.getBoundingClientRect();
+      if (code.height < 155 || code.right - preview.left > 1 || preview.width < 150) {
+        throw new Error('The source editor and preview should have usable side-by-side space. ' +
+          JSON.stringify({ code: code.toJSON(), preview: preview.toJSON() }));
+      }
+      get('source-focus').click();
+      if (source.getBoundingClientRect().width <= code.width || !get('timeline-panel').getClientRects().length) {
+        throw new Error('Code focus should enlarge the editor and leave the timeline reachable.');
+      }
+      get('source-focus').click();
+      get('source-find').click();
+      select('source-query', 'cue name=');
+      get('source-query').dispatchEvent(new Event('input'));
+      const firstMatch = source.selectionStart;
+      get('source-search').requestSubmit();
+      if (source.selectionStart === firstMatch || source.value.slice(source.selectionStart, source.selectionEnd) !== 'cue name=') {
+        throw new Error('Finding the next occurrence should select the matching source text.');
+      }
+      get('source-close-search').click();
+      const unchanged = source.value;
+      source.setSelectionRange(firstMatch, firstMatch);
+      for (const shiftKey of [false, true]) {
+        source.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true }));
+      }
+      if (source.value !== unchanged) throw new Error('Indent and outdent should round-trip the source.');
       get('toggle-code').click();
       select('cue-picker', '0');
       const baseline = get('source').value;

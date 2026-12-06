@@ -26,6 +26,8 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
   const status = get('status');
   const seek = get('seek');
   let pack, preview, player, audioContext, animation;
+  let playbackGain;
+  let muted = false;
   let previewSprites;
   let previewSettings;
   let previewSources;
@@ -601,7 +603,12 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
         player.buffer = audioContext.createBuffer(mix.right ? 2 : 1, mix.left.length, rate);
         player.buffer.copyToChannel(mix.left, 0);
         if (mix.right) player.buffer.copyToChannel(mix.right, 1);
-        player.connect(audioContext.destination);
+        if (!playbackGain) {
+          playbackGain = audioContext.createGain();
+          playbackGain.connect(audioContext.destination);
+        }
+        playbackGain.gain.value = muted ? 0 : 1;
+        player.connect(playbackGain);
         player.start(0, from / 1000);
       }
     } catch (error) { status.value = error.message; }
@@ -618,6 +625,10 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
   });
 
   return {
+    setMuted(value) {
+      muted = value;
+      if (playbackGain) playbackGain.gain.value = muted ? 0 : 1;
+    },
     async open(document, reset) {
       if (reset || pack?.name !== document.name) {
         this.clear();

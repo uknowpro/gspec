@@ -3,6 +3,7 @@ effect platform_contacts {
   timeline length=2750ms seed=2821 visualLimit=100 particleLimit=350
   input name=weight default=32 min=8 max=75
   input name=dirt type=color default=#CEB391
+  input name=silent type=boolean default=false label="Mute sound" group=Audio
   cue name=touchdown at=370ms when=land target=impact visual=particles shape=dot amount=$weight
     direction=-90deg cone=180deg color=$dirt size=29px speedMin=24px/s speedMax=110px/s gravity=270px/s2 floor=13px bounce=37% lifetime=580ms
   cue name=wall at=835ms when=wall target=impact facing=surface visual=flash flashShape=directional
@@ -11,6 +12,14 @@ effect platform_contacts {
     color=$dirt size=13px trailLength=37px direction=0deg opacity=77% lifetime=460ms
   cue name=double_jump at=1860ms when=jump target=attached anchor=actor offsetY=11px visual=arc
     color=#A7FCFF size=27px direction=180deg trailLength=39px thickness=2px lifetime=465ms
+  cue name=heel at=370ms when=land target=impact audio=step soundMaterial=dirt
+    contactForce=74% gain=48% lifetime=240ms mute=$silent
+  cue name=wall_tap at=835ms when=wall target=impact audio=step soundMaterial=stone
+    contactForce=49% gain=30% lifetime=168ms mute=$silent
+  cue name=slide_grit at=1220ms when=slide target=terrain audio=whoosh pitch=118Hz
+    filter=lowpass cutoff=820Hz gain=25% lifetime=265ms mute=$silent
+  cue name=double_air at=1860ms when=jump target=attached anchor=actor audio=whoosh pitch=327Hz
+    gain=34% lifetime=236ms mute=$silent
   preset name=light_feet inputs=weight:13
   preset name=heavy_feet inputs=weight:59,dirt:#E0AC87
 }

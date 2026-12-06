@@ -7,6 +7,7 @@ effect guided_fire_arrow {
   input name=preview_contact type=choice default=clear choices=clear,pierce,bounce
   input name=sparks default=34 min=10 max=120
   input name=heat type=color default=#FFAE4F
+  input name=silent type=boolean default=false label="Mute sound" group=Audio
   marker name=cast at=310ms
   marker name=hit at=900ms
   motion name=arrow sprite=sprite-samples/ember-arrow.sprite.json size=52px
@@ -28,6 +29,10 @@ effect guided_fire_arrow {
     flashShape=directional size=11px color=$heat lifetime=300ms
   cue name=hit at=0ms sync=@hit target=impact visual=particles color=$heat amount=$sparks
     direction=-84deg cone=162deg speedMin=35px/s speedMax=160px/s gravity=185px/s2 size=26px lifetime=710ms
+  cue name=release_string at=0ms sync=@cast audio=step soundMaterial=wood contactForce=67% pitch=341Hz
+    gain=40% release=75ms lifetime=165ms mute=$silent
+  cue name=tip_flare at=0ms sync=@hit target=impact audio=fire soundStage=attack drive=66% gain=48%
+    pitch=187Hz lifetime=235ms mute=$silent
   cue name=side_hits at=0ms sync=@hit target=flight-branches count=2 visual=flash size=12px color=$heat lifetime=300ms
   preset name=single
   preset name=volley inputs=spread_time:40,sparks:50

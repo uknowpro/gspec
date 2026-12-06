@@ -8,7 +8,11 @@ effect flame_breath_spell {
   input name=sweep_count default=0 min=0 max=1
   input name=procedural_count default=0 min=0 max=1
   input name=cinder_patches default=0 min=0 max=22
+  input name=silent type=boolean default=false label="Mute sound" group=Audio
   marker name=ignite at=540ms
+  cue name=ignite_sound at=0ms sync=@ignite audio=fire soundStage=attack drive=76% gain=48% lifetime=165ms mute=$silent
+  cue name=jet_sound at=0ms sync=@ignite offset=22ms audio=fire soundStage=body drive=64% pitch=117Hz
+    gain=37% attack=42ms release=185ms lifetime=$jet_time mute=$silent
   cue name=charge at=100ms target=origin visual=glow size=26px color=#EA4D23 opacity=78% lifetime=650ms
   cue name=body at=0ms sync=@ignite target=origin count=$body_count visual=sprite
     sprite=sprite-samples/ember-plume.sprite.json size=$jet_size lifetime=$jet_time opacity=82%

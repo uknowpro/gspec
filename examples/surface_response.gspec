@@ -8,6 +8,7 @@ effect surface_response {
   input name=warning default=#9FE4FF type=color group=Feedback
   input name=stain_color default=#B7869E type=color group=Feedback
   input name=jostle default=4 min=0 max=8 unit=px group=Feedback
+  input name=silent type=boolean default=false label="Mute sound" group=Audio
   marker name=contact at=540ms
   marker name=secondary at=860ms
   marker name=heavy at=1230ms
@@ -41,6 +42,10 @@ effect surface_response {
     facing=surface color=$stain_color coreColor=$warning opacity=79% lifetime=1500ms layer=-3
   cue name=screen_hint at=0ms sync=@heavy target=screen visual=screen screenKind=$screen screenAmount=54%
     direction=165deg size=27px color=$warning lifetime=510ms layer=20
+  cue name=plate_taps at=0ms sync=@contact target=impact audio=step soundMaterial=metal count=3 every=345ms
+    contactForce=63% pitch=402Hz pitchJitter=1.4st gain=28% lifetime=176ms mute=$silent
+  cue name=plate_heavy at=0ms sync=@heavy target=impact audio=impact pitch=137Hz gain=43%
+    filter=lowpass cutoff=1520Hz lifetime=312ms mute=$silent
 
   preset name=hit
   preset name=steel_edge inputs=wash:rim,stain:scorch,warning:#FFDCC4,stain_color:#4A463F,screen:border
