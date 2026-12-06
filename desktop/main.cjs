@@ -385,7 +385,12 @@ app.whenReady().then(async () => {
     const retained = await editor.webContents.executeJavaScript(`(async () => {
       const preferences = JSON.parse(await window.gspecPreferences.read());
       const response = await fetch('/api/project/file?path=update-fixture.gspec');
-      return preferences.panels.inspector === 300 && response.ok && (await response.text()).includes('effect update_fixture');
+      const deadline = performance.now() + 5000;
+      while (performance.now() < deadline && document.documentElement.dataset.appearance !== 'contrast') {
+        await new Promise(done => setTimeout(done, 30));
+      }
+      return preferences.panels.inspector === 300 && preferences.panels.appearance === 'contrast' &&
+        document.documentElement.dataset.appearance === 'contrast' && response.ok && (await response.text()).includes('effect update_fixture');
     })()`);
     if (!retained) throw new Error('The updated editor did not restore the prior settings and project.');
     console.log('Updated desktop restored the saved project and preferences.');

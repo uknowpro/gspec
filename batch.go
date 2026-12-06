@@ -29,11 +29,12 @@ type batchJob struct {
 }
 
 type batchResult struct {
-	Output      string        `json:"output,omitempty"`
-	Cached      *bool         `json:"cached,omitempty"`
-	CacheReason string        `json:"cacheReason,omitempty"`
-	Error       string        `json:"error,omitempty"`
-	Out         []batchResult `json:"out,omitempty"`
+	Output      string          `json:"output,omitempty"`
+	Cached      *bool           `json:"cached,omitempty"`
+	CacheReason string          `json:"cacheReason,omitempty"`
+	Error       string          `json:"error,omitempty"`
+	Out         []batchResult   `json:"out,omitempty"`
+	Metrics     json.RawMessage `json:"metrics,omitempty"`
 }
 
 func readBatchPlan(name string) (string, []batchJob, error) {

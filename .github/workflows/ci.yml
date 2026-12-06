@@ -34,6 +34,8 @@ jobs:
       - run: node --test
       - run: npm --prefix desktop ci
       - run: npm --prefix desktop run package
+      - name: Verify portable pack rendering and performance metrics
+        run: node desktop/quality-runner.mjs
       - if: runner.os == 'macOS'
         run: npm --prefix desktop run smoke
       - name: Verify the installed Windows application

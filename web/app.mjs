@@ -15,7 +15,7 @@ import { actorPreview } from './actor-preview.mjs';
 import { encodeVorbis, vorbisEncoder } from './audio-vorbis.mjs';
 import { completionAt, editSelectedCues, formatStructuredSource, insertStatement, moveSharedMarkers, offsetAt, retimeCues, sectionNames, setFirstColor, snapPlayhead, statementNames, stepFrame, writeStatementSetting } from './editor-tools.mjs';
 import { cueFields, keyProperties, materials, readSpecCommands, variantCues } from '../runtime/spec.mjs';
-import { buildFingerprint, exportEffect, layoutFrames, motionExport, zipFiles } from './export-assets.mjs';
+import { buildFingerprint, exportEffect, layoutFrames, motionExport, renderBufferBytes, zipFiles } from './export-assets.mjs';
 import { namedPreset, runtimeMarkers, serializeRuntime } from '../runtime/runtime.mjs';
 import { formatInputValue, readInputValue, reference as parameterReference } from '../runtime/parameters.mjs';
 import { componentImports, expandedSource, extractComponent, inspectDependencyLock, isolateCues, missingComponentPaths, parseComposedSpec, projectBundleFiles } from '../runtime/components.mjs';
@@ -295,7 +295,7 @@ async function savePackExport(pack, selection, settings, loaded = {}, options = 
       (path) => componentSources.get(path), { ...settings, preset: settings.preset ?? defaults?.preset },
       { profile: options.profile, options: { selection, width: options.width ?? defaults?.width, height: options.height ?? defaults?.height,
         fps: options.fps ?? defaults?.fps, format: options.textureFormat, wavFormat: options.wavFormat } });
-    const { filename, fingerprint, render } = await preparePackExport(pack, selection, settings,
+    const { filename, fingerprint, render, metrics } = await preparePackExport(pack, selection, settings,
       { sprites: selectedSprites, audio: selectedAudio, masks: spriteMaskMap }, { ...options, renderer, provenance, readSourceMedia });
     const path = projectFiles.outputPath(filename) ?? filename;
     if (fingerprint && await projectFiles.hasBuild(filename, fingerprint)) return { output: path, cached: true,
@@ -308,7 +308,7 @@ async function savePackExport(pack, selection, settings, loaded = {}, options = 
       if (await projectFiles.hasBuild(filename, fingerprint)) return { output: path, cached: true };
       await projectFiles.saveBundle(filename, archive);
     }
-    return { output: path, ...(fingerprint && { cached: false }),
+    return { output: path, ...(fingerprint && { cached: false }), ...(metrics && { metrics }),
       ...(options.explainCache && { cacheReason: fingerprint ? 'no-verified-archive-for-fingerprint' : 'incremental-disabled' }) };
   } finally {
     for (const sprite of transient) for (const image of sprite.images) image.close();
@@ -2346,6 +2346,11 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
   const controller = new AbortController();
   try {
     const layout = exportLayout(suffix);
+    const metrics = layout.measure ? { drawCalls: 0, maxFrameMs: 0, maxVoices: 0 } : undefined;
+    const measureFrame = metrics && ((milliseconds) => {
+      metrics.drawCalls++;
+      metrics.maxFrameMs = Math.max(metrics.maxFrameMs, milliseconds);
+    });
     const trace = buildTrace(current.source, buildSource ?? projectFiles.documentKey(), undefined, (path) => componentSources.get(path),
       { preset: current.preset }, { profile, effect: current.effect, options: { width: layout.width, height: layout.height, fps: layout.fps,
         variant: current.variant, wavFormat } });
@@ -2371,6 +2376,7 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
     const measured = (layout.measure || score && (includeStems || includeGroupStems)) && runtime && hasAudio
       ? mixTimelineChannels(current.timeline, sampleRate, current.audioAssets, { includeStems, includeGroupStems: layout.measure || includeGroupStems }) : undefined;
     if (layout.measure && runtime && hasAudio) {
+      metrics.maxVoices = measured.voices;
       runtime.audioMetrics = { onsetsMs: audioOnsets(current.samples, current.rightSamples, sampleRate), sampleRate,
         left: auditSound(current.samples, sampleRate), ...(current.rightSamples && { right: auditSound(current.rightSamples, sampleRate) }),
         mono: stereoFoldReport(current.samples, current.rightSamples), dropped: measured.dropped,
@@ -2416,6 +2422,7 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
       timeline: current.timeline,
       files: [...media.files, ...traceFiles],
       signal: controller.signal,
+      measureFrame,
       progress: (completed, total) => { output.value = `렌더링 ${completed} / ${total}`; },
     });
     try {
@@ -2428,7 +2435,12 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
       await projectFiles.saveBundle(name, archive, controller.signal, false);
       return { output: outputPath(name), cached: false, ...(explainCache && { cacheReason: 'rebuilt-invalid-cache' }) };
     }
-    return { output: outputPath(name), ...(fingerprint && { cached: false }),
+    if (metrics) {
+      metrics.outputBytes = archive.size;
+      metrics.estimatedBytes = renderBufferBytes(layout, channels) +
+        (current.samples?.byteLength ?? 0) + (current.rightSamples?.byteLength ?? 0);
+    }
+    return { output: outputPath(name), ...(fingerprint && { cached: false }), ...(metrics && { metrics }),
       ...(explainCache && { cacheReason: fingerprint ? 'no-verified-archive-for-fingerprint' : 'incremental-disabled' }) };
   } finally {
     exportJob = undefined;
@@ -2485,7 +2497,7 @@ if (batchMode) window.gspecExportJob = async (job) => {
       }, {}, { width: job.width, height: job.height, fps: job.fps, wavFormat: job.wavFormat, stems: job.stems, texture: job.texture,
         incremental: job.incremental === true, bakeCamera: job.bakeCamera, keepExisting: true, profile: job.profile, outputDir: job.outputDir,
         buildSource: job.file, includeSources: job.includeSources === true, explainCache: job.explainCache === true,
-        textureFormat: job.textureFormat, textureQuality: job.textureQuality });
+        textureFormat: job.textureFormat, textureQuality: job.textureQuality, measure: job.measure === true });
     }
     const preset = job.preset === undefined ? undefined : namedPreset(effect, job.preset);
     const variant = job.variant ?? preset?.variant ?? 'base';

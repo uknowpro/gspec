@@ -1,7 +1,7 @@
 import { encodeWav } from '../runtime/effect.mjs';
 import { serializeRuntimePack } from '../runtime/pack-payload.mjs';
 import { serializeRuntime } from '../runtime/runtime.mjs';
-import { buildFingerprint, effectFiles, layoutFrames, motionExport, rgbaPNG, zipFiles } from './export-assets.mjs';
+import { buildFingerprint, effectFiles, layoutFrames, motionExport, renderBufferBytes, rgbaPNG, zipFiles } from './export-assets.mjs';
 import { buildPackPreview, packMedia, paintPackPreview } from './pack-preview.mjs';
 import { loadPackImages, packBrowserImages } from './generated-pack-images.mjs';
 import { generatedSpriteName } from '../runtime/pack-images.mjs';
@@ -69,6 +69,11 @@ export async function preparePackExport(pack, selection, settings, resources, op
   if (!['png', 'webp'].includes(textureFormat) || !Number.isFinite(textureQuality) || textureQuality < 0 || textureQuality > 1)
     throw new RangeError('Use PNG or WebP with a texture quality from 0 to 1.');
   const name = pack.name + (selection.type === 'bundle' ? '--pack' : '--' + selection.name);
+  const metrics = options.measure ? { drawCalls: 0, maxFrameMs: 0, estimatedBytes: 0, maxVoices: 0 } : undefined;
+  const measureFrame = metrics && ((milliseconds) => {
+    metrics.drawCalls++;
+    metrics.maxFrameMs = Math.max(metrics.maxFrameMs, milliseconds);
+  });
   const { scene } = settings;
   const skin = selection.type === 'skin' ? pack.skins.get(selection.name) : undefined;
   if (selection.type === 'skin' && !skin) throw new RangeError('Unknown UI skin: ' + selection.name);
@@ -111,6 +116,7 @@ export async function preparePackExport(pack, selection, settings, resources, op
   const descriptors = {};
   for (const asset of staticAssets) {
     const image = images.image(asset.name);
+    if (metrics) metrics.estimatedBytes = Math.max(metrics.estimatedBytes, image.pixels.byteLength);
     const prefix = selection.type === 'bundle' ? 'images/' : '';
     const file = asset.name + '.png';
     const descriptor = prefix + asset.name + '.image.json';
@@ -143,7 +149,7 @@ export async function preparePackExport(pack, selection, settings, resources, op
         const context = canvas.getContext('2d');
         context.clearRect(0, 0, width, height);
         context.drawImage(images.image(asset.name, time * 1000).canvas, 0, 0);
-      }, { channels: 'visual' });
+      }, { channels: 'visual', measureFrame });
       for (const entry of entries) {
         const name = folder + entry.name;
         files.push(name);
@@ -300,6 +306,7 @@ export async function preparePackExport(pack, selection, settings, resources, op
       const plans = preview.plan ? [preview.plan] : preview.sequence.instances.map(({ plan }) => plan);
       layout.director = directorExport(plans, camera);
       const mix = preview.mix(rate, { includeStems: options.stems ?? profile?.stems ?? stems });
+      if (metrics) metrics.maxVoices = Math.max(metrics.maxVoices, mix.voices ?? 0);
       const wav = mix.left.length ? encodeWav(mix.left, rate, mix.right, wavFormat) : undefined;
       if (!wav && channels === 'audio') throw new RangeError('No active sound layers in ' + item.name + '.');
       if (wav && channels !== 'audio') layout.audio = item.name + '.wav';
@@ -311,7 +318,9 @@ export async function preparePackExport(pack, selection, settings, resources, op
         tracks.push({ name: layout.actor, bytes: encoder.encode(JSON.stringify({ version: 1, ...preview.plan.actor }, null, 2)) });
       }
       const entries = await effectFiles(layout, (canvas, time) => paintPackPreview(canvas, preview, time * 1000, resources.sprites, layer, { camera }),
-        { channels, audio: wav, timeline: preview.plan, files: tracks });
+        { channels, audio: wav, timeline: preview.plan, files: tracks, measureFrame });
+      if (metrics) metrics.estimatedBytes = Math.max(metrics.estimatedBytes,
+        renderBufferBytes(layout, channels) + mix.left.byteLength + (mix.right?.byteLength ?? 0));
       const prefix = selection.type === 'bundle' ? (item.type === 'asset' ? 'assets/' : 'sequences/') + item.name + '/' : '';
       const names = entries.map(({ name }) => prefix + name);
       files.push(...entries.map((entry) => ({ ...entry, name: prefix + entry.name })));
@@ -322,7 +331,8 @@ export async function preparePackExport(pack, selection, settings, resources, op
     if (fingerprint) files.push({ name: 'gspec-build.json', bytes: encoder.encode(JSON.stringify({ version: 1, fingerprint })) });
     const size = files.reduce((sum, file) => sum + file.bytes.length + file.name.length * 2 + 76, 22);
     if (size > 128 * 1024 * 1024) throw new RangeError('Pack output is over 128 MiB. Export a smaller selection.');
+    if (metrics) metrics.outputBytes = size;
     return zipFiles(files);
   }
-  return { filename, fingerprint, render };
+  return { filename, fingerprint, render, metrics };
 }

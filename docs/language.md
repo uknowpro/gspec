@@ -415,6 +415,12 @@ In a browser, import `loadGSpecAnimation`, `createGSpecPlayer`, and `drawGSpecFr
 
 GSpec coordinates use pixels from the top left with clockwise degrees. Use `engineCoordinates` in `runtime/engine-units.mjs` to convert. Unity flips the vertical axis and rotation, Godot and Canvas use radians, and GameMaker uses counterclockwise degrees. The baked PNG and WAV exports remain usable in any of these engines without a live planner.
 
+### Render checks
+
+Run `node desktop/quality-runner.mjs path/to/gspec` to exercise the portable renderer. It validates reference colors and alpha, repeated export bytes, WAV length and loop markers, resolved ZIP paths, and output at low, high, and wide resolutions. It also confirms that a batch continues past a missing sample and an over-budget texture.
+
+Set `"measure":true` on a batch job for the draw count, longest measured CPU draw and pixel-read time, peak mixed voices, estimated active image and PCM buffers, and ZIP size. Timing depends on the machine and browser. The measured timings stay outside the generated archive.
+
 Copy the Unity material shader and importer into a URP project or the Godot shader and loader into a Godot project. Unity refraction uses a Universal Renderer with Opaque Texture enabled. Godot refraction reads the screen texture. Use the same `.material.json` to set textures and parameters in both engines. [Unity URP shader structure](https://docs.unity3d.com/6000.0/Documentation/Manual/urp/writing-shaders-urp-basic-unlit-structure.html), [Godot screen-reading shaders](https://docs.godotengine.org/en/stable/tutorials/shaders/screen-reading_shaders.html)
 
 ## Contact and screen feedback

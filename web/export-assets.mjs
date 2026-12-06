@@ -255,10 +255,15 @@ export async function exportEffect(layout, draw, options = {}) {
   return zipFiles(await effectFiles(layout, draw, options));
 }
 
+export function renderBufferBytes(layout, channels) {
+  if (channels === 'audio') return 0;
+  return layout.width * layout.height * 4 + Math.max(0, ...layout.pages.map(({ width, height }) => width * height * 4));
+}
+
 export async function effectFiles(layout, draw, options = {}) {
-  const { audio, runtime, timeline, channels = 'both', files: extraFiles = [], signal, progress = () => {} } = options;
+  const { audio, runtime, timeline, channels = 'both', files: extraFiles = [], signal, progress = () => {}, measureFrame } = options;
   const files = [];
-  if (channels !== 'audio') await renderPages(layout, draw, { timeline, signal, progress }, files);
+  if (channels !== 'audio') await renderPages(layout, draw, { timeline, signal, progress, measureFrame }, files);
   signal?.throwIfAborted();
   if (channels !== 'audio') files.push({ name: `${layout.name}.frames.json`, bytes: encoder.encode(JSON.stringify(layout, null, 2)) });
   if (audio) files.push({ name: `${layout.name}.wav`, bytes: new Uint8Array(audio) });
@@ -269,7 +274,7 @@ export async function effectFiles(layout, draw, options = {}) {
   return files;
 }
 
-async function renderPages(layout, draw, { timeline, signal, progress }, files) {
+async function renderPages(layout, draw, { timeline, signal, progress, measureFrame }, files) {
   const trim = layout.version === 2;
   const frameCanvas = document.createElement('canvas');
   frameCanvas.width = layout.width;
@@ -278,8 +283,12 @@ async function renderPages(layout, draw, { timeline, signal, progress }, files) 
   const coverage = [];
   function drawFrame(frame, record = true) {
     signal?.throwIfAborted();
+    const started = measureFrame && performance.now();
     draw(frameCanvas, frame.timeMs / 1000);
-    if (!pixels) return;
+    if (!pixels) {
+      measureFrame?.(performance.now() - started);
+      return;
+    }
     const image = (trim || layout.alphaThreshold || layout.measure && record) && pixels.getImageData(0, 0, layout.width, layout.height);
     if (layout.alphaThreshold) {
       for (let i = 3; i < image.data.length; i += 4) if (image.data[i] <= layout.alphaThreshold) image.data[i] = 0;
@@ -295,6 +304,7 @@ async function renderPages(layout, draw, { timeline, signal, progress }, files) 
       pixels.fillRect(0, 0, layout.width, layout.height);
       pixels.restore();
     }
+    measureFrame?.(performance.now() - started);
     return bounds;
   }
   if (layout.packing === 'atlas') {

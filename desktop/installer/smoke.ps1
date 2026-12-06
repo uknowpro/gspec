@@ -40,7 +40,7 @@ try {
     Install-GSpec $priorSetup ($options + ('/DIR="' + $installRoot + '"'))
     if (!(Test-Path -LiteralPath $priorExe)) { throw 'The prior version did not install.' }
 
-    Set-Content -LiteralPath (Join-Path $profile 'editor-preferences.json') -Value '{"panels":{"inspector":300}}' -Encoding ascii
+    Set-Content -LiteralPath (Join-Path $profile 'editor-preferences.json') -Value '{"panels":{"inspector":300,"appearance":"contrast"}}' -Encoding ascii
     @{ project = $project } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $profile 'desktop-session.json') -Encoding utf8NoBOM
     $source = "gspec 1`neffect update_fixture {`n  timeline length=200ms`n  cue at=0ms visual=ring`n}"
     Set-Content -LiteralPath (Join-Path $project 'update-fixture.gspec') -Value $source -Encoding ascii
