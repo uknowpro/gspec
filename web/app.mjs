@@ -42,6 +42,7 @@ import { packEditor } from './pack-editor.mjs';
 import { packMedia } from './pack-preview.mjs';
 import { preparePackExport } from './pack-export.mjs';
 import { environmentResources } from '../runtime/environment.mjs';
+import { kitResources } from '../runtime/game-kit.mjs';
 import { generatedSpriteName } from '../runtime/pack-images.mjs';
 import { flightInspector } from './flight-inspector.mjs';
 import { activeCaptions, directorExport } from '../runtime/director.mjs';
@@ -103,7 +104,7 @@ const builtInComponents = [
   ['part_lightning_arc', '전격과 저음 울림', 'sound impact lightning 효과음'],
 ];
 const sampleGroups = {
-  pack: ['멀티 자산', ['ember_breath_kit', 'thunder_kit', 'palette_foundry', 'prism_reef', 'furnace_seal', 'ion_materials', 'bastion_tiles', 'aurora_switchyard', 'relay_tokens', 'relay_console', 'survey_fixtures', 'particle_pressure']],
+  pack: ['멀티 자산', ['ember_breath_kit', 'thunder_kit', 'palette_foundry', 'prism_reef', 'furnace_seal', 'ion_materials', 'bastion_tiles', 'aurora_switchyard', 'walkway_control', 'relay_tokens', 'relay_console', 'survey_fixtures', 'particle_pressure']],
   impact: ['충돌', ['surface_response', 'ground_impact', 'projectile_lab', 'material_lab', 'counter_step', 'mine_resonance', 'load_test']],
   projectile: ['투사체', ['prism_repeater', 'flight_corridor', 'flight_response_lab', 'guided_fireball', 'guided_fire_arrow', 'projectile_lab', 'range_patterns', 'shooter_ricochet']],
   breath: ['브레스', ['flame_breath_spell', 'refracted_breath', 'ember_breath_kit', 'fieldcraft_lab']],
@@ -236,9 +237,14 @@ async function loadPackAudio(path, signal) {
 }
 
 async function savePackExport(pack, selection, settings, loaded = {}, options = {}) {
+  const environment = selection.type === 'environment' ? pack.environments.get(selection.name) : undefined;
+  if (selection.type === 'environment' && !environment) throw new RangeError('Unknown environment: ' + selection.name);
+  const gameKit = selection.type === 'gamekit' ? pack.gameKits.get(selection.name) : undefined;
+  if (selection.type === 'gamekit' && !gameKit) throw new RangeError('Unknown game kit: ' + selection.name);
   const assets = selection.type === 'asset' ? [pack.assets.get(selection.name)]
-    : selection.type === 'environment' ? [...environmentResources(pack.environments.get(selection.name)).timed].map((name) => pack.assets.get(name))
-      : ['atlas', 'material', 'tileset'].includes(selection.type) ? [] : [...pack.assets.values()];
+    : environment ? [...environmentResources(environment).timed].map((name) => pack.assets.get(name))
+      : gameKit ? [...kitResources(gameKit)].map((name) => pack.assets.get(name))
+        : ['atlas', 'material', 'tileset'].includes(selection.type) ? [] : [...pack.assets.values()];
   if (assets.some((asset) => !asset)) throw new RangeError('Unknown asset: ' + selection.name);
   const paths = packMedia(assets.filter(({ effect }) => effect?.timeline));
   const selectedSprites = new Map(loaded.sprites);
@@ -2415,15 +2421,16 @@ if (batchMode) window.gspecExportJob = async (job) => {
     if (!valid) throw new Error(get('status-text').textContent);
     if (isPackDocument(source.value)) {
       if ([Boolean(job.asset), Boolean(job.sequence), Boolean(job.atlas), Boolean(job.skin), Boolean(job.shaderMaterial), Boolean(job.tileset),
-        Boolean(job.environment), job.bundle === true].filter(Boolean).length > 1) {
-        throw new RangeError('Select one pack asset, sequence, atlas, material, tileset, environment, UI skin, or bundle.');
+        Boolean(job.environment), Boolean(job.gameKit), job.bundle === true].filter(Boolean).length > 1) {
+        throw new RangeError('Select one pack asset, sequence, atlas, material, tileset, environment, game kit, UI skin, or bundle.');
       }
       const pack = parsePack(source.value, (path) => componentSources.get(path));
       const selection = job.asset ? { type: 'asset', name: job.asset }
         : job.sequence ? { type: 'sequence', name: job.sequence } : job.atlas ? { type: 'atlas', name: job.atlas }
           : job.skin ? { type: 'skin', name: job.skin } : job.shaderMaterial ? { type: 'material', name: job.shaderMaterial }
             : job.tileset ? { type: 'tileset', name: job.tileset }
-              : job.environment ? { type: 'environment', name: job.environment } : { type: 'bundle' };
+              : job.environment ? { type: 'environment', name: job.environment }
+                : job.gameKit ? { type: 'gamekit', name: job.gameKit } : { type: 'bundle' };
       return await savePackExport(pack, selection, {
         scene: { width: 360, height: 200, origin: { x: 84, y: 122 }, impact: { x: 192, y: 105 }, ...job.scene },
         event: job.event, signals: job.signals, inputs: job.inputs, preset: job.preset,

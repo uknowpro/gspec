@@ -198,7 +198,7 @@ test('all bundled examples parse and the projectile and material previews select
     if (effect.kind === 'pack') {
       const [sequence] = effect.sequences.values();
       if (!sequence) {
-        assert.ok(effect.tilesets.size || effect.environments.size || [...effect.assets.values()].some(({ image }) => image), name);
+        assert.ok(effect.tilesets.size || effect.environments.size || effect.gameKits.size || [...effect.assets.values()].some(({ image }) => image), name);
         continue;
       }
       const preview = planPackSequence(effect, sequence.name, { scene: sampleScene(effect, 15) });

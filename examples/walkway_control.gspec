@@ -1,0 +1,268 @@
+gspec 1
+
+pack "walkway_control" {
+  sprite "sentry" {
+    width = 64
+    height = 62
+    pivot = "28,53"
+    anchor "hand" {
+      at = "40,35"
+    }
+    anchor "muzzle" {
+      at = "56,35"
+    }
+    anchor "foot" {
+      at = "28,52"
+    }
+    anchor "payload" {
+      at = "19,29"
+    }
+    layer "hull" {
+      shape = rect
+      x = 14
+      y = 14
+      width = 35
+      height = 31
+      radius = 8
+      fill = #37556B
+      outline = 2px
+    }
+    layer "shell" {
+      shape = rect
+      x = 17
+      y = 17
+      width = 30
+      height = 27
+      radius = 6
+      fill = #598E9E
+    }
+    layer "visor" {
+      shape = rect
+      x = 21
+      y = 20
+      width = 22
+      height = 8
+      radius = 3
+      fill = #203A5B
+    }
+    layer "optic" {
+      shape = ellipse
+      x = 34
+      y = 21
+      width = 7
+      height = 6
+      fill = #F9BE77
+    }
+    layer "barrel" {
+      shape = rect
+      x = 39
+      y = 31
+      width = 18
+      height = 8
+      radius = 2
+      fill = #B3D2D7
+    }
+    layer "tread" {
+      shape = rect
+      x = 21
+      y = 43
+      width = 17
+      height = 10
+      radius = 2
+      fill = #4F7787
+    }
+  }
+  texture "scan_glass" {
+    width = 64
+    height = 64
+    mode = checker
+    from = #0D2B40
+    to = #43D9C4
+    cells = 12
+    repeatX = true
+    repeatY = true
+  }
+  motion "sentry_check" {
+    timeline length=780ms seed=786
+    motion name=chassis sprite=pack-sprites/sentry.sprite.json size=62px
+    motionclip motion=chassis clipPlayback=hold
+    cel frame=1 exposure=120ms
+    cel frame=1 exposure=145ms
+    cel frame=1 exposure=190ms
+    cel frame=1 exposure=240ms
+    pose motion=chassis at=0ms angle=-14deg
+    pose motion=chassis at=120ms angle=-6deg
+    pose motion=chassis at=265ms angle=10deg
+    pose motion=chassis at=455ms angle=2deg
+    pose motion=chassis at=695ms angle=-9deg
+    clipmark name=scan cel=3
+  }
+  effect "range_spark" {
+    timeline length=460ms seed=842
+    cue name=signal at=16ms visual=ring target=origin color=#5AEDC6 size=23px lifetime=360ms
+    cue name=spread at=40ms visual=particles target=origin color=#D2FFE2 amount=10
+      speedMin=16px/s speedMax=62px/s lifetime=310ms
+  }
+  sound "relay_click" {
+    timeline length=440ms seed=164
+    cue name=detent at=0ms audio=mechanism soundMaterial=metal propAction=close pitch=189Hz lifetime=340ms gain=58%
+    cue name=confirmation at=105ms audio=bell pitch=694Hz lifetime=260ms gain=23%
+  }
+  gamekit "walkway" {
+    width = 400px
+    height = 220px
+    duration = 2700ms
+    collider "shell" {
+      sprite = sentry
+      alpha = 48
+      limit = 10
+    }
+    collider "bracket" {
+      sprite = sentry
+      points = "21,42;39,42;40,52;21,53"
+    }
+    hitbox "guard_hurt" {
+      motion = sentry_check
+      cel = 1
+      kind = hurt
+      box = "-12,-39,30,35"
+    }
+    hitbox "scan_attack" {
+      motion = sentry_check
+      cel = 3
+      kind = attack
+      box = "15,-29,40,21"
+    }
+    hitbox "recovery_hurt" {
+      motion = sentry_check
+      cel = 4
+      kind = hurt
+      box = "-13,-38,34,37"
+    }
+    zone "service_lane" {
+      trigger = "65,81,92,78"
+      display = "46,65,130,106"
+      event = sensor_enter
+    }
+    prefab "ping_packet" {
+      play = debug_ping
+      lifetime = 580ms
+      material = metal
+      occlusion = ignore
+      part "spark" {
+        asset = range_spark
+        layer = 4
+      }
+      part "click" {
+        asset = relay_click
+        delay = 20ms
+      }
+    }
+    prefab "barrier_unit" {
+      play = sensor_enter
+      stop = pause_guard
+      destroy = retire_guard
+      lifetime = 920ms
+      repeat = 1
+      material = stone
+      occlusion = world
+      collider = shell
+      part "base" {
+        asset = sentry
+        at = "-30,5"
+        layer = -1
+      }
+      part "scan" {
+        asset = sentry_check
+        at = "32,5"
+      }
+      part "check" {
+        prefab = ping_packet
+        at = "60,-20"
+        delay = 260ms
+        layer = 2
+      }
+      socket "hand" {
+        part = base
+        anchor = hand
+      }
+      socket "muzzle" {
+        part = base
+        anchor = muzzle
+        at = "2,0"
+      }
+      socket "foot" {
+        part = base
+        anchor = foot
+      }
+      socket "inventory" {
+        part = base
+        anchor = payload
+        at = "-3,-1"
+      }
+    }
+    prefab "operator_prompt" {
+      play = enable_prompt
+      destroy = clear_prompt
+      lifetime = 380ms
+      material = metal
+      occlusion = ignore
+      part "relay" {
+        asset = relay_click
+      }
+      part "glyph" {
+        asset = range_spark
+      }
+    }
+    scenario "miss" {
+      at = 120ms
+      zone = service_lane
+      position = "22,155"
+    }
+    scenario "contact" {
+      at = 260ms
+      zone = service_lane
+      position = "120,142"
+    }
+    scenario "operator" {
+      at = 460ms
+      event = enable_prompt
+      position = "278,111"
+    }
+    scenario "pause" {
+      at = 1450ms
+      event = pause_guard
+    }
+    scenario "retire" {
+      at = 1900ms
+      event = retire_guard
+    }
+    mesh "signal_panel" {
+      kind = billboard
+      texture = scan_glass
+      width = 1.8
+      height = 0.65
+      offset = "0,0.3,0"
+    }
+    mesh "floor_marker" {
+      kind = plane
+      texture = scan_glass
+      width = 1.1
+      height = 0.7
+      uv = "0,0,2,1"
+    }
+    mesh "warning_tube" {
+      kind = cylinder
+      texture = scan_glass
+      height = 1.2
+      radius = 0.35
+      segments = 24
+    }
+    mesh "field_trace" {
+      kind = ribbon
+      texture = scan_glass
+      width = 0.28
+      path = "0,0,0;0.5,0.24,0.12;0.94,0.35,0.35;1.5,0.62,0.25;1.92,0.94,0.08"
+    }
+  }
+}

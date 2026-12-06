@@ -12,6 +12,7 @@ export const examples = {
   ion_materials: { title: '이온 코어 2D 재질', description: '색상 교체, 발광 균열, 노멀맵 조명과 배경 굴절을 같은 스프라이트에서 비교합니다.' },
   bastion_tiles: { title: '수문 지형 타일셋', description: '모서리를 자동으로 연결하고, 탑다운과 횡스크롤 배치에서 물·용암·전류·충돌을 시험합니다.' },
   aurora_switchyard: { title: '오로라 철도 기지', description: '시차 배경과 시간대별 하늘, 반복 소품, 조명·그림자 맵을 살펴봅니다.' },
+  walkway_control: { title: '통로 감시 장치', description: '충돌 외곽선, 모션 셀의 공격·피격 판정, 프리팹 수명과 3D 메시를 확인합니다.' },
   particle_pressure: { title: '동시 파티클 부하', description: '겹치는 불티와 파편을 우선순위로 배분하고, 실제 미리보기에서 최고 입자 수와 프레임 시간을 잽니다.' },
   thunder_kit: { title: '광역 번개 팩', description: '경고·낙뢰·천둥을 각각 선택하거나 시퀀스로 재생합니다.', scene: 'range', poster: 360 },
   flame_breath_spell: { title: '파이어 브레스', description: '짧은 분사와 지속 분사, 좌우 훑기, 잔불을 비교합니다.', scene: 'range', poster: 1310 },

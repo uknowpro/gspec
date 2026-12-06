@@ -11,6 +11,7 @@ import { motionSpriteDefinitions } from './actor-rig.mjs';
 import { readSpriteMaterial, spriteMaterialFields } from './sprite-material.mjs';
 import { readTileset, tileResources } from './tileset.mjs';
 import { readEnvironment } from './environment.mjs';
+import { readGameKit } from './game-kit.mjs';
 
 const headerPattern = /^([a-z]+)\s+(?:"([a-z][\w-]*)"|([a-z][\w-]*))\s*\{$/i;
 const assetPath = /^(?:[a-z\d][\w.-]*\/)*[a-z\d][\w.-]*\.gspec$/i;
@@ -18,7 +19,7 @@ const assetTypes = new Set(['effect', 'sound', 'motion', 'asset', ...imageAssetK
 const sharedCommands = new Set(['input', 'derive', 'require']);
 const identifier = /^[a-z][\w-]*$/i;
 const importLimit = 24;
-const packProducts = ['atlas', 'pool', 'sequence', 'ui', 'material', 'tileset', 'environment'];
+const packProducts = ['atlas', 'pool', 'sequence', 'ui', 'material', 'tileset', 'environment', 'gamekit'];
 
 function splitFields(rows) {
   const first = rows.findIndex(({ text }) => headerPattern.test(text.trim()));
@@ -212,7 +213,8 @@ function declarations(source, blocks) {
       assets.set(name, { name, kind: type, line, end, source: '\n'.repeat(line - 1) + 'effect "' + name + '" {\n' + body.join('\n') });
     }
   }
-  if (!assets.size && !blocks.some(({ type }) => ['tileset', 'environment'].includes(type))) throw new SpecError(1, 'A pack needs at least one asset, tileset, or environment.');
+  if (!assets.size && !blocks.some(({ type }) => ['tileset', 'environment', 'gamekit'].includes(type)))
+    throw new SpecError(1, 'A pack needs at least one asset, tileset, environment, or game kit.');
   return assets;
 }
 
@@ -449,12 +451,20 @@ function parsePackTree(source, read, active, compiled) {
   const materials = new Map();
   const tilesets = new Map();
   const environments = new Map();
+  const gameKits = new Map();
   const exports = new Set();
   for (const block of blocks.filter(({ type }) => type === 'pool')) {
     if (assets.has(block.name) || pools.has(block.name)) throw new SpecError(block.line, 'Duplicate pack name: ' + block.name + '.');
     pools.set(block.name, readPool(block, assets));
   }
   for (const block of blocks) {
+    if (block.type === 'gamekit') {
+      if (assets.has(block.name) || gameKits.has(block.name) || block.name.length > 64 ||
+        blocks.some((entry) => entry.type !== block.type && packProducts.includes(entry.type) && entry.name === block.name))
+        throw new SpecError(block.line, 'Use a unique game kit name up to 64 characters.');
+      gameKits.set(block.name, readGameKit(block, assets, splitFields, packSettings, namedBlocks, packNumber));
+      continue;
+    }
     if (block.type === 'environment') {
       if (assets.has(block.name) || environments.has(block.name) || block.name.length > 64 ||
         blocks.some((entry) => entry.type !== block.type && packProducts.includes(entry.type) && entry.name === block.name))
@@ -513,7 +523,7 @@ function parsePackTree(source, read, active, compiled) {
     if (sequences.has(block.name) || assets.has(block.name) || pools.has(block.name)) throw new SpecError(block.line, 'Duplicate pack name: ' + block.name + '.');
     sequences.set(block.name, readSequence(block, assets, pools));
   }
-  return { kind: 'pack', version: 1, name, line: root.line, assets, sequences, inputs: shared.inputs, presets, pools, atlases, skins, materials, tilesets, environments, buses: shared.buses,
+  return { kind: 'pack', version: 1, name, line: root.line, assets, sequences, inputs: shared.inputs, presets, pools, atlases, skins, materials, tilesets, environments, gameKits, buses: shared.buses,
     exports: exports.size ? exports : new Set(assets.keys()), imageSources };
 }
 
@@ -663,6 +673,10 @@ export function renamePackAsset(source, before, after) {
   };
   renameLabel(target);
   for (const block of blocks) {
+    if (block.type === 'gamekit') for (const { number } of block.body) {
+      lines[number - 1] = lines[number - 1].replace(/^(\s*(?:sprite|motion|asset|texture)\s*=\s*)("?)([a-z][\w-]*)\2(\s*(?:(?:\/\/|#).*)?)$/i,
+        (match, prefix, quote, name, tail) => name === before ? prefix + quote + after + quote + tail : match);
+    }
     if (block.type === 'environment') for (const { number } of block.body) {
       lines[number - 1] = lines[number - 1].replace(/^(\s*(?:sprite|visual|sound|blocker)\s*=\s*)("?)([a-z][\w-]*)\2(\s*(?:(?:\/\/|#).*)?)$/i,
         (match, prefix, quote, name, tail) => name === before ? prefix + quote + after + quote + tail : match);

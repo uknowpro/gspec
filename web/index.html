@@ -221,6 +221,17 @@
             <button class="button compact" type="button" data-pack-environment-measure>텍스처 용량 비교</button>
             <output data-pack-environment-report aria-live="polite"></output>
           </div>
+          <div class="inspector-settings" data-pack-kit-controls hidden>
+            <label>보기 <select data-pack-kit-section><option value="scenario">시나리오</option><option value="collider">충돌 외곽선</option><option value="hitbox">모션 판정</option><option value="mesh">3D 메시</option></select></label>
+            <label data-pack-kit-item-field hidden>항목 <select data-pack-kit-item></select></label>
+            <label data-pack-kit-vertex-field hidden>꼭짓점 <select data-pack-kit-vertex></select></label>
+            <label data-pack-kit-x-field hidden>X <input type="number" data-pack-kit-x min="-4096" max="4096" step="0.5"></label>
+            <label data-pack-kit-y-field hidden>Y <input type="number" data-pack-kit-y min="-4096" max="4096" step="0.5"></label>
+            <label data-pack-kit-width-field hidden>너비 <input type="number" data-pack-kit-width min="0.5" max="4096" step="0.5"></label>
+            <label data-pack-kit-height-field hidden>높이 <input type="number" data-pack-kit-height min="0.5" max="4096" step="0.5"></label>
+            <label data-pack-kit-zone-field><input data-pack-kit-zones type="checkbox" checked> 트리거와 표시 범위</label>
+            <output data-pack-kit-info aria-live="polite"></output>
+          </div>
           <output data-pack-caption class="scene-caption" hidden></output>
           <div class="pack-controls">
             <button class="button primary compact" data-pack-play type="button">재생</button>

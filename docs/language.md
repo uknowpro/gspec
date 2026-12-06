@@ -363,6 +363,16 @@ Each `layer` has camera `depth`, visual `distance`, `density`, vertical position
 
 `"environment":"north_station"` selects an environment in a batch. `environmentTimeMs`, `environmentPan`, `environmentPhase` (an authored phase time), and `environmentLighting` configure the scene bake. The archive contains the `.environment.json` descriptor, source layers, compact WebP alternatives for repeating layers, looping prop sheets, separate cookie and shadow PNGs, and the referenced sound and effect exports.
 
+### Game kits
+
+`gamekit` groups geometry and reusable scene parts. A `collider` uses a sprite alpha threshold and optional vertex limit to trace a convex outline. Supply ordered `points` to replace the generated outline. A `hitbox` targets an authored motion cel by one-based index and adds a hurt or attack rectangle relative to the motion origin. A `zone` stores separate trigger and display rectangles. The browser inspector lets you edit collider vertices and hitbox rectangles and save the edits into the exported descriptor.
+
+A `prefab` groups image, motion, effect, sound, and nested prefab `part` blocks with pixel offsets, delays, and layer order. `socket` blocks attach to a part's image anchor or a local coordinate. Play events start a prefab with its specified lifetime and repeat count. Stop events retain a dormant instance, and destroy events remove it. A `scenario` step dispatches an event or tests a position inside a zone. Prefabs also supply `material` and `occlusion` attributes for the consuming game.
+
+[Walkway Control](../examples/walkway_control.gspec) shows an out-of-range event, nested effects and audio, repeat and retirement, and four procedural meshes. `mesh` supports a billboard, plane, cylinder, or ribbon, and exports Wavefront OBJ geometry, UV coordinates, an MTL texture reference, and attachment coordinates in the game kit descriptor. The billboard entry includes camera-facing orientation for the game to apply. In Unity, use `GSpecGameKitMeshImporter.Instantiate` with a material template to assign the exported texture. Godot can import the OBJ and MTL together. [Godot 3D import](https://docs.godotengine.org/en/stable/tutorials/assets_pipeline/importing_3d_scenes/available_formats.html)
+
+Batch with `"gameKit":"walkway"` to export `.gamekit.json` together with its referenced images, motions, effects, sounds, and meshes.
+
 Copy the Unity material shader and importer into a URP project or the Godot shader and loader into a Godot project. Unity refraction uses a Universal Renderer with Opaque Texture enabled. Godot refraction reads the screen texture. Use the same `.material.json` to set textures and parameters in both engines. [Unity URP shader structure](https://docs.unity3d.com/6000.0/Documentation/Manual/urp/writing-shaders-urp-basic-unlit-structure.html), [Godot screen-reading shaders](https://docs.godotengine.org/en/stable/tutorials/shaders/screen-reading_shaders.html)
 
 ## Contact and screen feedback

@@ -8,6 +8,7 @@ import { skinResources, uiButtonStates } from '../runtime/ui-skin.mjs';
 import { pickTerrainTile } from '../runtime/tileset.mjs';
 import { terrainBounds } from './tileset-preview.mjs';
 import { compareLayerStorage, measureLayerSeams } from './environment-preview.mjs';
+import { convexPolygon, kitResources, kitScenario } from '../runtime/game-kit.mjs';
 
 const rate = 44100;
 
@@ -44,7 +45,13 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
         uiHeight: get('ui-height').valueAsNumber, uiScale: Number(get('ui-scale').value), uiProgress: get('ui-progress').valueAsNumber }),
       ...(preview.material && { dissolve: get('material-dissolve').valueAsNumber, background: get('material-background').checked }),
       ...(preview.tileset && { terrainView: get('terrain-view').value, terrainCollision: get('terrain-collision').checked }),
-      ...(preview.environment && { environment: environmentSettings() }) });
+      ...(preview.environment && { environment: environmentSettings() }),
+      ...(preview.kit && { kit: { section: get('kit-section').value, name: get('kit-item').value, zones: get('kit-zones').checked } }) });
+    if (preview.kit && get('kit-section').value === 'scenario') {
+      const frame = kitScenario(preview.kit, time);
+      get('kit-info').value = [frame.history.at(-1)?.action, frame.parts.length + '개 파트',
+        frame.stopped.length ? frame.stopped.join(', ') + ' 정지' : ''].filter(Boolean).join(' · ');
+    }
     const image = preview.image?.metadata;
     const progress = preview.duration ? Math.round(time) + ' / ' + preview.duration + ' ms' : '';
     get('time').value = [image && image.width + ' × ' + image.height + ' px', progress].filter(Boolean).join(' · ');
@@ -94,7 +101,8 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
         materialBackground: get('material-background').checked }),
       ...(preview?.tileset && { terrainLayouts: { [preview.tileset.name]: preview.grids } }),
       ...(environment && { environmentTarget: preview.environment.name, environmentTimeMs: seek.valueAsNumber, environmentPan: environment.pan,
-        environmentPhase: environment.fixedPhase, environmentLighting: environment.lighting }) };
+        environmentPhase: environment.fixedPhase, environmentLighting: environment.lighting }),
+      ...(preview?.kit && { gameKitTarget: preview.kit.name, gameKitEdits: { contours: preview.contours, boxes: preview.boxes } }) };
   }
 
   function showChoices(current) {
@@ -113,6 +121,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       ['2D 재질', 'material', [...(pack.materials?.values() ?? [])]],
       ['지형 타일셋', 'tileset', [...pack.tilesets.values()]],
       ['배경과 조명', 'environment', [...pack.environments.values()]],
+      ['게임 데이터', 'gamekit', [...pack.gameKits.values()]],
       ['아틀라스', 'atlas', [...pack.atlases.values()]],
       ['시퀀스', 'sequence', [...pack.sequences.values()]],
     ]) {
@@ -142,6 +151,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     get('material-controls').hidden = true;
     get('terrain-controls').hidden = true;
     get('environment-controls').hidden = true;
+    get('kit-controls').hidden = true;
     get('tile').checked = false;
     get('channel').value = '';
     if (!name) {
@@ -151,8 +161,10 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     status.value = '미리보기 준비 중';
     try {
       const skin = type === 'skin' && pack.skins.get(name);
+      const kit = type === 'gamekit' && pack.gameKits.get(name);
       const assets = type === 'sequence' ? [...pack.assets.values()] : type === 'asset' ? [pack.assets.get(name)]
-        : skin ? [...skinResources(skin).timed].map((asset) => pack.assets.get(asset)) : [];
+        : skin ? [...skinResources(skin).timed].map((asset) => pack.assets.get(asset))
+          : kit ? [...kitResources(kit)].map((asset) => pack.assets.get(asset)) : [];
       const paths = packMedia(assets);
       const results = await Promise.allSettled([
         ...[...paths.sprites].filter((path) => !generatedSpriteName(path) && !sprites.has(path)).map(async (path) => {
@@ -213,6 +225,11 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
         get('environment-report').value = '';
         get('environment-measure').disabled = !preview.layers.some(({ repeat }) => repeat === 'tile');
       }
+      if (preview.kit) {
+        get('kit-controls').hidden = false;
+        get('kit-section').value = 'scenario';
+        chooseKitSection();
+      }
       const image = preview.image?.metadata;
       get('tile-field').hidden = !(image?.repeatX || image?.repeatY);
       get('channel-field').hidden = !image?.channels;
@@ -250,7 +267,8 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
         : preview.atlas ? name + ' · ' + preview.atlas.manifest.frames.length + '개 셀 · ' + preview.atlas.pages.length + '페이지'
           : preview.tileset ? name + ' · ' + Object.keys(preview.tileset.tiles).length + '개 타일 · ' + preview.tileset.size + 'px'
             : preview.environment ? name + ' · 배경 ' + preview.layers.length + '개 · 소품 ' + preview.environment.props.length + '개'
-              : preview.image ? name + ' · PNG' : name + ' · ' + preview.duration + 'ms';
+              : preview.kit ? name + ' · 프리팹 ' + preview.kit.prefabs.length + '개 · 메시 ' + preview.kit.meshes.length + '개'
+                : preview.image ? name + ' · PNG' : name + ' · ' + preview.duration + 'ms';
       paint();
     } catch (error) {
       if (current === generation) status.value = error.message;
@@ -275,6 +293,65 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     seek.value = 0;
     get('play').disabled = seek.disabled = !preview.duration;
     paint();
+  }
+
+  function kitFields() {
+    if (!preview?.kit) return;
+    const section = get('kit-section').value;
+    const name = get('kit-item').value;
+    const vertex = Number(get('kit-vertex').value);
+    const point = section === 'collider' && preview.contours[name]?.[vertex];
+    const box = section === 'hitbox' && preview.boxes[name];
+    const model = section === 'mesh' && preview.models.get(name);
+    get('kit-x-field').hidden = get('kit-y-field').hidden = !point && !box;
+    get('kit-width-field').hidden = get('kit-height-field').hidden = !box;
+    get('kit-x').value = box?.x ?? point?.[0] ?? '';
+    get('kit-y').value = box?.y ?? point?.[1] ?? '';
+    get('kit-width').value = box?.width ?? '';
+    get('kit-height').value = box?.height ?? '';
+    get('kit-info').value = model ? model.vertices.length + '개 꼭짓점 · ' + model.faces.length + '개 삼각형'
+      : box ? '셀 ' + preview.kit.hitboxes.find((entry) => entry.name === name).cel
+        : point ? preview.contours[name].length + '개 꼭짓점' : '';
+    paint();
+  }
+
+  function chooseKitItem() {
+    if (!preview?.kit) return;
+    const points = get('kit-section').value === 'collider' ? preview.contours[get('kit-item').value] : undefined;
+    get('kit-vertex-field').hidden = !points?.length;
+    get('kit-vertex').replaceChildren(...(points ?? []).map((_, index) => new Option(String(index + 1), String(index))));
+    kitFields();
+  }
+
+  function chooseKitSection() {
+    if (!preview?.kit) return;
+    stop();
+    const section = get('kit-section').value;
+    const collection = { collider: 'colliders', hitbox: 'hitboxes', mesh: 'meshes' }[section];
+    const entries = collection ? preview.kit[collection] : [];
+    get('kit-item-field').hidden = !entries.length;
+    get('kit-zone-field').hidden = section !== 'scenario';
+    get('kit-item').replaceChildren(...entries.map(({ name }) => new Option(name)));
+    chooseKitItem();
+  }
+
+  function editKitGeometry(event) {
+    if (!preview?.kit || !event.currentTarget.checkValidity() || !Number.isFinite(event.currentTarget.valueAsNumber)) return;
+    const key = get('kit-item').value;
+    const x = get('kit-x').valueAsNumber, y = get('kit-y').valueAsNumber;
+    if (get('kit-section').value === 'collider') {
+      const index = Number(get('kit-vertex').value);
+      const points = preview.contours[key].map((point, i) => i === index ? [x, y] : point);
+      if (convexPolygon(points)) preview.contours[key] = points;
+      else {
+        kitFields();
+        get('kit-info').value = '볼록 다각형을 유지하는 좌표를 입력하세요.';
+        return;
+      }
+    } else if (get('kit-section').value === 'hitbox') {
+      preview.boxes[key] = { x, y, width: get('kit-width').valueAsNumber, height: get('kit-height').valueAsNumber };
+    }
+    kitFields();
   }
 
   function showComparison() {
@@ -377,6 +454,11 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
   for (const key of ['material-dissolve', 'material-background']) get(key).addEventListener('input', () => paint());
   get('terrain-view').addEventListener('change', () => { get('terrain-info').value = ''; paint(); });
   get('terrain-collision').addEventListener('input', () => paint());
+  get('kit-section').addEventListener('change', chooseKitSection);
+  get('kit-item').addEventListener('change', chooseKitItem);
+  get('kit-vertex').addEventListener('change', kitFields);
+  get('kit-zones').addEventListener('input', () => paint());
+  for (const key of ['x', 'y', 'width', 'height']) get('kit-' + key).addEventListener('change', editKitGeometry);
   for (const key of ['pan', 'phase', 'ratio', 'lighting', 'masks', 'seams']) get('environment-' + key).addEventListener('input', () => paint());
   get('environment-measure').addEventListener('click', async () => {
     if (!preview?.environment) return;
@@ -431,7 +513,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     playing = true;
     get('play').textContent = '정지';
     try {
-      const mix = preview.mix?.(rate);
+      const mix = preview.kit && get('kit-section').value !== 'scenario' ? undefined : preview.mix?.(rate);
       if (mix?.left.length) {
         audioContext ??= new AudioContext();
         await audioContext.resume();
@@ -468,7 +550,8 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       element.hidden = false;
       showChoices(nextSelection ?? (picker.value || (pack.skins?.size ? 'skin:' + pack.skins.keys().next().value
         : pack.materials?.size ? 'material:' + pack.materials.keys().next().value : pack.tilesets.size ? 'tileset:' + pack.tilesets.keys().next().value
-          : pack.environments.size ? 'environment:' + pack.environments.keys().next().value : pack.sequences.size ? 'sequence:' + pack.sequences.keys().next().value : '')));
+          : pack.environments.size ? 'environment:' + pack.environments.keys().next().value : pack.gameKits.size ? 'gamekit:' + pack.gameKits.keys().next().value
+            : pack.sequences.size ? 'sequence:' + pack.sequences.keys().next().value : '')));
       nextSelection = undefined;
       const previous = preset.value;
       preset.replaceChildren(new Option('기본', ''), ...[...pack.presets.keys()].map((name) => new Option(name, name)));

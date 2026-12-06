@@ -4,6 +4,7 @@ import { uiWidgetFields } from './ui-skin.mjs';
 import { spriteMaterialFields } from './sprite-material.mjs';
 import { tileFields, tilesetFields, tilesetLayoutFields } from './tileset.mjs';
 import { environmentBlocks, environmentFields } from './environment.mjs';
+import { gameKitBlocks, gameKitFields } from './game-kit.mjs';
 
 const geometry = ['shape', 'x', 'y', 'width', 'height', 'radius', 'fill', 'texture', 'points'];
 const transform = ['offsetX', 'offsetY', 'rotate', 'opacity', 'blend', 'flipX', 'flipY', 'alignX', 'alignY', 'snap'];
@@ -60,6 +61,9 @@ export function packFieldHint(source, caret) {
     if (line.endsWith('{')) stack.push(line.split(/\s/)[0]);
   }
   const type = stack.at(-1);
+  if (stack.includes('gamekit') && Object.hasOwn(gameKitBlocks, type)) {
+    return [...gameKitBlocks[type], ...(type === 'prefab' ? ['part', 'socket'] : [])].join(' · ');
+  }
   if (stack.at(-2) === 'environment' && Object.hasOwn(environmentBlocks, type)) return environmentBlocks[type].join(' · ');
   if (type === 'layer' && stack.at(-2) === 'mask') return packFields.maskLayer.join(' · ');
   if (Object.hasOwn(packFields, type)) return packFields[type].join(' · ');
@@ -68,6 +72,7 @@ export function packFieldHint(source, caret) {
   if (type === 'ui') return 'button · panel · gauge · icon';
   if (type === 'material') return spriteMaterialFields.join(' · ');
   if (type === 'environment') return [...environmentFields, ...Object.keys(environmentBlocks)].join(' · ');
+  if (type === 'gamekit') return [...gameKitFields, 'collider', 'hitbox', 'zone', 'prefab', 'scenario', 'mesh'].join(' · ');
   if (type === 'tileset') return [...tilesetFields, 'tile', 'layout'].join(' · ');
   if (type === 'tile' && stack.at(-2) === 'tileset') return tileFields.join(' · ');
   if (type === 'layout' && stack.at(-2) === 'tileset') return tilesetLayoutFields.join(' · ');
@@ -75,6 +80,6 @@ export function packFieldHint(source, caret) {
   if (['cue', 'visual', 'audio'].includes(type)) return cueFields(type === 'cue' ? undefined : type)
     .filter(({ key }) => !stack.includes('sound') || !['sprite', 'visual'].includes(key))
     .map(({ key, unit }) => unit ? `${key} (${unit})` : key).join(' · ');
-  if (type === 'pack') return 'asset · effect · motion · sound · texture · sprite · mask · palette · atlas · material · tileset · environment · ui · input · pool · sequence · preset · export';
+  if (type === 'pack') return 'asset · effect · motion · sound · texture · sprite · mask · palette · atlas · material · tileset · environment · gamekit · ui · input · pool · sequence · preset · export';
   return '';
 }

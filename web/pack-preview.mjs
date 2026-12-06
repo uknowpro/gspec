@@ -9,8 +9,33 @@ import { paintUISkin } from './ui-skin-preview.mjs';
 import { materialSupport, paintSpriteMaterial } from '../runtime/sprite-material.mjs';
 import { paintTerrainPreview, prepareTerrainPreview } from './tileset-preview.mjs';
 import { environmentPreview, paintEnvironment } from './environment-preview.mjs';
+import { paintGameKit, prepareGameKitPreview } from './game-kit-preview.mjs';
+import { kitAudioWindows } from '../runtime/game-kit.mjs';
 
 export function buildPackPreview(pack, selection, settings, { scene, sprites, audio, masks, preparePayload, images }) {
+  if (selection.type === 'gamekit') {
+    const kit = pack.gameKits.get(selection.name);
+    if (!kit) throw new RangeError('Unknown game kit.');
+    const cache = new Map();
+    const timed = (name, at, material, occlusion) => {
+      const key = [name, ...at, material, occlusion].join('/');
+      if (!cache.has(key)) {
+        const origin = { x: at[0], y: at[1] };
+        const unobstructed = occlusion === 'ignore' ? { occluders: [] } : {};
+        const context = { ...settings, scene: { ...scene, origin, impact: origin, width: kit.width, height: kit.height,
+          ...(material && { material }), ...unobstructed }, ...(settings.event && { event: { ...settings.event, origin,
+          impact: origin, ...(material && { material }), ...unobstructed } }) };
+        cache.set(key, buildPackPreview(pack, { type: 'asset', name }, context, { scene: context.scene, sprites, audio, masks, images }));
+      }
+      return cache.get(key);
+    };
+    return { ...prepareGameKitPreview(kit, images, timed, pack.assets),
+      mix(rate) {
+        const instances = kitAudioWindows(kit, pack.assets).map((item) => ({ ...item,
+          plan: timed(item.asset, item.position, item.material, item.occlusion).plan, gain: 100, tune: 0 }));
+        return mixPackSequence({ instances, duration: kit.duration, buses: pack.buses }, rate, audio);
+      } };
+  }
   if (selection.type === 'environment') {
     const environment = pack.environments.get(selection.name);
     if (!environment) throw new RangeError('Unknown environment.');
@@ -61,6 +86,10 @@ export function buildPackPreview(pack, selection, settings, { scene, sprites, au
 }
 
 export function paintPackPreview(canvas, preview, time, sprites, layer, view = {}) {
+  if (preview.kit) {
+    paintGameKit(canvas, preview, time, sprites, view.kit);
+    return;
+  }
   if (preview.environment) {
     const ratio = view.environment?.ratio;
     if (ratio) {
