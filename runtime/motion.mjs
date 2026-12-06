@@ -1,6 +1,7 @@
 import { clockElapsed } from './clocks.mjs';
 import { activeMotionTime } from './motion-state.mjs';
 import { spriteFrameAt } from './sprites.mjs';
+import { prepareMotionClip } from './motion-clip.mjs';
 
 export const easings = {
   linear: (t) => t,
@@ -33,7 +34,9 @@ export function planMotions(effect, scene, markerTimes, clock, spriteClips, flig
       : target === 'impact' ? scene.impact ?? scene.origin
       : target === 'attached' ? scene.anchors?.[anchor] ?? scene.origin : scene.origin;
     const spriteClip = spriteClips?.[motion.sprite];
-    const clip = spriteClip && motion.playback !== 'inherit' ? { ...spriteClip, playback: motion.playback } : spriteClip;
+    const declared = effect.motionclip?.motion === motion.name ? effect.motionclip : undefined;
+    const clip = spriteClip && declared ? prepareMotionClip(spriteClip, declared, effect.cels) :
+      spriteClip && motion.playback !== 'inherit' ? { ...spriteClip, playback: motion.playback } : spriteClip;
     const generated = flight?.tracks.get(motion.name);
     const fallback = tracks.get(motion.name)?.sort((a, b) => a.time - b.time);
     const root = roots.get(motion.name)?.sort((a, b) => a.time - b.time);
@@ -42,6 +45,7 @@ export function planMotions(effect, scene, markerTimes, clock, spriteClips, flig
     return { ...motion, ...(generated ?? { origin, poses: fallback, ...(clock && { clock }) }),
       ...(root && { root, ...(inPlace && { hideRoot: true }) }),
       ...(stridePath && { stridePath, ...(inPlace && !root && !generated && { hideTranslation: true }) }),
+      ...(declared && { declared, clipRootMode: inPlace ? 'inPlace' : 'authored', clipDuration: clockElapsed(clock, fallback[0].time, effect.timeline.length) }),
       ...(clip && { clip, extent: clip.frames.reduce((max, frame) => Math.max(max, frame.width, frame.height), 1) }) };
   }).filter(Boolean).sort((a, b) => (a.layer ?? 0) - (b.layer ?? 0));
 }
@@ -132,7 +136,7 @@ export function motionFrameAt(motion, time, pose = poseAt(motion, time)) {
     const distance = from.distance + Math.hypot(position.x - from.x, position.y - from.y);
     age = (distance / motion.stride % 1) * motion.clip.duration;
   }
-  return spriteFrameAt(motion.clip, age);
+  return spriteFrameAt(motion.clip, age, motion.clipDuration);
 }
 
 export function motionZonesAt(plan, time, anchors) {

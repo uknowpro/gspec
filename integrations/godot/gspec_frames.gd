@@ -22,7 +22,7 @@ static func load_frames(manifest_path: String, sprite: AnimatedSprite2D) -> Erro
 	if animation_name != &"default":
 		frames.rename_animation(&"default", animation_name)
 	frames.set_animation_speed(animation_name, fps)
-	frames.set_animation_loop(animation_name, false)
+	frames.set_animation_loop(animation_name, bool(manifest.get("loop", false)) or manifest.get("playback") == "loop")
 	var pages := {}
 	for row: Variant in rows:
 		if not row is Dictionary:

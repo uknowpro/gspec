@@ -13,7 +13,7 @@ import { scorePreview } from './score-preview.mjs';
 import { encodeVorbis, vorbisEncoder } from './audio-vorbis.mjs';
 import { completionAt, editSelectedCues, formatStructuredSource, insertStatement, moveSharedMarkers, offsetAt, retimeCues, sectionNames, setFirstColor, snapPlayhead, statementNames, stepFrame, writeStatementSetting } from './editor-tools.mjs';
 import { cueFields, keyProperties, materials, readSpecCommands, variantCues } from '../runtime/spec.mjs';
-import { buildFingerprint, exportEffect, layoutFrames, zipFiles } from './export-assets.mjs';
+import { buildFingerprint, exportEffect, layoutFrames, motionExport, zipFiles } from './export-assets.mjs';
 import { namedPreset, runtimeMarkers, serializeRuntime } from '../runtime/runtime.mjs';
 import { formatInputValue, readInputValue, reference as parameterReference } from '../runtime/parameters.mjs';
 import { componentImports, expandedSource, extractComponent, inspectDependencyLock, isolateCues, missingComponentPaths, parseComposedSpec, projectBundleFiles } from '../runtime/components.mjs';
@@ -93,7 +93,7 @@ const builtInComponents = [
   ['part_lightning_arc', '전격과 저음 울림', 'sound impact lightning 효과음'],
 ];
 const sampleGroups = {
-  pack: ['멀티 자산', ['ember_breath_kit', 'thunder_kit', 'palette_foundry', 'prism_reef', 'furnace_seal', 'relay_tokens', 'particle_pressure']],
+  pack: ['멀티 자산', ['ember_breath_kit', 'thunder_kit', 'palette_foundry', 'prism_reef', 'furnace_seal', 'relay_tokens', 'survey_fixtures', 'particle_pressure']],
   impact: ['충돌', ['surface_response', 'ground_impact', 'projectile_lab', 'material_lab', 'counter_step', 'mine_resonance', 'load_test']],
   projectile: ['투사체', ['prism_repeater', 'flight_corridor', 'flight_response_lab', 'guided_fireball', 'guided_fire_arrow', 'projectile_lab', 'range_patterns', 'shooter_ricochet']],
   breath: ['브레스', ['flame_breath_spell', 'refracted_breath', 'ember_breath_kit', 'fieldcraft_lab']],
@@ -101,7 +101,7 @@ const sampleGroups = {
   environment: ['환경', ['stormglass_weather', 'beacon_director', 'dusk_rainline', 'snowfall_environment', 'after_the_rain', 'load_test', 'window_hours']],
   interface: ['UI 피드백', ['soft_ui_sound', 'reward_reveal', 'puzzle_chain', 'screen_alert', 'board_feedback', 'window_hours']],
   audio: ['효과음', ['harmonic_workbench', 'contact_studio', 'valve_gallery', 'reservoir_loop', 'relay_score', 'jingle_signals', 'soft_ui_sound', 'surface_audio_lab', 'mix_bridge_lab', 'element_sound_lab', 'projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
-  motion: ['모션', ['motion_trace_lab', 'motion_route_lab', 'platform_contacts', 'relay_intercept', 'signal_relay', 'inspection_cycle', 'recovery_drill', 'landing_profile', 'counter_step', 'range_patterns']],
+  motion: ['모션', ['survey_walk', 'survey_fixtures', 'motion_trace_lab', 'motion_route_lab', 'platform_contacts', 'relay_intercept', 'signal_relay', 'inspection_cycle', 'recovery_drill', 'landing_profile', 'counter_step', 'range_patterns']],
 };
 get('example-category').replaceChildren(new Option('전체', ''), ...Object.entries(sampleGroups).map(([key, [label]]) => new Option(label, key)));
 const examplePageSize = 14;
@@ -2118,23 +2118,27 @@ function exportLayout(suffix = '') {
     if (!Number.isInteger(value) || Math.abs(value) > 4096) throw new RangeError('Pivot coordinates must be integers from -4096 to 4096.');
     return value;
   };
+  const authoredFrames = values.get('frameTimesMs')?.trim();
+  const clip = motionExport(timeline, values.get('clipTiming') === 'on' && !authoredFrames);
   const layout = layoutFrames({
     name: [outputName(), channels === 'both' ? '' : channels, suffix].filter(Boolean).join('--'), width, height, duration,
     fps: Number(values.get('fps')), mode: values.get('mode'), trim: values.get('trim') === 'on',
     padding: Number(values.get('padding')), alphaThreshold: Number(values.get('alphaThreshold')), matte: values.get('matte')?.trim() || undefined,
     measure: values.get('measure') === 'on',
-    frameTimesMs: values.get('frameTimesMs')?.trim() ? values.get('frameTimesMs').trim().split(',').map((time) => time.trim() ? Number(time) : NaN) : undefined,
+    frameTimesMs: authoredFrames ? authoredFrames.split(',').map((time) => time.trim() ? Number(time) : NaN) : clip.frameTimesMs,
     pivot: { x: pivotValue('pivotX', Math.round(pivot.x / (timeline?.width ?? 360) * width)),
       y: pivotValue('pivotY', Math.round(pivot.y / (timeline?.height ?? 200) * height)) },
   });
   if (timeline) layout.selection = { variant: activeVariant, material: previewMaterial || null, event: previewEvent || null,
     ...(activePreset && { preset: activePreset }), ...(previewScene.rootMotion === 'inPlace' && { rootMotion: 'inPlace' }) };
   if (timeline) layout.director = directorExport([timeline], values.get('bakeCamera') === 'on');
+  if (clip.motionClip) Object.assign(layout, { motionClip: clip.motionClip, loop: clip.loop });
   return layout;
 }
 
 async function describeExport() {
   if (exportJob) return;
+  get('export-clip-timing').hidden = !effect?.motionclip;
   const version = ++exportPreviewVersion;
   const output = get('export-status');
   const summary = get('export-summary');
@@ -2429,6 +2433,7 @@ if (batchMode) window.gspecExportJob = async (job) => {
     controls.trim.checked = job.trim === true;
     controls.measure.checked = job.measure === true;
     controls.bakeCamera.checked = job.bakeCamera === true;
+    controls.clipTiming.checked = job.clipTiming !== false;
     controls.padding.value = job.padding ?? 0;
     controls.alphaThreshold.value = job.alphaThreshold ?? 0;
     controls.matte.value = job.matte ?? '';

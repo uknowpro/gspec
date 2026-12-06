@@ -1,7 +1,7 @@
 import { encodeWav } from '../runtime/effect.mjs';
 import { serializeRuntimePack } from '../runtime/pack-payload.mjs';
 import { serializeRuntime } from '../runtime/runtime.mjs';
-import { buildFingerprint, effectFiles, layoutFrames, rgbaPNG, zipFiles } from './export-assets.mjs';
+import { buildFingerprint, effectFiles, layoutFrames, motionExport, rgbaPNG, zipFiles } from './export-assets.mjs';
 import { buildPackPreview, packMedia, paintPackPreview } from './pack-preview.mjs';
 import { loadPackImages, packBrowserImages } from './generated-pack-images.mjs';
 import { generatedSpriteName } from '../runtime/pack-images.mjs';
@@ -136,11 +136,14 @@ export async function preparePackExport(pack, selection, settings, resources, op
       const preview = buildPackPreview(pack, item, settings, { ...resources, scene, preparePayload: ({ name }) => payloads.get(name) });
       const asset = item.type === 'asset' ? pack.assets.get(item.name) : undefined;
       const channels = asset?.kind === 'sound' ? 'audio' : 'both';
+      const clip = motionExport(preview.plan);
       const layout = layoutFrames({
         name: item.name, width, height, fps, duration: preview.duration / 1000, mode: 'atlas',
+        frameTimesMs: clip.frameTimesMs,
         padding: 2, pivot: { x: Math.round((scene?.origin?.x ?? 180) / (scene?.width ?? 360) * width),
           y: Math.round((scene?.origin?.y ?? 122) / (scene?.height ?? 200) * height) },
       });
+      if (clip.motionClip) Object.assign(layout, { motionClip: clip.motionClip, loop: clip.loop });
       layout.markers = preview.markers.map((marker) => marker.step ? { ...marker, name: marker.step + '.' + marker.name } : marker);
       const plans = preview.plan ? [preview.plan] : preview.sequence.instances.map(({ plan }) => plan);
       layout.director = directorExport(plans, bakeCamera);

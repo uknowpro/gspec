@@ -81,6 +81,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     picker.replaceChildren();
     for (const [label, type, values] of [
       ['이펙트', 'asset', [...pack.assets.values()].filter(({ kind }) => kind === 'effect')],
+      ['모션', 'asset', [...pack.assets.values()].filter(({ kind }) => kind === 'motion')],
       ['사운드', 'asset', [...pack.assets.values()].filter(({ kind }) => kind === 'sound')],
       ['텍스처', 'asset', [...pack.assets.values()].filter(({ kind }) => kind === 'texture')],
       ['스프라이트', 'asset', [...pack.assets.values()].filter(({ kind }) => kind === 'sprite')],

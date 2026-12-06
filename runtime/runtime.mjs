@@ -22,7 +22,7 @@ const v3Cue = (cue) => ['force', 'fire', 'frost', 'lightning', 'breakage', 'fric
 
 export function serializeRuntime(effect, { variant, preset, inputs = {}, scene = {}, spriteClips, spriteFiles, spriteMasks, audioFiles, channels = 'both' } = {}) {
   const equipment = preset === undefined ? undefined : namedPreset(effect, preset);
-  const parameterized = channels !== 'both' || effect.flight || effect.music || effect.captions?.length || effect.timeline.cancelSignal || effect.timeline.skipSignal ||
+  const parameterized = channels !== 'both' || effect.flight || effect.music || effect.motionclip || effect.captions?.length || effect.timeline.cancelSignal || effect.timeline.skipSignal ||
     effect.derived?.length || effect.constraints?.length || effect.timeline.seedScope || Object.keys(spriteMasks ?? {}).length || Object.values(effect.inputs ?? {}).some(({ type, unit }) => type || unit) ||
     effect.roots?.length || effect.phases?.length || effect.fields?.length || effect.motionMarks?.length || effect.markers?.some(({ sync }) => sync) || effect.motions?.some(({ stride }) => stride) ||
     effect.joints?.some(({ mirrorAnchor }) => mirrorAnchor) || effect.transitions?.some(({ priority, blendTime, enterAt }) => priority || blendTime || enterAt) ||
@@ -40,6 +40,7 @@ export function serializeRuntime(effect, { variant, preset, inputs = {}, scene =
     ...(effect.constraints?.length && { constraints: effect.constraints.map(withoutSourceLine) }),
     ...(effect.flight && { flight: withoutSourceLine(effect.flight) }),
     ...(effect.music && { music: effect.music, patterns: effect.patterns.map(withoutSourceLine) }),
+    ...(effect.motionclip && { motionclip: effect.motionclip, cels: effect.cels.map(withoutSourceLine) }),
     ...(effect.markers?.length && { markers: effect.markers.map(withoutSourceLine) }),
     ...(effect.motions?.length && { motions: effect.motions.map(withoutSourceLine), poses: effect.poses.map(withoutSourceLine) }),
     ...(effect.roots?.length && { roots: effect.roots.map(withoutSourceLine) }),

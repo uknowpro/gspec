@@ -9,7 +9,7 @@ import { buildPalette } from './pack-palettes.mjs';
 
 const headerPattern = /^([a-z]+)\s+(?:"([a-z][\w-]*)"|([a-z][\w-]*))\s*\{$/i;
 const assetPath = /^(?:[a-z\d][\w.-]*\/)*[a-z\d][\w.-]*\.gspec$/i;
-const assetTypes = new Set(['effect', 'sound', 'asset', ...imageAssetKinds]);
+const assetTypes = new Set(['effect', 'sound', 'motion', 'asset', ...imageAssetKinds]);
 const sharedCommands = new Set(['input', 'derive', 'require']);
 const identifier = /^[a-z][\w-]*$/i;
 const importLimit = 24;
@@ -390,9 +390,10 @@ function parsePackTree(source, read, active, compiled) {
       const effect = parseComposedSpec(withSharedSettings(text, shared.commands), read);
       if (asset.kind === 'sound' && (!effect.timeline || effect.motions?.length ||
           effect.cues.some(({ visual }) => visual !== 'none') || effect.variants?.some(({ overrides }) => overrides.visual && overrides.visual !== 'none') ||
-          !effect.cues.some(({ audio }) => audio !== 'none') && !effect.variants?.some(({ overrides }) => overrides.audio && overrides.audio !== 'none'))) {
+          !effect.music && !effect.cues.some(({ audio }) => audio !== 'none') && !effect.variants?.some(({ overrides }) => overrides.audio && overrides.audio !== 'none'))) {
         throw new SpecError(asset.line, 'A sound asset needs a cue timeline with audio and without visual or motion cues.');
       }
+      if (asset.kind === 'motion' && !effect.motionclip) throw new SpecError(asset.line, 'A motion asset needs a motionclip and cel rows.');
       asset.effect = { ...effect, name: asset.name };
     } catch (error) {
       if (asset.path) throw referenceError(asset.line, asset.path, error);

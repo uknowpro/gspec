@@ -1,4 +1,4 @@
-import { inspectSpritePixels, resolveSpriteEdit, spriteEditFor, spriteFrameAt, spriteLimits } from '../runtime/sprites.mjs';
+import { inspectSpritePixels, resolveSpriteEdit, spriteEditFor, spriteFrameAt, spriteLimits, spritePixelDifference } from '../runtime/sprites.mjs';
 import { decodeSpritePages } from './sprite-project.mjs';
 
 export function spriteEditor({ element, store, onChange, onSave }) {
@@ -19,14 +19,40 @@ export function spriteEditor({ element, store, onChange, onSave }) {
   const cropControls = [...panel.querySelectorAll('[data-crop]')];
   const surface = find('[data-sprite-preview]');
   const scratch = document.createElement('canvas');
+  const comparisonLayer = document.createElement('canvas');
   const blending = { normal: 'source-over', add: 'lighter', screen: 'screen', multiply: 'multiply' };
 
-  function drawPreview(frame, blend, neighbors = []) {
+  function drawPreview(frame, blend, neighbors = [], previous) {
     if (!preview) return;
     const context = surface.getContext('2d');
     const half = surface.width / 2;
     const { page, x, y, width, height, pivot, flipX } = frame;
     const scale = Math.min((half - 30) / width, (surface.height - 30) / height);
+    const difference = find('[data-frame-difference]');
+    const contacts = find('[data-foot-contacts]').checked;
+    const result = find('[data-frame-difference-value]');
+    result.hidden = !difference.checked;
+    let mask;
+    if (difference.checked && previous) {
+      comparisonLayer.width = half;
+      comparisonLayer.height = surface.height;
+      const pixels = comparisonLayer.getContext('2d', { willReadFrequently: true });
+      pixels.imageSmoothingEnabled = false;
+      function read(cel) {
+        pixels.clearRect(0, 0, half, surface.height);
+        pixels.save();
+        pixels.translate(half / 2, surface.height / 2);
+        if (cel.flipX) pixels.scale(-1, 1);
+        pixels.drawImage(preview.images[cel.page], cel.x, cel.y, cel.width, cel.height,
+          -cel.pivot[0] * scale, -cel.pivot[1] * scale, cel.width * scale, cel.height * scale);
+        pixels.restore();
+        return pixels.getImageData(0, 0, half, surface.height).data;
+      }
+      const study = spritePixelDifference(read(previous), read(frame));
+      pixels.putImageData(new ImageData(study.mask, half, surface.height), 0, 0);
+      mask = comparisonLayer;
+      result.value = `${((study.visible ? study.changed / study.visible : 0) * 100).toFixed(1)}% 변경 · 현재 윤곽 청록 · 이전 윤곽 분홍`;
+    } else if (difference.checked) result.value = '비교할 이전 프레임 없음';
     for (const [i, color] of ['#162132', '#e9e7e1'].entries()) {
       const left = i * half;
       context.save();
@@ -48,10 +74,23 @@ export function spriteEditor({ element, store, onChange, onSave }) {
       };
       neighbors.forEach((neighbor) => paint(neighbor, 0.28, 'source-over'));
       paint(frame, 1, blending[blend]);
+      if (mask) context.drawImage(mask, -half / 2, -surface.height / 2);
       context.scale(flipX ? -1 : 1, 1);
-      context.fillStyle = '#e99b42';
-      for (const [ax, ay] of Object.values(frame.anchors ?? {})) {
-        context.fillRect((ax - pivot[0]) * scale - 2, (ay - pivot[1]) * scale - 2, 4, 4);
+      for (const [name, [ax, ay]] of Object.entries(frame.anchors ?? {})) {
+        const foot = /(?:foot|heel|toe)/i.test(name);
+        context.fillStyle = foot ? '#65e3d3' : '#e99b42';
+        const x = (ax - pivot[0]) * scale, y = (ay - pivot[1]) * scale;
+        context.fillRect(x - 2, y - 2, 4, 4);
+        if (foot && contacts) {
+          context.fillRect(x - 10, y + 3, 20, 1);
+          context.save();
+          context.translate(x, y);
+          if (flipX) context.scale(-1, 1);
+          context.font = '10px sans-serif';
+          context.fillStyle = i ? '#133b48' : '#a7ffed';
+          context.fillText(name, 5, -4);
+          context.restore();
+        }
       }
       context.restore();
       context.fillStyle = i ? '#1e2940' : '#b4c7df';
@@ -99,7 +138,8 @@ export function spriteEditor({ element, store, onChange, onSave }) {
     anchorList.value = anchors[chosen] ? chosen : '';
     find('[data-remove-anchor]').disabled = !anchorList.value;
     const onions = !comparison && find('[data-onion-skin]').checked ? [clip.frames[selected - 1], clip.frames[selected + 1]].filter(Boolean) : [];
-    drawPreview(comparison ? original : clip.frames[selected], comparison ? record.data.clip.blend : clip.blend, onions);
+    drawPreview(comparison ? original : clip.frames[selected], comparison ? record.data.clip.blend : clip.blend, onions,
+      comparison ? record.data.clip.frames[row.source - 1] : clip.frames[selected - 1]);
     find('[data-move-up]').disabled = selected === 0;
     find('[data-move-down]').disabled = selected + 1 === clip.frames.length;
     find('[data-duplicate]').disabled = clip.frames.length === spriteLimits.frames;
@@ -161,6 +201,9 @@ export function spriteEditor({ element, store, onChange, onSave }) {
   });
   list.addEventListener('change', () => { cancelAnimationFrame(previewAnimation); selected = Number(list.value); refresh(); });
   find('[data-onion-skin]').addEventListener('change', () => { cancelAnimationFrame(previewAnimation); refresh(); });
+  for (const control of ['[data-frame-difference]', '[data-foot-contacts]']) {
+    find(control).addEventListener('change', () => { cancelAnimationFrame(previewAnimation); refresh(); });
+  }
   find('[data-anchor-list]').addEventListener('change', (event) => {
     const name = event.target.value;
     const row = edit.frames[selected];

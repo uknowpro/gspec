@@ -3,9 +3,9 @@ const heading = /^(\w+)((?:\s+(?:"[a-z][\w-]*"|[a-z][\w-]*))*)\s*\{$/i;
 const labels = {
   input: 'name', derive: 'name', require: 'name', cue: 'name', marker: 'name', motion: 'name', preset: 'name',
   field: 'name', phase: 'name', joint: 'name', zone: 'name', motionmark: 'name', state: 'name',
-  use: 'as', bus: 'audioGroup', clock: 'channel', key: 'property', pattern: 'name',
+  use: 'as', bus: 'audioGroup', clock: 'channel', key: 'property', pattern: 'name', clipmark: 'name',
 };
-const named = ['input', 'derive', 'require', 'marker', 'motion', 'preset', 'field', 'phase', 'joint', 'zone', 'motionmark', 'state', 'use', 'bus', 'clock', 'pattern'];
+const named = ['input', 'derive', 'require', 'marker', 'motion', 'preset', 'field', 'phase', 'joint', 'zone', 'motionmark', 'state', 'use', 'bus', 'clock', 'pattern', 'clipmark'];
 const motionChildren = ['pose', 'root', 'phase', 'joint', 'zone', 'motionmark', 'flight'];
 const cueChildren = ['key', 'segment'];
 const listFields = new Set(['choices', 'sampleSet', 'branches', 'duckGroups', 'areaInclude', 'areaExclude', 'overlays', 'tags', 'notes', 'alternate', 'musicStates']);

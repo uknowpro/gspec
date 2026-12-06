@@ -311,6 +311,14 @@ Export stems with the mix to get each scheduled pattern on the same sample grid.
 
 Use the Ogg Vorbis checkbox, or `"vorbis":true` in a batch job, to export a compressed mix alongside the WAV. Put FFmpeg with `libvorbis` on PATH or set `GSPEC_FFMPEG` to its executable. WAV stems and loop metadata remain available in the same archive. [FFmpeg Vorbis encoder](https://ffmpeg.org/ffmpeg-codecs.html#libvorbis), [Unity Audio Clip](https://docs.unity3d.com/6000.0/Documentation/Manual/class-AudioClip.html), [Godot audio imports](https://docs.godotengine.org/en/stable/tutorials/assets_pipeline/importing_audio_samples.html)
 
+## Motion clips
+
+Declare `motionclip motion=walker clipPlayback=staged` and choose source sprite frames with `cel frame=2 exposure=70ms repeat=2`. Frame and exposure indices are one-based. `clipPlayback` also accepts `once`, `hold`, `loop`, and `pingpong`. Set `loopFrom` and `loopTo` to the first and last repeated exposures in a staged clip. Expansion includes each repeated exposure before assigning indices. `clipmark name=heel cel=2 offset=8ms` attaches a timeline marker to an exposure. Continue to author `pose` keys for angle and scale, `root` keys for movement, and `joint` anchors for contacts.
+
+Use `event.rootMotion="inPlace"` to export the local poses with root movement separated in the manifest. The root track and frame contact points accompany both versions. The export uses individual exposure times by default and supports fixed-rate frames when the frame-timing option is clear. The same variable-duration manifest imports into a Unity `AnimationClip` or Godot `SpriteFrames`. Sprite editing supports pivot-aligned frame differences, previous and next overlays, and foot contact guides. Stable frame IDs keep the associated edits when the source sheet is reordered or replaced.
+
+Reference existing motion documents with `asset` and `kind=motion` in a pack, or declare a `motion` asset with a pack-generated sprite. [Survey Walk](../examples/survey_walk.gspec) demonstrates staged playback with named contacts. [Survey Fixtures](../examples/survey_fixtures.gspec) also generates and animates a signal vane.
+
 ## Contact and screen feedback
 
 Use `visual=hitwash motion=shield` to tint the current pose. `washKind` can be `solid`, `rim`, or `sweep`. `flashRepeat` and `flashRecovery` shape each flash independently of color keyframes. `flashFallback=outline` keeps a silhouette when reducing the preview flash level. Use layer order and scene occluders to place the feedback in front of or behind world geometry.

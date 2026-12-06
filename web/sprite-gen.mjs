@@ -37,9 +37,9 @@ export function readSpriteGenAtlas(descriptor, pages, name, requestedState) {
     || (animation.durations_ms != null && (!Array.isArray(animation.durations_ms) || animation.durations_ms.length !== rects.length))) {
     throw new Error('Invalid sprite-gen atlas row.');
   }
-  const frames = rects.map(({ x, y, w: width, h: height }, i) => ({
+  const frames = rects.map(({ x, y, w: width, h: height, id }, i) => ({
     page: 0, x, y, width, height, duration: animation.durations_ms?.[i] ?? 1000 / (animation.fps ?? 6),
-    pivot: [width / 2, height],
+    pivot: [width / 2, height], ...(typeof id === 'string' && { id }),
   }));
   return normalizeSprite({ version: 1, name, pages, frames, playback: animation.loop === false ? 'once' : 'loop' });
 }

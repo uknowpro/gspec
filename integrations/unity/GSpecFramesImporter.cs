@@ -12,6 +12,9 @@ public static class GSpecFramesImporter
         public int fps;
         public int width, height;
         public Pivot pivot;
+        public bool loop;
+        public bool variableFrameRate;
+        public string playback;
         public Frame[] frames;
         public Marker[] markers;
     }
@@ -51,7 +54,7 @@ public static class GSpecFramesImporter
         var textures = new Dictionary<string, Texture2D>();
         var sprites = new List<Sprite>();
         var keys = new List<ObjectReferenceKeyframe>();
-        var animation = new AnimationClip { frameRate = manifest.fps };
+        var animation = new AnimationClip { frameRate = manifest.variableFrameRate ? 1000 : manifest.fps };
         var name = Path.GetFileNameWithoutExtension(Path.GetFileNameWithoutExtension(input));
         var output = AssetDatabase.GenerateUniqueAssetPath($"{folder}/{name}.anim");
         var assetCreated = false;
@@ -91,6 +94,15 @@ public static class GSpecFramesImporter
                 end = frame.timeMs + frame.durationMs;
             }
             animation.name = name;
+            var finalSample = end / 1000 - 1 / animation.frameRate;
+            if (keys.Count > 0 && finalSample > keys[keys.Count - 1].time)
+                keys.Add(new ObjectReferenceKeyframe { time = finalSample, value = keys[keys.Count - 1].value });
+            if (manifest.loop || manifest.playback == "loop")
+            {
+                var settings = AnimationUtility.GetAnimationClipSettings(animation);
+                settings.loopTime = true;
+                AnimationUtility.SetAnimationClipSettings(animation, settings);
+            }
             AssetDatabase.CreateAsset(animation, output);
             assetCreated = true;
             foreach (var atlas in textures.Values) AssetDatabase.AddObjectToAsset(atlas, animation);

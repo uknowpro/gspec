@@ -2,6 +2,8 @@ import { motionPoint } from '../runtime/motion.mjs';
 import { activeMotionTime } from '../runtime/motion-state.mjs';
 import { impactAt } from '../runtime/timeline.mjs';
 import { frameCoverage, summarizeCoverage } from '../runtime/quality.mjs';
+import { motionClipTimes } from '../runtime/motion-clip.mjs';
+import { wallDuration } from '../runtime/clocks.mjs';
 
 const textureLimit = 4096;
 const maxFrames = 5000;
@@ -58,6 +60,20 @@ export function layoutFrames({ name, width, height, fps, duration, mode, pivot, 
   return { version: trim || mode === 'atlas' ? 2 : 1, name, fps, width, height, durationMs: Number((duration * 1000).toFixed(3)), pivot, pages, frames,
     ...(frameTimesMs && { variableFrameRate: true }), ...(mode === 'atlas' && { packing: 'atlas', padding }),
     ...(alphaThreshold && { alphaThreshold }), ...(matte && { matte }), ...(measure && { measure: true }) };
+}
+
+export function motionExport(plan, exact = true) {
+  const motion = plan?.motions.find((entry) => entry.declared && entry.clip);
+  if (!motion) return {};
+  const chapter = motion.declared.clipPlayback;
+  return {
+    ...(exact && { frameTimesMs: motionClipTimes(motion.clip, motion.clipDuration).map((time) => motion.clock
+      ? wallDuration(motion.clock, 0, time, plan.duration) : time) }),
+    loop: Boolean(plan.loop),
+    motionClip: { name: motion.name, playback: chapter, rootMode: motion.clipRootMode,
+      ...(motion.clip.loopRange && { loopRange: motion.clip.loopRange }),
+      root: (motion.root ?? []).map(({ time, x, y, ease }) => ({ timeMs: time, x, y, ease })) },
+  };
 }
 
 export function alphaBounds(data, width, height, threshold = 0) {

@@ -38,7 +38,7 @@ export function normalizeSprite(value) {
   requireValue(Array.isArray(frames) && frames.length > 0 && frames.length <= spriteLimits.frames, 'frames');
   let total = 0;
   const normalizedFrames = frames.map((frame, i) => {
-    const { page, x, y, width, height, duration, pivot = [width / 2, height / 2], flipX = false, anchors, layer } = frame ?? {};
+    const { page, x, y, width, height, duration, pivot = [width / 2, height / 2], flipX = false, anchors, layer, id } = frame ?? {};
     const sheet = Number.isInteger(page) && normalizedPages[page];
     const label = `frame ${i + 1}`;
     requireValue(sheet && dimension(width) && dimension(height) && Number.isInteger(x) && Number.isInteger(y)
@@ -48,8 +48,9 @@ export function normalizeSprite(value) {
     total += duration;
     requireValue(typeof flipX === 'boolean', `${label} flip`);
     requireValue(layer === undefined || Number.isInteger(layer) && Math.abs(layer) <= 100, `${label} layer offset`);
+    requireValue(id === undefined || typeof id === 'string' && /^[\w.-]{1,128}$/.test(id), `${label} ID`);
     return { page, x, y, width, height, pivot: point(pivot, `${label} pivot`), flipX, duration, start,
-      ...(anchors && { anchors: frameAnchors(anchors, label) }), ...(layer !== undefined && { layer }) };
+      ...(anchors && { anchors: frameAnchors(anchors, label) }), ...(layer !== undefined && { layer }), ...(id !== undefined && { id }) };
   });
   requireValue(total <= spriteLimits.duration, 'total duration');
   requireValue(Array.isArray(markers) && markers.length <= spriteLimits.frames, 'markers');
@@ -147,4 +148,21 @@ export function inspectSpritePixels(rgba, width, height) {
     }
   }
   return { visible, soft, edge };
+}
+
+export function spritePixelDifference(previous, current) {
+  let visible = 0;
+  let changed = 0;
+  const mask = new Uint8ClampedArray(current.length);
+  for (let offset = 0; offset < current.length; offset += 4) {
+    const before = previous[offset + 3], after = current[offset + 3];
+    if (!Math.max(before, after)) continue;
+    visible++;
+    let colors = 0;
+    for (let channel = 0; channel < 3; channel++) colors = Math.max(colors, Math.abs(previous[offset + channel] * before - current[offset + channel] * after) / 255);
+    if (Math.max(Math.abs(before - after), colors) < 15) continue;
+    changed++;
+    mask.set(after >= before ? [106, 234, 224, 140] : [255, 118, 155, 145], offset);
+  }
+  return { mask, changed, visible };
 }

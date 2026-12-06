@@ -45,6 +45,8 @@ export const examples = {
   signal_relay: { title: '신호 중계소', description: '정비 드론의 접촉 시점을 바꿔 모션·섬광·효과음·히트스톱을 함께 조정합니다.', scene: 'relay', poster: 1020 },
   motion_trace_lab: { title: '잔상·스미어 실험실', description: '같은 이동에서 포즈 기준, 거리 기준, 연속 리본, 스미어를 비교합니다.', scene: 'range', poster: 544 },
   motion_route_lab: { title: '루트 이동과 방향 전환', description: '독립 포즈와 루트 궤적을 편집하고, 방향 전환과 정지에 효과를 맞춥니다.', scene: 'range', poster: 765 },
+  survey_walk: { title: '탐사 로봇 걸음 클립', description: '시트 프레임의 노출 시간과 발 접촉 지점을 편집하고, 루트 이동과 제자리 걸음을 비교합니다.', scene: 'relay', poster: 505 },
+  survey_fixtures: { title: '탐사 모션 팩', description: '스프라이트 시트로 만든 걸음과 생성 스프라이트를 쓰는 밸브 점검 모션을 함께 엽니다.' },
   parameter_lab: { title: '팔레트와 파라미터 실험실', description: '벡터·색상 세트·커브를 공유하고, 하나의 강도로 빛과 파편 크기를 바꿉니다.', scene: 'range', poster: 638 },
   component_lab: { title: '중첩 구성요소 실험실', description: '착탄·잔불·공명음을 연결하고, 파라미터와 프리셋을 따로 겹쳐 봅니다.', scene: 'range', poster: 960 },
   flight_response_lab: { title: '유도·도탄 실험실', description: '속도 곡선, 가속 구역, 재질별 반사와 분열탄의 개별 착탄을 비교합니다.', scene: 'range', poster: 646 },

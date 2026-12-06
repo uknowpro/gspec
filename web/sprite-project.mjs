@@ -16,25 +16,40 @@ export function replaceSpriteSource(previous, incoming) {
   const matching = new Map();
   const used = new Set();
   const rectKey = ({ x, y, width, height }) => `${x}:${y}:${width}:${height}`;
-  before.forEach((frame, i) => {
-    const match = before.length === after.length ? i : after.findIndex((candidate, j) => !used.has(j)
-      && incoming.images[candidate.page] === previous.images[frame.page] && rectKey(candidate) === rectKey(frame));
-    if (match < 0) return;
-    matching.set(i, match);
+  const mapFrames = (find) => before.forEach((frame, index) => {
+    if (matching.has(index)) return;
+    const match = find(frame, index);
+    if (match < 0 || used.has(match)) return;
+    matching.set(index, match);
     used.add(match);
   });
+  const identifiers = new Map();
+  after.forEach(({ id }, index) => { if (id) identifiers.set(id, identifiers.has(id) ? -1 : index); });
+  mapFrames(({ id }) => identifiers.get(id) ?? -1);
+  mapFrames((frame) => after.findIndex((candidate, index) => !used.has(index) && (!frame.id || !candidate.id || frame.id === candidate.id)
+    && incoming.images[candidate.page] === previous.images[frame.page] && rectKey(candidate) === rectKey(frame)));
+  if (before.length === after.length) mapFrames((frame, index) => !frame.id || !after[index].id ? index : -1);
   let lost = 0;
-  const frames = previous.edit.frames.flatMap((row) => {
+  const positions = new Map();
+  const frames = [];
+  previous.edit.frames.forEach((row, index) => {
     const source = matching.get(row.source);
-    if (source === undefined) { lost++; return []; }
+    if (source === undefined) { lost++; return; }
+    positions.set(index, frames.length);
     const moved = { ...row, source };
     try { resolveSpriteEdit(incoming.clip, { frames: [moved], playback: 'once' }); }
-    catch { lost++; return [{ source }]; }
-    return [moved];
+    catch {
+      lost++;
+      frames.push({ source, ...(row.duration !== undefined && { duration: row.duration }), ...(row.flipX !== undefined && { flipX: row.flipX }),
+        ...(row.layer !== undefined && { layer: row.layer }) });
+      return;
+    }
+    frames.push(moved);
   });
   after.forEach((_, source) => { if (!used.has(source)) frames.push({ source }); });
   if (!frames.length) return { data: incoming, lost, added: after.length - used.size };
   let edit = { ...previous.edit, frames };
+  if (edit.loopRange) edit.loopRange = { from: positions.get(edit.loopRange.from), to: positions.get(edit.loopRange.to) };
   try { resolveSpriteEdit(incoming.clip, edit); }
   catch {
     edit = { ...edit, playback: 'once' };
@@ -85,7 +100,8 @@ export async function importSpriteFiles(files, { name, fps = 24, state } = {}) {
   }
   if (isSpriteGenStrip(metadata)) return validateSpritePackage({ version: 1, clip: readSpriteGenStrip(metadata, pages, name), images });
   if (spriteGenStates(metadata).length) return validateSpritePackage({ version: 1, clip: readSpriteGenAtlas(metadata, pages, name, state), images });
-  const fallbackFrames = pages.map(({ width, height }, page) => ({ page, x: 0, y: 0, width, height, duration: 1000 / fps }));
+  const fallbackFrames = pages.map(({ width, height }, page) => ({ page, x: 0, y: 0, width, height, duration: 1000 / fps,
+    ...(/^[\w.-]{1,128}$/.test(matchingFiles[page].name) && { id: matchingFiles[page].name }) }));
   if (metadata?.pages && metadata.pages.some(({ width, height }, i) => width !== pages[i]?.width || height !== pages[i]?.height)) throw new Error('PNG dimensions do not match the descriptor.');
   return validateSpritePackage({ version: 1, clip: { version: 1, frames: fallbackFrames, ...metadata, name, pages }, images });
 }

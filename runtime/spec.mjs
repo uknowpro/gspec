@@ -4,6 +4,7 @@ import { triangulateOutline } from './area.mjs';
 import { footwearKinds, soundSurfaces, surfaceStates } from './sound-materials.mjs';
 import { soundRooms } from './sound-space.mjs';
 import { musicModes, musicTiming, musicVoices, readScoreNote, readScorePattern } from './score.mjs';
+import { clipPlayback } from './motion-clip.mjs';
 import { colorValue, convertParameter, declareInput, inputTypes, inputUnits, readCurve, readInputValue, reference, resolveParameters } from './parameters.mjs';
 
 const ranges = {
@@ -132,6 +133,11 @@ const ranges = {
   alternateEvery: [1, 64, ''],
   transpose: [-36, 36, ''],
   gate: [5, 160, '%'],
+  loopFrom: [1, 4096, ''],
+  loopTo: [1, 4096, ''],
+  cel: [1, 4096, ''],
+  repeat: [1, 32, ''],
+  exposure: [1, 120000, 'ms'],
   floor: [0, 4096, 'px'],
   bounce: [0, 95, '%'],
   friction: [0, 100, '%'],
@@ -335,6 +341,9 @@ const parameters = {
   music: ['bpm', 'meter', 'rootNote', 'mode', 'initial', 'sectionBars'],
   pattern: ['name', 'instrument', 'notes', 'alternate', 'alternateEvery', 'transpose', 'musicStates', 'gain', 'pan', 'gate'],
   motion: ['name', 'target', 'anchor', 'sprite', 'size', 'color', 'layer', 'playback', 'flip', 'stride'],
+  motionclip: ['motion', 'clipPlayback', 'loopFrom', 'loopTo'],
+  cel: ['frame', 'exposure', 'repeat'],
+  clipmark: ['name', 'cel', 'offset'],
   pose: ['motion', 'at', 'sync', 'offset', 'x', 'y', 'angle', 'scale', 'frame', 'ease'],
   root: ['motion', 'at', 'sync', 'offset', 'x', 'y', 'ease'],
   phase: ['name', 'motion', 'at', 'length'],
@@ -357,9 +366,9 @@ const parameters = {
 
 const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'priority', 'frame', 'layer', 'echoCount', 'impactSparks', 'burstSize', 'ribbonSamples', 'occurrence', 'fps', 'contactEmit', 'expireEmit']);
 for (const field of ['beamBounces', 'beamBranches', 'breathPulses', 'weatherCount', 'flashRepeat', 'decalLimit', 'takeCount',
-  'sampleLoopIn', 'sampleLoopOut', 'sampleLoopFade', 'sectionBars', 'alternateEvery', 'transpose']) integerSettings.add(field);
+  'sampleLoopIn', 'sampleLoopOut', 'sampleLoopFade', 'sectionBars', 'alternateEvery', 'transpose', 'loopFrom', 'loopTo', 'repeat', 'cel']) integerSettings.add(field);
 const repeatable = new Set(['input', 'derive', 'require', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'root', 'phase',
-  'field', 'motionmark', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'caption', 'segment', 'pattern']);
+  'field', 'motionmark', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'caption', 'segment', 'pattern', 'cel', 'clipmark']);
 const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'root', 'marker', 'flight', 'impact']);
 const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playback', 'facing', 'flightPath', 'splitBy', 'emission', 'density',
   'beamMode', 'chainRule', 'sweepMode', 'breathProfile', 'ribbonStyle', 'surfaceMode', 'particleHeading', 'maskChannel', 'maskMode', 'maskOp', 'flashFallback', 'soundMaterial', 'audioClock', 'sampleChannels',
@@ -459,6 +468,7 @@ const enumValues = {
   audioGroup: ['fx', 'ambience', 'voice', 'ui', 'music'],
   mode: musicModes,
   instrument: musicVoices,
+  clipPlayback,
   blend: ['auto', 'normal', 'add', 'screen', 'multiply'],
   shape: ['streak', 'dot', 'square'],
   flashShape: ['radial', 'directional'],
@@ -471,6 +481,9 @@ const optional = {
   template: { tags: [] },
   music: { meter: [4, 4], mode: 'minor', initial: 'idle', sectionBars: 4 },
   pattern: { gain: 68, pan: 0, transpose: 0, gate: 82, alternateEvery: 4 },
+  motionclip: { clipPlayback: 'once' },
+  cel: { repeat: 1 },
+  clipmark: { offset: 0 },
   key: { ease: 'linear' },
   impact: { hold: 0, shake: 0, sync: null, onState: null },
   field: { at: 0, warning: 0, linger: 0 },
@@ -590,7 +603,8 @@ export function resolveMotionFields(effect, lookup, overrides) {
     });
   }
   return { markerTimes, poses: resolveTrack(effect.poses), roots: resolveTrack(effect.roots),
-    motions: (effect.motions ?? []).map((item) => resolveFields(item, lookup)) };
+    motions: (effect.motions ?? []).map((item) => resolveFields(item, lookup)),
+    ...(effect.motionclip && { timeline: effect.timeline, motionclip: effect.motionclip, cels: effect.cels }) };
 }
 
 export function variantCues(effect, name) {
@@ -836,6 +850,8 @@ export function parseSpec(source) {
   const captions = [];
   const segments = [];
   const patterns = new Map();
+  const cels = [];
+  const clipMarks = [];
   for (const { name: command, line, assignments } of commands) {
     const expected = Object.hasOwn(parameters, command) ? parameters[command] : undefined;
     if (!expected) throw new SpecError(line, `지원하는 명령은 ${Object.keys(parameters).join(', ')}입니다. 입력값: ${command}`);
@@ -860,6 +876,7 @@ export function parseSpec(source) {
       clock: ['channel', 'at', 'length', 'rate'], transition: ['fromState', 'toState', 'when'],
       input: ['name', 'default'], derive: ['name', 'value'],
       music: ['bpm', 'rootNote'], pattern: ['name', 'instrument', 'notes'],
+      motionclip: ['motion'], cel: ['frame', 'exposure'], clipmark: ['name', 'cel'],
       flight: ['motion', 'launch', 'land', 'flightSpeed'], field: ['name', 'activeFor'], bus: ['audioGroup'] }[command] ?? expected;
     const missing = required.filter((key) => !Object.hasOwn(resolved, key));
     if (missing.length) throw new SpecError(line, `${missing.join(', ')} 값을 입력하세요.`);
@@ -907,6 +924,11 @@ export function parseSpec(source) {
       if (patterns.has(resolved.name) || patterns.size >= 16) throw new SpecError(line, 'Provide up to 16 patterns with distinct names.');
       if (resolved.alternate && resolved.alternate.length !== resolved.notes.length) throw new SpecError(line, 'A pattern and its alternate need the same number of steps.');
       patterns.set(resolved.name, { ...resolved, line });
+    } else if (command === 'cel') {
+      if (cels.length >= 512) throw new SpecError(line, 'A motion clip can contain up to 512 cel rows.');
+      cels.push({ frame: resolved.frame, duration: resolved.exposure, repeat: resolved.repeat, line });
+    } else if (command === 'clipmark') {
+      clipMarks.push({ ...resolved, line });
     } else if (command === 'bus') {
       if (buses.has(resolved.audioGroup)) throw new SpecError(line, `이미 정의된 오디오 그룹입니다: ${resolved.audioGroup}`);
       buses.set(resolved.audioGroup, { ...resolved, line });
@@ -930,7 +952,7 @@ export function parseSpec(source) {
     }
   }
 
-  if (cues.length || effect.timeline || effect.music || patterns.size || keys.length || impacts.length || variants.length || presets.size || markers.size || motions.size || poses.length || roots.length || phases.size || motionMarks.size || joints.size || zones.size || clocks.length || buses.size || effect.machine || states.size || transitions.length || camera.length || segments.length || effect.flight) {
+  if (cues.length || effect.timeline || effect.music || effect.motionclip || patterns.size || cels.length || clipMarks.length || keys.length || impacts.length || variants.length || presets.size || markers.size || motions.size || poses.length || roots.length || phases.size || motionMarks.size || joints.size || zones.size || clocks.length || buses.size || effect.machine || states.size || transitions.length || camera.length || segments.length || effect.flight) {
     if (!effect.timeline || !(cues.length || motions.size || patterns.size)) throw new SpecError(footer.number, 'A timeline needs a cue, motion or musical pattern.');
     if (Boolean(effect.music) !== Boolean(patterns.size)) throw new SpecError(footer.number, 'Declare a music block and at least one pattern together.');
     if (effect.music) {
@@ -940,6 +962,32 @@ export function parseSpec(source) {
     for (const marker of markers.values()) if (marker.beat != null) {
       if (!effect.music) throw new SpecError(marker.line, 'A beat marker needs a music block.');
       marker.at = marker.beat * musicTiming(effect.music).beatMs;
+    }
+    if (effect.motionclip || cels.length || clipMarks.length) {
+      const definition = effect.motionclip;
+      const motion = motions.get(definition?.motion);
+      if (!motion?.sprite || !cels.length || motion.stride || effect.flight?.motion === motion.name) {
+        throw new SpecError(footer.number, 'A motion clip needs a sprite motion with cel rows and an independent pose track.');
+      }
+      const authoredPoses = poses.filter((pose) => pose.motion === motion.name);
+      if (authoredPoses.some((pose) => pose.frame != null)) throw new SpecError(motion.line, 'Select sprite frames with cel rows in this motion clip.');
+      if (!authoredPoses.length) poses.push({ ...optional.pose, motion: motion.name, at: 0, x: 0, y: 0, line: motion.line });
+      else if (!authoredPoses.some((pose) => pose.at === 0)) throw new SpecError(motion.line, 'A motion clip pose track begins at 0ms.');
+      const exposures = [];
+      let duration = 0;
+      for (const { repeat, duration: time } of cels) for (let index = 0; index < repeat; index++) {
+        exposures.push({ at: duration, duration: time });
+        duration += time;
+      }
+      if (exposures.length > 4096 || duration > 120000) throw new SpecError(footer.number, 'The motion clip exceeds 4096 exposures or 120 seconds.');
+      if (definition.clipPlayback === 'staged' ? !(definition.loopFrom > 1 && definition.loopTo >= definition.loopFrom && definition.loopTo < exposures.length)
+        : definition.loopFrom != null || definition.loopTo != null) throw new SpecError(footer.number, 'Set a staged loop wholly between the intro and release cels.');
+      for (const mark of clipMarks) {
+        const exposure = exposures[mark.cel - 1];
+        if (markers.has(mark.name) || !exposure || mark.offset < 0 || mark.offset >= exposure.duration) throw new SpecError(mark.line, 'A clip marker needs a unique name and an offset inside its cel.');
+        markers.set(mark.name, { name: mark.name, at: exposure.at + mark.offset, line: mark.line });
+      }
+      effect.cels = cels;
     }
     if ((effect.timeline.lodFar ?? 0) > 0 && (effect.timeline.lodNear ?? 0) >= effect.timeline.lodFar) {
       throw new SpecError(commands.find(({ name }) => name === 'timeline').line, 'lodNear는 lodFar보다 가까워야 합니다.');

@@ -1,0 +1,67 @@
+gspec 1
+pack survey_fixtures {
+  asset survey_walk {
+    path = examples/survey_walk.gspec
+    kind = motion
+  }
+  sprite signal_vane {
+    width = 44
+    height = 60
+    pivot = "22,49"
+    anchor indicator {
+      at = "22,13"
+    }
+    layer recess {
+      shape = rect
+      x = 9
+      y = 7
+      width = 26
+      height = 44
+      radius = 7
+      fill = #173447
+    }
+    layer plate {
+      shape = rect
+      x = 12
+      y = 10
+      width = 20
+      height = 36
+      radius = 5
+      fill = #70BDBA
+    }
+    layer signal {
+      shape = rect
+      x = 19
+      y = 11
+      width = 6
+      height = 20
+      radius = 3
+      fill = #F9D384
+    }
+    layer stripe {
+      shape = rect
+      x = 13
+      y = 36
+      width = 18
+      height = 4
+      radius = 1
+      fill = #295D70
+    }
+  }
+  motion vane_check {
+    timeline length=860ms loop=true seed=8523
+    motion name=spindle sprite=pack-sprites/signal_vane.sprite.json size=51px
+    motionclip motion=spindle clipPlayback=pingpong
+    cel frame=1 exposure=120ms
+    cel frame=1 exposure=140ms
+    cel frame=1 exposure=150ms
+    cel frame=1 exposure=160ms
+    pose motion=spindle at=0ms angle=-38deg
+    pose motion=spindle at=260ms angle=52deg ease=smooth
+    pose motion=spindle at=410ms angle=42deg
+    pose motion=spindle at=710ms angle=-52deg ease=smooth
+    pose motion=spindle at=860ms angle=-38deg ease=smooth
+    joint name=signal motion=spindle anchor=indicator
+    clipmark name=open cel=3 offset=18ms
+  }
+}
