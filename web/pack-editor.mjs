@@ -1,7 +1,8 @@
 import { buildPackPreview, packMedia, paintPackPreview } from './pack-preview.mjs';
 import { generatedSpriteName } from '../runtime/pack-images.mjs';
-import { packBrowserImages } from './generated-pack-images.mjs';
+import { loadPackImages, packBrowserImages } from './generated-pack-images.mjs';
 import { formatInputValue } from '../runtime/parameters.mjs';
+import { buildSpriteAtlas } from './pack-atlas.mjs';
 
 const rate = 44100;
 
@@ -18,6 +19,8 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
   let pack, preview, player, audioContext, animation;
   let previewSprites;
   let previewSettings;
+  let previewSources;
+  let imageSources;
   let nextSelection;
   let generation = 0;
   let playing = false;
@@ -28,6 +31,17 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     const image = preview.image?.metadata;
     const progress = preview.duration ? Math.round(time) + ' / ' + preview.duration + ' ms' : '';
     get('time').value = [image && image.width + ' × ' + image.height + ' px', progress].filter(Boolean).join(' · ');
+  }
+
+  function selectAtlasPage() {
+    if (!preview?.atlas) return;
+    const { width, height, pixels } = preview.atlas.pages[Number(get('atlas-page').value)];
+    const surface = preview.image?.canvas ?? document.createElement('canvas');
+    surface.width = width;
+    surface.height = height;
+    surface.getContext('2d').putImageData(new ImageData(pixels, width, height), 0, 0);
+    preview.image = { canvas: surface, metadata: { width, height } };
+    paint();
   }
 
   function stop() {
@@ -66,6 +80,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       ['스프라이트', 'asset', [...pack.assets.values()].filter(({ kind }) => kind === 'sprite')],
       ['마스크', 'asset', [...pack.assets.values()].filter(({ kind }) => kind === 'mask')],
       ['팔레트', 'asset', [...pack.assets.values()].filter(({ kind }) => kind === 'palette')],
+      ['아틀라스', 'atlas', [...pack.atlases.values()]],
       ['시퀀스', 'sequence', [...pack.sequences.values()]],
     ]) {
       const group = document.createElement('optgroup');
@@ -86,7 +101,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     get('export').disabled = true;
     get('bundle').disabled = true;
     get('compare').hidden = true;
-    get('tile-field').hidden = get('channel-field').hidden = get('matte-field').hidden = true;
+    get('tile-field').hidden = get('channel-field').hidden = get('matte-field').hidden = get('atlas-field').hidden = true;
     get('tile').checked = false;
     get('channel').value = '';
     if (!name) {
@@ -95,7 +110,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     }
     status.value = '미리보기 준비 중';
     try {
-      const assets = type === 'sequence' ? [...pack.assets.values()] : [pack.assets.get(name)];
+      const assets = type === 'sequence' ? [...pack.assets.values()] : type === 'asset' ? [pack.assets.get(name)] : [];
       const paths = packMedia(assets);
       const results = await Promise.allSettled([
         ...[...paths.sprites].filter((path) => !generatedSpriteName(path) && !sprites.has(path)).map(async (path) => {
@@ -108,12 +123,21 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
           if (current === generation) audio.set(path, data);
         }),
       ]);
+      const sources = await (imageSources ??= loadPackImages(pack));
       if (current !== generation) return;
       const settings = requestSettings();
-      const images = packBrowserImages(pack, settings);
+      const images = packBrowserImages(pack, settings, sources);
       previewSprites = images.sprites(paths.sprites, sprites);
-      preview = buildPackPreview(pack, { type, name }, settings, { sprites: previewSprites, audio, masks, images });
+      if (type === 'atlas') {
+        const atlas = await buildSpriteAtlas(pack.atlases.get(name), images);
+        if (current !== generation) return;
+        preview = { atlas, markers: [], duration: 0 };
+        get('atlas-page').replaceChildren(...atlas.pages.map(({ file }, index) => new Option(file, String(index))));
+        get('atlas-field').hidden = atlas.pages.length < 2;
+        selectAtlasPage();
+      } else preview = buildPackPreview(pack, { type, name }, settings, { sprites: previewSprites, audio, masks, images });
       previewSettings = settings;
+      previewSources = sources;
       seek.max = preview.duration;
       seek.value = 0;
       get('play').disabled = seek.disabled = !preview.duration;
@@ -140,10 +164,18 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
         const label = source === 'shared' ? '공유 입력' : source === 'asset preset' ? '자산 프리셋' : '자산 직접 설정';
         traces.push(`${input} · ${label} · ${formatInputValue(base)} → ${formatInputValue(value)}`);
       }
+      for (const [anchor, [x, y]] of Object.entries(image?.anchors ?? {})) traces.push(anchor + ' · ' + x + ', ' + y + ' px');
+      for (const warning of preview.atlas?.manifest.warnings ?? []) {
+        if (warning.code === 'no-padding') traces.push('패딩이 0px이면 선형 필터링에서 옆 스프라이트의 색이 번질 수 있습니다.');
+        if (warning.code === 'soft-alpha-threshold') traces.push(warning.cell + ' · 알파 기준으로 픽셀 ' + warning.pixels + '개 제외');
+        if (warning.code === 'preserved-nine-slice') traces.push(warning.cell + ' · 9슬라이스 테두리를 보존하기 위해 트리밍 생략');
+      }
       get('trace').value = traces.join('\n');
-      get('compare').hidden = !preview.image || !pack.presets.size;
+      get('compare').hidden = !preview.image || type === 'atlas' || !pack.presets.size;
       showComparison();
-      status.value = results.some(({ status }) => status === 'rejected') ? '일부 미디어 파일을 열지 못했습니다.' : preview.image ? name + ' · PNG' : name + ' · ' + preview.duration + 'ms';
+      status.value = results.some(({ status }) => status === 'rejected') ? '일부 미디어 파일을 열지 못했습니다.'
+        : preview.atlas ? name + ' · ' + preview.atlas.manifest.frames.length + '개 셀 · ' + preview.atlas.pages.length + '페이지'
+          : preview.image ? name + ' · PNG' : name + ' · ' + preview.duration + 'ms';
       paint();
     } catch (error) {
       if (current === generation) status.value = error.message;
@@ -163,7 +195,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       title.textContent = style ?? '기본';
       item.append(title);
       try {
-        const sample = packBrowserImages(pack, { ...previewSettings, preset: style }).image(name);
+        const sample = packBrowserImages(pack, { ...previewSettings, preset: style }, previewSources).image(name);
         const swatch = document.createElement('canvas');
         swatch.width = swatch.height = size;
         paintPackPreview(swatch, { image: sample });
@@ -209,6 +241,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
   get('tile').addEventListener('change', () => paint());
   get('channel').addEventListener('change', () => paint());
   get('matte').addEventListener('change', () => paint());
+  get('atlas-page').addEventListener('change', selectAtlasPage);
   get('play').addEventListener('click', async () => {
     if (playing) { stop(); return; }
     if (!preview?.duration) return;
@@ -250,6 +283,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
         get('event').value = '';
         get('search').value = '';
       }
+      if (pack !== document) imageSources = undefined;
       pack = document;
       element.hidden = false;
       showChoices(nextSelection ?? (picker.value || (pack.sequences.size ? 'sequence:' + pack.sequences.keys().next().value : '')));
@@ -265,6 +299,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       preview = undefined;
       previewSprites = undefined;
       previewSettings = undefined;
+      previewSources = imageSources = undefined;
       pack = undefined;
       picker.replaceChildren();
       for (const data of sprites.values()) for (const image of data.images) image.close();

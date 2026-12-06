@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { inflateSync } from 'node:zlib';
-import { compileDocument, isPack, packAsset, packDependencies, packImageRenderer, parsePack, renamePackAsset, renamePackImports, resolvePackAsset } from '../runtime/pack.mjs';
+import { compileDocument, isPack, packAsset, packDependencies, packImageRenderer, packPNGReferences, parsePack, renamePackAsset, renamePackImports, resolvePackAsset } from '../runtime/pack.mjs';
 import { formatPackSource, packFieldHint, packVersionPreview } from '../runtime/pack-authoring.mjs';
 import { planTimeline, valueAt } from '../runtime/timeline.mjs';
 import { planPackSequence } from '../runtime/pack-runtime.mjs';
@@ -10,6 +10,7 @@ import { choosePackSound, mixPackSequence, sequenceAudioPlan } from '../runtime/
 import { serializeRuntimePack } from '../runtime/pack-payload.mjs';
 import { planEngineEvent, planEngineJSON } from '../runtime/engine-plan.mjs';
 import { rgbaPNG } from '../web/export-assets.mjs';
+import { buildSpriteAtlas } from '../web/pack-atlas.mjs';
 
 const sample = await readFile(new URL('../examples/thunder_kit.gspec', import.meta.url), 'utf8');
 const residue = await readFile(new URL('../examples/part_tail_embers.gspec', import.meta.url), 'utf8');
@@ -334,4 +335,32 @@ test('coverage masks combine geometry, morphology, height channels, and selectiv
   assert.throws(() => parsePack(source.replace('texture = crest', 'texture = ember_shards')), /ember_shards → ember_shards/);
   const renamed = renamePackAsset(source, 'crest', 'rim');
   assert.deepEqual(packImageRenderer(parsePack(renamed))('seal').pixels, sprite.pixels);
+});
+
+test('PNG layers, nested transforms, and trimmed atlases retain sprite geometry and anchors', async () => {
+  const source = await readFile(new URL('../examples/relay_tokens.gspec', import.meta.url), 'utf8');
+  const path = 'sprite-samples/relay_core.png';
+  const pack = parsePack(source);
+  assert.deepEqual([...packPNGReferences(pack)], [path]);
+  assert.throws(() => packImageRenderer(pack)('relay_token'), /Could not read PNG layer/);
+  const pngs = new Map([[path, { width: 2, height: 2, pixels: Uint8Array.of(245, 164, 32, 255, 20, 180, 240, 64, 20, 0, 0, 0, 50, 120, 15, 255) }]]);
+  const render = packImageRenderer(pack, {}, pngs);
+  const token = render('relay_token');
+  const alert = packImageRenderer(pack, { preset: 'alert' }, pngs)('relay_token');
+  assert.notDeepEqual(alert.pixels, token.pixels);
+  assert.deepEqual(token.metadata.anchors.emitter, [32, 17]);
+  assert.deepEqual(token.metadata.anchors, alert.metadata.anchors);
+  const image = packImageRenderer(parsePack(renamePackAsset(source, 'relay_token', 'token')), {}, pngs);
+  assert.deepEqual(image('token').pixels, token.pixels);
+  assert.notDeepEqual(packImageRenderer(parsePack(source.replace('flipX = true', 'flipX = false')), {}, pngs)('relay_token').pixels, token.pixels);
+  const { manifest, pages } = await buildSpriteAtlas(pack.atlases.get('relay_hud'), { image: render });
+  const [online, remote, charge] = manifest.frames;
+  assert.equal(remote.sharedWith, 'online');
+  assert.deepEqual([remote.x, remote.y], [online.x, online.y]);
+  assert.deepEqual(online.anchors.emitter, [32, 17]);
+  assert.deepEqual([charge.sourceWidth, charge.sourceHeight], [64, 64]);
+  assert.ok(charge.width < charge.sourceWidth && charge.offsetX > 0);
+  const page = pages.find(({ file }) => file === online.file);
+  const offset = (online.y * page.width + online.x) * 4;
+  assert.deepEqual(page.pixels.slice(offset - 4, offset), page.pixels.slice(offset, offset + 4));
 });

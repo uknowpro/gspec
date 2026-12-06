@@ -2,13 +2,18 @@ import { cueFields } from './spec.mjs';
 import { sourceRows } from './spec-structure.mjs';
 
 const geometry = ['shape', 'x', 'y', 'width', 'height', 'radius', 'fill', 'texture', 'points'];
+const transform = ['offsetX', 'offsetY', 'rotate', 'opacity', 'blend', 'flipX', 'flipY', 'alignX', 'alignY', 'snap'];
 
 export const packFields = Object.freeze({
   asset: ['path', 'kind', 'source'],
   texture: ['width', 'height', 'mode', 'from', 'to', 'seed', 'cells', 'angle', 'detail', 'roughness', 'warp', 'thickness', 'repeatX', 'repeatY', 'loop', 'fps', 'scrollX', 'scrollY', 'turns', 'r', 'g', 'b', 'a'],
   stop: ['at', 'color'],
   sprite: ['width', 'height', 'pivot', 'border', 'emission', 'silhouette'],
-  layer: [...geometry, 'mapFrom', 'mapTo', 'mask', 'select', 'tolerance', 'brightness', 'hue', 'saturation'],
+  layer: [...geometry, ...transform, 'png', 'thickness', 'outline', 'mapFrom', 'mapTo', 'mask', 'select', 'tolerance', 'brightness', 'hue', 'saturation'],
+  group: transform,
+  anchor: ['at'],
+  atlas: ['trim', 'padding', 'alphaThreshold', 'deduplicate', 'limit'],
+  cell: ['sprite'],
   mask: ['width', 'height', 'mode', 'expand', 'feather', 'spread', 'strength'],
   maskLayer: [...geometry, 'operation', 'channel', 'select', 'tolerance'],
   palette: ['colors', 'base'],
@@ -57,6 +62,6 @@ export function packFieldHint(source, caret) {
   if (['cue', 'visual', 'audio'].includes(type)) return cueFields(type === 'cue' ? undefined : type)
     .filter(({ key }) => !stack.includes('sound') || !['sprite', 'visual'].includes(key))
     .map(({ key, unit }) => unit ? `${key} (${unit})` : key).join(' · ');
-  if (type === 'pack') return 'asset · effect · sound · texture · sprite · mask · palette · input · pool · sequence · preset · export';
+  if (type === 'pack') return 'asset · effect · sound · texture · sprite · mask · palette · atlas · input · pool · sequence · preset · export';
   return '';
 }

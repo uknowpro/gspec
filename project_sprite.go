@@ -9,11 +9,42 @@ import (
 	"io/fs"
 	"net/http"
 	"path"
+	"path/filepath"
 	"strings"
 )
 
 const maxSpriteSize = 32 << 20
 const maxSpritePixels = 32_000_000
+
+func (p *project) readImage(w http.ResponseWriter, r *http.Request) {
+	name, err := projectPath(r.URL.Query().Get("path"))
+	if err != nil || !strings.EqualFold(filepath.Ext(name), ".png") {
+		http.Error(w, "Expected a project-relative PNG path", http.StatusBadRequest)
+		return
+	}
+	file, err := p.root.Open(name)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() > maxSpriteSize {
+		http.Error(w, "Could not read the PNG asset", http.StatusBadRequest)
+		return
+	}
+	config, err := png.DecodeConfig(file)
+	if err != nil || config.Width < 1 || config.Height < 1 || config.Width > 4096 || config.Height > 4096 {
+		http.Error(w, "Expected a PNG up to 4096 pixels per side", http.StatusUnprocessableEntity)
+		return
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		http.Error(w, "Could not seek in the PNG asset", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	http.ServeContent(w, r, filepath.Base(name), info.ModTime(), file)
+}
 
 func validSpritePackage(data []byte) bool {
 	var asset struct {

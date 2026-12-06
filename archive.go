@@ -192,6 +192,12 @@ func checkArchive(archive *zip.Reader, requireAssets bool) (archiveReport, error
 			}
 			assets++
 		}
+		if strings.HasSuffix(name, ".atlas.json") {
+			if err := verifySpriteAtlas(name, entries, readJSON); err != nil {
+				return report, err
+			}
+			assets++
+		}
 		if !strings.HasSuffix(name, ".frames.json") {
 			continue
 		}

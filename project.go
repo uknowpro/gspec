@@ -84,6 +84,7 @@ func (p *project) handler(fallback http.Handler) http.Handler {
 	router.HandleFunc("GET /api/project", p.list)
 	router.HandleFunc("GET /api/project/file", p.read)
 	router.HandleFunc("GET /api/project/audio", p.readAudio)
+	router.HandleFunc("GET /api/project/image", p.readImage)
 	router.HandleFunc("GET /api/project/sprite", p.sprite)
 	router.HandleFunc("PUT /api/project/sprite", p.sprite)
 	router.HandleFunc("GET /api/project/tools/sprite-gen", p.spriteTool)

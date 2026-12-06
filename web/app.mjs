@@ -80,7 +80,7 @@ const builtInComponents = [
   ['part_lightning_arc', '전격과 저음 울림', 'sound impact lightning 효과음'],
 ];
 const sampleGroups = {
-  pack: ['멀티 자산', ['ember_breath_kit', 'thunder_kit', 'palette_foundry', 'prism_reef', 'furnace_seal']],
+  pack: ['멀티 자산', ['ember_breath_kit', 'thunder_kit', 'palette_foundry', 'prism_reef', 'furnace_seal', 'relay_tokens']],
   impact: ['충돌', ['ground_impact', 'projectile_lab', 'material_lab', 'counter_step', 'mine_resonance', 'load_test']],
   projectile: ['투사체', ['prism_repeater', 'flight_response_lab', 'guided_fireball', 'guided_fire_arrow', 'projectile_lab', 'range_patterns', 'shooter_ricochet']],
   breath: ['브레스', ['flame_breath_spell', 'ember_breath_kit', 'fieldcraft_lab']],
@@ -211,7 +211,7 @@ async function loadPackAudio(path) {
 }
 
 async function savePackExport(pack, selection, settings, loaded = {}, options = {}) {
-  const assets = selection.type === 'asset' ? [pack.assets.get(selection.name)] : [...pack.assets.values()];
+  const assets = selection.type === 'asset' ? [pack.assets.get(selection.name)] : selection.type === 'atlas' ? [] : [...pack.assets.values()];
   if (assets.some((asset) => !asset)) throw new RangeError('Unknown asset: ' + selection.name);
   const paths = packMedia(assets.filter(({ effect }) => effect?.timeline));
   const selectedSprites = new Map(loaded.sprites);
@@ -2255,12 +2255,12 @@ if (batchMode) window.gspecExportJob = async (job) => {
     if (!job?.file || !await projectFiles.openProjectFile(job.file)) throw new Error('Project file not found.');
     if (!valid) throw new Error(get('status-text').textContent);
     if (isPackDocument(source.value)) {
-      if (job.asset && job.sequence || job.bundle === true && (job.asset || job.sequence)) {
-        throw new RangeError('Select one pack asset, sequence, or bundle.');
+      if ([Boolean(job.asset), Boolean(job.sequence), Boolean(job.atlas), job.bundle === true].filter(Boolean).length > 1) {
+        throw new RangeError('Select one pack asset, sequence, atlas, or bundle.');
       }
       const pack = parsePack(source.value, (path) => componentSources.get(path));
       const selection = job.asset ? { type: 'asset', name: job.asset }
-        : job.sequence ? { type: 'sequence', name: job.sequence } : { type: 'bundle' };
+        : job.sequence ? { type: 'sequence', name: job.sequence } : job.atlas ? { type: 'atlas', name: job.atlas } : { type: 'bundle' };
       return await savePackExport(pack, selection, {
         scene: { width: 360, height: 200, origin: { x: 84, y: 122 }, impact: { x: 192, y: 105 }, ...job.scene },
         event: job.event, signals: job.signals, inputs: job.inputs, preset: job.preset,

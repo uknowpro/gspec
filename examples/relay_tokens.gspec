@@ -1,0 +1,117 @@
+gspec 1
+
+pack "relay_tokens" {
+  input "metal" {
+    type = color
+    default = #BAD9DC
+  }
+  input "signal" {
+    type = color
+    default = #66E4C5
+  }
+  mask "signal_clip" {
+    width = 64
+    height = 64
+    layer "panel" {
+      shape = rect
+      x = 7
+      y = 9
+      width = 50
+      height = 46
+      radius = 12
+    }
+  }
+  sprite "relay_token" {
+    width = 64
+    height = 64
+    pivot = "32,44"
+    anchor "emitter" {
+      at = "32,17"
+    }
+    anchor "mount" {
+      at = "32,52"
+    }
+    layer "housing" {
+      shape = rect
+      x = 8
+      y = 10
+      width = 48
+      height = 44
+      radius = 11
+      fill = #17283D
+    }
+    layer "rim" {
+      shape = rect
+      x = 8
+      y = 10
+      width = 48
+      height = 44
+      radius = 11
+      outline = 2px
+      fill = $metal
+    }
+    layer "inset" {
+      x = 12
+      y = 12
+      width = 40
+      height = 40
+      png = "sprite-samples/relay_core.png"
+      mask = signal_clip
+      fill = $metal
+    }
+    group "antenna" {
+      offsetY = -2px
+      snap = true
+      blend = screen
+      opacity = 82%
+      layer "left" {
+        shape = curve
+        points = "14,28 15,11 28,7"
+        thickness = 1.5px
+        fill = $signal
+      }
+      layer "right" {
+        shape = curve
+        points = "14,28 15,11 28,7"
+        thickness = 1.5px
+        fill = $signal
+        flipX = true
+        alignX = right
+        offsetX = -13px
+      }
+    }
+  }
+  sprite "charge_pointer" {
+    width = 64
+    height = 64
+    pivot = "32,48"
+    anchor "emitter" {
+      at = "32,12"
+    }
+    layer "pointer" {
+      shape = line
+      points = "18,30 32,16 46,30"
+      thickness = 4px
+      rotate = 12deg
+      alignX = center
+      fill = $signal
+    }
+  }
+  atlas "relay_hud" {
+    trim = true
+    padding = 2px
+    limit = 128px
+    cell "online" {
+      sprite = relay_token
+    }
+    cell "remote" {
+      sprite = relay_token
+    }
+    cell "charge" {
+      sprite = charge_pointer
+    }
+  }
+  preset "alert" {
+    inputs = "metal:#E0B79C,signal:#FF995A"
+  }
+}

@@ -3,8 +3,9 @@ import { serializeRuntimePack } from '../runtime/pack-payload.mjs';
 import { serializeRuntime } from '../runtime/runtime.mjs';
 import { buildFingerprint, effectFiles, layoutFrames, rgbaPNG, zipFiles } from './export-assets.mjs';
 import { buildPackPreview, packMedia, paintPackPreview } from './pack-preview.mjs';
-import { packBrowserImages } from './generated-pack-images.mjs';
+import { loadPackImages, packBrowserImages } from './generated-pack-images.mjs';
 import { generatedSpriteName } from '../runtime/pack-images.mjs';
+import { buildSpriteAtlas, spriteAtlasFiles } from './pack-atlas.mjs';
 
 const encoder = new TextEncoder();
 const rate = 44100;
@@ -56,12 +57,14 @@ export async function preparePackExport(pack, selection, settings, resources, op
   const { width = 360, height = 200, fps = 30, wavFormat = 'pcm16', stems = false, incremental = false, texture } = options;
   const name = pack.name + (selection.type === 'bundle' ? '--pack' : '--' + selection.name);
   const { scene } = settings;
-  const group = selection.type === 'asset' ? [pack.assets.get(selection.name)] : [...pack.assets.values()];
+  const group = selection.type === 'asset' ? [pack.assets.get(selection.name)] : selection.type === 'atlas' ? [] : [...pack.assets.values()];
   if (group.some((asset) => !asset)) throw new RangeError('Unknown asset: ' + selection.name);
   const timed = group.filter(({ effect }) => effect?.timeline);
   const staticAssets = selection.type === 'sequence' ? [] : group.filter(({ image }) => image);
-  if (!timed.length && !staticAssets.length) throw new RangeError('Export a cue-based asset, texture, or sprite.');
-  const images = packBrowserImages(pack, { ...settings, texture });
+  const atlases = selection.type === 'atlas' ? [pack.atlases.get(selection.name)] : selection.type === 'bundle' ? [...pack.atlases.values()] : [];
+  if (atlases.some((atlas) => !atlas)) throw new RangeError('Unknown sprite atlas: ' + selection.name);
+  if (!timed.length && !staticAssets.length && !atlases.length) throw new RangeError('Export a cue-based asset, texture, sprite, mask, or atlas.');
+  const images = packBrowserImages(pack, { ...settings, texture }, await loadPackImages(pack));
   const imageFiles = new Map();
   const staticFiles = [];
   const staticInventory = [];
@@ -104,10 +107,18 @@ export async function preparePackExport(pack, selection, settings, resources, op
     staticInventory.push({ type: 'asset', name: asset.name, files });
     descriptors[asset.name] = { ...metadata, file: png, descriptor };
   }
+  for (const spec of atlases) {
+    const atlas = await buildSpriteAtlas(spec, images);
+    const prefix = selection.type === 'atlas' ? '' : 'atlases/' + spec.name + '/';
+    const entries = (await spriteAtlasFiles(atlas)).map((file) => ({ ...file, name: prefix + file.name }));
+    staticFiles.push(...entries);
+    staticInventory.push({ type: 'atlas', name: spec.name, files: entries.map(({ name }) => name) });
+  }
   resources = { ...resources, images, sprites: images.sprites(packMedia(timed).sprites, resources.sprites) };
   const media = await mediaIndex(timed, resources, scene, imageFiles);
   const payloads = new Map(timed.map((asset) => [asset.name, media.payload(asset)]));
-  const scope = selection.type === 'asset' ? { ...pack, assets: new Map([[selection.name, group[0]]]), sequences: new Map(), pools: new Map() } : pack;
+  const scope = ['asset', 'atlas'].includes(selection.type)
+    ? { ...pack, assets: selection.type === 'asset' ? new Map([[selection.name, group[0]]]) : new Map(), sequences: new Map(), pools: new Map() } : pack;
   const manifest = { ...serializeRuntimePack(scope, ({ name }) => payloads.get(name)), ...(staticAssets.length && { images: descriptors }) };
   const fingerprint = incremental || texture !== undefined ? await buildFingerprint({ manifest, selection, settings, width, height, fps, wavFormat, stems, texture,
     renderer: options.renderer }, [...media.files, ...staticFiles]) : undefined;
@@ -119,7 +130,7 @@ export async function preparePackExport(pack, selection, settings, resources, op
     const selections = selection.type === 'bundle' ? [
       ...timed.map(({ name }) => ({ type: 'asset', name })),
       ...[...pack.sequences.keys()].map((name) => ({ type: 'sequence', name })),
-    ] : staticAssets.length ? [] : [selection];
+    ] : staticAssets.length || atlases.length ? [] : [selection];
     for (const item of selections) {
       const preview = buildPackPreview(pack, item, settings, { ...resources, scene, preparePayload: ({ name }) => payloads.get(name) });
       const asset = item.type === 'asset' ? pack.assets.get(item.name) : undefined;

@@ -2,7 +2,8 @@ import { missingComponentPaths, parseComposedSpec } from './components.mjs';
 import { parseSpec, readSpecCommands, SpecError } from './spec.mjs';
 import { formatInputValue, readInputValue, resolveParameters } from './parameters.mjs';
 import { sourceRows } from './spec-structure.mjs';
-import { generatedSpriteName, imageAssetKinds, rasterizePackImage, readPackImage } from './pack-images.mjs';
+import { generatedSpriteName, imageAssetKinds, imageLayers, rasterizePackImage, readPackImage } from './pack-images.mjs';
+import { readAtlasOptions } from './pack-sprite-layers.mjs';
 import { packFields } from './pack-authoring.mjs';
 import { buildPalette } from './pack-palettes.mjs';
 
@@ -70,6 +71,18 @@ export function packSettings(rows, allowed) {
     fields[key] = quoted ?? plain;
   }
   return fields;
+}
+
+function imageBlocks(rows, kind, depth = 1) {
+  if (depth > 4) throw new SpecError(rows[0]?.number ?? 1, 'Use at most four levels of sprite layers.');
+  const types = kind === 'texture' ? ['stop'] : kind === 'sprite' ? (depth === 1 ? ['layer', 'group', 'anchor'] : ['layer', 'group']) : ['layer'];
+  return namedBlocks(rows).map((block) => {
+    if (!types.includes(block.type)) throw new SpecError(block.line, 'Expected ' + types.join(', ') + ' in ' + kind + '.');
+    const first = block.type === 'group' ? block.body.findIndex(({ text }) => headerPattern.test(text.trim())) : -1;
+    const key = kind === 'mask' ? 'maskLayer' : block.type;
+    return { ...block, fields: packSettings(first < 0 ? block.body : block.body.slice(0, first), packFields[key]),
+      ...(block.type === 'group' && { children: first < 0 ? [] : imageBlocks(block.body.slice(first), kind, depth + 1) }) };
+  });
 }
 
 export function packTime(value, line, minimum = 0, maximum = 120000) {
@@ -354,14 +367,12 @@ function parsePackTree(source, read, active, compiled) {
     if (asset.block) {
       const { body } = asset.block;
       const first = body.findIndex(({ text }) => headerPattern.test(text.trim()));
-      const layers = first < 0 ? [] : namedBlocks(body.slice(first));
-      const entry = asset.kind === 'texture' ? 'stop' : 'layer';
-      const entryFields = asset.kind === 'mask' ? packFields.maskLayer : packFields[entry];
-      if (layers.some(({ type }) => type !== entry)) throw new SpecError(asset.line, 'Expected ' + entry + ' blocks in ' + asset.kind + '.');
+      const layers = first < 0 ? [] : imageBlocks(body.slice(first), asset.kind);
       asset.image = readPackImage(asset.block, packSettings(first < 0 ? body : body.slice(0, first), packFields[asset.kind]),
-        layers.map((layer) => ({ ...layer, fields: packSettings(layer.body, entryFields) })), shared.inputs, packTime, packNumber);
+        layers, shared.inputs, packTime, packNumber);
       const animation = asset.image.animation;
-      imageWork += asset.image.width * asset.image.height * (asset.image.layers?.length ?? (animation ? Math.ceil(animation.durationMs * animation.fps / 1000) : 1));
+      imageWork += asset.image.width * asset.image.height * (asset.image.layers
+        ? [...imageLayers(asset.image.layers)].length : animation ? Math.ceil(animation.durationMs * animation.fps / 1000) : 1);
       if (imageWork > 16_000_000) throw new SpecError(asset.line, 'Generated images exceed the pack pixel budget.');
       delete asset.block;
       continue;
@@ -389,7 +400,7 @@ function parsePackTree(source, read, active, compiled) {
     if (active.includes(asset.name)) throw new SpecError(asset.line, 'Image dependencies form a cycle: ' + [...active, asset.name].join(' → ') + '.');
     const references = [
       ...Object.values(image.sources ?? {}).map((source) => source?.name),
-      ...(image.layers ?? []).flatMap(({ texture, mask }) => [texture, mask]),
+      ...[...imageLayers(image.layers)].flatMap(({ texture, mask }) => [texture, mask]),
       image.emission,
     ];
     for (const name of references) {
@@ -414,12 +425,28 @@ function parsePackTree(source, read, active, compiled) {
   const sequences = new Map();
   const presets = new Map();
   const pools = new Map();
+  const atlases = new Map();
   const exports = new Set();
   for (const block of blocks.filter(({ type }) => type === 'pool')) {
     if (assets.has(block.name) || pools.has(block.name)) throw new SpecError(block.line, 'Duplicate pack name: ' + block.name + '.');
     pools.set(block.name, readPool(block, assets));
   }
   for (const block of blocks) {
+    if (block.type === 'atlas') {
+      if (atlases.has(block.name) || assets.has(block.name) || block.name.length > 64) throw new SpecError(block.line, 'Use a unique atlas name up to 64 characters.');
+      const first = block.body.findIndex(({ text }) => headerPattern.test(text.trim()));
+      const cells = first < 0 ? [] : namedBlocks(block.body.slice(first));
+      const options = readAtlasOptions(packSettings(first < 0 ? block.body : block.body.slice(0, first), packFields.atlas), block.line, packNumber);
+      if (!cells.length || cells.length > 64 || new Set(cells.map(({ name }) => name)).size !== cells.length) throw new SpecError(block.line, 'An atlas needs 1–64 uniquely named cells.');
+      const members = cells.map((cell) => {
+        if (cell.type !== 'cell' || cell.name.length > 64) throw new SpecError(cell.line, 'Use cell blocks with names up to 64 characters.');
+        const { sprite } = packSettings(cell.body, packFields.cell);
+        if (assets.get(sprite)?.kind !== 'sprite') throw new SpecError(cell.line, 'Choose a pack sprite for this atlas cell.');
+        return { name: cell.name, sprite };
+      });
+      atlases.set(block.name, { name: block.name, ...options, cells: members });
+      continue;
+    }
     if (assetTypes.has(block.type) || sharedCommands.has(block.type) || ['pool', 'bus'].includes(block.type)) continue;
     if (block.type === 'export') {
       if (block.body.length || exports.has(block.name) || !assets.has(block.name)) throw new SpecError(block.line, 'Export an existing asset once, with an empty export block.');
@@ -435,7 +462,7 @@ function parsePackTree(source, read, active, compiled) {
     if (sequences.has(block.name) || assets.has(block.name) || pools.has(block.name)) throw new SpecError(block.line, 'Duplicate pack name: ' + block.name + '.');
     sequences.set(block.name, readSequence(block, assets, pools));
   }
-  return { kind: 'pack', version: 1, name, line: root.line, assets, sequences, inputs: shared.inputs, presets, pools, buses: shared.buses,
+  return { kind: 'pack', version: 1, name, line: root.line, assets, sequences, inputs: shared.inputs, presets, pools, atlases, buses: shared.buses,
     exports: exports.size ? exports : new Set(assets.keys()), imageSources };
 }
 
@@ -465,6 +492,22 @@ export function packAsset(pack, name) {
   const asset = pack.assets.get(name);
   if (!asset) throw new RangeError('Unknown GSpec pack asset: ' + name);
   return asset;
+}
+
+export function packPNGReferences(pack) {
+  const paths = new Set();
+  const visited = new Set();
+  function visit(document) {
+    if (visited.has(document)) return;
+    visited.add(document);
+    for (const asset of document.assets.values()) {
+      if (asset.imported) visit(asset.imported.pack);
+      else for (const layer of imageLayers(asset.image?.layers)) if (layer.png) paths.add(layer.png);
+    }
+    for (const dependency of document.imageSources.values()) visit(dependency.pack);
+  }
+  visit(pack);
+  return paths;
 }
 
 function inputDefinitions(asset, inputs) {
@@ -499,7 +542,7 @@ export function resolvePackAsset(pack, name, { preset, inputs, overrides } = {})
   return { asset, inputs: validateValues(settings, definitions, asset.line), variant: explicit?.variant ?? specific?.variant, overridesApplied };
 }
 
-export function packImageRenderer(pack, settings = {}) {
+export function packImageRenderer(pack, settings = {}, pngs = new Map()) {
   const cache = new Map();
   const override = settings.texture;
   if (override !== undefined && (!override || typeof override !== 'object' || Array.isArray(override) ||
@@ -515,7 +558,7 @@ export function packImageRenderer(pack, settings = {}) {
     const routed = pack.imageSources?.get(name);
     if (routed) {
       const { values } = sharedInputs(pack, settings.preset, settings.inputs, 1);
-      const result = packImageRenderer(routed.pack, { inputs: applicableInputs(values, routed.pack.inputs) })(routed.name, time);
+      const result = packImageRenderer(routed.pack, { inputs: applicableInputs(values, routed.pack.inputs) }, pngs)(routed.name, time);
       cache.set(name, { time, result });
       return result;
     }
@@ -524,7 +567,7 @@ export function packImageRenderer(pack, settings = {}) {
     if (asset.imported) {
       const linked = asset.imported;
       const texture = override?.asset === name ? { ...override, asset: linked.name } : undefined;
-      const exported = packImageRenderer(linked.pack, { inputs: applicableInputs(inputs, linked.pack.inputs), overrides: { [linked.name]: { inputs } }, texture })(linked.name, time);
+      const exported = packImageRenderer(linked.pack, { inputs: applicableInputs(inputs, linked.pack.inputs), overrides: { [linked.name]: { inputs } }, texture }, pngs)(linked.name, time);
       const result = { ...exported, metadata: { ...exported.metadata, name } };
       cache.set(name, { time, result });
       return result;
@@ -536,10 +579,15 @@ export function packImageRenderer(pack, settings = {}) {
     if (image.animation && image.width * image.height * Math.ceil(image.animation.durationMs * image.animation.fps / 1000) > 16_000_000) {
       throw new RangeError('Animated texture exceeds the image pixel budget.');
     }
-    const data = rasterizePackImage(image, lookup, (texture) => render(texture, time), time);
+    const data = rasterizePackImage(image, lookup, (texture) => render(texture, time), time, (path) => {
+      const png = pngs.get(path);
+      if (!png?.pixels) throw png instanceof Error ? png : new RangeError('Could not read PNG layer: ' + path + '.');
+      return png;
+    });
     const { width, height, pivot, border } = image;
     const result = { ...data, metadata: { version: 1, name, kind: asset.kind, width, height, ...(pivot && { pivot, border }),
       ...(colors && { swatches: Object.entries(colors).map(([name, color]) => ({ name, color })) }),
+      ...(image.anchors && Object.keys(image.anchors).length > 0 && { anchors: image.anchors }),
       ...(image.mode && { mode: image.mode }), ...(asset.kind === 'texture' && { repeatX: image.repeatX, repeatY: image.repeatY }),
       ...(asset.kind === 'mask' && { expand: image.expand, feather: image.feather, ...(image.mode === 'distance' && { spread: image.spread }) }),
       ...(['noise', 'cells'].includes(image.mode) && { seed: image.seed }),
@@ -563,6 +611,10 @@ export function renamePackAsset(source, before, after) {
   };
   renameLabel(target);
   for (const block of blocks) {
+    if (block.type === 'atlas') for (const { number } of block.body) {
+      lines[number - 1] = lines[number - 1].replace(/^(\s*sprite\s*=\s*)("?)([a-z][\w-]*)\2(?=\s|$)/i,
+        (match, prefix, quote, name) => name === before ? prefix + quote + after + quote : match);
+    }
     for (const { number } of block.body) {
       lines[number - 1] = lines[number - 1].replace(/\b((?:sprite|maskWith)\s*=\s*"?pack-sprites\/)([a-z][\w-]*)(\.sprite\.json)\b/gi,
         (match, prefix, name, suffix) => name === before ? prefix + after + suffix : match);
