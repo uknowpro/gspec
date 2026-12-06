@@ -12,7 +12,7 @@ const v3Cue = (cue) => ['force', 'fire', 'frost', 'lightning'].includes(cue.audi
 export function serializeRuntime(effect, { variant, preset, inputs = {}, scene = {}, spriteClips, spriteFiles, spriteMasks, audioFiles, channels = 'both' } = {}) {
   const equipment = preset === undefined ? undefined : namedPreset(effect, preset);
   const parameterized = channels !== 'both' || effect.flight || effect.derived?.length || effect.constraints?.length || effect.timeline.seedScope || Object.keys(spriteMasks ?? {}).length || Object.values(effect.inputs ?? {}).some(({ type, unit }) => type || unit) ||
-    effect.roots?.length || effect.phases?.length || effect.motionMarks?.length || effect.motions?.some(({ stride }) => stride) ||
+    effect.roots?.length || effect.phases?.length || effect.motionMarks?.length || effect.markers?.some(({ sync }) => sync) || effect.motions?.some(({ stride }) => stride) ||
     effect.joints?.some(({ mirrorAnchor }) => mirrorAnchor) || effect.transitions?.some(({ priority, blendTime, enterAt }) => priority || blendTime || enterAt) ||
     effect.cues.some(v3Cue) || effect.variants?.some(({ overrides }) => v3Cue(overrides)) ||
     [...(effect.markers ?? []), ...(effect.poses ?? []), ...(effect.motions ?? [])]

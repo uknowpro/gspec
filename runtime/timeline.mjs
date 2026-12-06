@@ -1,4 +1,4 @@
-import { resolveFields, resolveMotionFields, variantCues } from './spec.mjs';
+import { resolveFields, resolveMarkerTimes, resolveMotionFields, variantCues } from './spec.mjs';
 import { eventSeed } from './game-event.mjs';
 import { curveAt, reference, resolveParameters } from './parameters.mjs';
 import { indexTerrainTiles, propagationPoints } from './terrain-wave.mjs';
@@ -139,7 +139,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const definitions = selectedCues.map((cue) => resolveFields(cue, lookup));
   const bindings = selectedCues.flatMap((cue, index) => Object.entries(cue).filter(([, value]) => typeof value === 'string' && reference.test(value))
     .map(([field, input]) => ({ cue: cue.name || String(index + 1), field, input, value: definitions[index][field] })));
-  const authored = new Map((effect.markers ?? []).map((marker) => [marker.name, resolveFields(marker, lookup).at]));
+  const authored = effect.flight ? resolveMarkerTimes(effect, lookup) : undefined;
   const flight = effect.flight && planFlight(resolveFields(effect.flight, lookup), context, authored, length);
   if (flight) {
     context.flight = flight;

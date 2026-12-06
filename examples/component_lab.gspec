@@ -1,0 +1,12 @@
+gspec 1
+effect component_lab {
+  timeline length=1900ms seed=6987
+  marker name=hit at=650ms
+  use path=examples/part_layered_burst.gspec as=combo sync=@hit inputs=charge:64
+  input name=shade type=color default=#8FBCFF
+  input name=width default=44 min=15 max=96 unit=px
+  cue name=tail_ring at=0ms sync=@combo_tail target=impact visual=glow size=$width color=$shade lifetime=440ms
+  preset name=soft inputs=width:34
+  preset name=violet inputs=shade:#BF90FF
+  preset name=soft_violet extends=soft overlays=violet
+}

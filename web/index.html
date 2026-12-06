@@ -283,9 +283,12 @@
             <label>구성요소 <select id="component-picker" name="component" required></select></label>
             <label>발동 마커 <select id="component-marker" name="marker" required></select></label>
             <label>부착점 <select id="component-anchor" name="anchor"></select></label>
+            <label>입력값 <input name="values" placeholder="level:55"></label>
             <button class="button outline compact" type="submit">연결</button>
             <output id="component-status" role="status"></output>
           </form>
+          <label class="inspector-settings">의존 파일 확인 <input id="dependency-lock" type="file" accept=".json,application/json"></label>
+          <output id="dependency-lock-status" role="status"></output>
         </details>
         <details class="effect-inspector" id="motion-markers" open hidden>
           <summary>모션 마커</summary>
@@ -343,6 +346,10 @@
             <label>레이어 <select id="cue-picker"></select></label>
             <label>분류 <select id="cue-group"><option value="">기본</option><option value="visual">시각</option><option value="audio">사운드</option><option value="timing">타이밍</option></select></label>
             <button class="button subtle compact" id="cue-to-code" type="button">코드에서 열기</button>
+            <button class="button subtle compact" id="copy-linked-cues" type="button">연결된 코드 복사</button>
+            <label>구성요소 단계 <select id="extract-phase"><option value="impact">착탄</option><option value="cast">시전</option><option value="flight">비행</option><option value="tail">잔류</option></select></label>
+            <button class="button subtle compact" id="extract-component" type="button">선택을 구성요소로 저장</button>
+            <output id="cue-copy-status" role="status"></output>
             <button class="button subtle compact" id="solo-layer" type="button" aria-pressed="false">사운드 솔로</button>
             <button class="button subtle compact" id="mute-layer" type="button" aria-pressed="false">레이어 음소거</button>
             <label>변형 <select id="variant-picker"></select></label>

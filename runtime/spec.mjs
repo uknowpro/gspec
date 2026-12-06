@@ -153,13 +153,13 @@ const parameters = {
   derive: ['name', 'unit', 'value'],
   require: ['name', 'left', 'op', 'right'],
   timeline: ['length', 'loop', 'seed', 'seedScope', 'fps', 'visualLimit', 'voiceLimit', 'particleLimit', 'lodNear', 'lodFar'],
-  template: ['phase', 'tags'],
+  template: ['phase', 'tags', 'requires'],
   cue: ['name', ...cueSettings],
   variant: ['name', 'cue', ...cueSettings],
-  preset: ['name', 'variant', 'inputs'],
+  preset: ['name', 'variant', 'inputs', 'extends', 'overlays'],
   key: ['cue', 'property', 'at', 'value', 'ease'],
   impact: ['at', 'hold', 'shake', 'sync', 'onState', 'onPhase', 'motion'],
-  marker: ['name', 'at'],
+  marker: ['name', 'at', 'sync', 'offset'],
   motion: ['name', 'target', 'anchor', 'sprite', 'size', 'color', 'layer', 'playback', 'flip', 'stride'],
   pose: ['motion', 'at', 'sync', 'offset', 'x', 'y', 'angle', 'scale', 'frame', 'ease'],
   root: ['motion', 'at', 'sync', 'offset', 'x', 'y', 'ease'],
@@ -223,6 +223,7 @@ const enumValues = {
   motionEvent: ['start', 'apex', 'stop', 'reverse'],
   seedScope: ['asset', 'source', 'cast', 'layer'],
   op: ['lt', 'lte', 'eq', 'gte', 'gt'],
+  requires: ['anchor'],
   density: ['even', 'center', 'edge'],
   emission: ['steady', 'single', 'pulse'],
   audio: ['none', 'impact', 'thunder', 'bell', 'rain', 'whoosh', 'sample', 'force', 'fire', 'frost', 'lightning'],
@@ -318,12 +319,30 @@ export function resolveCueValues(cue, inputs) {
   return resolveFields(cue, (name) => ({ value: inputs[name] }));
 }
 
+export function resolveMarkerTimes(effect, lookup, overrides) {
+  const { length } = effect.timeline;
+  const markers = new Map((effect.markers ?? []).map((marker) => [marker.name, resolveFields(marker, lookup)]));
+  const markerTimes = new Map();
+  const resolving = new Set();
+  function markerTime(name) {
+    if (markerTimes.has(name)) return markerTimes.get(name);
+    const marker = markers.get(name);
+    if (!marker) throw new SpecError(1, `마커를 찾을 수 없습니다: ${name}`);
+    if (resolving.has(name)) throw new SpecError(marker.line ?? 1, `마커가 순환 참조합니다: ${name}`);
+    resolving.add(name);
+    const at = overrides?.has(name) ? overrides.get(name) : marker.sync ? markerTime(marker.sync.slice(1)) + (marker.offset ?? 0) : marker.at;
+    if (!(at >= 0 && at < length)) throw new SpecError(marker.line ?? 1, '마커는 타임라인 종료보다 앞서야 합니다.');
+    resolving.delete(name);
+    markerTimes.set(name, at);
+    return at;
+  }
+  for (const name of markers.keys()) markerTime(name);
+  return new Map([...markers.keys()].map((name) => [name, markerTimes.get(name)]));
+}
+
 export function resolveMotionFields(effect, lookup, overrides) {
   const { length } = effect.timeline;
-  const markers = (effect.markers ?? []).map((marker) => ({
-    ...resolveFields(marker, lookup), ...(overrides?.has(marker.name) && { at: overrides.get(marker.name) }),
-  }));
-  const markerTimes = new Map(markers.map(({ name, at }) => [name, at]));
+  const markerTimes = resolveMarkerTimes(effect, lookup, overrides);
   function resolveTrack(rows) {
     const timesByMotion = new Map();
     return (rows ?? []).map((entry) => {
@@ -336,9 +355,6 @@ export function resolveMotionFields(effect, lookup, overrides) {
       timesByMotion.set(pose.motion, times);
       return pose;
     });
-  }
-  for (const marker of markers) {
-    if (marker.at >= length) throw new SpecError(marker.line ?? 1, '마커는 타임라인 종료보다 앞서야 합니다.');
   }
   return { markerTimes, poses: resolveTrack(effect.poses), roots: resolveTrack(effect.roots),
     motions: (effect.motions ?? []).map((item) => resolveFields(item, lookup)) };
@@ -398,6 +414,13 @@ function parseValue(key, value, line, column, allowReference = false, fps = 60) 
         names.some((name) => !/^[a-z][\w-]*$/i.test(name))) throw invalid('분열 모션 이름을 최대 8개까지 입력하세요.');
     return names;
   }
+  if (key === 'overlays') {
+    const names = value.split(',');
+    if (names.length > 8 || new Set(names).size !== names.length || names.some((name) => !/^[a-z][\w-]*$/i.test(name))) {
+      throw invalid('overlays에는 서로 다른 프리셋을 최대 8개 입력하세요.');
+    }
+    return names;
+  }
   if (key === 'tags') {
     const tags = value.split(',');
     if (tags.length > 16 || tags.some((tag) => !/^[\p{L}\d_-]+$/u.test(tag))) throw invalid('태그를 쉼표로 구분해 입력하세요.');
@@ -439,7 +462,7 @@ function parseValue(key, value, line, column, allowReference = false, fps = 60) 
     catch (error) { throw invalid(error.message); }
     return value;
   }
-  if (['name', 'variant', 'cue', 'when', 'anchor', 'mirrorAnchor', 'speaker', 'motion', 'initial', 'fromState', 'toState', 'onState', 'onPhase'].includes(key)) {
+  if (['name', 'variant', 'cue', 'when', 'anchor', 'mirrorAnchor', 'speaker', 'motion', 'initial', 'fromState', 'toState', 'onState', 'onPhase', 'extends'].includes(key)) {
     if (/^[a-z][\w-]*$/i.test(value)) return value;
     throw invalid('name에는 영문으로 시작하는 식별자를 입력하세요.');
   }
@@ -521,6 +544,7 @@ export function parseSpec(source) {
   const cues = [];
   const variants = [];
   const presets = new Map();
+  const presetVariants = new Set();
   const keys = [];
   const impacts = [];
   const markers = new Map();
@@ -556,7 +580,7 @@ export function parseSpec(source) {
 
     const resolved = { ...optional[command], ...values };
     const required = { cue: ['at'], variant: ['name', 'cue'], timeline: ['length'], pose: ['motion'], root: ['motion'], impact: ['at'], camera: [],
-      motion: ['name'], joint: ['name', 'motion'], zone: ['name', 'motion'],
+      motion: ['name'], joint: ['name', 'motion'], zone: ['name', 'motion'], marker: ['name'], preset: ['name'], template: ['phase'],
       clock: ['channel', 'at', 'length', 'rate'], transition: ['fromState', 'toState', 'when'],
       input: ['name', 'default'], derive: ['name', 'value'],
       flight: ['motion', 'launch', 'land', 'flightSpeed'] }[command] ?? expected;
@@ -587,6 +611,7 @@ export function parseSpec(source) {
     } else if (command === 'preset') {
       if (presets.has(resolved.name)) throw new SpecError(line, `이미 정의된 프리셋입니다: ${resolved.name}`);
       presets.set(resolved.name, { ...resolved, line });
+      if (Object.hasOwn(values, 'variant')) presetVariants.add(resolved.name);
     } else if (command === 'key') {
       keys.push({ ...resolved, value: parseValue(resolved.property, resolved.value, line, 1, false, fps), line });
     } else if (command === 'impact') {
@@ -602,6 +627,9 @@ export function parseSpec(source) {
       const { fromState: from, toState: to, ...settings } = resolved;
       transitions.push({ from, to, ...settings, line });
     } else if (['marker', 'motion', 'joint', 'zone', 'state', 'phase', 'motionmark'].includes(command)) {
+      if (command === 'marker' && (Object.hasOwn(values, 'at') === Boolean(values.sync) || values.sync && !values.sync.startsWith('@') || !values.sync && values.offset)) {
+        throw new SpecError(line, 'marker에는 at 또는 sync=@marker 중 하나를 입력하세요.');
+      }
       const definitions = { marker: markers, motion: motions, joint: joints, zone: zones, state: states, phase: phases, motionmark: motionMarks }[command];
       if (definitions.has(resolved.name)) throw new SpecError(line, `이미 정의된 ${command}입니다: ${resolved.name}`);
       definitions.set(resolved.name, { ...resolved, line });
@@ -697,7 +725,27 @@ export function parseSpec(source) {
     if (variants.length) effect.variants = variants;
     if (presets.size) {
       const names = new Set(['base', ...variants.map(({ name }) => name)]);
-      for (const preset of presets.values()) {
+      const resolved = new Map();
+      const visiting = new Set();
+      function inherit(preset) {
+        if (resolved.has(preset.name)) return resolved.get(preset.name);
+        if (visiting.has(preset.name)) throw new SpecError(preset.line, `프리셋이 순환 참조합니다: ${preset.name}`);
+        visiting.add(preset.name);
+        const parents = [preset.extends, ...(preset.overlays ?? [])].filter(Boolean).map((name) => {
+          if (!presets.has(name)) throw new SpecError(preset.line, `상속할 프리셋을 찾을 수 없습니다: ${name}`);
+          return inherit(presets.get(name));
+        });
+        const explicit = presetVariants.has(preset.name) || parents.some(({ explicit }) => explicit);
+        const inherited = parents.filter(({ explicit: selected }) => selected).at(-1);
+        const variant = presetVariants.has(preset.name) ? preset.variant : inherited?.preset.variant ?? 'base';
+        const inputs = Object.assign({}, ...parents.map(({ preset: parent }) => parent.inputs), preset.inputs);
+        const entry = { preset: { ...preset, variant, inputs }, explicit };
+        resolved.set(preset.name, entry);
+        visiting.delete(preset.name);
+        return entry;
+      }
+      const expandedPresets = [...presets.values()].map((preset) => inherit(preset).preset);
+      for (const preset of expandedPresets) {
         if (!names.has(preset.variant)) throw new SpecError(preset.line, `프리셋의 변형을 찾을 수 없습니다: ${preset.variant}`);
         for (const [name, value] of Object.entries(preset.inputs)) {
           if (!Object.hasOwn(inputs, name)) throw new SpecError(preset.line, `프리셋의 입력을 찾을 수 없습니다: ${name}`);
@@ -709,7 +757,8 @@ export function parseSpec(source) {
           }
         }
       }
-      effect.presets = [...presets.values()];
+      effect.presets = expandedPresets;
+      for (const preset of expandedPresets) presets.set(preset.name, preset);
     }
     function validateSync(item, getSource) {
       if (item.sync?.startsWith('@')) {

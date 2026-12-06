@@ -11,7 +11,7 @@ import { cueFields, keyProperties, materials, variantCues } from '../runtime/spe
 import { buildFingerprint, exportEffect, layoutFrames, zipFiles } from './export-assets.mjs';
 import { namedPreset, runtimeMarkers, serializeRuntime } from '../runtime/runtime.mjs';
 import { formatInputValue, readInputValue, reference as parameterReference } from '../runtime/parameters.mjs';
-import { componentImports, expandedSource, parseComposedSpec, projectBundleFiles } from '../runtime/components.mjs';
+import { componentImports, expandedSource, extractComponent, inspectDependencyLock, isolateCues, missingComponentPaths, parseComposedSpec, projectBundleFiles } from '../runtime/components.mjs';
 import { drawSampleScene, examples, sampleScene } from './samples.mjs';
 import { decodeSpritePages, importSpriteFiles, readPng, replaceSpriteSource, spritePath, spriteStore } from './sprite-project.mjs';
 import { spriteGenStates } from './sprite-gen.mjs';
@@ -55,6 +55,7 @@ const sampleRate = 44100;
 const examplePath = (name) => `/examples/${name}.gspec`;
 const defaultExamplePath = examplePath('thunder_domain');
 const builtInComponents = [
+  ['part_layered_burst', '착탄과 잔불 구성요소', 'impact tail sound'],
   ['part_cast_sigil', '시전 마법진', '시각 cast 마법'],
   ['part_flight_embers', '투사체 불티', '시각 flight 궤적'],
   ['part_impact_burst', '착탄 화염', '시각 impact 폭발'],
@@ -1432,7 +1433,7 @@ function compile(newDocument = false) {
   try {
     const text = source.value;
     if (hasComponents(text)) {
-      const missing = [...new Set(componentImports(text).map(({ path }) => path))].filter((path) => !componentSources.has(path));
+      const missing = missingComponentPaths(text, (path) => componentSources.get(path));
       if (missing.length) {
         valid = false;
         setStatus('ready', '구성요소 불러오는 중');
@@ -1546,6 +1547,7 @@ get('attach-component').addEventListener('submit', async (event) => {
   const path = form.elements.component.value;
   const marker = form.elements.marker.value;
   const anchor = form.elements.anchor.value;
+  const values = form.elements.values.value.trim();
   const status = get('component-status');
   if (!path || !marker) return;
   const before = source.value;
@@ -1553,10 +1555,16 @@ get('attach-component').addEventListener('submit', async (event) => {
     const aliases = new Set(componentImports(before).map(({ alias }) => alias));
     let index = 1;
     while (aliases.has('part_' + index)) index++;
-    const declaration = 'use path=' + path + ' as=part_' + index + ' sync=@' + marker + (anchor ? ' anchor=' + anchor : '');
-    if (!componentSources.has(path)) componentSources.set(path, await projectFiles.readComponent(path));
-    if (source.value !== before) return;
+    if (values && /\s/.test(values)) throw new Error('입력값은 공백 없이 이름:값,이름:값 형식으로 입력하세요.');
+    const declaration = 'use path=' + path + ' as=part_' + index + ' sync=@' + marker + (anchor ? ' anchor=' + anchor : '') +
+      (values ? ' inputs=' + values : '');
     const next = insertStatement(before, declaration);
+    let missing;
+    while ((missing = missingComponentPaths(next, (name) => componentSources.get(name))).length) {
+      const loaded = await Promise.all(missing.map(async (name) => [name, await projectFiles.readComponent(name)]));
+      if (source.value !== before) return;
+      for (const [name, content] of loaded) componentSources.set(name, content);
+    }
     editorSpec(next);
     source.value = next;
     source.dispatchEvent(new Event('input'));
@@ -1581,12 +1589,13 @@ function showMarkerTime() {
   const derived = effect?.motionMarks?.find(({ name }) => name === get('motion-marker-name').value);
   const field = get('motion-marker-time');
   const computed = selected && effect?.flight?.land === '@' + selected.name;
-  const bound = derived || computed || (typeof selected?.at === 'string' && parameterReference.test(selected.at));
+  const bound = Boolean(derived || computed || selected?.sync || (typeof selected?.at === 'string' && parameterReference.test(selected.at)));
   field.disabled = bound;
   get('edit-motion-marker').querySelector('button[type="submit"]').disabled = bound;
   field.value = bound ? timeline?.markers?.find(({ name }) => name === (selected ?? derived).name)?.timeMs ?? '' : selected?.at ?? '';
   get('motion-marker-status').value = computed ? '궤적과 속도로 계산한 착탄 시간입니다.'
-    : derived ? `${derived.motion}의 ${derived.motionEvent} 지점에서 계산합니다.` : bound ? selected.at + ' 파라미터를 조절하세요.' : '';
+    : derived ? `${derived.motion}의 ${derived.motionEvent} 지점에서 계산합니다.` : selected?.sync ? `${selected.sync}에서 이어지는 마커입니다.`
+      : bound ? selected.at + ' 파라미터를 조절하세요.' : '';
 }
 
 function showMixer() {
@@ -1992,6 +2001,22 @@ get('parameter-details').addEventListener('toggle', showParameterTrace);
 get('save-expanded-source').addEventListener('click', () => {
   if (valid) download(expandedSource(source.value, (path) => componentSources.get(path)), 'text/plain', `${effect.name}.expanded.gspec`);
 });
+for (const [id, copy] of [['copy-linked-cues', true], ['extract-component', false]]) {
+  get(id).addEventListener('click', async () => {
+    const status = get('cue-copy-status');
+    try {
+      const names = [...cueSelection].map((index) => effect.cues[index]?.name).filter(Boolean);
+      const full = expandedSource(source.value, (path) => componentSources.get(path));
+      const text = copy ? isolateCues(full, names) : extractComponent(full, names, get('extract-phase').value);
+      if (copy && navigator.clipboard?.writeText) {
+        try { await navigator.clipboard.writeText(text); status.value = '연결된 코드 복사됨'; return; }
+        catch { /* Download the same source if the clipboard is unavailable. */ }
+      }
+      download(text, 'text/plain', `${effect.name}-${copy ? 'selection' : 'component'}.gspec`);
+      status.value = '저장됨';
+    } catch (error) { status.value = error.message; }
+  });
+}
 for (const [id, action] of [['undo-source', 'undo'], ['redo-source', 'redo']]) {
   get(id).addEventListener('click', () => {
     const text = editHistory[action]();
@@ -2341,6 +2366,7 @@ get('template-bundle').addEventListener('click', async (event) => {
   button.disabled = true;
   try {
     const files = await projectBundleFiles(effect, source.value, {
+      lock: true,
       readComponent: (path) => componentSources.get(path) ?? projectFiles.readComponent(path),
       readSprite: async (path) => (await sprites.load(path)).data,
       readAudio: async (path) => {
@@ -2355,6 +2381,28 @@ get('template-bundle').addEventListener('click', async (event) => {
   } finally {
     updateControls();
   }
+});
+get('dependency-lock').addEventListener('change', async (event) => {
+  const file = event.target.files[0];
+  if (!file) return;
+  const status = get('dependency-lock-status');
+  if (file.size > 1_048_576) { status.value = '의존 파일 목록은 최대 1MiB입니다.'; return; }
+  const encoder = new TextEncoder();
+  try {
+    const results = await inspectDependencyLock(JSON.parse(await file.text()), async (path) => {
+      if (path === effect.name + '.gspec') return encoder.encode(source.value);
+      if (path.endsWith('.gspec')) return encoder.encode(await projectFiles.readComponent(path));
+      const endpoint = path.endsWith('.wav') ? 'audio' : path.endsWith('.sprite.json') ? 'sprite' : '';
+      if (!endpoint) throw new Error('지원하지 않는 파일입니다.');
+      const response = await fetch(`/api/project/${endpoint}?path=${encodeURIComponent(path)}`);
+      if (!response.ok) throw new Error('파일을 찾을 수 없습니다.');
+      return response.arrayBuffer();
+    });
+    const differences = results.filter(({ status }) => status !== 'same');
+    status.value = differences.length ? differences.map(({ path, status: change }) => `${change === 'changed' ? '변경됨' : '누락'} · ${path}`).join('\n')
+      : `${results.length}개 파일 일치`;
+  } catch (error) { status.value = error.message; }
+  event.target.value = '';
 });
 scrub.addEventListener('input', () => seekTime(Number(scrub.value)));
 get('timeline-position').addEventListener('change', (event) => {

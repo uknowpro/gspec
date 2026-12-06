@@ -1,8 +1,12 @@
-import { parseSpec, readSpecCommands, SpecError } from './spec.mjs';
+import { parseSpec, readSpecCommands, resolveFields, resolveMarkerTimes, SpecError } from './spec.mjs';
+import { resolveParameters } from './parameters.mjs';
 
 const identifier = /^[a-z][\w-]*$/i;
 const pathPattern = /^(?:[a-z\d][\w.-]*\/)*[a-z\d][\w.-]*\.gspec$/i;
-const reusableCommands = new Set(['input', 'derive', 'cue', 'key', 'segment']);
+const reusableCommands = new Set(['input', 'derive', 'require', 'marker', 'cue', 'key', 'segment']);
+const phases = new Set(['cast', 'flight', 'impact', 'tail']);
+const maximumDepth = 8;
+const maximumParts = 64;
 
 export function componentImports(source) {
   const { commands } = readSpecCommands(source);
@@ -13,8 +17,8 @@ export function componentImports(source) {
     const settings = new Map();
     for (const { word, line: row, column } of assignments) {
       const pair = /^([a-z]+)=([^\s=]+)$/i.exec(word);
-      if (!pair || !['path', 'as', 'sync', 'anchor'].includes(pair[1]) || settings.has(pair[1])) {
-        throw new SpecError(row, 'use에는 path, as, sync와 선택적 anchor를 지정하세요.', column);
+      if (!pair || !['path', 'as', 'sync', 'anchor', 'inputs'].includes(pair[1]) || settings.has(pair[1])) {
+        throw new SpecError(row, 'use에는 path, as, sync와 선택적 anchor, inputs를 지정하세요.', column);
       }
       settings.set(pair[1], pair[2]);
     }
@@ -27,39 +31,86 @@ export function componentImports(source) {
       throw new SpecError(line, '구성요소 경로, 고유 별칭과 @마커를 확인하세요.');
     }
     aliases.add(alias);
-    return { line, lastLine: assignments.at(-1).line, path, alias, sync, anchor };
+    const inputs = {};
+    for (const binding of settings.get('inputs')?.split(',') ?? []) {
+      const pair = /^([a-z][\w-]*):([^\s,=]+)$/i.exec(binding);
+      if (!pair || Object.hasOwn(inputs, pair[1])) throw new SpecError(line, 'use inputs에는 서로 다른 이름:값을 지정하세요.');
+      Object.defineProperty(inputs, pair[1], { value: pair[2], enumerable: true });
+    }
+    return { line, lastLine: assignments.at(-1).line, path, alias, sync, anchor, ...(Object.keys(inputs).length && { inputs }) };
   });
 }
 
-function componentRows(source, part) {
-  const parsed = parseSpec(source);
-  const phase = parsed.template?.phase;
-  if (!phase || !parsed.cues.length || parsed.cues.some(({ sync }) => sync)) {
-    throw new Error('구성요소는 template phase와 자체 마커에 연결되지 않은 cue가 필요합니다.');
+function fieldsOf(assignments = []) {
+  const fields = Object.create(null);
+  for (const { word } of assignments) {
+    const index = word.indexOf('=');
+    const key = word.slice(0, index);
+    if (index <= 0 || !/^\w+$/.test(key) || Object.hasOwn(fields, key)) throw new Error('구성요소 설정에는 고유한 이름=값을 사용하세요.');
+    fields[key] = word.slice(index + 1);
   }
-  const settings = readSpecCommands(source).commands;
-  if (settings.some(({ name }) => !reusableCommands.has(name) && name !== 'timeline' && name !== 'template')) {
-    throw new Error('구성요소는 cue, input, derive, key, segment로 구성하세요.');
+  return fields;
+}
+
+function localTime(value, fps) {
+  const match = /^(-?\d+(?:\.\d+)?)f$/.exec(value);
+  return match ? `${Number((Number(match[1]) * 1000 / fps).toFixed(9))}ms` : value;
+}
+
+function componentRows(source, part, loadCached, chain, counter) {
+  if (chain.includes(part.path) || chain.length >= maximumDepth) throw new Error('구성요소 경로가 순환하거나 중첩 깊이가 너무 큽니다.');
+  if (++counter.count > maximumParts) throw new Error('구성요소는 최대 64개까지 연결할 수 있습니다.');
+  const { commands } = readSpecCommands(source);
+  const nested = componentImports(source);
+  const template = fieldsOf(commands.find(({ name }) => name === 'template')?.assignments);
+  const timeline = fieldsOf(commands.find(({ name }) => name === 'timeline')?.assignments);
+  const phase = template.phase;
+  if (!phases.has(phase) || !timeline.length || !nested.length && !commands.some(({ name }) => name === 'cue')) {
+    throw new Error('구성요소는 template phase, timeline과 cue 또는 중첩 use가 필요합니다.');
   }
+  if (template.requires && (template.requires !== 'anchor' || !part.anchor)) throw new Error('구성요소를 연결할 때 anchor를 지정하세요.');
+  if (commands.some(({ name }) => !reusableCommands.has(name) && !['timeline', 'template', 'use'].includes(name))) {
+    throw new Error('구성요소에 적용할 수 없는 명령입니다.');
+  }
+  const fps = Number(timeline.fps ?? 60);
+  if (!Number.isInteger(fps) || fps < 1 || fps > 240) throw new Error('구성요소 FPS는 1–240 사이여야 합니다.');
   const rename = (name) => part.alias + '_' + name;
-  const localParameters = new Set([...Object.keys(parsed.inputs), ...(parsed.derived ?? []).map(({ name }) => name)]);
+  const localInputs = new Set(commands.filter(({ name }) => name === 'input').map(({ assignments }) => fieldsOf(assignments).name));
+  const localParameters = new Set([...localInputs, ...commands.filter(({ name }) => name === 'derive').map(({ assignments }) => fieldsOf(assignments).name)]);
+  for (const name of Object.keys(part.inputs ?? {})) if (!localInputs.has(name)) throw new Error(`구성요소 입력을 찾을 수 없습니다: ${name}`);
   const bind = (value) => value.replace(/\$([a-z][\w]*(?:-[\w]+)*)/gi,
     (token, name) => localParameters.has(name) ? '$' + rename(name) : token);
   let cueCount = 0;
-  return settings.filter(({ name }) => reusableCommands.has(name)).map(({ name, assignments }) => {
-    const fields = Object.fromEntries(assignments.map(({ word }) => {
-      const key = word.slice(0, word.indexOf('='));
-      const value = word.slice(key.length + 1);
-      return [key, ['value', 'label', 'description', 'group'].includes(key) && name !== 'derive' ? value : bind(value)];
-    }));
+  const rows = commands.filter(({ name }) => reusableCommands.has(name)).map(({ name, assignments }) => {
+    const fields = fieldsOf(assignments);
+    for (const [key, value] of Object.entries(fields)) {
+      if (!['label', 'description', 'group'].includes(key) && (key !== 'value' || name === 'derive')) fields[key] = bind(value);
+      if (['at', 'length', 'lifetime', 'every', 'offset', 'hold', 'delay', 'attack', 'release', 'echoGap', 'echoLife'].includes(key)) fields[key] = localTime(fields[key], fps);
+    }
+    if (name === 'input' && Object.hasOwn(part.inputs ?? {}, fields.name)) fields.default = part.inputs[fields.name];
+    if (fields.visibleWhen) fields.visibleWhen = rename(fields.visibleWhen);
     if (fields.name) fields.name = rename(fields.name);
     if (fields.cue) fields.cue = rename(fields.cue);
+    if (name === 'marker') {
+      if (fields.sync) fields.sync = '@' + rename(fields.sync.slice(1));
+      else {
+        if (!fields.at) throw new Error('구성요소 마커에는 at 또는 sync가 필요합니다.');
+        fields.sync = part.sync;
+        fields.offset = fields.at;
+        delete fields.at;
+      }
+    }
     if (name === 'cue') {
       cueCount++;
       fields.name ||= rename('cue' + cueCount);
-      fields.offset = fields.at;
+      if (fields.sync?.startsWith('@')) fields.sync = '@' + rename(fields.sync.slice(1));
+      else if (fields.sync) fields.sync = rename(fields.sync);
+      else {
+        if (!fields.at) throw new Error('구성요소 cue에는 at이 필요합니다.');
+        fields.offset = fields.at;
+        fields.sync = part.sync;
+      }
       fields.at = '0ms';
-      fields.sync = part.sync;
       if (!fields.target || fields.target === 'origin') {
         if (phase === 'impact' || phase === 'tail') fields.target = 'impact';
         if (phase === 'flight' && part.anchor) {
@@ -69,8 +120,33 @@ function componentRows(source, part) {
         }
       }
     }
-    return '  ' + [name, ...Object.entries(fields).map(([key, value]) => key + '=' + value)].join(' ');
+    if (name === 'key' && fields.property && fields.value) fields.value = localTime(fields.value, fps);
+    return ['  ' + [name, ...Object.entries(fields).map(([key, value]) => key + '=' + value)].join(' ')];
   });
+  for (const child of nested) {
+    const module = loadCached(child.path);
+    if (typeof module !== 'string') throw new Error(`${child.path}: 구성요소 파일을 찾을 수 없습니다.`);
+    rows.push(...componentRows(module, { ...child, alias: rename(child.alias), sync: '@' + rename(child.sync.slice(1)),
+      anchor: child.anchor ?? part.anchor }, loadCached, [...chain, part.path], counter));
+  }
+  return rows.flat();
+}
+
+export function missingComponentPaths(source, loadCached) {
+  const visited = new Set();
+  const missing = [];
+  function walk(text) {
+    for (const { path } of componentImports(text)) {
+      if (visited.has(path)) continue;
+      if (visited.size >= maximumParts) throw new Error('구성요소 파일은 최대 64개까지 연결할 수 있습니다.');
+      visited.add(path);
+      const module = loadCached(path);
+      if (typeof module === 'string') walk(module);
+      else missing.push(path);
+    }
+  }
+  walk(source);
+  return missing;
 }
 
 function expand(source, loadCached) {
@@ -80,11 +156,12 @@ function expand(source, loadCached) {
   const lines = source.split(/\r?\n/);
   const blocks = [];
   const expanded = [];
+  const counter = { count: 0 };
   for (const part of imports) {
     try {
       const module = loadCached(part.path);
       if (typeof module !== 'string') throw new Error('구성요소 파일을 찾을 수 없습니다.');
-      const rows = componentRows(module, part);
+      const rows = componentRows(module, part, loadCached, [], counter);
       const start = footer.number + expanded.length;
       blocks.push({ start, end: start + rows.length, part });
       expanded.push(...rows);
@@ -117,9 +194,100 @@ export function parseComposedSpec(source, loadCached) {
   return effect;
 }
 
-export async function projectBundleFiles(effect, source, { readComponent, readSprite, readAudio }) {
-  const imports = componentImports(source);
-  const parts = [...new Set(imports.map(({ path }) => path))];
+export function isolateCues(source, names) {
+  const selected = new Set(names);
+  if (!selected.size) throw new Error('이름이 있는 레이어를 선택하세요.');
+  const effect = parseSpec(source);
+  for (const name of names) if (!effect.cues.some((cue) => cue.name === name)) throw new Error(`레이어를 찾을 수 없습니다: ${name}`);
+  let changed;
+  do {
+    changed = false;
+    for (const cue of [...effect.cues, ...(effect.variants ?? []).map(({ cue, overrides }) => ({ name: cue, ...overrides }))]) {
+      const parent = cue.sync && !cue.sync.startsWith('@') && cue.sync.split('.')[0];
+      if (parent && selected.has(cue.name) && !selected.has(parent)) { selected.add(parent); changed = true; }
+    }
+  } while (changed);
+  const { name, commands } = readSpecCommands(source);
+  const kept = commands.filter(({ name: command, assignments }) => {
+    const fields = fieldsOf(assignments);
+    if (command === 'cue') return selected.has(fields.name);
+    if (['variant', 'key', 'segment'].includes(command)) return selected.has(fields.cue);
+    return command !== 'preset';
+  });
+  const text = ['gspec 1', `effect ${name}_selection {`, ...kept.map(({ name: command, assignments }) =>
+    `  ${command} ${assignments.map(({ word }) => word).join(' ')}`), '}', ''].join('\n');
+  parseSpec(text);
+  return text;
+}
+
+export function extractComponent(source, names, phase) {
+  if (!phases.has(phase)) throw new Error('구성요소 단계가 올바르지 않습니다.');
+  const selected = isolateCues(source, names);
+  const effect = parseSpec(selected);
+  const lookup = resolveParameters(effect);
+  const markers = resolveMarkerTimes(effect, lookup);
+  const times = new Map(effect.cues.map((cue) => {
+    const { at, sync, offset } = resolveFields(cue, lookup);
+    if (cue.onState || cue.onPhase || cue.flightOnly || cue.motion || sync && !sync.startsWith('@')) {
+      throw new Error('상태·모션 또는 스프라이트 타임라인에 의존하는 레이어는 연결된 코드로 저장하세요.');
+    }
+    const time = sync ? markers.get(sync.slice(1)) + (offset ?? 0) : at;
+    if (!Number.isFinite(time)) throw new Error('실행 중 계산되는 마커는 연결된 코드로 저장하세요.');
+    return [cue.name, time];
+  }));
+  const first = Math.min(...times.values());
+  const { name, commands } = readSpecCommands(selected);
+  const lines = commands.filter(({ name: command }) => ['timeline', 'input', 'derive', 'require', 'cue', 'key', 'segment'].includes(command))
+    .map(({ name: command, assignments }) => {
+      const fields = fieldsOf(assignments);
+      if (command === 'cue') {
+        fields.at = `${Number((times.get(fields.name) - first).toFixed(6))}ms`;
+        delete fields.sync;
+        delete fields.offset;
+      }
+      return `  ${command} ${Object.entries(fields).map(([key, value]) => `${key}=${value}`).join(' ')}`;
+    });
+  const text = ['gspec 1', `effect ${name} {`, `  template phase=${phase}`, ...lines, '}', ''].join('\n');
+  parseSpec(text);
+  return text;
+}
+
+async function stashComponentSources(source, readComponent) {
+  const parts = new Map();
+  async function walk(text, chain) {
+    for (const { path } of componentImports(text)) {
+      if (chain.includes(path) || chain.length >= maximumDepth) throw new Error(`구성요소가 순환하거나 너무 깊습니다: ${path}`);
+      if (parts.has(path)) continue;
+      if (parts.size >= maximumParts) throw new Error('구성요소 파일은 최대 64개까지 포함할 수 있습니다.');
+      const content = await readComponent(path);
+      parts.set(path, content);
+      await walk(content, [...chain, path]);
+    }
+  }
+  await walk(source, []);
+  return parts;
+}
+
+async function checksum(bytes) {
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+export async function inspectDependencyLock(lock, readFile) {
+  if (lock?.version !== 1 || !Array.isArray(lock.files) || lock.files.length > 256) throw new Error('지원하지 않는 의존 파일 목록입니다.');
+  const results = [];
+  const seen = new Set();
+  for (const { path, sha256 } of lock.files) {
+    if (typeof path !== 'string' || !/^(?:[\w.-]+\/)*[\w.-]+$/.test(path) || path.split('/').some((part) => part === '.' || part === '..') ||
+        !/^[a-f\d]{64}$/.test(sha256) || seen.has(path)) throw new Error('의존 파일 경로나 체크섬이 올바르지 않습니다.');
+    seen.add(path);
+    try { results.push({ path, status: await checksum(await readFile(path)) === sha256 ? 'same' : 'changed' }); }
+    catch { results.push({ path, status: 'missing' }); }
+  }
+  return results;
+}
+
+export async function projectBundleFiles(effect, source, { readComponent, readSprite, readAudio, lock = false }) {
   const media = [...effect.cues, ...(effect.motions ?? []), ...(effect.variants ?? []).map(({ overrides }) => overrides)];
   const sprites = new Set(media.map(({ sprite }) => sprite).filter(Boolean));
   const audio = new Set(media.flatMap(({ sample, sampleSet, farSample }) => [sample, farSample, ...(sampleSet ?? [])]).filter(Boolean));
@@ -139,19 +307,22 @@ export async function projectBundleFiles(effect, source, { readComponent, readSp
     files.push({ name, bytes: encoder.encode(JSON.stringify(await readSprite(path))) });
   }
   for (const path of audio) files.push({ name: path, bytes: new Uint8Array(await readAudio(path)) });
-  for (const [index, path] of parts.entries()) {
-    const name = 'components/part-' + (index + 1) + '.gspec';
-    let text = await readComponent(path);
+  const parts = await stashComponentSources(source, readComponent);
+  const localParts = new Map([...parts.keys()].map((path, index) => [path, 'components/part-' + (index + 1) + '.gspec']));
+  function rewrite(text) {
     for (const [remote, local] of aliases) text = text.replaceAll('sprite=' + remote, 'sprite=' + local);
-    files.push({ name, bytes: encoder.encode(text) });
+    const lines = text.split(/\r?\n/);
+    for (const { line, lastLine, path } of componentImports(text)) {
+      for (let i = line - 1; i < lastLine; i++) lines[i] = lines[i].replace('path=' + path, 'path=' + localParts.get(path));
+    }
+    return lines.join('\n');
   }
-  const localParts = new Map(parts.map((path, index) => [path, 'components/part-' + (index + 1) + '.gspec']));
-  for (const [remote, local] of aliases) source = source.replaceAll('sprite=' + remote, 'sprite=' + local);
-  const lines = source.split(/\r?\n/);
-  for (const { line, lastLine, path } of imports) {
-    for (let i = line - 1; i < lastLine; i++) lines[i] = lines[i].replace('path=' + path, 'path=' + localParts.get(path));
+  for (const [path, text] of parts) files.push({ name: localParts.get(path), bytes: encoder.encode(rewrite(text)) });
+  files.push({ name: effect.name + '.gspec', bytes: encoder.encode(rewrite(source)) });
+  if (lock) {
+    const entries = [];
+    for (const { name, bytes } of files) entries.push({ path: name, sha256: await checksum(bytes) });
+    files.push({ name: 'gspec-lock.json', bytes: encoder.encode(JSON.stringify({ version: 1, files: entries }, null, 2)) });
   }
-  source = lines.join('\n');
-  files.push({ name: effect.name + '.gspec', bytes: encoder.encode(source) });
   return files;
 }

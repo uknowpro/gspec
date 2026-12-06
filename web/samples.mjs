@@ -33,6 +33,7 @@ export const examples = {
   motion_trace_lab: { title: '잔상·스미어 실험실', description: '같은 이동에서 포즈 기준, 거리 기준, 연속 리본, 스미어를 비교합니다.', scene: 'range', poster: 544 },
   motion_route_lab: { title: '루트 이동과 방향 전환', description: '독립 포즈와 루트 궤적을 편집하고, 방향 전환과 정지에 효과를 맞춥니다.', scene: 'range', poster: 765 },
   parameter_lab: { title: '팔레트와 파라미터 실험실', description: '벡터·색상 세트·커브를 공유하고, 하나의 강도로 빛과 파편 크기를 바꿉니다.', scene: 'range', poster: 638 },
+  component_lab: { title: '중첩 구성요소 실험실', description: '착탄·잔불·공명음을 연결하고, 파라미터와 프리셋을 따로 겹쳐 봅니다.', scene: 'range', poster: 960 },
   relay_intercept: { title: '중계소 펄스 전환', description: '드론이 착지해 에너지 펄스를 반사하면 중계 장치 네 곳에 차례로 신호가 켜집니다.', scene: 'relay', poster: 1775, material: 'metal' },
   inspection_cycle: { title: '점검 드론', description: '이벤트와 속도 조건에 따라 대기·접근·스캔 모션을 전환합니다.', scene: 'relay', poster: 890 },
   recovery_drill: { title: '드론 복구 훈련', description: '방어, 반동, 전력 손실, 전송 성공에 서로 다른 모션·빛·소리를 연결합니다.', scene: 'relay', poster: 732 },

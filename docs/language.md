@@ -101,6 +101,10 @@ use path=examples/part_impact_chime.gspec as=chime sync=@land
 
 Set a unique alias for each use. Its inputs and cues receive that alias as a prefix. Set `anchor=tip` on a flight component to attach its origin cues to that moving joint. Impact and tail components bind their origin cues at the impact position. Skip the chime or use a different audio component for a silent or alternate mix.
 
+Components can use other components and publish relative markers. If `burst` publishes `tail`, a caller can bind to `@burst_tail`. Nested aliases use both prefixes. A component can declare `template phase=flight requires=anchor`; supply `anchor` when attaching it. Pass `inputs=level:45` on a `use` line to choose instance defaults. The editor can copy selected cues with their linked declarations or save them as a reusable component. Editable project ZIPs include `gspec-lock.json`, and the Components panel can compare the lock against the local files. [Component Lab](../examples/component_lab.gspec)
+
+Use `preset name=warm_soft extends=soft overlays=warm` to inherit one setup and apply an ordered list of overlays. Values on the new preset take precedence. An explicitly selected variant on the new preset takes precedence over inherited variants.
+
 Open **Components** in the editor to connect built-in or project components to a marker. Store reusable project parts under `components/`. The editable project ZIP contains the sources and the sprite/WAV files they reference. The normal engine ZIP contains the compiled cue plan and sampled assets.
 
 ## Motion, markers, and projectiles
