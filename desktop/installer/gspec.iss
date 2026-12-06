@@ -28,6 +28,9 @@ WizardStyle=modern
 
 [Files]
 Source: "{#BuildDir}\*"; DestDir: "{app}\app-{#GSpecVersion}"; Flags: ignoreversion recursesubdirs createallsubdirs
+#ifdef ManifestFile
+Source: "{#ManifestFile}"; DestDir: "{app}\app-{#GSpecVersion}"; DestName: "gspec-install-files.json"; Flags: ignoreversion; AfterInstall: VerifyInstalledEditor
+#endif
 
 [Icons]
 Name: "{userprograms}\GSpec"; Filename: "{app}\app-{#GSpecVersion}\GSpec.exe"
@@ -38,3 +41,30 @@ Root: HKCU; Subkey: "Software\GSpec"; ValueType: string; ValueName: "InstalledVe
 
 [Run]
 Filename: "{app}\app-{#GSpecVersion}\GSpec.exe"; Description: "Launch GSpec"; Flags: nowait postinstall skipifsilent
+
+[Code]
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Previous: String;
+  PreviousVersion, CandidateVersion: Int64;
+begin
+  Result := '';
+  if ExpandConstant('{param:GSPECUPDATE|0}') <> '1' then Exit;
+  if RegQueryStringValue(HKCU, 'Software\GSpec', 'InstalledVersion', Previous) and
+    StrToVersion(Previous, PreviousVersion) and StrToVersion('{#GSpecVersion}', CandidateVersion) and
+    (ComparePackedVersion(CandidateVersion, PreviousVersion) <= 0) then
+    Result := 'This GSpec update is already installed or older than your installation.';
+end;
+
+#ifdef ManifestFile
+procedure VerifyInstalledEditor;
+var
+  ExitCode: Integer;
+begin
+  if not Exec(ExpandConstant('{app}\app-{#GSpecVersion}\GSpec.exe'),
+    '--gspec-verify-install "' + ExpandConstant('{tmp}\gspec-probe') + '"', '', SW_HIDE, ewWaitUntilTerminated, ExitCode) then
+    RaiseException('The new GSpec editor could not be launched.');
+  if ExitCode <> 0 then
+    RaiseException('The new GSpec editor did not pass its startup check.');
+end;
+#endif

@@ -4,12 +4,15 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$testRoot = Join-Path $env:RUNNER_TEMP ('gspec-install-' + [guid]::NewGuid().ToString('N'))
+$ProgressPreference = 'SilentlyContinue'
+$testRoot = Join-Path $env:RUNNER_TEMP ('gspec install-' + [guid]::NewGuid().ToString('N'))
 $installer = (Resolve-Path -LiteralPath $Setup).Path
 $installRoot = Join-Path $testRoot 'programs'
 $profile = Join-Path $testRoot 'profile'
 $project = Join-Path $testRoot 'project'
 $fixture = Join-Path $testRoot 'fixture'
+$priorVersion = '0.5.2'
+$priorExe = Join-Path $installRoot "app-$priorVersion/GSpec.exe"
 $appDir = Join-Path $installRoot "app-$Version"
 $uninstaller = Join-Path $installRoot 'unins000.exe'
 
@@ -22,18 +25,37 @@ try {
     New-Item -ItemType Directory -Path $installRoot, $profile, $project, $fixture -Force | Out-Null
     $compiler = $env:INNO_ISCC
     if (!$compiler) { $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe' }
-    Set-Content -LiteralPath (Join-Path $fixture 'previous-build.txt') -Value 'previous GSpec build'
-    & $compiler /Qp /DGSpecVersion=0.0.0 "/DBuildDir=$fixture" "/O$testRoot" /Fprevious-setup (Join-Path $PSScriptRoot 'gspec.iss')
-    if ($LASTEXITCODE) { throw 'The previous desktop installer fixture failed to compile.' }
+    $brokenManifest = Join-Path $testRoot 'broken-manifest.json'
+    Set-Content -LiteralPath (Join-Path $fixture 'broken-build.txt') -Value 'invalid desktop build'
+    Set-Content -LiteralPath $brokenManifest -Value '{"version":"99.0.0","files":["broken-build.txt"]}' -Encoding ascii
+    & $compiler /Qp /DGSpecVersion=99.0.0 "/DBuildDir=$fixture" "/DManifestFile=$brokenManifest" "/O$testRoot" /Fbroken-setup (Join-Path $PSScriptRoot 'gspec.iss')
+    if ($LASTEXITCODE) { throw 'The broken desktop fixture failed to compile.' }
+
+    $priorSetup = Join-Path $testRoot 'previous-setup.exe'
+    Invoke-WebRequest -Uri 'https://github.com/uknowpro/gspec/releases/download/v0.5.2/gspec-desktop-v0.5.2-windows-x64-setup.exe' -OutFile $priorSetup
+    if ((Get-FileHash -LiteralPath $priorSetup -Algorithm SHA256).Hash -ne '825c75f101f180bc93f66cb05b491e912fb2b60c2ee1f45da37c7c300c6e190c') {
+        throw 'The released GSpec 0.5.2 installer did not match the pinned SHA-256.'
+    }
     $options = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
-    Install-GSpec (Join-Path $testRoot 'previous-setup.exe') ($options + ('/DIR="' + $installRoot + '"'))
-    if (!(Test-Path -LiteralPath (Join-Path $installRoot 'app-0.0.0/previous-build.txt'))) { throw 'The prior version did not install.' }
+    Install-GSpec $priorSetup ($options + ('/DIR="' + $installRoot + '"'))
+    if (!(Test-Path -LiteralPath $priorExe)) { throw 'The prior version did not install.' }
+
+    $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'GSpec.lnk'
+    $shell = New-Object -ComObject WScript.Shell
+    $upgrade = Join-Path $PSScriptRoot 'verify-upgrade.mjs'
+    node $upgrade $installRoot (Join-Path $testRoot 'broken-setup.exe') $priorVersion '99.0.0' expect-failure
+    if ($LASTEXITCODE) { throw 'The broken update was not rejected.' }
+    if ((Get-ItemProperty -LiteralPath 'HKCU:\Software\GSpec').InstalledVersion -ne $priorVersion -or
+        $shell.CreateShortcut($link).TargetPath -ne $priorExe -or !(Test-Path -LiteralPath $priorExe)) {
+        throw 'The failed update did not keep the prior installation active.'
+    }
 
     Set-Content -LiteralPath (Join-Path $profile 'editor-preferences.json') -Value '{"panels":{"inspector":300}}' -Encoding ascii
     @{ project = $project } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $profile 'desktop-session.json') -Encoding utf8NoBOM
     $source = "gspec 1`neffect update_fixture {`n  timeline length=200ms`n  cue at=0ms visual=ring`n}"
     Set-Content -LiteralPath (Join-Path $project 'update-fixture.gspec') -Value $source -Encoding ascii
-    Install-GSpec $installer $options
+    node $upgrade $installRoot $installer $priorVersion $Version
+    if ($LASTEXITCODE) { throw 'The desktop could not apply the update.' }
 
     $executable = Join-Path $appDir 'GSpec.exe'
     $backend = Join-Path $appDir 'resources/gspec.exe'
@@ -43,9 +65,9 @@ try {
     if ((& $backend --version) -ne "GSpec $Version" -or $LASTEXITCODE -ne 0) { throw 'The installed host reports the wrong version.' }
     $current = Get-ItemProperty -LiteralPath 'HKCU:\Software\GSpec'
     if ($current.InstallRoot -ne $installRoot -or $current.InstalledVersion -ne $Version) { throw 'Windows did not register the upgraded version.' }
-    $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'GSpec.lnk'
-    $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+    $shortcut = $shell.CreateShortcut($link)
     if ($shortcut.TargetPath -ne $executable) { throw 'The Start menu still points to the previous version.' }
+    if (!(Test-Path -LiteralPath $priorExe)) { throw 'The previous executable was not kept for recovery.' }
 
     $env:GSPEC_DESKTOP_SMOKE = '1'
     $env:GSPEC_DESKTOP_SESSION_SMOKE = $profile

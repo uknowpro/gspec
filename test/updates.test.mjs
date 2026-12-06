@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import updates from '../desktop/updates.cjs';
 import session from '../desktop/session.cjs';
 import preferences from '../desktop/update-preferences.cjs';
 import windowsInstall from '../desktop/windows-update-install.cjs';
+import cleanup from '../desktop/windows-update-cleanup.cjs';
 
 const tag = 'v0.6.0';
 const name = `gspec-desktop-${tag}-windows-x64-setup.exe`;
@@ -158,4 +159,43 @@ test('a restart installs only a newer version in the existing installation and c
   });
   assert.equal(target, join(newFolder, 'GSpec.exe'));
   assert.equal(await readFile(old, 'utf8'), 'prior version');
+});
+
+test('update cleanup retains a rollback version and removes only installer-owned files', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'gspec-retention-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const manifest = 'gspec-install-files.json';
+  const createVersion = async (version, files) => {
+    const path = join(root, `app-${version}`);
+    await mkdir(join(path, 'resources'), { recursive: true });
+    await writeFile(join(path, 'GSpec.exe'), version);
+    await writeFile(join(path, manifest), JSON.stringify({ version, files }));
+    return path;
+  };
+  const workspace = join(root, 'game');
+  await mkdir(workspace);
+  await writeFile(join(workspace, 'project.gspec'), 'game work');
+  const old = await createVersion('0.5.1', ['GSpec.exe', 'resources/app.asar', 'linked/project.gspec']);
+  await writeFile(join(old, 'resources', 'app.asar'), 'old app');
+  await writeFile(join(old, 'my_project.gspec'), 'user work');
+  await symlink(workspace, join(old, 'linked'), process.platform === 'win32' ? 'junction' : 'dir');
+  const invalid = await createVersion('0.5.0', ['GSpec.exe', '../game/project.gspec']);
+  const prior = await createVersion('0.5.2', ['GSpec.exe']);
+  const running = await createVersion('0.5.3', ['GSpec.exe']);
+  const future = await createVersion('0.5.4', ['GSpec.exe']);
+  await cleanup.pruneInstalledVersions(root, '0.5.3');
+  assert.deepEqual((await readdir(old)).sort(), ['linked', 'my_project.gspec']);
+  assert.equal(await readFile(join(workspace, 'project.gspec'), 'utf8'), 'game work');
+  for (const path of [invalid, prior, running, future]) assert.ok(await readFile(join(path, 'GSpec.exe'), 'utf8'));
+
+  const cache = join(root, 'updates');
+  const stale = join(cache, 'gspec-update-abcdef');
+  await mkdir(stale, { recursive: true });
+  await writeFile(join(stale, 'gspec-desktop-v0.5.3-windows-x64-setup.exe'), 'partial');
+  for (const version of ['0.5.2', '0.5.3', '0.5.4']) {
+    await writeFile(join(cache, `gspec-desktop-v${version}-windows-x64-setup.exe`), 'download');
+  }
+  await writeFile(join(cache, 'project.gspec'), 'user file');
+  await cleanup.pruneInstallerCache(root, '0.5.3', Date.now() + 25 * 60 * 60_000);
+  assert.deepEqual((await readdir(cache)).sort(), ['gspec-desktop-v0.5.4-windows-x64-setup.exe', 'project.gspec']);
 });

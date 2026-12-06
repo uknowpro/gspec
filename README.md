@@ -32,7 +32,7 @@ npm --prefix desktop run smoke
 
 Packages appear under `desktop/out/`. The app bundles the local host and the shared editor. Use **File → Open Project** to work directly in a game directory. On Windows, `npm --prefix desktop run installer` builds the Setup EXE with Inno Setup 6.
 
-Use **Help → Check for Updates** on Windows to download and verify a stable desktop update, then open Setup. GSpec reopens the last project and keeps editor preferences in your user profile. Keep game projects in your own project directories.
+Windows desktop checks for stable updates at startup, at most once per day. **Help → Download Updates in Background** is optional. When the verified download is ready, save your edits and choose **Restart and update**. GSpec keeps the previous version for recovery and restores the last project and editor preferences.
 
 ## Format
 

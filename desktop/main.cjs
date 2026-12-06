@@ -1,6 +1,6 @@
 const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron');
 const { resolve, join } = require('node:path');
-const { readFileSync, writeFileSync, renameSync } = require('node:fs');
+const { mkdirSync, readFileSync, writeFileSync, renameSync } = require('node:fs');
 const { startBackend } = require('./backend.cjs');
 const { verifyEditor } = require('./smoke.cjs');
 const { readBatch, exportBatch } = require('./batch.cjs');
@@ -8,10 +8,18 @@ const { checkForWindowsUpdate, cacheInstaller, cachedInstaller, savedRelease, ve
 const { rememberProject, restoreProject } = require('./session.cjs');
 const { readUpdatePreferences, saveUpdatePreferences, updateCheckDue } = require('./update-preferences.cjs');
 const { windowsInstallRoot, installWindowsUpdate, launchDesktop } = require('./windows-update-install.cjs');
+const { pruneInstalledVersions, pruneInstallerCache } = require('./windows-update-cleanup.cjs');
 
-const smoke = process.env.GSPEC_DESKTOP_SMOKE === '1';
-const sessionSmoke = smoke && process.env.GSPEC_DESKTOP_SESSION_SMOKE;
-if (sessionSmoke) app.setPath('userData', resolve(sessionSmoke));
+const probeArgument = process.argv.indexOf('--gspec-verify-install');
+const installProbe = app.isPackaged && process.platform === 'win32' && probeArgument >= 0;
+const smoke = installProbe || process.env.GSPEC_DESKTOP_SMOKE === '1';
+const sessionSmoke = !installProbe && smoke && process.env.GSPEC_DESKTOP_SESSION_SMOKE;
+if (installProbe) {
+  const profile = resolve(process.argv[probeArgument + 1]);
+  mkdirSync(profile, { recursive: true });
+  app.setPath('userData', profile);
+  setTimeout(() => app.exit(1), 25_000).unref();
+} else if (sessionSmoke) app.setPath('userData', resolve(sessionSmoke));
 const batchArgument = process.argv.indexOf('--batch-export');
 const batch = batchArgument >= 0;
 const windowsUpdates = app.isPackaged && process.platform === 'win32' && process.arch === 'x64' && !smoke && !batch;
@@ -76,7 +84,7 @@ function publishUpdate() {
 
 function updateStatus() {
   if (!availableUpdate) return null;
-  const phase = activeDownload ? 'downloading' : readyInstaller ? 'ready' : 'available';
+  const phase = installingUpdate ? 'installing' : activeDownload ? 'downloading' : readyInstaller ? 'ready' : 'available';
   return { tag: availableUpdate.tag, phase };
 }
 
@@ -166,6 +174,7 @@ async function presentUpdate(window = editor) {
     window.setEnabled(false);
     if (!await canUpdate(window)) return;
     installingUpdate = true;
+    publishUpdate();
     window.setProgressBar(2);
     const root = await windowsInstallRoot(process.execPath, app.getVersion());
     if (root) {
@@ -181,10 +190,12 @@ async function presentUpdate(window = editor) {
   } catch (error) {
     if (!window.isDestroyed()) {
       window.setEnabled(true);
-      await updateError(window, 'GSpec could not prepare the update.', error);
+      const message = installingUpdate ? 'The update failed. Your current GSpec session is still open.' : 'GSpec could not prepare the update.';
+      await updateError(window, message, error);
     }
   } finally {
     installingUpdate = false;
+    publishUpdate();
     presentingUpdate = false;
     if (!window.isDestroyed()) {
       window.setEnabled(true);
@@ -287,6 +298,7 @@ function reportError(error) {
 
 app.whenReady().then(async () => {
   if (!primaryInstance) return;
+  ipcMain.handle('desktop-update:status', (event) => windowsUpdates && editorSender(event) ? updateStatus() : null);
   if (batch) {
     const plan = await readBatch(process.argv[batchArgument + 1]);
     await showEditor(plan.project);
@@ -298,17 +310,30 @@ app.whenReady().then(async () => {
   if (windowsUpdates) {
     updatePreferences = readUpdatePreferences(app.getPath('userData'));
     availableUpdate = savedRelease(updatePreferences.release, app.getVersion());
-    ipcMain.handle('desktop-update:status', (event) => editorSender(event) ? updateStatus() : null);
     ipcMain.on('desktop-update:open', (event) => { if (editorSender(event)) void presentUpdate(); });
   }
   Menu.setApplicationMenu(applicationMenu());
   setupPreferences();
-  const restored = (!smoke || sessionSmoke) && !process.env.GSPEC_PROJECT ? restoreProject(app.getPath('userData')) : undefined;
-  try { await showEditor(process.env.GSPEC_PROJECT || restored); }
+  const requestedProject = installProbe ? undefined : process.env.GSPEC_PROJECT;
+  const restored = (!smoke || sessionSmoke) && !requestedProject ? restoreProject(app.getPath('userData')) : undefined;
+  try { await showEditor(requestedProject || restored); }
   catch (error) {
     if (!restored || sessionSmoke) throw error;
     console.warn(error.message);
     await showEditor();
+  }
+  if (installProbe) {
+    const ready = await editor.webContents.executeJavaScript(`(async () => {
+      const deadline = performance.now() + 8000;
+      while (performance.now() < deadline) {
+        if (document.getElementById('play')?.disabled === false && document.body.dataset.unsaved === 'false') return true;
+        await new Promise((done) => setTimeout(done, 40));
+      }
+      return false;
+    })()`);
+    backend?.stop();
+    app.exit(ready ? 0 : 1);
+    return;
   }
   if (sessionSmoke) {
     const retained = await editor.webContents.executeJavaScript(`(async () => {
@@ -326,6 +351,12 @@ app.whenReady().then(async () => {
     app.exit(0);
   }
   if (windowsUpdates) {
+    const cleanup = async () => {
+      const root = await windowsInstallRoot(process.execPath, app.getVersion());
+      if (root) await pruneInstalledVersions(root, app.getVersion());
+      await pruneInstallerCache(app.getPath('userData'), app.getVersion());
+    };
+    void cleanup().catch((error) => console.warn(`GSpec update cleanup: ${error.message}`));
     if (availableUpdate) {
       try { readyInstaller = await cachedInstaller(availableUpdate, app.getPath('userData')); }
       catch (error) { console.warn(`GSpec update cache: ${error.message}`); }

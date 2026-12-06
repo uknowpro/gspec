@@ -31,7 +31,7 @@ async function installWindowsUpdate(root, installer, currentVersion, targetTag, 
   if (!/^v\d{1,12}\.\d{1,12}\.\d{1,12}$/.test(targetTag) || compareVersions(targetTag, currentVersion) <= 0) {
     throw new Error('Only a newer GSpec release can be installed as an update.');
   }
-  await run(installer, ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/NOCLOSEAPPLICATIONS', `/DIR=${root}`]);
+  await run(installer, ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/NOCLOSEAPPLICATIONS', '/GSPECUPDATE=1', `/DIR=${root}`]);
   const target = join(root, `app-${targetTag.slice(1)}`, 'GSpec.exe');
   if (!await isFile(target)) throw new Error('Windows Setup did not install the expected GSpec executable.');
   return target;
