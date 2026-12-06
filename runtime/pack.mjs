@@ -307,6 +307,34 @@ export function resolvePackAsset(pack, name, { preset, inputs, overrides } = {})
   return { asset, inputs: validateValues(settings, asset.effect.inputs ?? {}, asset.line), variant: explicit?.variant ?? specific?.variant };
 }
 
+export function renamePackAsset(source, before, after) {
+  if (!/^[a-z][\w-]*$/i.test(after)) throw new RangeError('Use a valid asset name.');
+  const { blocks } = readPackBlocks(source);
+  const target = blocks.find(({ type, name }) => assetTypes.has(type) && name === before);
+  if (!target || blocks.some(({ type, name }) => [...assetTypes, 'pool', 'sequence'].includes(type) && name === after)) {
+    throw new RangeError('Use a unique name for an existing asset.');
+  }
+  const lines = source.split(/\r?\n/);
+  const renameLabel = ({ line }) => {
+    lines[line - 1] = lines[line - 1].replace(/^(\s*[a-z]+\s+)(\"?)[a-z][\w-]*\2(?=\s*\{)/i, (_, prefix, quote) => prefix + quote + after + quote);
+  };
+  renameLabel(target);
+  for (const block of blocks) {
+    if (!['sequence', 'pool', 'preset'].includes(block.type)) continue;
+    const first = block.body.findIndex(({ text }) => headerPattern.test(text.trim()));
+    if (first < 0) continue;
+    for (const row of namedBlocks(block.body.slice(first))) {
+      if (row.type === 'override' && row.name === before) renameLabel(row);
+      if (row.type !== 'play' && row.type !== 'take') continue;
+      for (const { number, text } of row.body) if (/^\s*asset\s*=/.test(text)) {
+        lines[number - 1] = lines[number - 1].replace(/^(\s*asset\s*=\s*)(\"?)([a-z][\w-]*)\2(?=\s|$)/i,
+          (match, prefix, quote, name) => name === before ? prefix + quote + after + quote : match);
+      }
+    }
+  }
+  return lines.join(source.includes('\r\n') ? '\r\n' : '\n');
+}
+
 export function compileDocument(source, read = () => undefined) {
   if (isPack(source)) return parsePack(source, read);
   return /^\s*use\s/m.test(source) ? parseComposedSpec(source, read) : parseSpec(source);

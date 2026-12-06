@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { compileDocument, isPack, packAsset, packDependencies, parsePack, resolvePackAsset } from '../runtime/pack.mjs';
+import { compileDocument, isPack, packAsset, packDependencies, parsePack, renamePackAsset, resolvePackAsset } from '../runtime/pack.mjs';
 import { planTimeline } from '../runtime/timeline.mjs';
 import { planPackSequence } from '../runtime/pack-runtime.mjs';
 import { choosePackSound, mixPackSequence, sequenceAudioPlan } from '../runtime/pack-audio.mjs';
@@ -97,4 +97,14 @@ test('global audio bus admission applies across separate sound instances', () =>
   assert.equal(mixed.voices, 1);
   assert.ok(mixed.dropped >= 1);
   assert.ok(mixed.stems.has('thunder__crack'));
+});
+
+test('renaming an asset updates its pool, plays, and preset overrides without changing step labels', () => {
+  const renamed = renamePackAsset(sample, 'thunder', 'low_roll');
+  const pack = parsePack(renamed, read);
+  assert.equal(pack.assets.has('thunder'), false);
+  assert.equal(pack.pools.get('impacts').takes[0].asset, 'low_roll');
+  assert.equal(pack.sequences.get('storm').plays.find(({ name }) => name === 'rumble').asset, 'low_roll');
+  assert.equal(pack.presets.get('crystal').overrides.get('low_roll').inputs.intensity, 57);
+  assert.throws(() => renamePackAsset(sample, 'thunder', 'strike'), /unique/);
 });

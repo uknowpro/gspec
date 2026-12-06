@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { examples, sampleScene } from '../web/samples.mjs';
 import { propagationPoints } from '../runtime/terrain-wave.mjs';
-import { parseComposedSpec } from '../runtime/components.mjs';
+import { compileDocument } from '../runtime/pack.mjs';
+import { planPackSequence } from '../runtime/pack-runtime.mjs';
 import { planRuntime, serializeRuntime } from '../runtime/runtime.mjs';
 import { parseSpec } from '../runtime/spec.mjs';
 import { planTimeline, playheadTime, visibleEvents } from '../runtime/timeline.mjs';
@@ -193,7 +194,12 @@ test('dense plans bound visible layers and apply per-point retrigger policies', 
 test('all bundled examples parse and the projectile and material previews select the intended layers', () => {
   for (const [name, example] of Object.entries(examples)) {
     const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
-    const effect = parseComposedSpec(read(`examples/${name}.gspec`), read);
+    const effect = compileDocument(read(`examples/${name}.gspec`), read);
+    if (effect.kind === 'pack') {
+      const preview = planPackSequence(effect, 'storm', { scene: sampleScene(effect, 15) });
+      assert.ok(preview.instances.some(({ asset }) => asset === 'strike'));
+      continue;
+    }
     if (!effect.timeline) continue;
     const scene = { ...sampleScene(effect, 15), material: example.material };
     const plan = planTimeline(effect, scene);

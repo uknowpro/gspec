@@ -65,6 +65,19 @@ h1 { font-size: clamp(20px, 2.2vw, 28px); line-height: 1.21; font-weight: 750; l
 .library-panel { grid-area: library; }
 .inspector-panel { grid-area: inspector; }
 .preview-panel { grid-area: preview; }
+.pack-workspace { display: grid; gap: 9px; padding: 10px; min-height: 0; overflow: auto; }
+.pack-workspace[hidden] { display: none; }
+.pack-workspace canvas { display: block; width: min(100%, 720px); max-height: 43vh; object-fit: contain; background: #171826; }
+.pack-controls, .pack-markers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pack-seek { flex: 1; min-width: 110px; }
+.pack-seek input, [data-pack-event] { width: 100%; }
+[data-pack-trace] { display: block; white-space: pre-wrap; max-height: 8rem; overflow: auto; }
+[data-pack] #preview-scroll, [data-pack] .preview-controls, [data-pack] #timeline-panel,
+[data-pack] .inspector-panel, [data-pack] #layer-list-panel { display: none; }
+[data-pack] .layout { grid-template-areas: "library preview preview" "library preview preview"; }
+@media (max-width: 650px) {
+  [data-pack] .layout { grid-template: "preview" minmax(540px, auto) "library" auto / minmax(0, 1fr); }
+}
 .timeline { grid-area: timeline; }
 .library-content, .inspector-content { overflow: auto; overscroll-behavior: contain; padding-block: 8px; }
 .library-section { padding: 8px 10px; display: grid; gap: 6px; font-size: 13px; }

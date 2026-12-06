@@ -1,0 +1,210 @@
+import { buildPackPreview, packMedia, paintPackPreview } from './pack-preview.mjs';
+
+const rate = 44100;
+
+export function packEditor(element, { loadSprite, loadAudio, masks, rename, exportSelection }) {
+  const get = (key) => element.querySelector('[data-pack-' + key + ']');
+  const canvas = get('canvas');
+  const layer = document.createElement('canvas');
+  const sprites = new Map();
+  const audio = new Map();
+  const picker = get('selection');
+  const preset = get('preset');
+  const status = get('status');
+  const seek = get('seek');
+  let pack, preview, player, audioContext, animation;
+  let nextSelection;
+  let generation = 0;
+  let playing = false;
+
+  function paint(time = seek.valueAsNumber) {
+    if (!preview) return;
+    paintPackPreview(canvas, preview, time, sprites, layer);
+    get('time').value = Math.round(time) + ' / ' + preview.duration + ' ms';
+  }
+
+  function stop() {
+    playing = false;
+    cancelAnimationFrame(animation);
+    if (player) {
+      player.stop();
+      player.disconnect();
+      player = undefined;
+    }
+    get('play').textContent = '재생';
+  }
+
+  function selected() {
+    const [type, name] = picker.value.split(':');
+    return { type, name };
+  }
+
+  function requestSettings() {
+    const parsed = get('event').value.trim() ? JSON.parse(get('event').value) : {};
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new TypeError('이벤트 및 입력은 JSON 객체로 지정하세요.');
+    const scene = { width: 360, height: 200, origin: { x: 84, y: 122 }, impact: { x: 192, y: 105 }, ...parsed.scene };
+    const signals = parsed.signals ?? (pack.name === 'thunder_kit'
+      ? [{ name: 'impact', at: 360, data: { impact: scene.impact, material: 'glass', impactSpeed: 180 } }] : []);
+    return { scene, event: parsed.event, signals, inputs: parsed.inputs, preset: preset.value || undefined };
+  }
+
+  function showChoices(current) {
+    const query = get('search').value.toLowerCase().trim();
+    const matches = ({ name }) => name === current.split(':')[1] || name.toLowerCase().includes(query);
+    picker.replaceChildren();
+    for (const [label, type, values] of [
+      ['이펙트', 'asset', [...pack.assets.values()].filter(({ kind }) => kind === 'effect')],
+      ['사운드', 'asset', [...pack.assets.values()].filter(({ kind }) => kind === 'sound')],
+      ['시퀀스', 'sequence', [...pack.sequences.values()]],
+    ]) {
+      const group = document.createElement('optgroup');
+      group.label = label;
+      group.append(...values.filter(matches).map(({ name }) => new Option(name, type + ':' + name)));
+      if (group.children.length) picker.append(group);
+    }
+    if ([...picker.options].some(({ value }) => value === current)) picker.value = current;
+  }
+
+  async function update() {
+    const current = ++generation;
+    stop();
+    preview = undefined;
+    const { name, type } = selected();
+    get('rename').disabled = type !== 'asset';
+    get('play').disabled = true;
+    get('export').disabled = true;
+    if (!name) {
+      status.value = '자산을 선택하세요.';
+      return;
+    }
+    status.value = '미리보기 준비 중';
+    try {
+      const assets = type === 'sequence' ? [...pack.assets.values()] : [pack.assets.get(name)];
+      const paths = packMedia(assets);
+      const results = await Promise.allSettled([
+        ...[...paths.sprites].filter((path) => !sprites.has(path)).map(async (path) => {
+          const data = await loadSprite(path);
+          if (current === generation) sprites.set(path, data);
+          else for (const image of data.images) image.close();
+        }),
+        ...[...paths.audio].filter((path) => !audio.has(path)).map(async (path) => {
+          const data = await loadAudio(path);
+          if (current === generation) audio.set(path, data);
+        }),
+      ]);
+      if (current !== generation) return;
+      preview = buildPackPreview(pack, { type, name }, requestSettings(), { sprites, audio, masks });
+      seek.max = preview.duration;
+      seek.value = 0;
+      get('play').disabled = false;
+      get('export').disabled = !exportSelection;
+      const table = get('markers');
+      const markers = preview.markers.map(({ name, timeMs, step }) => [timeMs, step ? step + '.' + name : name]);
+      for (const instance of preview.sequence?.instances ?? []) markers.push([instance.at, instance.step + ' → ' + instance.asset]);
+      table.replaceChildren(...markers.sort((a, b) => a[0] - b[0]).map(([time, label]) => {
+        const entry = document.createElement('button');
+        entry.type = 'button';
+        entry.className = 'button subtle compact';
+        entry.textContent = Math.round(time) + 'ms · ' + label;
+        entry.addEventListener('click', () => { stop(); seek.value = time; paint(time); });
+        return entry;
+      }));
+      get('trace').value = (preview.sequence?.parameterBindings ?? preview.plan?.parameterBindings ?? [])
+        .map((entry) => [entry.step ?? entry.cue, entry.field, entry.input, '=', String(entry.value)].join(' ')).join('\n');
+      status.value = results.some(({ status }) => status === 'rejected') ? '일부 미디어 파일을 열지 못했습니다.' : name + ' · ' + preview.duration + 'ms';
+      paint();
+    } catch (error) {
+      if (current === generation) status.value = error.message;
+    }
+  }
+
+  get('search').addEventListener('input', () => {
+    if (pack) showChoices(picker.value);
+  });
+  for (const control of [picker, preset]) control.addEventListener('change', update);
+  get('apply').addEventListener('click', update);
+  get('rename').addEventListener('click', () => {
+    const next = get('name').value.trim();
+    if (!next) return;
+    try {
+      const previous = selected().name;
+      nextSelection = 'asset:' + next;
+      rename(previous, next);
+      get('name').value = '';
+    } catch (error) {
+      nextSelection = undefined;
+      status.value = error.message;
+    }
+  });
+  get('export').addEventListener('click', async () => {
+    if (!preview || !exportSelection) return;
+    const control = get('export');
+    control.disabled = true;
+    try { status.value = await exportSelection(pack, selected(), requestSettings(), { sprites, audio }); }
+    catch (error) { status.value = error.message; }
+    finally { control.disabled = !preview; }
+  });
+  seek.addEventListener('input', () => { stop(); paint(); });
+  get('play').addEventListener('click', async () => {
+    if (playing) { stop(); return; }
+    if (!preview) return;
+    const current = generation;
+    let from = seek.valueAsNumber;
+    if (from >= preview.duration) from = 0;
+    playing = true;
+    get('play').textContent = '정지';
+    try {
+      const mix = preview.mix(rate);
+      if (mix.left.length) {
+        audioContext ??= new AudioContext();
+        await audioContext.resume();
+        if (current !== generation || !playing) return;
+        player = audioContext.createBufferSource();
+        player.buffer = audioContext.createBuffer(mix.right ? 2 : 1, mix.left.length, rate);
+        player.buffer.copyToChannel(mix.left, 0);
+        if (mix.right) player.buffer.copyToChannel(mix.right, 1);
+        player.connect(audioContext.destination);
+        player.start(0, from / 1000);
+      }
+    } catch (error) { status.value = error.message; }
+    const started = performance.now();
+    const frame = (now) => {
+      if (!playing || current !== generation || !preview) return;
+      const time = Math.min(preview.duration, from + now - started);
+      seek.value = time;
+      paint(time);
+      if (time >= preview.duration) stop();
+      else animation = requestAnimationFrame(frame);
+    };
+    animation = requestAnimationFrame(frame);
+  });
+
+  return {
+    async open(document, reset) {
+      if (reset || pack?.name !== document.name) {
+        this.clear();
+        get('event').value = '';
+        get('search').value = '';
+      }
+      pack = document;
+      element.hidden = false;
+      showChoices(nextSelection ?? (picker.value || (pack.sequences.size ? 'sequence:' + pack.sequences.keys().next().value : '')));
+      nextSelection = undefined;
+      const previous = preset.value;
+      preset.replaceChildren(new Option('기본', ''), ...[...pack.presets.keys()].map((name) => new Option(name, name)));
+      preset.value = pack.presets.has(previous) ? previous : '';
+      await update();
+    },
+    clear() {
+      generation++;
+      stop();
+      preview = undefined;
+      pack = undefined;
+      picker.replaceChildren();
+      for (const data of sprites.values()) for (const image of data.images) image.close();
+      sprites.clear();
+      audio.clear();
+      element.hidden = true;
+    },
+  };
+}

@@ -29,3 +29,7 @@ Declare `input`, `derive`, or `require` at pack level to use a setting in multip
 Use a named `pool` with `take` blocks to select among sound assets. Each take can specify a `weight`, a matching `material`, and a minimum collision speed in `minImpact`. `recent` skips the specified number of recently chosen takes when alternatives are available. Pass the same `soundHistory` map to successive plans to keep that memory during play.
 
 A play can set `gain` and `tune` for that instance. The sequence's `voiceLimit` and named pack `bus` blocks control arbitration across voices from different assets. `mixPackSequence` in [pack-audio.mjs](../runtime/pack-audio.mjs) renders the shared mix and optional stems through the same mixer as standalone effects.
+
+## Editor
+
+Open a pack through the project browser or the Thunder Kit example. Filter the asset list, switch between a single effect, sound, or sequence, and apply a pack preset. The preview shows actual play starts, markers, and resolved parameter bindings. Use the event panel to preview live signals. The rename action updates play, sound-pool, and preset references in one editable change.

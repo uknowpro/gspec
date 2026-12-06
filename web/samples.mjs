@@ -3,6 +3,7 @@ import { drawTerrain, ground, tile } from '../runtime/terrain.mjs';
 import { boardPositions } from '../runtime/game-event.mjs';
 
 export const examples = {
+  thunder_kit: { title: '광역 번개 팩', description: '경고·낙뢰·천둥을 각각 선택하거나 시퀀스로 재생합니다.', scene: 'range', poster: 360 },
   nested_surge: { title: '중첩 블록 실험실', description: '타이밍·시각·오디오와 입자 설정을 여러 층으로 나눠 작성합니다.', scene: 'range', poster: 603 },
   thunder_domain: { title: '천뢰 폭풍', description: '먹구름에 전하가 모이면 번개가 지형을 연달아 강타합니다.' },
   violet_rift: { title: '잔향의 균열', description: '칼날에 모인 힘을 발동해 바닥을 따라 빛의 균열을 냅니다.' },

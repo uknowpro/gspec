@@ -175,6 +175,31 @@
         </div>
       </section>
 
+        <section id="pack-workspace" class="pack-workspace" aria-label="멀티 자산 팩" hidden>
+          <div class="pack-controls">
+            <label>자산 검색 <input data-pack-search type="search" autocomplete="off"></label>
+            <label>재생 항목 <select data-pack-selection></select></label>
+            <label>팩 프리셋 <select data-pack-preset></select></label>
+          </div>
+          <canvas data-pack-canvas width="720" height="400" aria-label="팩 연출 미리보기"></canvas>
+          <div class="pack-controls">
+            <button class="button primary compact" data-pack-play type="button">재생</button>
+            <label class="pack-seek">시간 <input data-pack-seek type="range" min="0" max="1" step="1" value="0"></label>
+            <output data-pack-time>0 ms</output>
+            <button class="button outline compact" data-pack-export type="button" disabled>선택 내보내기</button>
+          </div>
+          <div class="pack-markers" data-pack-markers aria-label="시작과 마커"></div>
+          <output data-pack-status role="status"></output>
+          <details><summary>게임 이벤트·입력</summary>
+            <textarea data-pack-event rows="3" aria-label="팩 이벤트 JSON" spellcheck="false"></textarea>
+            <button class="button subtle compact" data-pack-apply type="button">적용</button>
+            <output data-pack-trace></output>
+          </details>
+          <div class="pack-controls">
+            <label>새 자산 이름 <input data-pack-name autocomplete="off" type="text"></label>
+            <button class="button subtle compact" data-pack-rename type="button">이름과 참조 변경</button>
+          </div>
+        </section>
         <div class="preview-scroll" id="preview-scroll">
         <div class="stage-frame" id="stage-frame">
           <div class="stage-label"><span></span><strong id="stage-phase">지형 미리보기</strong></div>

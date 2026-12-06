@@ -30,6 +30,8 @@ import { busMeters } from './bus-meters.mjs';
 import { alignComparisonAudio, matchComparisonAudio } from './comparison.mjs';
 import { comparePixels, markerDependencies, motionReadout, pathEditor } from './authoring.mjs';
 import { audioOnsets } from '../runtime/quality.mjs';
+import { isPack, packDependencies, parsePack, renamePackAsset } from '../runtime/pack.mjs';
+import { packEditor } from './pack-editor.mjs';
 
 const get = (id) => document.getElementById(id);
 const batchMode = new URLSearchParams(window.location.search).get('batch') === '1';
@@ -74,6 +76,7 @@ const builtInComponents = [
   ['part_lightning_arc', '전격과 저음 울림', 'sound impact lightning 효과음'],
 ];
 const sampleGroups = {
+  pack: ['멀티 자산', ['thunder_kit']],
   impact: ['충돌', ['ground_impact', 'projectile_lab', 'material_lab', 'counter_step', 'mine_resonance', 'load_test']],
   projectile: ['투사체', ['prism_repeater', 'flight_response_lab', 'guided_fireball', 'guided_fire_arrow', 'projectile_lab', 'range_patterns', 'shooter_ricochet']],
   area: ['광역', ['aurora_bastion', 'fieldcraft_lab', 'frost_spell', 'flame_breath_spell', 'storm_patterns', 'pressure_front', 'thunder_domain', 'violet_rift', 'arc_circuit', 'crowd_pulse', 'mine_resonance']],
@@ -174,6 +177,22 @@ const projectFiles = projectEditor(source, async (text) => {
   restoreDocumentPreferences();
 }, defaultExamplePath);
 const sprites = spriteStore(projectFiles.hasProject);
+const packWorkspace = packEditor(get('pack-workspace'), {
+  loadSprite: async (path) => decodeSpritePages((await sprites.load(path)).data),
+  loadAudio: async (path) => {
+    const response = await fetch('/api/project/audio?path=' + encodeURIComponent(path));
+    if (!response.ok) throw new Error('Could not load sample: ' + path);
+    const bytes = await response.arrayBuffer();
+    return { ...decodePCM16Wav(bytes), bytes };
+  },
+  masks: spriteMaskMap,
+  rename(before, after) {
+    const text = renamePackAsset(source.value, before, after);
+    parsePack(text, (path) => componentSources.get(path));
+    source.value = text;
+    source.dispatchEvent(new Event('input'));
+  },
+});
 const toolForm = get('sprite-tool-form');
 toolForm.addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -1607,8 +1626,12 @@ function compile(newDocument = false) {
 
   try {
     const text = source.value;
-    if (hasComponents(text)) {
-      const missing = missingComponentPaths(text, (path) => componentSources.get(path));
+    const packMode = isPack(text);
+    const previousMode = document.body.hasAttribute('data-pack');
+    document.body.toggleAttribute('data-pack', packMode);
+    if (previousMode && !packMode) packWorkspace.clear();
+    if (packMode || hasComponents(text)) {
+      const missing = (packMode ? packDependencies : missingComponentPaths)(text, (path) => componentSources.get(path));
       if (missing.length) {
         valid = false;
         setStatus('ready', '구성요소 불러오는 중');
@@ -1624,6 +1647,27 @@ function compile(newDocument = false) {
             updateControls();
           });
       }
+    }
+    if (packMode) {
+      const pack = parsePack(text, (path) => componentSources.get(path));
+      valid = true;
+      diagnostic = undefined;
+      effect = timeline = storm = comparisonTimeline = undefined;
+      audioLoad++;
+      spriteLoad++;
+      play.disabled = true;
+      get('export-assets').disabled = true;
+      get('template-bundle').disabled = true;
+      get('format-source').hidden = true;
+      get('save-expanded-source').hidden = true;
+      get('undo-source').disabled = !editHistory.canUndo();
+      get('redo-source').disabled = !editHistory.canRedo();
+      projectFiles.updateFilename(pack.name + '.gspec');
+      get('effect-title').textContent = examples[pack.name]?.title ?? pack.name;
+      get('effect-description').textContent = examples[pack.name]?.description ?? '팩에서 개별 자산과 시퀀스를 재생합니다.';
+      setStatus('ready', '팩 컴파일 완료');
+      updateExamples();
+      return packWorkspace.open(pack, newDocument);
     }
     const parsed = editorSpec(text);
     const changed = newDocument === true || parsed.name !== effect?.name;
@@ -1679,6 +1723,10 @@ function compile(newDocument = false) {
     const message = error instanceof SpecError ? `${error.line}:${error.column} · ${error.message}` : error.message;
     setStatus('error', effect ? `${message} · 이전 정상 프리뷰 표시 중` : message);
     get('example-copy').disabled = true;
+    if (document.body.hasAttribute('data-pack')) {
+      packWorkspace.clear();
+      return;
+    }
   }
 
   showCueProperties();
@@ -2554,7 +2602,7 @@ get('cue-to-code').addEventListener('click', () => {
   jumpToCode(line, 1, source.value.split('\n')[line - 1].length + 1);
 });
 function selectCueAtCursor() {
-  if (!valid || !timeline) return;
+  if (!valid || !timeline || document.body.hasAttribute('data-pack')) return;
   const line = source.value.slice(0, source.selectionStart).split('\n').length;
   let commands;
   try { ({ commands } = readSpecCommands(source.value)); }
@@ -2924,7 +2972,7 @@ function rememberDocument() {
   const workspace = workspacePreferences();
   if (!workspace || !valid) return;
   const key = projectFiles.documentKey();
-  const cue = effect.cues?.[selectedCue];
+  const cue = effect?.cues?.[selectedCue];
   delete workspace.documents[key];
   workspace.documents[key] = { cue: cue?.name, index: selectedCue, zoom: get('timeline-zoom').value };
   for (const previous of Object.keys(workspace.documents).slice(0, -16)) delete workspace.documents[previous];
@@ -2936,7 +2984,7 @@ function restoreDocumentPreferences() {
   const data = workspacePreferences()?.documents[projectFiles.documentKey()];
   get('timeline-zoom').value = ['1', '2', '4'].includes(data?.zoom) ? data.zoom : '1';
   applyTimelineZoom();
-  if (valid && effect.cues?.length) {
+  if (valid && effect?.cues?.length) {
     const named = data?.cue ? effect.cues.findIndex(({ name }) => name === data.cue) : -1;
     const index = Number.isInteger(data?.index) ? Math.max(0, Math.min(effect.cues.length - 1, data.index)) : 0;
     selectCue(named >= 0 ? named : index, false);
