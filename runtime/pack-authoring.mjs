@@ -5,7 +5,10 @@ export const packFields = Object.freeze({
   asset: ['path', 'kind', 'source'],
   texture: ['width', 'height', 'mode', 'from', 'to', 'seed', 'cells'],
   sprite: ['width', 'height', 'pivot', 'border'],
-  layer: ['shape', 'x', 'y', 'width', 'height', 'radius', 'fill', 'texture', 'points'],
+  layer: ['shape', 'x', 'y', 'width', 'height', 'radius', 'fill', 'texture', 'points', 'mapFrom', 'mapTo'],
+  palette: ['colors', 'base'],
+  shade: ['from', 'to', 'amount'],
+  ramp: ['from', 'to', 'steps', 'positions'],
   sequence: ['length', 'voiceLimit'],
   play: ['asset', 'at', 'after', 'on', 'offset', 'stop', 'material', 'gain', 'tune'],
   pool: ['recent'],
@@ -48,6 +51,6 @@ export function packFieldHint(source, caret) {
   if (['cue', 'visual', 'audio'].includes(type)) return cueFields(type === 'cue' ? undefined : type)
     .filter(({ key }) => !stack.includes('sound') || !['sprite', 'visual'].includes(key))
     .map(({ key, unit }) => unit ? `${key} (${unit})` : key).join(' · ');
-  if (type === 'pack') return 'asset · effect · sound · texture · sprite · input · pool · sequence · preset · export';
+  if (type === 'pack') return 'asset · effect · sound · texture · sprite · palette · input · pool · sequence · preset · export';
   return '';
 }

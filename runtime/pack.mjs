@@ -1,9 +1,10 @@
 import { missingComponentPaths, parseComposedSpec } from './components.mjs';
 import { parseSpec, readSpecCommands, SpecError } from './spec.mjs';
-import { readInputValue, resolveParameters } from './parameters.mjs';
+import { formatInputValue, readInputValue, resolveParameters } from './parameters.mjs';
 import { sourceRows } from './spec-structure.mjs';
 import { generatedSpriteName, imageAssetKinds, rasterizePackImage, readPackImage } from './pack-images.mjs';
 import { packFields } from './pack-authoring.mjs';
+import { buildPalette } from './pack-palettes.mjs';
 
 const headerPattern = /^([a-z]+)\s+(?:"([a-z][\w-]*)"|([a-z][\w-]*))\s*\{$/i;
 const assetPath = /^(?:[a-z\d][\w.-]*\/)*[a-z\d][\w.-]*\.gspec$/i;
@@ -17,7 +18,7 @@ export function isPack(source) {
 }
 
 export function isPackDocument(source) {
-  return /^(?:pack|texture|sprite)\s/i.test(sourceRows(source).find(({ text }) => !/^\s*gspec\b/i.test(text))?.text.trim() ?? '');
+  return /^(?:pack|texture|sprite|palette)\s/i.test(sourceRows(source).find(({ text }) => !/^\s*gspec\b/i.test(text))?.text.trim() ?? '');
 }
 
 export function readPackBlocks(source) {
@@ -28,7 +29,7 @@ export function readPackBlocks(source) {
   }
   const header = rows.shift();
   const root = headerPattern.exec(header?.text.trim() ?? '');
-  if (!root || root[1] !== 'pack' && !imageAssetKinds.has(root[1])) throw new SpecError(header?.number ?? 1, 'Expected a named pack, texture, or sprite.');
+  if (!root || root[1] !== 'pack' && !imageAssetKinds.has(root[1])) throw new SpecError(header?.number ?? 1, 'Expected a named pack or image asset.');
   const footer = rows.pop();
   if (footer?.text.trim() !== '}') throw new SpecError(footer?.number ?? header.number, 'Close the pack with }.');
   if (root[1] !== 'pack') {
@@ -218,7 +219,18 @@ function withSharedSettings(source, commands) {
 function validateValues(values, definitions, line) {
   return Object.fromEntries(Object.entries(values ?? {}).map(([name, raw]) => {
     if (!Object.hasOwn(definitions, name)) throw new SpecError(line, 'Unknown pack input: ' + name + '.');
-    try { return [name, readInputValue(definitions[name], raw, true)]; }
+    try {
+      const definition = definitions[name];
+      const value = readInputValue(definition, raw, true);
+      if (definition.type === 'palette') {
+        const defaults = Object.keys(definition.default);
+        const missing = defaults.filter((slot) => !Object.hasOwn(value, slot));
+        if (missing.length) throw new RangeError('Palette is missing ' + missing.join(', ') + '.');
+        const order = [...new Set([...defaults, ...Object.keys(value)])];
+        return [name, Object.fromEntries(order.map((slot) => [slot, value[slot]]))];
+      }
+      return [name, value];
+    }
     catch (error) { throw new SpecError(line, name + ': ' + error.message); }
   }));
 }
@@ -276,7 +288,10 @@ function importAsset(asset, imported, imageSources) {
   if (!chosen || !imported.exports.has(sourceName)) throw new SpecError(chosen?.line ?? imported.line, 'No exported asset named ' + sourceName + '.');
   if (asset.kind && asset.kind !== chosen.kind) throw new SpecError(chosen.line, 'Expected ' + asset.kind + ' but ' + sourceName + ' is ' + chosen.kind + '.');
   asset.kind = chosen.kind;
-  if (chosen.image) {
+  if (chosen.palette) {
+    asset.palette = chosen.palette;
+    asset.image = chosen.image;
+  } else if (chosen.image) {
     asset.image = chosen.image;
     asset.imported = { pack: imported, name: sourceName };
   } else {
@@ -305,8 +320,37 @@ function parsePackTree(source, read, active, compiled) {
   const shared = sharedSettings(source, root);
   const assets = declarations(source, blocks);
   const imageSources = new Map();
+  const effectSources = new Map();
+  for (const asset of assets.values()) {
+    if (!asset.path) continue;
+    const text = read(asset.path);
+    if (typeof text !== 'string') throw new SpecError(asset.line, 'Pack asset not found: ' + asset.path + '.');
+    if (!isPackDocument(text)) { effectSources.set(asset.name, text); continue; }
+    try {
+      checkImportPath(asset.path, active, asset.line);
+      if (!compiled.has(asset.path)) compiled.set(asset.path, parsePackTree(text, read, [...active, asset.path], compiled));
+      importAsset(asset, compiled.get(asset.path), imageSources);
+    } catch (error) { throw referenceError(asset.line, asset.path, error); }
+  }
+  for (const asset of assets.values()) {
+    if (asset.kind !== 'palette' || effectSources.has(asset.name)) continue;
+    if (asset.block) {
+      const { body } = asset.block;
+      const first = body.findIndex(({ text }) => headerPattern.test(text.trim()));
+      const operations = first < 0 ? [] : namedBlocks(body.slice(first));
+      if (operations.some(({ type }) => type !== 'shade' && type !== 'ramp')) throw new SpecError(asset.line, 'Use shade and ramp blocks inside a palette.');
+      asset.palette = buildPalette(packSettings(first < 0 ? body : body.slice(0, first), packFields.palette),
+        operations.map((operation) => ({ ...operation, fields: packSettings(operation.body, packFields[operation.type]) })), asset.line);
+      asset.image = { width: Object.keys(asset.palette).length, height: 1, colors: asset.palette };
+      delete asset.block;
+    }
+    if (Object.hasOwn(shared.inputs, asset.name)) throw new SpecError(asset.line, 'Palette conflicts with input ' + asset.name + '.');
+    shared.inputs[asset.name] = { name: asset.name, type: 'palette', default: asset.palette };
+    shared.commands.push({ name: 'input', assignments: ['name=' + asset.name, 'type=palette', 'default=' + formatInputValue(asset.palette)].map((word) => ({ word })) });
+  }
   let imageWork = 0;
   for (const asset of assets.values()) {
+    if (asset.image || asset.effect) continue;
     if (asset.block) {
       const { body } = asset.block;
       const first = body.findIndex(({ text }) => headerPattern.test(text.trim()));
@@ -319,15 +363,8 @@ function parsePackTree(source, read, active, compiled) {
       delete asset.block;
       continue;
     }
-    const text = asset.path ? read(asset.path) : asset.source;
-    if (typeof text !== 'string') throw new SpecError(asset.line, 'Pack asset not found: ' + asset.path + '.');
+    const text = asset.path ? effectSources.get(asset.name) : asset.source;
     try {
-      if (isPackDocument(text)) {
-        checkImportPath(asset.path, active, asset.line);
-        if (!compiled.has(asset.path)) compiled.set(asset.path, parsePackTree(text, read, [...active, asset.path], compiled));
-        importAsset(asset, compiled.get(asset.path), imageSources);
-        continue;
-      }
       if (asset.sourceName !== undefined || imageAssetKinds.has(asset.kind)) throw new SpecError(asset.line, 'Select a pack or an image document for this import.');
       asset.kind ??= 'effect';
       const effect = parseComposedSpec(withSharedSettings(text, shared.commands), read);
@@ -433,9 +470,14 @@ export function resolvePackAsset(pack, name, { preset, inputs, overrides } = {})
   const specific = named?.overrides.get(name);
   const explicit = overrides?.[name];
   const definitions = inputDefinitions(asset, pack.inputs);
-  const settings = { ...applicableInputs(values, definitions),
+  const shared = applicableInputs(values, definitions);
+  const settings = { ...shared,
     ...specific?.inputs, ...explicit?.inputs };
-  return { asset, inputs: validateValues(settings, definitions, asset.line), variant: explicit?.variant ?? specific?.variant };
+  const overridesApplied = Object.fromEntries(Object.keys(settings).map((key) => [key, {
+    base: Object.hasOwn(shared, key) ? shared[key] : definitions[key]?.default,
+    value: settings[key], source: explicit?.inputs && Object.hasOwn(explicit.inputs, key) ? 'asset' : specific?.inputs && Object.hasOwn(specific.inputs, key) ? 'asset preset' : 'shared',
+  }]));
+  return { asset, inputs: validateValues(settings, definitions, asset.line), variant: explicit?.variant ?? specific?.variant, overridesApplied };
 }
 
 export function packImageRenderer(pack, settings = {}) {
@@ -458,9 +500,13 @@ export function packImageRenderer(pack, settings = {}) {
       cache.set(name, result);
       return result;
     }
-    const data = rasterizePackImage(asset.image, resolveParameters({ inputs: pack.inputs }, inputs), render);
-    const { width, height, pivot, border } = asset.image;
-    const result = { ...data, metadata: { version: 1, name, kind: asset.kind, width, height, ...(pivot && { pivot, border }) } };
+    const lookup = resolveParameters({ inputs: pack.inputs }, inputs);
+    const colors = asset.palette ? lookup(name).value : undefined;
+    const image = colors ? { ...asset.image, width: Object.keys(colors).length, colors } : asset.image;
+    const data = rasterizePackImage(image, lookup, render);
+    const { width, height, pivot, border } = image;
+    const result = { ...data, metadata: { version: 1, name, kind: asset.kind, width, height, ...(pivot && { pivot, border }),
+      ...(colors && { swatches: Object.entries(colors).map(([name, color]) => ({ name, color })) }) } };
     cache.set(name, result);
     return result;
   };
@@ -485,6 +531,17 @@ export function renamePackAsset(source, before, after) {
         (match, prefix, name, suffix) => name === before ? prefix + after + suffix : match);
       if (block.type === 'sprite') lines[number - 1] = lines[number - 1].replace(/^(\s*texture\s*=\s*)("?)([a-z][\w-]*)\2(\s*(?:(?:\/\/|#).*)?)$/i,
         (match, prefix, quote, name, tail) => name === before ? prefix + quote + after + quote + tail : match);
+      if (target.type === 'palette' || target.type === 'asset') {
+        lines[number - 1] = lines[number - 1]
+          .replace(/(\$|\binput\.)([a-z][\w-]*)(?=\.[a-z][\w-]*)/gi,
+            (match, prefix, name) => name === before ? prefix + after : match)
+          .replace(/^(\s*map(?:From|To)\s*=\s*"?)([a-z][\w-]*)(?="?\s|"?$)/i,
+            (match, prefix, name) => name === before ? prefix + after : match)
+          .replace(/(\binputs\s*=\s*"?)([^\s"]+)/i, (_, prefix, list) => prefix + list.split(',').map((entry) => {
+            const separator = entry.indexOf(':');
+            return separator >= 0 && entry.slice(0, separator) === before ? after + entry.slice(separator) : entry;
+          }).join(','));
+      }
     }
   }
   for (const block of blocks) {

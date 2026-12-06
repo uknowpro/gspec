@@ -173,7 +173,7 @@ const ranges = {
   flameBend: [-180, 180, 'px'],
 };
 
-export const keyProperties = ['size', 'opacity', 'bloom', 'direction', 'gain', 'pitch'];
+export const keyProperties = ['size', 'opacity', 'bloom', 'direction', 'gain', 'pitch', 'color', 'coreColor'];
 export const echoFields = ['echoMode', 'echoClock', 'echoFadeClock', 'echoHold', 'echoLife', 'echoDistance', 'echoBreakDistance',
   'echoFade', 'echoTint', 'echoSpace'];
 

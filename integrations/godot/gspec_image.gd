@@ -11,7 +11,7 @@ static func load_asset(descriptor_path: String) -> Variant:
 	var texture := load(descriptor_path.get_base_dir().path_join(file)) as Texture2D
 	if not texture or texture.get_width() != data.get("width") or texture.get_height() != data.get("height"):
 		return null
-	if data.get("kind") == "texture":
+	if data.get("kind") in ["texture", "palette"]:
 		return texture
 	if data.get("kind") != "sprite":
 		return null

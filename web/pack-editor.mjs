@@ -1,6 +1,7 @@
 import { buildPackPreview, packMedia, paintPackPreview } from './pack-preview.mjs';
 import { generatedSpriteName } from '../runtime/pack-images.mjs';
 import { packBrowserImages } from './generated-pack-images.mjs';
+import { formatInputValue } from '../runtime/parameters.mjs';
 
 const rate = 44100;
 
@@ -16,6 +17,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
   const seek = get('seek');
   let pack, preview, player, audioContext, animation;
   let previewSprites;
+  let previewSettings;
   let nextSelection;
   let generation = 0;
   let playing = false;
@@ -61,6 +63,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       ['사운드', 'asset', [...pack.assets.values()].filter(({ kind }) => kind === 'sound')],
       ['텍스처', 'asset', [...pack.assets.values()].filter(({ kind }) => kind === 'texture')],
       ['스프라이트', 'asset', [...pack.assets.values()].filter(({ kind }) => kind === 'sprite')],
+      ['팔레트', 'asset', [...pack.assets.values()].filter(({ kind }) => kind === 'palette')],
       ['시퀀스', 'sequence', [...pack.sequences.values()]],
     ]) {
       const group = document.createElement('optgroup');
@@ -80,6 +83,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     get('play').disabled = true;
     get('export').disabled = true;
     get('bundle').disabled = true;
+    get('compare').hidden = true;
     if (!name) {
       status.value = '자산을 선택하세요.';
       return;
@@ -104,6 +108,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       const images = packBrowserImages(pack, settings);
       previewSprites = images.sprites(paths.sprites, sprites);
       preview = buildPackPreview(pack, { type, name }, settings, { sprites: previewSprites, audio, masks, images });
+      previewSettings = settings;
       seek.max = preview.duration;
       seek.value = 0;
       get('play').disabled = seek.disabled = Boolean(preview.image);
@@ -120,12 +125,42 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
         entry.addEventListener('click', () => { stop(); seek.value = time; paint(time); });
         return entry;
       }));
-      get('trace').value = (preview.sequence?.parameterBindings ?? preview.plan?.parameterBindings ?? [])
-        .map((entry) => [entry.step ?? entry.cue, entry.field, entry.input, '=', String(entry.value)].join(' ')).join('\n');
+      const traces = (preview.sequence?.parameterBindings ?? preview.plan?.parameterBindings ?? [])
+        .map((entry) => [entry.step ?? entry.cue, entry.field, entry.input, '=', String(entry.value)].join(' '));
+      for (const [input, { source, base, value }] of Object.entries(preview.overridesApplied ?? {})) {
+        const label = source === 'shared' ? '공유 입력' : source === 'asset preset' ? '자산 프리셋' : '자산 직접 설정';
+        traces.push(`${input} · ${label} · ${formatInputValue(base)} → ${formatInputValue(value)}`);
+      }
+      get('trace').value = traces.join('\n');
+      get('compare').hidden = !preview.image || !pack.presets.size;
+      showComparison();
       status.value = results.some(({ status }) => status === 'rejected') ? '일부 미디어 파일을 열지 못했습니다.' : preview.image ? name + ' · PNG' : name + ' · ' + preview.duration + 'ms';
       paint();
     } catch (error) {
       if (current === generation) status.value = error.message;
+    }
+  }
+
+  function showComparison() {
+    const compare = get('compare');
+    const gallery = get('comparison-gallery');
+    gallery.replaceChildren();
+    if (!pack || !preview?.image || compare.hidden || !compare.open) return;
+    const { name } = selected();
+    const size = Number(get('comparison-size').value);
+    for (const style of [undefined, ...pack.presets.keys()].slice(0, 12)) {
+      const item = document.createElement('figure');
+      const title = document.createElement('figcaption');
+      title.textContent = style ?? '기본';
+      item.append(title);
+      try {
+        const sample = packBrowserImages(pack, { ...previewSettings, preset: style }).image(name);
+        const swatch = document.createElement('canvas');
+        swatch.width = swatch.height = size;
+        paintPackPreview(swatch, { image: sample });
+        item.prepend(swatch);
+      } catch (error) { title.textContent += ' · ' + error.message; }
+      gallery.append(item);
     }
   }
 
@@ -134,6 +169,8 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
   });
   for (const control of [picker, preset]) control.addEventListener('change', update);
   get('apply').addEventListener('click', update);
+  get('compare').addEventListener('toggle', () => { if (get('compare').open && preview?.image) showComparison(); });
+  get('comparison-size').addEventListener('change', () => showComparison());
   get('rename').addEventListener('click', async () => {
     const next = get('name').value.trim();
     if (!next) return;
@@ -215,6 +252,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       stop();
       preview = undefined;
       previewSprites = undefined;
+      previewSettings = undefined;
       pack = undefined;
       picker.replaceChildren();
       for (const data of sprites.values()) for (const image of data.images) image.close();

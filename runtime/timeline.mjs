@@ -15,6 +15,7 @@ import { seededRandom } from './random.mjs';
 import { chainPoints, insideEffectArea, mergeWaveEvents, planFields, sampleField } from './fields.mjs';
 import { firstSweep } from './geometry.mjs';
 import { outsideWorldViewport, renderBudget } from './render-profile.mjs';
+import { mixHexColor } from './color.mjs';
 
 export { seededRandom } from './random.mjs';
 
@@ -383,6 +384,17 @@ export function valueAt(event, property, age, fallback = event[property]) {
 function keyedValue(event, property, age, fallback) {
   const keys = event.curves?.[property];
   if (!keys?.length) return fallback;
+  if (property === 'color' || property === 'coreColor') {
+    let previous = { at: 0, value: fallback ?? keys[0].value };
+    for (const key of keys) {
+      if (age < key.at) {
+        const ratio = Math.max(0, (age - previous.at) / (key.at - previous.at));
+        return mixHexColor(previous.value, key.value, easings[key.ease](ratio));
+      }
+      previous = key;
+    }
+    return previous.value;
+  }
   const units = property === 'opacity' || property === 'gain' ? 0.01 : 1;
   let previous = { at: 0, value: (fallback ?? keys[0].value * units) / units };
   for (const key of keys) {

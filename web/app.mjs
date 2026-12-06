@@ -80,7 +80,7 @@ const builtInComponents = [
   ['part_lightning_arc', '전격과 저음 울림', 'sound impact lightning 효과음'],
 ];
 const sampleGroups = {
-  pack: ['멀티 자산', ['ember_breath_kit', 'thunder_kit']],
+  pack: ['멀티 자산', ['ember_breath_kit', 'thunder_kit', 'palette_foundry']],
   impact: ['충돌', ['ground_impact', 'projectile_lab', 'material_lab', 'counter_step', 'mine_resonance', 'load_test']],
   projectile: ['투사체', ['prism_repeater', 'flight_response_lab', 'guided_fireball', 'guided_fire_arrow', 'projectile_lab', 'range_patterns', 'shooter_ricochet']],
   breath: ['브레스', ['flame_breath_spell', 'ember_breath_kit', 'fieldcraft_lab']],
@@ -1479,12 +1479,12 @@ function showKeyframes(cue) {
   const rows = (effect.keyframes ?? []).filter((key) => key.cue === cue.name).map((key) => {
     const row = document.createElement('label');
     const field = document.createElement('input');
-    field.type = 'number';
-    field.step = 'any';
+    field.type = ['color', 'coreColor'].includes(key.property) ? 'color' : 'number';
+    if (field.type === 'number') field.step = 'any';
     field.value = key.value;
     field.disabled = Boolean(key.component);
     field.addEventListener('change', () => {
-      if (field.value) editCue(key, 'value', field.value + units[key.property]);
+      if (field.value) editCue(key, 'value', field.value + (units[key.property] ?? ''));
     });
     row.append(`${key.property} · ${key.at}ms · ${key.ease}`, field);
     return row;
@@ -2656,6 +2656,10 @@ get('mute-layer').addEventListener('click', () => {
   editVariantCue(cue, 'mute', String(!cue.mute));
 });
 get('key-property').replaceChildren(...keyProperties.map((name) => new Option(name)));
+get('key-property').addEventListener('change', (event) => {
+  const field = get('add-keyframe').elements.value;
+  field.type = ['color', 'coreColor'].includes(event.target.value) ? 'color' : 'number';
+});
 get('add-keyframe').addEventListener('submit', (event) => {
   event.preventDefault();
   const cue = effect?.cues?.[selectedCue];

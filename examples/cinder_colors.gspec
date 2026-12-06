@@ -1,0 +1,16 @@
+gspec 1
+
+palette "cinder_colors" {
+  colors = ember:#FF7840/core:#FFE4AD
+  shade "shadow" {
+    from = ember
+    to = #161020
+    amount = 72%
+  }
+  ramp "heat" {
+    from = ember
+    to = core
+    steps = 3
+    positions = "0%,32%,100%"
+  }
+}

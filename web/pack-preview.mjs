@@ -15,12 +15,12 @@ export function buildPackPreview(pack, selection, settings, { scene, sprites, au
     return { sequence, duration: sequence.duration, markers: sequence.markers,
       mix: (rate, options) => mixPackSequence(sequence, rate, audio, options) };
   }
-  const { asset, inputs, variant } = resolvePackAsset(pack, selection.name, settings);
-  if (asset.image) return { image: images.image(asset.name), markers: [], duration: 0 };
+  const { asset, inputs, variant, overridesApplied } = resolvePackAsset(pack, selection.name, settings);
+  if (asset.image) return { image: images.image(asset.name), markers: [], duration: 0, overridesApplied };
   if (!asset.effect.timeline) throw new RangeError('Open this legacy effect in the standalone preview.');
   const payload = makePayload(asset);
   const plan = planRuntime(payload, { scene, inputs, variant, event: settings.event });
-  return { plan, payload, duration: plan.duration, markers: runtimeMarkers(plan, payload.spriteClips),
+  return { plan, payload, duration: plan.duration, markers: runtimeMarkers(plan, payload.spriteClips), overridesApplied,
     mix: (rate, options) => mixTimelineChannels(plan, rate, audio, options) };
 }
 

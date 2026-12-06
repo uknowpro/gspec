@@ -130,7 +130,7 @@ func checkArchive(archive *zip.Reader, requireAssets bool) (archiveReport, error
 			for _, asset := range pack.Images {
 				entry := entries[asset.File]
 				if entry == nil || !strings.HasSuffix(asset.File, ".png") || !strings.HasSuffix(asset.Descriptor, ".image.json") ||
-					(asset.Kind != "texture" && asset.Kind != "sprite") || asset.Width < 1 || asset.Width > 512 || asset.Height < 1 || asset.Height > 512 {
+					(asset.Kind != "texture" && asset.Kind != "sprite" && asset.Kind != "palette") || asset.Width < 1 || asset.Width > 512 || asset.Height < 1 || asset.Height > 512 {
 					return report, fmt.Errorf("invalid generated image %q", asset.File)
 				}
 				var descriptor struct {

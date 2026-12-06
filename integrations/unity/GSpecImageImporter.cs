@@ -35,7 +35,7 @@ public static class GSpecImageImporter
 
         var descriptor = JsonUtility.FromJson<Manifest>(File.ReadAllText(descriptorPath));
         if (descriptor == null || descriptor.version != 1 || descriptor.width < 1 || descriptor.width > 512 ||
-            descriptor.height < 1 || descriptor.height > 512 || (descriptor.kind != "texture" && descriptor.kind != "sprite") ||
+            descriptor.height < 1 || descriptor.height > 512 || (descriptor.kind != "texture" && descriptor.kind != "sprite" && descriptor.kind != "palette") ||
             string.IsNullOrEmpty(descriptor.file) || Path.GetFileName(descriptor.file) != descriptor.file ||
             !descriptor.file.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Invalid GSpec image descriptor.");
@@ -56,7 +56,7 @@ public static class GSpecImageImporter
 
         importer.textureType = isSprite ? TextureImporterType.Sprite : TextureImporterType.Default;
         importer.mipmapEnabled = false;
-        importer.filterMode = isSprite ? FilterMode.Point : FilterMode.Bilinear;
+        importer.filterMode = descriptor.kind == "texture" ? FilterMode.Bilinear : FilterMode.Point;
         importer.npotScale = TextureImporterNPOTScale.None;
         importer.textureCompression = TextureImporterCompression.Uncompressed;
         importer.alphaIsTransparency = isSprite;

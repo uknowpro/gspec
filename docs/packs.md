@@ -56,6 +56,12 @@ Declare `input`, `derive`, or `require` at pack level to use a setting in multip
 
 `resolvePackAsset` returns the selected asset, variant, and resolved input settings. The sequence plan also includes `parameterBindings` with an asset and step on each resolved parameter occurrence.
 
+Use a `palette` block in a pack or a standalone `.gspec` to share an ordered color table. `colors` accepts `name:#RRGGBB` pairs separated by `/`. Set `base` to seed a slot named `base`. A named `shade` mixes `from` into `to` by `amount`. A named `ramp` defines `from`, `to`, and `steps`, with optional comma-separated percentage `positions` from zero to 100 percent. Choose a hex color or an earlier slot for either endpoint. Import a palette as an asset and reference `$alias.slot` in images or timed cues. Presets preserve the declared slot order and report missing slots before export.
+
+Layers can remap exact source texture colors with `mapFrom` and `mapTo` palette names that share the same slot names. Alpha stays independent. Export a palette as a one-row swatch PNG with an ordered table in the `.image.json` sidecar. Open **Preset Image Comparison** on a static asset to inspect sizes and the available color themes side by side. The parameter inspector shows shared and asset-specific overrides.
+
+Use separate `key` blocks with `property=color`, `property=opacity`, and `property=bloom` to animate color, alpha, and glow independently. [Palette Foundry](../examples/palette_foundry.gspec) combines a shared palette, exact texture recoloring, keyframes, and a sound preset.
+
 ## Sound selection and mixing
 
 Use a named `pool` with `take` blocks to select among sound assets. Each take can specify a `weight`, a matching `material`, and a minimum collision speed in `minImpact`. `recent` skips the specified number of recently chosen takes when alternatives are available. Pass the same `soundHistory` map to successive plans to keep that memory during play.

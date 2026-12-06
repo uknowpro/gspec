@@ -1,0 +1,71 @@
+gspec 1
+
+pack "palette_foundry" {
+  asset "theme" {
+    path = "examples/cinder_colors.gspec"
+    kind = palette
+  }
+
+  palette "index_colors" {
+    colors = ember:#FF0000/core:#00FF00
+  }
+
+  texture "indices" {
+    width = 1
+    height = 2
+    mode = linear
+    from = $index_colors.ember
+    to = $index_colors.core
+  }
+
+  sprite "emblem" {
+    width = 40
+    height = 40
+    layer "frame" {
+      shape = rect
+      radius = 7
+      fill = $theme.shadow
+    }
+    layer "spark" {
+      shape = polygon
+      points = "20,3 23,14 36,19 25,24 20,37 15,25 4,20 16,16"
+      texture = indices
+      mapFrom = index_colors
+      mapTo = theme
+    }
+  }
+
+  effect "signal" {
+    timeline length=760ms seed=13
+    marker name=flare at=120ms
+    cue name=light at=0ms sync=@flare visual=ring color=$theme.ember opacity=80% bloom=2px size=38px lifetime=440ms
+    key cue=light property=color at=220ms value=#FFE4AD ease=smooth
+    key cue=light property=opacity at=420ms value=0% ease=out
+    key cue=light property=bloom at=150ms value=9px ease=in
+  }
+
+  sound "note" {
+    timeline length=580ms seed=15
+    input name=volume default=46 min=0 max=100 unit=%
+    cue name=bell at=0ms audio=bell gain=$volume pitch=660Hz lifetime=500ms
+  }
+
+  sequence "activate" {
+    length = 830ms
+    play "signal" {
+      asset = signal
+      at = 0ms
+    }
+    play "sound" {
+      asset = note
+      after = signal.flare
+    }
+  }
+
+  preset "moonlight" {
+    inputs = theme:ember:#71BAFC/core:#E4F7FF/shadow:#152336/heat_1:#71BAFC/heat_2:#8BD2FF/heat_3:#E4F7FF
+    override "note" {
+      inputs = volume:25
+    }
+  }
+}

@@ -197,6 +197,11 @@
           </div>
           <div class="pack-markers" data-pack-markers aria-label="시작과 마커"></div>
           <output data-pack-status role="status"></output>
+          <details data-pack-compare hidden>
+            <summary>프리셋 이미지 비교</summary>
+            <label>표시 크기 <select data-pack-comparison-size><option value="32">32 px</option><option value="64" selected>64 px</option><option value="96">96 px</option></select></label>
+            <div class="pack-comparison-gallery" data-pack-comparison-gallery></div>
+          </details>
           <details><summary>게임 이벤트·입력</summary>
             <textarea data-pack-event rows="3" aria-label="팩 이벤트 JSON" spellcheck="false"></textarea>
             <button class="button subtle compact" data-pack-apply type="button">적용</button>
