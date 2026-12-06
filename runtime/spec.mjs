@@ -1,6 +1,7 @@
 import { contactKinds, flightContactKinds } from './game-event.mjs';
 import { readStructure, sourceRows } from './spec-structure.mjs';
 import { triangulateOutline } from './area.mjs';
+import { footwearKinds, soundSurfaces, surfaceStates } from './sound-materials.mjs';
 import { colorValue, convertParameter, declareInput, inputTypes, inputUnits, readCurve, readInputValue, reference, resolveParameters } from './parameters.mjs';
 
 const ranges = {
@@ -181,6 +182,11 @@ const ranges = {
   resonanceMix: [0, 100, '%'],
   impactScale: [0, 100, '%'],
   impactReference: [1, 6000, 'px/s'],
+  stepSpeed: [0, 6000, 'px/s'],
+  stepWeight: [0, 160, '%'],
+  contactForce: [0, 150, '%'],
+  takeCount: [1, 8, ''],
+  takeSpread: [0, 100, '%'],
   crackle: [0, 100, '%'],
   electricHum: [0, 100, '%'],
   iceCrystal: [0, 100, '%'],
@@ -250,6 +256,7 @@ const audioFields = ['audio', 'audioGroup', 'gain', 'gainCurve', 'gainJitter', '
   'toneMix', 'noiseMix', 'toneCurve', 'noiseCurve', 'resonanceCurve', 'partials',
   'textureSample', 'textureStage', 'textureGain', 'textureGrain', 'textureTune', 'textureCurve',
   'soundMaterial', 'resonanceMix', 'impactScale', 'impactReference', 'stressCurve', 'crackle', 'electricHum', 'iceCrystal', 'iceAir', 'doppler', 'scrape',
+  'footwear', 'surfaceState', 'stepSpeed', 'stepWeight', 'stepPhase', 'contactForce', 'propAction', 'takeCount', 'takeSpread',
   'trimSnap', 'removeDC', 'noiseGate', 'eqLow', 'eqHigh', 'compression', 'compressAt', 'occlusion', 'occlusionCutoff', 'audioClock',
   'mute', 'duck', 'duckGroups', 'cooldown', 'audioDistance', 'farGain', 'farCutoff', 'farSample'];
 const sharedFields = ['at', 'offset', 'every', 'count', 'target', 'anchor', 'spread', 'areaWidth', 'areaHeight', 'outline', 'lifetime', 'when', 'material', 'contact', 'minImpact', 'minStress', 'flightOnly', 'flightContact',
@@ -329,14 +336,14 @@ const parameters = {
 };
 
 const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'priority', 'frame', 'layer', 'echoCount', 'impactSparks', 'burstSize', 'ribbonSamples', 'occurrence', 'fps', 'contactEmit', 'expireEmit']);
-for (const field of ['beamBounces', 'beamBranches', 'breathPulses', 'weatherCount', 'flashRepeat', 'decalLimit']) integerSettings.add(field);
+for (const field of ['beamBounces', 'beamBranches', 'breathPulses', 'weatherCount', 'flashRepeat', 'decalLimit', 'takeCount']) integerSettings.add(field);
 const repeatable = new Set(['input', 'derive', 'require', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'root', 'phase',
   'field', 'motionmark', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'caption', 'segment']);
 const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'root', 'marker', 'flight', 'impact']);
 const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playback', 'facing', 'flightPath', 'splitBy', 'emission', 'density',
   'beamMode', 'chainRule', 'sweepMode', 'breathProfile', 'ribbonStyle', 'surfaceMode', 'particleHeading', 'maskChannel', 'maskMode', 'maskOp', 'flashFallback', 'soundMaterial', 'audioClock', 'sampleChannels',
   'echoMode', 'echoClock', 'echoFadeClock', 'echoHold', 'echoFade', 'echoSpace', 'stencilMode', 'waveMerge', 'weatherKind',
-  'washKind', 'decalKind', 'screenKind', 'space', 'lightRole', 'soundStage', 'textureStage']);
+  'washKind', 'decalKind', 'screenKind', 'space', 'lightRole', 'soundStage', 'textureStage', 'footwear', 'surfaceState', 'stepPhase', 'propAction']);
 const colorFields = new Set(['color', 'endColor', 'tailColor', 'coreColor', 'echoTint']);
 const curveFields = new Set(['sizeCurve', 'opacityCurve', 'gainCurve', 'flightSpeedCurve', 'branchSpeedCurve', 'emitterCurve', 'stressCurve',
   'particleScaleCurve', 'particleOpacityCurve', 'particleSpinCurve', 'particleColorCurve', 'weatherDensity', 'flashRecovery',
@@ -379,7 +386,11 @@ const enumValues = {
   removeDC: ['true', 'false'],
   audioClock: ['wall', 'follow', 'stretch'],
   material: ['any', ...materials],
-  soundMaterial: ['scene', ...materials],
+  soundMaterial: ['scene', ...soundSurfaces],
+  footwear: footwearKinds,
+  surfaceState: ['scene', ...surfaceStates],
+  stepPhase: ['heel', 'toe', 'both'],
+  propAction: ['open', 'slide', 'close'],
   tileMaterial: ['any', ...materials],
   throughWalls: ['true', 'false'],
   throughLevels: ['true', 'false'],
@@ -416,7 +427,7 @@ const enumValues = {
   requires: ['anchor'],
   density: ['even', 'center', 'edge'],
   emission: ['steady', 'single', 'pulse'],
-  audio: ['none', 'impact', 'thunder', 'bell', 'rain', 'whoosh', 'sample', 'force', 'fire', 'frost', 'lightning', 'breakage', 'friction', 'step', 'flyby'],
+  audio: ['none', 'impact', 'thunder', 'bell', 'rain', 'whoosh', 'sample', 'force', 'fire', 'frost', 'lightning', 'breakage', 'friction', 'step', 'flyby', 'mechanism'],
   soundStage: ['full', 'attack', 'body', 'tail'],
   textureStage: ['attack', 'body', 'tail'],
   sampleChannels: ['mono', 'stereo', 'left', 'right', 'swap', 'side'],

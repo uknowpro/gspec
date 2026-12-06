@@ -1,0 +1,44 @@
+gspec 1
+effect contact_studio {
+  timeline length=5520ms seed=983735 voiceLimit=12
+  input name=surface type=choice default=stone choices=stone,metal,wood,dirt,water,glass,gravel,leaves
+  input name=condition type=choice default=dry choices=dry,wet,loose
+  input name=shoe type=choice default=boot choices=bare,cloth,rubber,boot
+  input name=pace default=118 min=24 max=430 unit=px/s
+  input name=force default=84 min=0 max=145 unit=%
+  motion name=walker size=10px color=#A2CBCA
+  pose motion=walker at=0ms angle=0deg
+  pose motion=walker at=420ms y=-1px angle=-4deg
+  pose motion=walker at=530ms y=0px angle=0deg ease=out
+  root motion=walker at=0ms x=0px y=0px
+  root motion=walker at=300ms x=34px y=0px
+  root motion=walker at=430ms x=58px y=0px ease=out
+  root motion=walker at=690ms x=23px y=0px ease=in
+  root motion=walker at=880ms x=0px y=0px ease=out
+  motionmark name=plant motion=walker motionEvent=reverse
+  marker name=lock at=3920ms
+  cue name=heel at=0ms sync=@plant audio=step soundMaterial=$surface footwear=$shoe surfaceState=$condition
+    stepSpeed=$pace stepPhase=heel stepWeight=108% lifetime=160ms gain=87% pan=-12%
+  cue name=toe at=0ms sync=@plant offset=68ms audio=step soundMaterial=$surface footwear=$shoe surfaceState=$condition
+    stepSpeed=$pace stepPhase=toe stepWeight=83% lifetime=162ms gain=78% pan=-12%
+  cue name=stride at=790ms audio=step soundMaterial=$surface footwear=$shoe surfaceState=$condition
+    stepSpeed=$pace stepPhase=both stepWeight=94% count=4 every=231ms lifetime=254ms gain=93%
+    takeCount=4 takeSpread=65% pitchJitter=0.25st gainJitter=7%
+  cue name=glass at=1900ms audio=breakage soundMaterial=glass surfaceState=dry contactForce=$force
+    lifetime=480ms gain=89% pan=-27% takeCount=3 takeSpread=30% resonanceMix=20%
+  cue name=metal at=2410ms audio=breakage soundMaterial=metal surfaceState=dry contactForce=$force
+    lifetime=470ms gain=90% pan=27% takeCount=3 takeSpread=38%
+  cue name=wood at=2910ms audio=breakage soundMaterial=wood surfaceState=dry contactForce=$force
+    lifetime=406ms gain=96% pan=-18% takeCount=3 takeSpread=31%
+  cue name=water at=3380ms audio=breakage soundMaterial=water surfaceState=wet contactForce=$force
+    lifetime=440ms gain=94% pan=19% takeCount=3 takeSpread=29%
+  use path=examples/part_mechanism.gspec as=gate sync=@lock inputs=case:metal,effort:93
+  preset name=stone_boot
+  preset name=wet_rubber inputs=surface:stone,condition:wet,shoe:rubber,pace:164
+  preset name=leaves_bare inputs=surface:leaves,condition:loose,shoe:bare,pace:60
+  preset name=gravel_boot inputs=surface:gravel,condition:loose,shoe:boot,pace:222
+  preset name=metal_cloth inputs=surface:metal,shoe:cloth,pace:82
+  preset name=shallow_water inputs=surface:water,condition:wet,shoe:rubber,pace:175
+  preset name=taps inputs=force:19
+  preset name=fractures inputs=force:112
+}

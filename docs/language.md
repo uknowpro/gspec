@@ -275,6 +275,14 @@ Add noise, tone, or resonance with their mix and curve controls. A `textureSampl
 
 The stage inspector reports silence, abrupt starts, high-band energy, and clipped samples. The export diagnostics include those measurements and onset timing. Use the equal-level option in comparisons to align perceived energy with a frequency-weighted meter.
 
+## Footsteps, surface contacts, and props
+
+For `audio=step`, combine `soundMaterial`, `footwear`, `surfaceState`, and `stepSpeed`. The host can supply `event.motionSpeed` when the cue leaves speed unset, or `event.surfaceState` when `surfaceState=scene`. Bind `stepPhase=heel` and `stepPhase=toe` to separate motion markers and shape their weight with `stepWeight`. Use `stepPhase=both` for one cue with a speed-dependent heel-to-toe gap. The waveform inspector can audition every material and shoe combination at the current pace and surface state.
+
+Use `audio=breakage` with `contactForce` for a quiet tap, a short crack, or a full break. The host can supply `event.impactSpeed` when force is unset. Glass scatters into short ringing fragments, metal rings, wood snaps, and water splashes. For equipment or props, combine `audio=mechanism propAction=open`, `slide`, and `close`. The [mechanism component](../examples/part_mechanism.gspec) lets several actors or props share those source layers with different material and effort.
+
+Set `takeCount` and `takeSpread` on a repeating cue to control seeded timbral variation and avoid immediately repeating a take index. Use `pitchJitter` and `gainJitter` to set independent pitch and level ranges. [Contact Studio](../examples/contact_studio.gspec) includes eight named presets. Batch export one job per `preset` with `"channels":"audio"` and `"stems":true` for the mix and individual layers.
+
 ## Contact and screen feedback
 
 Use `visual=hitwash motion=shield` to tint the current pose. `washKind` can be `solid`, `rim`, or `sweep`. `flashRepeat` and `flashRecovery` shape each flash independently of color keyframes. `flashFallback=outline` keeps a silhouette when reducing the preview flash level. Use layer order and scene occluders to place the feedback in front of or behind world geometry.

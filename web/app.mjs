@@ -94,7 +94,7 @@ const sampleGroups = {
   area: ['광역', ['aurora_bastion', 'faultline_watch', 'fieldcraft_lab', 'frost_spell', 'flame_breath_spell', 'storm_patterns', 'pressure_front', 'thunder_domain', 'violet_rift', 'arc_circuit', 'crowd_pulse', 'mine_resonance']],
   environment: ['환경', ['stormglass_weather', 'beacon_director', 'dusk_rainline', 'snowfall_environment', 'after_the_rain', 'load_test', 'window_hours']],
   interface: ['UI 피드백', ['soft_ui_sound', 'reward_reveal', 'puzzle_chain', 'screen_alert', 'board_feedback', 'window_hours']],
-  audio: ['효과음', ['harmonic_workbench', 'soft_ui_sound', 'surface_audio_lab', 'mix_bridge_lab', 'element_sound_lab', 'projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
+  audio: ['효과음', ['harmonic_workbench', 'contact_studio', 'soft_ui_sound', 'surface_audio_lab', 'mix_bridge_lab', 'element_sound_lab', 'projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
   motion: ['모션', ['motion_trace_lab', 'motion_route_lab', 'platform_contacts', 'relay_intercept', 'signal_relay', 'inspection_cycle', 'recovery_drill', 'landing_profile', 'counter_step', 'range_patterns']],
 };
 get('example-category').replaceChildren(new Option('전체', ''), ...Object.entries(sampleGroups).map(([key, [label]]) => new Option(label, key)));
@@ -1376,6 +1376,10 @@ function showCueProperties() {
     ? [...audioFields, 'sampleChannels', 'sampleLoop', 'sampleCrossfade', 'sampleRepeat']
     : audioFields.filter((field) => field !== 'sample');
   if (['force', 'fire', 'frost', 'lightning'].includes(cue.audio)) visibleAudio.push('soundStage', 'drive');
+  if (['step', 'breakage', 'mechanism'].includes(cue.audio)) visibleAudio.push('soundMaterial', 'surfaceState', 'takeCount', 'takeSpread');
+  if (cue.audio === 'step') visibleAudio.push('footwear', 'stepPhase', 'stepSpeed', 'stepWeight');
+  if (['breakage', 'mechanism'].includes(cue.audio)) visibleAudio.push('contactForce');
+  if (cue.audio === 'mechanism') visibleAudio.push('propAction');
   const visibleVisual = cue.visual === 'afterimage' ? [...visualFields, 'motion', 'echoMode', 'echoCount', 'echoGap', 'echoDistance', 'echoLife', 'echoTint', 'echoFade']
     : cue.visual === 'smear' ? [...visualFields, 'motion', 'smearWindow', 'smearStretch'] : visualFields;
   const common = { visual: visibleVisual, audio: visibleAudio, timing: timingFields }[group] ?? basic;

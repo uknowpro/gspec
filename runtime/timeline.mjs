@@ -259,6 +259,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     const firstByPoint = new Map();
     const sampleChoices = cue.sampleRepeat === 'avoid' && [...new Set(cue.sampleSet ?? [])];
     let lastSample;
+    let lastTake;
     const lifetime = loop ? Math.min(length, cue.lifetime) : cue.lifetime;
     const clipMask = cue.clipArea && cue.areaStencil ? [cue.areaStencil, cue.maskChannel, cue.maskThreshold].join('|') : undefined;
     if (clipMask && !clippingMasks.has(clipMask)) {
@@ -296,6 +297,12 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
         let nearSample = cue.sampleSet?.[Math.floor(selection * cue.sampleSet.length)] ?? cue.sample;
         const gainScale = 1 + (audioRandom() * 2 - 1) * (cue.gainJitter ?? 0) / 100;
         const pitchOffset = (audioRandom() * 2 - 1) * (cue.pitchJitter ?? 0);
+        let soundTake;
+        if (cue.takeCount !== undefined) {
+          const avoid = lastTake !== undefined && cue.takeCount > 1;
+          soundTake = Math.floor(audioRandom() * (cue.takeCount - Number(avoid)));
+          if (avoid && soundTake >= lastTake) soundTake++;
+        }
         let distanceMix = 0;
         if (cue.audioDistance) {
           const [near, far] = cue.audioDistance;
@@ -351,6 +358,11 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
           gain: cue.gain / 100, pitch: cue.pitch, sample, gainScale: gainScale * distanceGain * impactGain * obstacleGain * (response?.gain ?? 1), pitchOffset,
           ...(occluded && { occludedCutoff: cue.occlusionCutoff ?? 950 }),
           ...(cue.soundMaterial === 'scene' && { soundMaterial: target.material ?? scene.material }),
+          ...(cue.surfaceState === 'scene' && { surfaceState: target.surfaceState ?? scene.surfaceState ?? 'dry' }),
+          ...(cue.audio === 'step' && cue.stepSpeed === undefined && Number.isFinite(scene.motionSpeed) && { stepSpeed: scene.motionSpeed }),
+          ...(cue.audio === 'breakage' && cue.contactForce === undefined && Number.isFinite(scene.impactSpeed)
+            && { contactForce: Math.max(0, Math.min(150, scene.impactSpeed / (cue.impactReference ?? 120) * 75)) }),
+          ...(soundTake !== undefined && { soundTake }),
           ...(cue.farCutoff != null && { cutoff: cutoff + distanceMix * (cue.farCutoff - cutoff) }),
           opacity: cue.opacity / 100, lifetime: eventLifetime, activeFor: eventLifetime, seed,
           ...(target.contact && { flightHit: { ...target.contact, normal: target.normal, material: target.material } }),
@@ -362,6 +374,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
         if (segmentsByCue.has(cue.name)) event.segments = segmentsByCue.get(cue.name);
         events.push(event);
         if (sampleChoices) lastSample = sample;
+        if (soundTake !== undefined) lastTake = soundTake;
         if (cue.overlap === 'restart' || cue.overlap === 'ignore') {
           lastByPoint.set(pointKey, event);
           if (!firstByPoint.has(pointKey)) firstByPoint.set(pointKey, event);

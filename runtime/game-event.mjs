@@ -1,9 +1,10 @@
 import { normalizeAreaShape } from './area-shapes.mjs';
+import { surfaceStates } from './sound-materials.mjs';
 
 const id = /^[a-zA-Z0-9][\w.-]{0,63}$/;
 export const contactKinds = ['impact', 'bounce', 'slide', 'break'];
 export const flightContactKinds = ['impact', 'bounce', 'pierce'];
-export const gameParameters = ['strength', 'impactSpeed', 'stressRatio', 'friction', 'comboIndex', 'urgency', 'progress', 'timeOfDay'];
+export const gameParameters = ['strength', 'impactSpeed', 'motionSpeed', 'stressRatio', 'friction', 'comboIndex', 'urgency', 'progress', 'timeOfDay'];
 
 export function boardPositions(board) {
   const origin = eventPoint(board.origin, 'board origin');
@@ -61,6 +62,10 @@ export function sceneFromGameEvent(event, scene = {}) {
     if (event[name] == null) continue;
     if (typeof event[name] !== 'string' || !id.test(event[name])) throw new TypeError(`Invalid game event ${name}.`);
     result[name] = event[name];
+  }
+  if (event.surfaceState != null) {
+    if (!surfaceStates.includes(event.surfaceState)) throw new TypeError('Invalid game event surface state.');
+    result.surfaceState = event.surfaceState;
   }
   for (const name of ['origin', 'impact', 'target', 'camera', 'listener']) if (event[name] != null) result[name] = eventPoint(event[name], name);
   if (event.flightContacts != null) {
@@ -167,7 +172,7 @@ export function sceneFromGameEvent(event, scene = {}) {
   }
   for (const name of ['direction', ...gameParameters]) {
     if (event[name] == null) continue;
-    if (!Number.isFinite(event[name])) throw new TypeError(`Invalid game event ${name}.`);
+    if (!Number.isFinite(event[name]) || name === 'motionSpeed' && event[name] < 0) throw new TypeError(`Invalid game event ${name}.`);
     result[name] = name === 'direction' ? ((event[name] % 360) + 360) % 360 : event[name];
   }
   if (event.contact != null) {

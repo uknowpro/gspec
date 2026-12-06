@@ -53,6 +53,7 @@ export const examples = {
   faultline_watch: { title: '지형 균열과 안전지대', description: '게임 신호로 광역을 시작·취소하고, 바닥 균열의 시각 범위와 타격 범위를 겹쳐 봅니다.', scene: 'mine', poster: 730 },
   particle_foundry: { title: '입자 주조 실험실', description: '방출 속도, 이동 소용돌이, 경사면의 반사와 마찰, 텍스처 가장자리 마스크를 비교합니다.', scene: 'range', poster: 772 },
   surface_audio_lab: { title: '재질·이동 효과음 실험실', description: '발걸음, 표면 마찰, 파열, 통과음, 전기와 얼음의 레이어를 들어 봅니다.', scene: 'surface', poster: 1010 },
+  contact_studio: { title: '발걸음과 장비 작업실', description: '신발과 바닥을 바꾸고, 낮은 접촉음·재질별 파손음·장치가 열리고 닫히는 소리를 비교합니다.', scene: 'surface', poster: 135 },
   mix_bridge_lab: { title: '믹싱·차폐 실험실', description: '벽 너머 소리와 버스 한도, 레이어별 재생 속도를 비교합니다.', scene: 'range', poster: 720 },
   prism_repeater: { title: '프리즘 연사', description: '빛의 연사, 유리 파편, 발사 뒤 잔광을 확인합니다.', scene: 'range', poster: 610 },
   aurora_bastion: { title: '오로라 결계', description: '안전한 출입구를 남기고 주문의 예고, 파동과 잔류를 비교합니다.', scene: 'range', poster: 1395 },
