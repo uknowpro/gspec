@@ -65,7 +65,9 @@ export function buildPackPreview(pack, selection, settings, { scene, sprites, au
   });
   if (selection.type === 'sequence') {
     const sequence = planPackSequence(pack, selection.name, { scene, ...settings, makePayload });
+    const room = sequence.room;
     return { sequence, duration: sequence.duration, markers: sequence.markers,
+      ...(room && { room: prepareTerrainPreview(pack.tilesets.get(room.tileset), images, room.ramp) }),
       mix: (rate, options) => mixPackSequence(sequence, rate, audio, options) };
   }
   const { asset, inputs, variant, overridesApplied } = resolvePackAsset(pack, selection.name, settings);
@@ -176,9 +178,16 @@ export function paintPackPreview(canvas, preview, time, sprites, layer, view = {
   }
   const context = canvas.getContext('2d');
   context.clearRect(0, 0, canvas.width, canvas.height);
+  const sequence = preview.sequence;
+  if (preview.room) {
+    paintTerrainPreview(canvas, preview.room, time, { terrainView: sequence.room.layout, terrainCollision: view.roomCollision, room: true });
+    if (sequence.room.ambient < 1) {
+      context.fillStyle = 'rgba(9, 12, 22, ' + (1 - sequence.room.ambient) + ')';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+    }
+  }
   if (layer.width !== canvas.width) layer.width = canvas.width;
   if (layer.height !== canvas.height) layer.height = canvas.height;
-  const sequence = preview.sequence;
   const budget = view.measure || sequence.particleLimit || sequence.visualLimit ? sequenceVisibility(sequence, time) : undefined;
   const groups = budget?.groups ?? sequence.instances.map((instance) => ({ instance }));
   for (const { instance: { plan, at, end }, visibility } of groups) {

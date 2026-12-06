@@ -62,6 +62,7 @@ const ranges = {
   speedBias: [-100, 100, '%'],
   lodCoverage: [0, 100, '%'],
   thickness: [0.25, 128, 'px'],
+  glyphSpacing: [0, 128, 'px'],
   trailLength: [0, 2048, 'px'],
   bloom: [0, 128, 'px'],
   hold: [0, 2000, 'ms'],
@@ -265,7 +266,7 @@ const weatherFields = ['weatherKind', 'weatherCount', 'weatherSpeed', 'weatherLe
   'weatherDensity', 'weatherVariation', 'weatherAccumulation', 'weatherFogHeight', 'weatherWorld', 'weatherSplash'];
 const feedbackFields = ['flashRepeat', 'flashRecovery', 'washKind', 'washWidth', 'decalKind', 'decalWidth', 'decalDepth',
   'decalGroup', 'decalLimit', 'decalFade', 'screenKind', 'screenAmount', 'space'];
-const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness', 'trailLength', 'bloom',
+const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness', 'trailLength', 'bloom', 'text', 'glyphOrder', 'glyphMotion', 'glyphSpacing',
   'sizeCurve', 'opacityCurve',
   'trailWidth', 'tailWidth', 'tailColor', 'ribbonTime', 'ribbonSamples', 'ribbonSpacing', 'ribbonBreak', 'ribbonStyle',
   'endColor', 'endScale', 'endOpacity', 'swirl', 'swirlRate',
@@ -287,7 +288,7 @@ const audioFields = ['audio', 'audioGroup', 'gain', 'gainCurve', 'gainJitter', '
   'distanceGainCurve', 'distanceCutoffCurve', 'distanceWidthCurve', 'audioSpace', 'reverbSend'];
 const sharedFields = ['at', 'offset', 'every', 'everyJitter', 'count', 'target', 'anchor', 'spread', 'areaWidth', 'areaHeight', 'outline', 'lifetime', 'when', 'material', 'contact', 'minImpact', 'minStress', 'flightOnly', 'flightContact',
   'innerRadius', 'frontSpeed', 'areaInclude', 'areaExclude', 'areaStencil', 'stencilMode', 'clipArea', 'chainRange', 'chainRule', 'tileResponse', 'waveGroup', 'waveMerge', 'mergeWindow',
-  'field', 'fieldPhase', ...beamFields, ...breathFields, 'folder',
+  'field', 'fieldPhase', ...beamFields, ...breathFields, 'folder', 'spawnFrom', 'spawnOn',
   'density', 'emission', 'burstSize',
   'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority', 'throughWalls', 'throughLevels', 'tileMaterial', 'speaker', 'onState', 'onPhase', 'stopWithState', 'follow'];
 const cueSettings = [...sharedFields, ...visualFields, ...audioFields];
@@ -303,7 +304,7 @@ const particleSettings = ['amount', 'shape', 'direction', 'cone', 'speedMin', 's
 const scopes = {
   cue: {
     timing: ['at', 'sync', 'offset', 'count', 'every', 'everyJitter', 'lifetime', 'emission', 'burstSize', 'overlap', 'onState', 'onPhase',
-      'stopWithState', 'field', 'fieldPhase', 'flightOnly', 'priority'],
+      'stopWithState', 'field', 'fieldPhase', 'flightOnly', 'priority', 'spawnFrom', 'spawnOn'],
     placement: ['target', 'anchor', 'offsetX', 'offsetY', 'spread', 'areaWidth', 'areaHeight', 'outline', 'facing', 'follow',
       'frontSpeed', 'innerRadius', 'areaInclude', 'areaExclude', 'areaStencil', 'stencilMode', 'clipArea', 'chainRange', 'chainRule', 'waveGroup', 'waveMerge', 'mergeWindow', 'tileResponse',
       'throughWalls', 'throughLevels', 'tileMaterial', 'density', 'flightContact'],
@@ -342,10 +343,11 @@ const parameters = {
   marker: ['name', 'at', 'sync', 'offset', 'beat'],
   music: ['bpm', 'meter', 'rootNote', 'mode', 'initial', 'sectionBars'],
   pattern: ['name', 'instrument', 'notes', 'alternate', 'alternateEvery', 'transpose', 'musicStates', 'gain', 'pan', 'gate'],
-  motion: ['name', 'target', 'anchor', 'sprite', 'size', 'color', 'layer', 'playback', 'flip', 'stride', 'partJoints', 'equipmentSlot', 'viewSet', 'speedReference'],
+  motion: ['name', 'target', 'anchor', 'sprite', 'size', 'color', 'layer', 'playback', 'flip', 'stride', 'partJoints', 'equipmentSlot', 'viewSet', 'speedReference', 'partSlot', 'tintChannel'],
   actor: ['facings'],
-  equipment: ['name', 'slot', 'sprite'],
-  actorview: ['name', 'viewSet', 'viewDirection', 'sprite', 'flip'],
+  equipment: ['name', 'slot', 'sprite', 'hides', 'blocks'],
+  outfit: ['name', 'wear', 'swatches'],
+  actorview: ['name', 'viewSet', 'viewDirection', 'sprite', 'flip', 'layer', 'x', 'y'],
   motionclip: ['motion', 'clipPlayback', 'loopFrom', 'loopTo'],
   cel: ['frame', 'exposure', 'repeat'],
   clipmark: ['name', 'cel', 'offset'],
@@ -373,7 +375,7 @@ const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', '
 for (const field of ['beamBounces', 'beamBranches', 'breathPulses', 'weatherCount', 'flashRepeat', 'decalLimit', 'takeCount',
   'sampleLoopIn', 'sampleLoopOut', 'sampleLoopFade', 'sectionBars', 'alternateEvery', 'transpose', 'loopFrom', 'loopTo', 'repeat', 'cel']) integerSettings.add(field);
 const repeatable = new Set(['input', 'derive', 'require', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'root', 'phase',
-  'field', 'motionmark', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'caption', 'segment', 'pattern', 'cel', 'clipmark', 'equipment', 'actorview']);
+  'field', 'motionmark', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'caption', 'segment', 'pattern', 'cel', 'clipmark', 'equipment', 'actorview', 'outfit']);
 const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'root', 'marker', 'flight', 'impact']);
 const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playback', 'facing', 'flightPath', 'splitBy', 'emission', 'density',
   'beamMode', 'chainRule', 'sweepMode', 'breathProfile', 'ribbonStyle', 'surfaceMode', 'particleHeading', 'maskChannel', 'maskMode', 'maskOp', 'flashFallback', 'soundMaterial', 'audioClock', 'sampleChannels',
@@ -393,6 +395,7 @@ const enumValues = {
   mute: ['true', 'false'],
   filter: ['none', 'lowpass', 'highpass'],
   target: ['origin', 'line', 'area', 'annulus', 'front', 'sector', 'box', 'polygon', 'nearest', 'chain', 'attached', 'screen', 'terrain', 'impact', 'propagate', 'board-line', 'world-field', 'flight-branches', 'flight-contacts', 'mask'],
+  spawnOn: ['collision', 'expired'],
   tileResponse: ['true', 'false'],
   chainRule: ['nearest', 'farthest', 'sequence'],
   fieldPhase: ['warning', 'active', 'linger'],
@@ -451,7 +454,8 @@ const enumValues = {
   facing: ['absolute', 'relative', 'surface'],
   contact: ['any', ...contactKinds],
   overlap: ['stack', 'restart', 'ignore'],
-  visual: ['none', 'ring', 'flash', 'glow', 'light', 'particles', 'trail', 'tracer', 'arc', 'bolt', 'beam', 'rain', 'weather',
+  glyphMotion: ['rise', 'bounce', 'scatter'],
+  visual: ['none', 'ring', 'flash', 'glow', 'light', 'particles', 'trail', 'tracer', 'arc', 'bolt', 'beam', 'rain', 'weather', 'letters',
     'sprite', 'veil', 'afterimage', 'ribbon', 'flame', 'smear', 'hitwash', 'decal', 'screen'],
   echoMode: ['time', 'cel', 'distance'],
   echoClock: ['motion', 'visual', 'wall'],
@@ -612,7 +616,7 @@ export function resolveMotionFields(effect, lookup, overrides) {
   return { markerTimes, poses: resolveTrack(effect.poses), roots: resolveTrack(effect.roots),
     motions: (effect.motions ?? []).map((item) => resolveFields(item, lookup)),
     ...(effect.motionclip && { timeline: effect.timeline, motionclip: effect.motionclip, cels: effect.cels }),
-    ...(effect.actor && { actor: effect.actor, equipment: effect.equipment, actorViews: effect.actorViews, joints: effect.joints }) };
+    ...(effect.actor && { actor: effect.actor, equipment: effect.equipment, actorViews: effect.actorViews, joints: effect.joints, outfits: effect.outfits }) };
 }
 
 export function variantCues(effect, name) {
@@ -766,6 +770,13 @@ function parseValue(key, value, line, column, allowReference = false, fps = 60) 
     if (!content.trim() || content.length > 160) throw invalid('Use 1–160 characters for a caption.');
     return content;
   }
+  if (key === 'glyphOrder') {
+    const symbols = Array.from(value.replace(/^"(.*)"$/, '$1'));
+    if (!symbols.length || symbols.length > 128 || /\s/u.test(symbols.join('')) || new Set(symbols).size !== symbols.length) {
+      throw invalid('Use 1–128 distinct atlas glyphs, excluding spaces.');
+    }
+    return symbols.join('');
+  }
   if (['value', 'default', 'min', 'max', 'choices', 'label', 'description', 'group', 'visibleWhen', 'left', 'right'].includes(key)) {
     return value.startsWith('"') && value.endsWith('"') ? value.slice(1, -1) : value;
   }
@@ -782,9 +793,26 @@ function parseValue(key, value, line, column, allowReference = false, fps = 60) 
   }
   if (['name', 'variant', 'cue', 'when', 'anchor', 'mirrorAnchor', 'speaker', 'motion', 'initial', 'fromState', 'toState', 'onState', 'onPhase',
     'extends', 'startSignal', 'stopSignal', 'damageArea', 'visualArea', 'decalGroup', 'cancelSignal', 'skipSignal', 'cameraGroup',
-    'slot', 'equipmentSlot', 'viewSet'].includes(key)) {
+    'slot', 'equipmentSlot', 'viewSet', 'spawnFrom', 'partSlot', 'tintChannel'].includes(key)) {
     if (/^[a-z][\w-]*$/i.test(value)) return value;
     throw invalid('name에는 영문으로 시작하는 식별자를 입력하세요.');
+  }
+
+  if (key === 'hides' || key === 'blocks') {
+    const entries = value.split(',');
+    if (entries.length > 16 || !entries.every((entry) => /^[a-z][\w-]*$/i.test(entry))) {
+      throw invalid('Use comma-separated actor slot names.');
+    }
+    return [...new Set(entries)];
+  }
+  if (key === 'wear' || key === 'swatches') {
+    const entries = value.split(',').map((entry) => entry.split(':'));
+    const valid = key === 'wear' ? /^[a-z][\w-]*$/i : /^#[\da-f]{6}$/i;
+    if (entries.length > 24 || new Set(entries.map(([slot]) => slot)).size !== entries.length ||
+        !entries.every(([slot, item, extra]) => extra === undefined && /^[a-z][\w-]*$/i.test(slot) && valid.test(item ?? ''))) {
+      throw invalid('Use unique name:value pairs for an outfit.');
+    }
+    return Object.fromEntries(entries);
   }
 
   if (enumValues[key]) {
@@ -873,6 +901,7 @@ export function parseSpec(source) {
   const clipMarks = [];
   const equipment = new Map();
   const actorViews = new Map();
+  const outfits = new Map();
   for (const { name: command, line, assignments } of commands) {
     const expected = Object.hasOwn(parameters, command) ? parameters[command] : undefined;
     if (!expected) throw new SpecError(line, `지원하는 명령은 ${Object.keys(parameters).join(', ')}입니다. 입력값: ${command}`);
@@ -898,7 +927,7 @@ export function parseSpec(source) {
       input: ['name', 'default'], derive: ['name', 'value'],
       music: ['bpm', 'rootNote'], pattern: ['name', 'instrument', 'notes'],
       motionclip: ['motion'], cel: ['frame', 'exposure'], clipmark: ['name', 'cel'],
-      equipment: ['name', 'slot', 'sprite'], actorview: ['name', 'viewSet', 'viewDirection'],
+      equipment: ['name', 'slot', 'sprite'], actorview: ['name', 'viewSet', 'viewDirection'], outfit: ['name'],
       flight: ['motion', 'launch', 'land', 'flightSpeed'], field: ['name', 'activeFor'], bus: ['audioGroup'] }[command] ?? expected;
     const missing = required.filter((key) => !Object.hasOwn(resolved, key));
     if (missing.length) throw new SpecError(line, `${missing.join(', ')} 값을 입력하세요.`);
@@ -951,11 +980,18 @@ export function parseSpec(source) {
       cels.push({ frame: resolved.frame, duration: resolved.exposure, repeat: resolved.repeat, line });
     } else if (command === 'clipmark') {
       clipMarks.push({ ...resolved, line });
+    } else if (command === 'outfit') {
+      if (outfits.has(resolved.name) || outfits.size >= 64 || (!resolved.wear && !resolved.swatches)) {
+        throw new SpecError(line, 'Use up to 64 distinct outfits with wear or swatches.');
+      }
+      outfits.set(resolved.name, { ...resolved, line });
     } else if (command === 'equipment' || command === 'actorview') {
       const entries = command === 'equipment' ? equipment : actorViews;
       const scope = resolved.slot ?? resolved.viewSet;
       const key = `${scope}:${resolved.viewDirection ?? resolved.name}`;
-      if (entries.has(key) || entries.size >= 64) throw new SpecError(line, 'Each actor slot or viewing direction needs a distinct entry.');
+      if (entries.has(key) || entries.size >= 64 || resolved.blocks?.includes(resolved.slot)) {
+        throw new SpecError(line, 'Choose distinct actor entries and block only other slots.');
+      }
       entries.set(key, { ...resolved, line });
     } else if (command === 'bus') {
       if (buses.has(resolved.audioGroup)) throw new SpecError(line, `이미 정의된 오디오 그룹입니다: ${resolved.audioGroup}`);
@@ -980,11 +1016,20 @@ export function parseSpec(source) {
     }
   }
 
-  if (effect.actor || equipment.size || actorViews.size || [...motions.values()].some(({ partJoints, viewSet, equipmentSlot }) => partJoints || viewSet || equipmentSlot)) {
+  if (effect.actor || equipment.size || actorViews.size || outfits.size ||
+      [...motions.values()].some(({ partJoints, viewSet, equipmentSlot, partSlot, tintChannel }) => partJoints || viewSet || equipmentSlot || partSlot || tintChannel)) {
     if (!motions.size) throw new SpecError(footer.number, 'Actor declarations need at least one motion.');
     effect.actor ??= { facings: 8 };
     effect.equipment = [...equipment.values()];
     effect.actorViews = [...actorViews.values()];
+    if (outfits.size) {
+      for (const outfit of outfits.values()) {
+        for (const [slot, item] of Object.entries(outfit.wear ?? {})) {
+          if (!equipment.has(slot + ':' + item)) throw new SpecError(outfit.line, 'Unknown outfit item: ' + slot + ':' + item);
+        }
+      }
+      effect.outfits = [...outfits.values()];
+    }
     const stack = new Set();
     const checked = new Map();
     function checkPart(motion) {
@@ -1072,6 +1117,10 @@ export function parseSpec(source) {
     function validateCue(cue) {
       validateScope(cue);
       const resolved = resolveFields(cue, defaults);
+      if (Boolean(resolved.spawnFrom) !== Boolean(resolved.spawnOn) || (resolved.spawnFrom &&
+        (resolved.target !== 'origin' || resolved.sync || resolved.onState || resolved.onPhase || resolved.field || resolved.flightOnly))) {
+        throw new SpecError(cue.line, 'A particle-spawn cue needs spawnFrom and spawnOn with its default origin and no other timing scope.');
+      }
       if (resolved.field && (!fields.has(resolved.field) || resolved.onState || resolved.onPhase || resolved.flightOnly || resolved.sync)) {
         throw new SpecError(cue.line, 'A cue must use an existing field as its sole timing scope.');
       }
@@ -1101,6 +1150,11 @@ export function parseSpec(source) {
       if (cue.farSample && cue.audio !== 'sample') throw new SpecError(cue.line, 'farSample에는 audio=sample이 필요합니다.');
       if (cue.farCutoff != null && cue.filter === 'none') throw new SpecError(cue.line, 'farCutoff에는 lowpass 또는 highpass 필터가 필요합니다.');
       if (cue.visual === 'sprite' && !cue.sprite) throw new SpecError(cue.line, 'visual=sprite에는 sprite 경로가 필요합니다.');
+      if (resolved.visual === 'letters' && (!resolved.text || Array.from(resolved.text).length > 48 ||
+          Boolean(resolved.glyphOrder) !== Boolean(resolved.sprite) || resolved.glyphOrder &&
+          Array.from(resolved.text).some((symbol) => symbol !== ' ' && !resolved.glyphOrder.includes(symbol)))) {
+        throw new SpecError(cue.line, 'Letters need 1–48 characters and, when using an atlas, its complete glyphOrder.');
+      }
       if (cue.target === 'mask' && !cue.sprite) throw new SpecError(cue.line, 'target=mask에는 sprite 경로가 필요합니다.');
       if (cue.visual === 'ribbon' && (cue.target !== 'attached' || !joints.has(cue.anchor))) {
         throw new SpecError(cue.line, 'visual=ribbon은 모션의 joint에 부착해야 합니다.');
@@ -1130,6 +1184,9 @@ export function parseSpec(source) {
     }
     for (const cue of cues) {
       validateCue(cue);
+      if (cue.spawnFrom && namedCues.get(cue.spawnFrom)?.visual !== 'particles') {
+        throw new SpecError(cue.line, 'spawnFrom must reference an earlier particle cue.');
+      }
       if (namedCues.has(cue.name)) throw new SpecError(cue.line, `이미 정의된 cue입니다: ${cue.name}`);
       if (cue.name) namedCues.set(cue.name, cue);
     }
@@ -1141,6 +1198,18 @@ export function parseSpec(source) {
       if (variantTargets.has(id)) throw new SpecError(variant.line, `같은 변형 레이어가 이미 있습니다: ${id}`);
       validateCue({ ...cue, ...variant.overrides, line: variant.line });
       variantTargets.add(id);
+    }
+    for (const variantName of new Set(variants.map(({ name }) => name))) {
+      const prior = new Map();
+      const overrides = new Map(variants.filter(({ name }) => name === variantName).map((row) => [row.cue, row]));
+      for (const cue of cues) {
+        const variant = overrides.get(cue.name);
+        const resolved = { ...cue, ...variant?.overrides };
+        if (resolved.spawnFrom && prior.get(resolved.spawnFrom)?.visual !== 'particles') {
+          throw new SpecError(variant?.line ?? cue.line, 'spawnFrom must reference an earlier particle cue in each variant.');
+        }
+        prior.set(cue.name, resolved);
+      }
     }
     if (variants.length) effect.variants = variants;
     if (presets.size) {

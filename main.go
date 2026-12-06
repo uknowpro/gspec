@@ -75,6 +75,9 @@ func run(args []string, output, diagnostics io.Writer) error {
 	if args[0] == "builds" {
 		return runBuilds(args[1:], output, diagnostics)
 	}
+	if args[0] == "unity" {
+		return runUnityInspect(args[1:], output)
+	}
 	if args[0] != "serve" {
 		return fmt.Errorf("unknown command %q; use gspec serve --help, gspec export --help, gspec verify archive.zip, or gspec builds", args[0])
 	}

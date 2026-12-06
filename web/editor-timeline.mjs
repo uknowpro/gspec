@@ -18,7 +18,26 @@ export function setCueSelection(container, index) {
   }
 }
 
-export function drawLayerTracks({ tracks, markers, cues, timeline, duration, selection, folders, onFolder, sprites, audioAssets, onCue, seek, onMarker, onCamera }) {
+export function cueFolders(cues) {
+  const root = { path: '', entries: [], children: new Map() };
+  cues.forEach((cue, index) => {
+    let parent = root;
+    for (const part of cue.folder?.split('/') ?? []) {
+      if (!parent.children.has(part)) parent.children.set(part, {
+        name: part, path: parent.path ? parent.path + '/' + part : part, entries: [], children: new Map(),
+      });
+      parent = parent.children.get(part);
+    }
+    parent.entries.push([index, cue]);
+  });
+  return root;
+}
+
+function groupEntries(group) {
+  return [...group.entries, ...[...group.children.values()].flatMap(groupEntries)];
+}
+
+export function drawLayerTracks({ tracks, markers, cues, timeline, duration, selection, folders, onFolder, onGroup, sprites, audioAssets, onCue, seek, onMarker, onCamera }) {
   tracks.replaceChildren();
   markers.replaceChildren();
   if (!timeline || !duration) return [];
@@ -171,24 +190,32 @@ export function drawLayerTracks({ tracks, markers, cues, timeline, duration, sel
     }
     rows.append(label, track);
   }
-  const byFolder = new Map();
-  for (const [index, cue] of cues.entries()) {
-    if (!byFolder.has(cue.folder)) byFolder.set(cue.folder, []);
-    byFolder.get(cue.folder).push([index, cue]);
-  }
-  for (const [folder, entries] of byFolder) {
-    if (folder) {
+  function drawGroup(group, depth) {
+    if (group.path) {
+      const indexes = groupEntries(group).map(([index]) => index);
       const header = document.createElement('button');
       header.type = 'button';
       header.className = 'button subtle compact track-folder';
-      const open = !folders?.has(folder);
+      header.dataset.folder = group.path;
+      const open = !folders?.has(group.path);
       header.setAttribute('aria-expanded', String(open));
-      header.textContent = `${folder} · ${entries.length}`;
-      header.addEventListener('click', () => onFolder(folder));
-      rows.append(header);
-      if (!open) continue;
+      header.textContent = group.name + ' · ' + indexes.length;
+      header.title = group.path;
+      header.addEventListener('click', () => onFolder(group.path));
+      const select = document.createElement('button');
+      select.type = 'button';
+      select.className = 'button subtle compact';
+      select.textContent = '그룹 선택';
+      select.setAttribute('aria-label', group.path + ' 그룹 선택');
+      select.addEventListener('click', () => onGroup?.(indexes));
+      const row = document.createElement('div');
+      row.className = 'track-folder-row';
+      row.style.paddingInlineStart = depth * 12 + 'px';
+      row.append(header, select);
+      rows.append(row);
+      if (!open) return;
     }
-    for (const [index, cue] of entries) {
+    for (const [index, cue] of group.entries) {
       const name = cueName(cue, index);
       const kind = cueKind(cue);
       for (const channel of kind === 'mixed' ? ['visual', 'audio'] : [kind]) {
@@ -252,7 +279,9 @@ export function drawLayerTracks({ tracks, markers, cues, timeline, duration, sel
         rows.append(label, track);
       }
     }
+    for (const child of group.children.values()) drawGroup(child, depth + 1);
   }
+  drawGroup(cueFolders(cues), -1);
   tracks.append(rows);
   setCueSelection(tracks, selection);
   const impacts = timeline.impacts.filter(({ at }) => !timeline.markers?.some(({ timeMs }) => timeMs === at));

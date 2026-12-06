@@ -6,6 +6,8 @@ export function serializeRuntimePack(pack, makePayload = ({ effect }) => seriali
     assets: Object.fromEntries([...pack.assets].filter(([, { effect }]) => effect?.timeline)
       .map(([name, asset]) => [name, { kind: asset.kind, payload: makePayload(asset) }])),
     sequences: Object.fromEntries(pack.sequences),
+    ...(pack.sequences.size && [...pack.sequences.values()].some(({ room }) => room) &&
+      { tilesets: Object.fromEntries([...pack.tilesets].filter(([name]) => [...pack.sequences.values()].some(({ room }) => room?.tileset === name))) }),
     pools: Object.fromEntries(pack.pools),
     presets: Object.fromEntries([...pack.presets].map(([name, preset]) => [name, { ...preset, overrides: Object.fromEntries(preset.overrides) }])),
     ...(pack.assetMetadata?.size && { assetMetadata: Object.fromEntries(pack.assetMetadata) }),
@@ -20,6 +22,7 @@ export function readRuntimePack(payload) {
     ...payload,
     assets: new Map(Object.entries(payload.assets).map(([name, { kind, payload }]) => [name, { name, kind, effect: payload }])),
     sequences: new Map(Object.entries(payload.sequences)),
+    tilesets: new Map(Object.entries(payload.tilesets ?? {})),
     pools: new Map(Object.entries(payload.pools ?? {})),
     assetMetadata: new Map(Object.entries(payload.assetMetadata ?? {})),
     presets: new Map(Object.entries(payload.presets ?? {}).map(([name, settings]) => [name,

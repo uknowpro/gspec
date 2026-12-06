@@ -60,7 +60,7 @@ export function sceneFromGameEvent(event, scene = {}) {
     if (!['authored', 'inPlace'].includes(event.rootMotion)) throw new TypeError('Invalid root motion mode.');
     result.rootMotion = event.rootMotion;
   }
-  for (const name of ['event', 'material', 'sourceId', 'castId', 'speaker', 'sceneId']) {
+  for (const name of ['event', 'material', 'sourceId', 'castId', 'speaker', 'sceneId', 'outfit']) {
     if (event[name] == null) continue;
     if (typeof event[name] !== 'string' || !id.test(event[name])) throw new TypeError(`Invalid game event ${name}.`);
     result[name] = event[name];
@@ -97,10 +97,19 @@ export function sceneFromGameEvent(event, scene = {}) {
   if (event.equipment != null) {
     if (typeof event.equipment !== 'object' || Array.isArray(event.equipment)) throw new TypeError('Invalid actor equipment.');
     const entries = Object.entries(event.equipment);
-    if (entries.length > 32 || entries.some(([slot, name]) => typeof name !== 'string' || !id.test(slot) || !id.test(name))) {
+    if (entries.length > 32 || entries.some(([slot, name]) => !id.test(slot) ||
+        !(name === null || typeof name === 'string' && id.test(name)))) {
       throw new TypeError('Expected actor equipment slot and item names.');
     }
     result.equipment = Object.fromEntries(entries);
+  }
+  if (event.swatches != null) {
+    if (typeof event.swatches !== 'object' || Array.isArray(event.swatches)) throw new TypeError('Invalid actor swatches.');
+    const entries = Object.entries(event.swatches);
+    if (entries.length > 24 || entries.some(([name, hex]) => !id.test(name) || !/^#[\da-f]{6}$/i.test(hex))) {
+      throw new TypeError('Expected named actor RGB swatches.');
+    }
+    result.swatches = Object.fromEntries(entries);
   }
   for (const name of ['origin', 'impact', 'target', 'camera', 'listener']) if (event[name] != null) result[name] = eventPoint(event[name], name);
   if (event.flightContacts != null) {

@@ -48,7 +48,7 @@ Windows desktop checks for stable updates at startup, at most once per day. **He
 
 ## Cue-based examples
 
-The featured packs cover spells, shooting, platforming, puzzles, weather, and interactive props. Export an individual asset, a sequence, or the full pack. [Example packs and export walkthrough](docs/example-packs.md) · [Full library](examples/)
+The featured packs cover spells, shooting, platforming, puzzles, weather, and interactive props. The production examples cover a [frost gate](examples/frost_gate_workbench.gspec), [character wardrobe](examples/expedition_wardrobe.gspec), and [dungeon room](examples/torchtrap_room.gspec). [Example packs and export walkthrough](docs/example-packs.md) · [Full library](examples/)
 
 Generated assets can be used in Unity, Godot, GameMaker, and the web. [Unity import](docs/language.md#unity-import) · [Godot, GameMaker, and web import](docs/language.md#godot-gamemaker-and-web-import)
 

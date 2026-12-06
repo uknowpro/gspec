@@ -189,6 +189,12 @@ body .layout.code-focused { grid-template: "preview" minmax(0, 1fr) "timeline" a
 body[data-pack] .layout.code-focused { grid-template: "preview" minmax(0, 1fr) / minmax(0, 1fr); }
 .layout.code-focused > :is(.library-panel, .inspector-panel) { display: none; }
 .layout:has(.source-panel:not([hidden])) > .timeline { max-height: min(25dvh, 220px); overflow: auto; }
+.actor-slot { min-width: 0; margin: 6px 0; border: 1px solid var(--line); border-radius: 5px; }
+.actor-slot button { white-space: normal; }
+.actor-slot canvas { image-rendering: pixelated; }
+[data-actor-matrix] { font: 11px/1.5 var(--mono); overflow-wrap: anywhere; }
+#unity-inspector { display: grid; gap: 5px; }
+#unity-inspector output { white-space: pre-line; }
 #toggle-code[aria-expanded="true"] { border-color: #8a6dc2; background: #28243a; }
 select, input[type="number"], input:not([type]) { max-width: 100%; min-height: 28px; border: 1px solid var(--line); border-radius: 5px; padding: 3px 5px; background: var(--field); color: inherit; }
 summary { min-height: 27px; align-content: center; }
@@ -263,7 +269,7 @@ summary { min-height: 27px; align-content: center; }
 .inspector-settings select, .inspector-settings input, .inspector-inputs input { color: inherit; accent-color: var(--violet); font-size: inherit; max-width: 100%; }
 .inspector-panel .inspector-settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .inspector-panel .inspector-settings label:not(:has(input[type="checkbox"])) { display: grid; min-width: 0; }
-#create-variant { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+#create-variant { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
 #game-event-form, #sprite-import { display: grid; grid-template-columns: minmax(0, 1fr); }
 #sprite-import label:not(:has(input[type="checkbox"])) { display: grid; }
 #sprite-panel :is(input, textarea), .inspector-settings textarea { min-width: 0; width: 100%; max-width: 100%; }
@@ -290,6 +296,7 @@ summary { min-height: 27px; align-content: center; }
 .frame-review-list { display: flex; gap: 6px; flex-wrap: wrap; }
 .frame-review-card { display: grid; justify-items: center; padding: 3px; background: #1c1926; }
 .frame-review-card canvas { display: block; width: 88px; height: 49px; }
+#background-review-list figure { margin: 0; }
 .frame-review-card[aria-current="true"] { outline: 1px solid var(--violet); }
 .input-status:empty { display: none; }
 .timeline-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; margin-bottom: 6px; }
@@ -413,7 +420,8 @@ summary { min-height: 27px; align-content: center; }
   touch-action: none;
 }
 
-#layer-tracks .track-folder {
+#layer-tracks .track-folder-row {
   grid-column: 1 / -1;
-  justify-self: start;
+  display: flex;
+  gap: 4px;
 }

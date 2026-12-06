@@ -227,6 +227,12 @@ Hold `Shift` while selecting cues to edit their start or duration together. Chan
 
 Set a cue's `folder` to group and collapse its timeline lanes. The inspector can apply one property to every selected layer, including a variant override. The timeline scaling action works around the current playhead and scales offsets on linked cues while keeping their markers. Curve points accept `progress:value:slope` for Hermite tangents. Points without a slope keep the linear segment behavior when neither endpoint specifies one.
 
+Use paths such as `folder=spell/contact` for nested sections. Select the section to move its layers as a group, or choose it in the audio audition selector to hear its cues at their timeline positions. The variant form includes pixel, cartoon, and glow settings. Frame review can show the same instant over light, dark, and patterned backgrounds and in low-flash mode.
+
+`spawnFrom=shards spawnOn=collision` emits a cue at each selected particle's first surface contact, and `spawnOn=expired` uses the end of its lifetime. The parent must be an earlier particle cue. Use `at` for delay after the particle signal and `count` for the maximum number of occurrences. The child uses the particle position and can play pictures, decals, and audio.
+
+`visual=letters text="+12" glyphMotion=bounce` draws a status or damage label. Use `rise`, `bounce`, or `scatter` and optional `glyphSpacing`. For pixel lettering, set `sprite` to a sprite clip with one frame per character and set `glyphOrder` to the corresponding characters. Spaces take an advance without drawing a frame.
+
 The authoring review lists marker dependencies and source resources. Edit a pose or root key by dragging its path point or entering coordinates. The current-frame readout reports pivot displacement and the count and average spacing of visible afterimages. Load a local full-frame PNG to measure pixel differences at the playhead. Comparison uses the transparent render and ignores RGB values under full transparency.
 
 Open a local clip in **Reference Video** and enter its source FPS for fixed-rate stepping. For variable-rate clips, load a frame-time JSON file such as `{"source":"clip.webm","frameTimesMs":[0,20.5,166.7,181]}`. List each frame's presentation start in ascending order on the video's playback timeline. The previous and next controls follow this list, and CSV notes include the indexed frame number. Both files stay on the device.
@@ -314,6 +320,12 @@ Use the Ogg Vorbis checkbox, or `"vorbis":true` in a batch job, to export a comp
 ## Motion clips
 
 Declare `motionclip motion=walker clipPlayback=staged` and choose source sprite frames with `cel frame=2 exposure=70ms repeat=2`. Frame and exposure indices are one-based. `clipPlayback` also accepts `once`, `hold`, `loop`, and `pingpong`. Set `loopFrom` and `loopTo` to the first and last repeated exposures in a staged clip. Expansion includes each repeated exposure before assigning indices. `clipmark name=heel cel=2 offset=8ms` attaches a timeline marker to an exposure. Continue to author `pose` keys for angle and scale, `root` keys for movement, and `joint` anchors for contacts.
+
+Use `outfit name=field wear=armor:hood,mainhand:staff swatches=cloth:#56AFAC` to reuse the same animation with different equipment and colors. A motion can identify its layer with `partSlot` and bind its tint with `tintChannel`. Equipment can hide a slot with `hides=hair` or block selection with `blocks=offhand`. A directional `actorview` can set `x`, `y`, and `layer`. In the character inspector, inspect direction coverage, edit attachment and pose keys, move several markers, or rehearse timed signals. A rehearsal line has the form `420 attack` or `0 move 95` with speed in px/s.
+
+## Room sequences
+
+Add `tileset` and `layout` to a pack sequence. A play's `cell = "5,3"` places it at the center of that zero-based tile. Signal-driven plays accept `data.cell` as `[column, row]`. When a signal supplies a cell, the tile provides its contact material unless the event specifies one. The sequence preview supports painting tiles, inspecting collision, and triggering events from a cell. Use `ambient = 80%` and a slash-separated RGB `ramp` for the tile palette.
 
 Use `event.rootMotion="inPlace"` to export the local poses with root movement separated in the manifest. The root track and frame contact points accompany both versions. The export uses individual exposure times by default and supports fixed-rate frames when the frame-timing option is clear. The same variable-duration manifest imports into a Unity `AnimationClip` or Godot `SpriteFrames`. Sprite editing supports pivot-aligned frame differences, previous and next overlays, and foot contact guides. Stable frame IDs keep the associated edits when the source sheet is reordered or replaced.
 

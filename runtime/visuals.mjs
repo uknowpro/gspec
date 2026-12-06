@@ -492,7 +492,38 @@ function drawSprite(context, asset, event, frame, tint, wash) {
     -(pivot[0] + padding) * scale, -(pivot[1] + padding) * scale, span * scale, depth * scale);
 }
 
+function drawLetters(context, event, age, atlas) {
+  const symbols = Array.from(event.text);
+  const order = Array.from(event.glyphOrder ?? '');
+  const gap = event.glyphSpacing ?? event.size * .7;
+  const random = seededRandom(event.seed);
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.font = 'bold ' + event.size + 'px monospace';
+  context.fillStyle = event.color;
+  context.strokeStyle = event.coreColor ?? '#161729';
+  context.lineWidth = Math.max(1, event.thickness ?? event.size / 12);
+  for (const [index, symbol] of symbols.entries()) {
+    const t = Math.min(1, Math.max(0, age / event.lifetime - index * .018));
+    const x = (index - (symbols.length - 1) / 2) * gap;
+    const seed = random() - .5;
+    if (symbol === ' ') continue;
+    const direction = event.glyphMotion ?? 'rise';
+    const dy = direction === 'bounce' ? -Math.abs(Math.sin(t * Math.PI * 2.5)) * (1 - t) * event.size : -t * event.size;
+    context.save();
+    context.translate(x + (direction === 'scatter' ? seed * t * event.size * 3 : 0), dy);
+    if (direction === 'scatter') context.rotate(t * seed * 1.5);
+    if (atlas) drawSprite(context, atlas, event, atlas.clip.frames[order.indexOf(symbol)], event.color);
+    else {
+      context.strokeText(symbol, 0, 0);
+      context.fillText(symbol, 0, 0);
+    }
+    context.restore();
+  }
+}
+
 function motionDrawable(motion, time, sprites) {
+  if (motion.hidden) return undefined;
   const local = activeMotionTime(motion, time);
   if (local === undefined) return undefined;
   const pose = motionPoseAt(motion, time, local);
@@ -514,7 +545,7 @@ function drawMotion(context, { motion, pose, sprite, frame, time, local }, ancho
   context.rotate(world.angle * radians);
   context.scale((world.flip ? -1 : 1) * world.scale, world.scale);
   if (motion.sprite) {
-    drawSprite(context, sprite, motion, frame, tint, wash);
+    drawSprite(context, sprite, motion, frame, tint ?? motion.tint, wash);
   } else {
     const length = motion.size;
     if (wash?.kind === 'sweep') {
@@ -816,7 +847,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
       continue;
     }
     const paint = painters[event.visual];
-    if (!paint && !frame && event.visual !== 'weather') continue;
+    if (!paint && !frame && !['weather', 'letters'].includes(event.visual)) continue;
     if (event.visual === 'flash' && !flashStrength && event.flashFallback !== 'outline') continue;
     const t = age / event.lifetime;
     context.save();
@@ -862,7 +893,11 @@ export function drawCueEffects(canvas, plan, milliseconds, {
       const fade = (event.decalFade ?? 68) / 100;
       context.globalAlpha = event.opacity * (t < fade ? 1 : Math.max(0, (1 - t) / Math.max(0.001, 1 - fade)));
     }
-    if (sprite) drawSprite(context, sprite, adjusted, frame, event.curves?.color && adjusted.color);
+    if (event.visual === 'letters') {
+      const atlas = event.sprite && sprites?.get(event.sprite);
+      if (!event.sprite || atlas) drawLetters(context, adjusted, age, atlas);
+    }
+    else if (sprite) drawSprite(context, sprite, adjusted, frame, event.curves?.color && adjusted.color);
     else if (event.visual === 'weather') {
       const weather = { ...adjusted, x, y };
       const output = weatherFrame(weather, plan, t, milliseconds, view, profile);

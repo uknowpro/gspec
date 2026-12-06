@@ -40,11 +40,17 @@ Jobs can also specify `material`, `trigger`, `event`, `variant`, `preset`, and `
 
 `mode: "atlas"` accepts `padding` from 0 to 16. All modes accept `frameTimesMs`, `alphaThreshold` from 0 to 254, an optional hex `matte`, and `wavFormat` set to `pcm16`, `pcm24`, or `float32`. Use `explainCache: true` to include a cache reason on each result. `gspec export --watch jobs.json` rebuilds on source, media, or job changes. With `incremental: true`, it reuses verified archives for unaffected jobs.
 
+Set `"outfits": true` on an actor job to bake all named outfits into a shared atlas with identical pixels stored once. The `.outfits.json` file lists each outfit's frame order, exposure and markers, and the atlas manifest contains its frame pivots and trim offsets. The actor inspector can also download the atlas or create jobs for separate PNG, WAV, and runtime exports. Place a downloaded jobs file next to the project root's GSpec files.
+
 Run `gspec verify rendered.zip` to validate entry checksums, image dimensions, frame rectangles and timing, and required audio. The report includes the number of files and frames and, when present, the build fingerprint.
 
 Enable `measure: true` to record rendered alpha coverage in the frame manifest and detected audio onsets in the runtime payload. Coverage uses the original logical cell after the alpha threshold and before matte compositing.
 
 Set `"preset": "reinforced"` on a job for a spec that defines the named preset. An explicit job `variant` overrides the preset's variant while keeping its input settings.
+
+## Unity source inspection
+
+Run `gspec unity inspect <project>` or append an `Assets/path` to report one entry. The project inspector reads the Unity project's `Assets` tree, reports GUID paths and conversion limits, and can save a GSpec sprite from PNG rectangles, pivots, and a single sprite animation curve. Constant lifetime, speed, and size from the first prefab emitter produce an editable GSpec draft. Its distance conversion uses 100 pixels per Unity unit. Unity Animator graphs, transform tracks, shader behavior, and particle modules beyond those constants require engine authoring.
 
 ## Runtime events
 

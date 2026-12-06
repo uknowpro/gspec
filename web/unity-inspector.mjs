@@ -1,0 +1,123 @@
+import { readPng, spritePath, validateSpritePackage } from './sprite-project.mjs';
+
+const endpoint = '/api/project/unity';
+
+export function spriteFromUnity(asset, inventory, name) {
+  const assets = new Map(inventory.filter(({ kind }) => kind === 'sprite').map((item) => [item.guid, item]));
+  const usesAnimation = asset.kind === 'clip';
+  const keys = asset.animation ?? [];
+  const textures = usesAnimation ? [...new Set(keys.map(({ guid }) => guid))].map((guid) => assets.get(guid)) : [asset];
+  if (!textures.length || textures.some((texture) => !texture?.width || !texture?.height) || textures.length > 64) {
+    throw new RangeError('Unity 클립에 로컬 PNG 텍스처가 필요합니다.');
+  }
+  const pages = textures.map(({ width, height }) => ({ width, height }));
+  const frames = textures.flatMap((texture, page) => {
+    const units = texture.sprites ?? [{ id: '21300000', name: texture.path, rect: [0, 0, texture.width, texture.height], pivot: [.5, .5] }];
+    return units.map(({ id, rect: [x, y, width, height], pivot: [px, py] }, index) => ({
+      page, x, y, width, height, pivot: [px * width, py * height], duration: 1, id: 'texture-' + page + '-sprite-' + index,
+      unityID: id,
+    }));
+  });
+  let ordered = frames.map((frame) => ({ ...frame, duration: 1000 / 24 }));
+  if (usesAnimation) {
+    const finalStep = 1000 / (asset.sampleRate > 0 ? asset.sampleRate : 60);
+    ordered = keys.map((current, index) => {
+      const page = textures.findIndex(({ guid }) => guid === current.guid);
+      const found = frames.find((frame) => frame.page === page && frame.unityID === current.id);
+      if (!found) throw new RangeError('클립에서 참조하는 Unity 스프라이트를 찾을 수 없습니다.');
+      const end = keys[index + 1]?.atMs ?? (asset.lengthMs > current.atMs ? asset.lengthMs : current.atMs + finalStep);
+      const duration = end - (index ? current.atMs : 0);
+      if (duration < 1) throw new RangeError('클립 키 시간이 겹치거나 GSpec의 최소 표시 시간보다 짧습니다.');
+      return { ...found, id: 'unity-key-' + index, duration: Number(duration.toFixed(6)) };
+    });
+  }
+  return { clip: { version: 1, name, pages, frames: ordered, ...(usesAnimation && { playback: asset.loop ? 'loop' : 'hold' }) }, textures };
+}
+
+export function unityInspector(element, { canInspect, saveSprite, downloadDraft, openSprite }) {
+  const get = (name) => element.querySelector('[data-unity-' + name + ']');
+  const listing = get('list');
+  const filter = get('filter');
+  const status = get('status');
+  const details = get('details');
+  const convert = get('convert');
+  const nameField = get('name');
+  let assets = [];
+  let request = 0;
+  let selection;
+  let workspace;
+  function fill() {
+    const query = filter.value.toLowerCase().trim();
+    const matches = assets.filter(({ path, kind }) => (path + ' ' + kind).toLowerCase().includes(query));
+    listing.replaceChildren(new Option('파일 선택', ''), ...matches.slice(0, 180).map(({ path, kind }) => new Option(kind + ' · ' + path, path)));
+    listing.value = '';
+    selection = undefined;
+    details.value = matches.length + '개 파일' + (matches.length > 180 ? ' · 검색어로 범위를 좁히세요.' : '');
+    convert.disabled = true;
+  }
+  get('scan').addEventListener('click', async () => {
+    if (!canInspect()) return;
+    const current = ++request;
+    const target = workspace;
+    status.value = 'Unity Assets 검색 중';
+    try {
+      const response = await fetch(endpoint);
+      if (!response.ok) throw new Error((await response.text()).trim());
+      const inventory = await response.json();
+      if (current !== request || target !== workspace) return;
+      assets = inventory.assets;
+      fill();
+      status.value = inventory.truncated ? '처음 20,000개 파일 표시' : '';
+    } catch (error) { if (current === request) status.value = error.message; }
+  });
+  filter.addEventListener('input', fill);
+  listing.addEventListener('change', () => {
+    selection = assets.find(({ path }) => path === listing.value);
+    if (!selection) { convert.disabled = true; return; }
+    const suggested = selection.path.split('/').at(-1).replace(/\.[^.]+$/, '').replace(/[^a-z0-9_-]+/gi, '_').toLowerCase();
+    nameField.value = (/^[a-z]/.test(suggested) ? suggested : 'unity_' + suggested).slice(0, 64);
+    details.value = [...selection.supported ?? [], ...selection.notes ?? [],
+      ...(selection.sprites?.length ? [selection.sprites.length + '개 영역'] : []),
+      ...(selection.animation?.length ? [selection.animation.length + '개 프레임 키'] : []),
+      ...(selection.references ?? []).map((guid) => selection.referencePaths?.[guid] ?? guid)].join('\n');
+    convert.disabled = !(selection.draft || selection.width || selection.animation?.length);
+    convert.textContent = selection.draft ? '.gspec 초안 받기' : 'GSpec 스프라이트 생성';
+  });
+  convert.addEventListener('click', async () => {
+    const asset = selection;
+    if (!asset) return;
+    if (asset.draft) {
+      downloadDraft(asset.draft, nameField.value + '.gspec');
+      return;
+    }
+    convert.disabled = true;
+    const target = workspace;
+    try {
+      const name = nameField.value;
+      const path = spritePath(name);
+      const { clip, textures } = spriteFromUnity(asset, assets, name);
+      const images = await Promise.all(textures.map(async ({ path }) => {
+        const response = await fetch('/api/project/image?path=' + encodeURIComponent(path));
+        if (!response.ok) throw new Error((await response.text()).trim());
+        return readPng(await response.blob());
+      }));
+      if (target !== workspace) return;
+      await saveSprite(path, validateSpritePackage({ version: 1, clip, images }));
+      if (target !== workspace) return;
+      status.value = path + ' 저장';
+      await openSprite(path);
+    } catch (error) { if (target === workspace) status.value = error.message; }
+    finally { if (selection === asset && target === workspace) convert.disabled = false; }
+  });
+  return {
+    update(key) {
+      element.hidden = !canInspect();
+      if (key === workspace) return;
+      workspace = key;
+      request++;
+      assets = [];
+      fill();
+      status.value = '';
+    },
+  };
+}

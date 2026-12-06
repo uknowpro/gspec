@@ -104,6 +104,10 @@ function componentRows(source, part, loadCached, chain, counter) {
     if (name === 'cue') {
       cueCount++;
       fields.name ||= rename('cue' + cueCount);
+      if (fields.spawnFrom) {
+        fields.spawnFrom = rename(fields.spawnFrom);
+        return ['  ' + [name, ...Object.entries(fields).map(([key, value]) => key + '=' + value)].join(' ')];
+      }
       if (fields.sync?.startsWith('@')) fields.sync = '@' + rename(fields.sync.slice(1));
       else if (fields.sync) fields.sync = rename(fields.sync);
       else {
@@ -204,8 +208,11 @@ export function isolateCues(source, names) {
   do {
     changed = false;
     for (const cue of [...effect.cues, ...(effect.variants ?? []).map(({ cue, overrides }) => ({ name: cue, ...overrides }))]) {
-      const parent = cue.sync && !cue.sync.startsWith('@') && cue.sync.split('.')[0];
-      if (parent && selected.has(cue.name) && !selected.has(parent)) { selected.add(parent); changed = true; }
+      const sources = [cue.spawnFrom, cue.sync && !cue.sync.startsWith('@') && cue.sync.split('.')[0]];
+      for (const parent of sources) if (parent && selected.has(cue.name) && !selected.has(parent)) {
+        selected.add(parent);
+        changed = true;
+      }
     }
   } while (changed);
   const { name, commands } = readSpecCommands(source);
@@ -241,7 +248,7 @@ export function extractComponent(source, names, phase) {
   const lines = commands.filter(({ name: command }) => ['timeline', 'input', 'derive', 'require', 'cue', 'key', 'segment'].includes(command))
     .map(({ name: command, assignments }) => {
       const fields = fieldsOf(assignments);
-      if (command === 'cue') {
+      if (command === 'cue' && !fields.spawnFrom) {
         fields.at = `${Number((times.get(fields.name) - first).toFixed(6))}ms`;
         delete fields.sync;
         delete fields.offset;

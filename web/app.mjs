@@ -3,6 +3,7 @@ import { defaultOrigin, drawTerrain, ground, pulseDuration, tile, tileAt } from 
 import { cinematicDuration, drawCinematic } from '../runtime/cinematic.mjs';
 import { drawStorm, planStorm, stormOrigin } from '../runtime/storm.mjs';
 import { projectEditor } from './project-ui.mjs';
+import { unityInspector } from './unity-inspector.mjs';
 import { planTimeline } from '../runtime/timeline.mjs';
 import { drawCueEffects, projectWorldView } from '../runtime/visuals.mjs';
 import { decodePCM16Wav, mixTimelineChannels } from '../runtime/audio.mjs';
@@ -49,6 +50,7 @@ import { generatedSpriteName } from '../runtime/pack-images.mjs';
 import { flightInspector } from './flight-inspector.mjs';
 import { activeCaptions, directorExport } from '../runtime/director.mjs';
 import { synthInspector } from './synth-inspector.mjs';
+import { exportOutfitAtlas } from './outfit-atlas.mjs';
 
 const get = (id) => document.getElementById(id);
 const batchMode = new URLSearchParams(window.location.search).get('batch') === '1';
@@ -71,11 +73,58 @@ const reference = referenceVideo(get('reference-panel'), download);
 const groupMeters = busMeters(get('bus-meters'), get('edit-bus').elements.group, get('bus-mix-details'));
 const scoreDetails = scorePreview(get('score-preview'), (time) => seekTime(time, false));
 get('score-preview').addEventListener('toggle', () => scoreDetails.paint(position * 1000));
-const actorDetails = actorPreview(get('actor-preview'), (changes) => {
-  gameEvent = { ...gameEvent, ...changes, ...(changes.equipment && { equipment: { ...previewScene?.equipment, ...changes.equipment } }) };
-  gameEvent = JSON.parse(JSON.stringify(gameEvent));
-  get('game-event-input').value = JSON.stringify(gameEvent, null, 2);
-  refreshPreview();
+const actorDetails = actorPreview(get('actor-preview'), {
+  apply(changes) {
+    const changingOutfit = Object.hasOwn(changes, 'outfit');
+    gameEvent = { ...gameEvent, ...changes, ...(changingOutfit && { equipment: undefined, swatches: undefined }),
+      ...(changes.equipment && { equipment: { ...gameEvent?.equipment, ...changes.equipment } }),
+      ...(changes.swatches && { swatches: { ...gameEvent?.swatches, ...changes.swatches } }) };
+    gameEvent = JSON.parse(JSON.stringify(gameEvent));
+    get('game-event-input').value = JSON.stringify(gameEvent, null, 2);
+    refreshPreview();
+  },
+  save(name, equipment, swatches) {
+    if (!valid || !/^[a-z][\w-]*$/i.test(name)) throw new Error('올바른 조합 이름을 입력하세요.');
+    const settings = Object.entries({ wear: equipment, swatches }).flatMap(([field, values]) => {
+      const entries = Object.entries(values).filter(([, value]) => value != null);
+      return entries.length ? [field + '=' + entries.map(([key, value]) => key + ':' + value).join(',')] : [];
+    });
+    const text = insertStatement(source.value, ['outfit name=' + name, ...settings].join(' '));
+    editorSpec(text);
+    source.value = text;
+    source.dispatchEvent(new Event('input'));
+    jumpToCode(text.split('\n').findIndex((line) => ['outfit name=' + name, 'outfit name=' + name + ' '].some((prefix, index) =>
+      index ? line.trimStart().startsWith(prefix) : line.trim() === prefix)) + 1);
+  },
+  edit(line, settings) {
+    if (!valid) return;
+    let next = source.value;
+    for (const [key, value] of Object.entries(settings)) next = writeStatementSetting(next, line, key, value);
+    editorSpec(next);
+    source.value = next;
+    source.dispatchEvent(new Event('input'));
+    jumpToCode(line);
+  },
+  moveMarkers(names, delta) {
+    if (!valid || !names.length || !Number.isFinite(delta)) throw new Error('마커와 이동량을 선택하세요.');
+    const next = moveSharedMarkers(source.value, effect, names.map((name) => ({ sync: '@' + name })), delta);
+    editorSpec(next);
+    source.value = next;
+    source.dispatchEvent(new Event('input'));
+  },
+  batch(outfits) {
+    downloadProductionJobs('outfits', outfits.map(({ name }) => ({ event: { ...gameEvent, outfit: name, equipment: undefined, swatches: undefined },
+      outputDir: 'outfits/' + name })));
+  },
+  async atlas() {
+    if (!valid || preparingSprites || !timeline?.actor) throw new Error('스프라이트 준비가 끝난 뒤 내보내세요.');
+    const { filename, bytes } = await makeOutfitAtlas({});
+    download(bytes, 'application/zip', filename);
+  },
+  play() {
+    seekTime(0, false);
+    if (!playing) togglePlayback();
+  },
 });
 get('actor-preview').addEventListener('toggle', () => actorDetails.paint(position * 1000));
 const waveform = get('waveform');
@@ -108,6 +157,7 @@ const builtInComponents = [
 const sampleGroups = {
   kits: ['장르별 예제 팩', ['fire_breath_collection', 'blizzard_front_kit', 'ballistics_range_pack', 'platform_contacts_pack',
     'puzzle_board_pack', 'shifting_weather_pack', 'prop_interaction_pack']],
+  production: ['제작 예제', ['frost_gate_workbench', 'expedition_wardrobe', 'torchtrap_room']],
   pack: ['멀티 자산', ['ember_breath_kit', 'thunder_kit', 'palette_foundry', 'prism_reef', 'furnace_seal', 'ion_materials', 'bastion_tiles', 'aurora_switchyard', 'walkway_control', 'relay_tokens', 'relay_console', 'survey_fixtures', 'particle_pressure']],
   impact: ['충돌', ['surface_response', 'ground_impact', 'projectile_lab', 'material_lab', 'counter_step', 'mine_resonance', 'load_test']],
   projectile: ['투사체', ['prism_repeater', 'flight_corridor', 'flight_response_lab', 'guided_fireball', 'guided_fire_arrow', 'projectile_lab', 'range_patterns', 'shooter_ricochet']],
@@ -152,6 +202,7 @@ let mixStats;
 const waveformPeaks = new WeakMap();
 let soloCue;
 let soloGroup;
+let auditionFolder = '';
 let audition;
 let previewLoop;
 let reverse = false;
@@ -363,11 +414,25 @@ const sequenceEditor = spriteEditor({
   },
 });
 const spriteImportForm = get('sprite-import');
+const unitySources = unityInspector(get('unity-inspector'), {
+  canInspect: projectFiles.hasProject,
+  saveSprite(path, data) { return sprites.save(path, data); },
+  downloadDraft(text, filename) { download(text, 'text/plain', filename); },
+  async openSprite(path) {
+    get('sprite-panel').open = true;
+    const { data } = await sprites.load(path);
+    const asset = await decodeSpritePages(data);
+    spriteAssets.set(path, asset);
+    loadedSprite = { path, clip: asset.clip };
+    get('sprite-use').disabled = !valid || !timeline;
+    await sequenceEditor.open(path);
+  },
+});
 let importPreviewVersion = 0;
 
 async function updateImportPreview() {
   const version = ++importPreviewVersion;
-  const { files, fps, state } = spriteImportForm.elements;
+  const { files, fps, state, columns, rows } = spriteImportForm.elements;
   const panel = get('sprite-import-preview');
   const info = get('sprite-import-info');
   const canvas = get('import-frames');
@@ -377,7 +442,8 @@ async function updateImportPreview() {
   info.value = '프레임 확인 중';
   const isCurrent = () => version === importPreviewVersion;
   try {
-    const data = await importSpriteFiles([...files.files], { name: 'preview', fps: Number(fps.value), state: state.value || undefined });
+    const data = await importSpriteFiles([...files.files], { name: 'preview', fps: Number(fps.value), state: state.value || undefined,
+      columns: columns.valueAsNumber, rows: rows.valueAsNumber });
     if (!isCurrent()) return;
     const preview = await drawImportPreview(canvas, data, isCurrent);
     if (!isCurrent()) return;
@@ -407,8 +473,8 @@ spriteImportForm.elements.files.addEventListener('change', async (event) => {
   }
   if (version === importPreviewVersion) updateImportPreview();
 });
-for (const field of [spriteImportForm.elements.fps, spriteImportForm.elements.state]) {
-  field.addEventListener('change', updateImportPreview);
+for (const key of ['fps', 'state', 'columns', 'rows']) {
+  spriteImportForm.elements[key].addEventListener('change', updateImportPreview);
 }
 
 get('sprite-import').addEventListener('submit', async (event) => {
@@ -421,7 +487,8 @@ get('sprite-import').addEventListener('submit', async (event) => {
   try {
     const name = form.elements.name.value.trim();
     const path = spritePath(name);
-    const incoming = await importSpriteFiles([...form.elements.files.files], { name, fps: Number(form.elements.fps.value), state: form.elements.state.value });
+    const incoming = await importSpriteFiles([...form.elements.files.files], { name, fps: Number(form.elements.fps.value), state: form.elements.state.value,
+      columns: form.elements.columns.valueAsNumber, rows: form.elements.rows.valueAsNumber });
     const before = form.elements.replace.checked ? await sprites.load(path, { refresh: projectFiles.hasProject() }) : undefined;
     const { data, lost, added } = before ? replaceSpriteSource(before.data, incoming) : { data: incoming, lost: 0, added: 0 };
     const asset = await decodeSpritePages(data);
@@ -888,7 +955,7 @@ function updateTimeline() {
   duration = Math.max(visualDuration, (samples?.length ?? 0) / sampleRate);
   position = Math.min(position, duration);
   scoreDetails.update(timeline?.music, position * 1000);
-  actorDetails.update(timeline, previewScene?.equipment);
+  actorDetails.update(timeline, spriteAssets, effect);
   scrub.max = String(duration);
   get('timeline-position').max = String(Math.round(duration * 1000));
   drawTimeRuler();
@@ -914,7 +981,10 @@ function updateTimeline() {
       if (closedTrackFolders.has(folder)) closedTrackFolders.delete(folder);
       else closedTrackFolders.add(folder);
       updateTimeline();
-      [...get('layer-tracks').querySelectorAll('.track-folder')].find((item) => item.textContent.startsWith(folder + ' · '))?.focus();
+      [...get('layer-tracks').querySelectorAll('.track-folder')].find((item) => item.dataset.folder === folder)?.focus();
+    },
+    onGroup(indexes) {
+      selectCue(indexes[0], false, false, indexes);
     },
     onMarker(name, time) {
       get('motion-markers').open = true;
@@ -1062,6 +1132,9 @@ get('authoring-diff').addEventListener('click', () => {
 
 function updateFrameReview() {
   const list = get('frame-review-list');
+  const backgrounds = get('background-review-list');
+  backgrounds.hidden = !valid || !timeline || !get('compare-backgrounds').checked;
+  backgrounds.replaceChildren();
   if (!valid || !timeline) {
     list.replaceChildren();
     return;
@@ -1089,6 +1162,35 @@ function updateFrameReview() {
     });
     return button;
   }));
+  if (!backgrounds.hidden) {
+    for (const [label, fill, flashStrength] of [['밝은 배경', '#ECE9DF', 1], ['어두운 배경', '#161922', 1],
+      ['패턴 배경', '#55596B', 1], ['저섬광', '#242A34', 0]]) {
+      const figure = document.createElement('figure');
+      figure.className = 'frame-review-card';
+      const canvas = document.createElement('canvas');
+      canvas.width = 144;
+      canvas.height = 80;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = fill;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      if (label === '패턴 배경') {
+        const colors = ['#737C86', '#444C64', '#806A78', '#57706F'];
+        for (let row = 0; row < 10; row++) for (let col = 0; col < 18; col++) {
+          ctx.fillStyle = colors[(row * 5 + col * 3 + Math.floor(col * row / 7)) % colors.length];
+          ctx.fillRect(col * 8, row * 8, 8, 8);
+        }
+      }
+      const layer = document.createElement('canvas');
+      layer.width = canvas.width;
+      layer.height = canvas.height;
+      drawCueEffects(layer, timeline, position * 1000, { transparent: true, sprites: spriteAssets, shake: 0, flashStrength });
+      ctx.drawImage(layer, 0, 0);
+      const caption = document.createElement('figcaption');
+      caption.textContent = label;
+      figure.append(canvas, caption);
+      backgrounds.append(figure);
+    }
+  }
 }
 
 function spriteClipMap(assets) {
@@ -1211,22 +1313,30 @@ function auditionPosition() {
 
 function updateAudition() {
   const plan = auditionPlan();
+  const hasSolo = soloCue !== undefined || soloGroup !== undefined || auditionFolder;
+  const options = { solo: soloCue, group: soloGroup };
+  const mix = (input) => {
+    if (auditionFolder) {
+      const cues = variantCues(effect, input === comparisonTimeline ? alternateVariant : activeVariant);
+      const enabled = new Set(cues.flatMap(({ folder }, index) =>
+        folder === auditionFolder || folder?.startsWith(auditionFolder + '/') ? [String(index)] : []));
+      input = { ...input, events: input.events.filter(({ id }) => enabled.has(id.split(':')[0])) };
+    }
+    return mixTimelineChannels(input, sampleRate, audioAssets, options);
+  };
   if (plan && comparisonTimeline && get('compare-level').checked) {
     const length = timeline.duration / 1000;
-    const options = { solo: soloCue, group: soloGroup };
-    const left = soloCue !== undefined || soloGroup !== undefined ? mixTimelineChannels(timeline, sampleRate, audioAssets, options) : mixStats;
-    const right = alignComparisonAudio(mixTimelineChannels(comparisonTimeline, sampleRate, audioAssets, options), comparisonOffset, length, sampleRate);
+    const left = hasSolo ? mix(timeline) : mixStats;
+    const right = alignComparisonAudio(mix(comparisonTimeline), comparisonOffset, length, sampleRate);
     audition = plan === comparisonTimeline ? matchComparisonAudio(right, left, sampleRate) : matchComparisonAudio(left, right, sampleRate);
     return;
   }
   if (timeline && !plan) {
     audition = { left: new Float32Array(0), right: null, voices: 0, dropped: 0, peak: 0 };
   } else if (plan === comparisonTimeline && plan) {
-    const mix = mixTimelineChannels(plan, sampleRate, audioAssets, { solo: soloCue, group: soloGroup });
-    audition = alignComparisonAudio(mix, comparisonOffset, timeline.duration / 1000, sampleRate);
+    audition = alignComparisonAudio(mix(plan), comparisonOffset, timeline.duration / 1000, sampleRate);
   } else {
-    audition = timeline && (soloCue !== undefined || soloGroup !== undefined)
-      ? mixTimelineChannels(timeline, sampleRate, audioAssets, { solo: soloCue, group: soloGroup }) : mixStats;
+    audition = timeline && hasSolo ? mix(timeline) : mixStats;
   }
 }
 
@@ -1240,6 +1350,13 @@ function showAuditionNotice() {
 function prepareScene(draft = effect, nextOrigin = origin, fetchSprites = true) {
   const nextStorm = draft.storm ? planStorm(draft, nextOrigin) : undefined;
   const cues = variantCues(draft, activeVariant);
+  const folders = [...new Set((cues ?? []).flatMap(({ folder }) => folder
+    ? folder.split('/').map((_, index, parts) => parts.slice(0, index + 1).join('/')) : []))];
+  if (!folders.includes(auditionFolder)) auditionFolder = '';
+  const auditionPicker = get('audition-folder');
+  auditionPicker.replaceChildren(new Option('전체', ''), ...folders.map((name) => new Option(name)));
+  auditionPicker.value = auditionFolder;
+  auditionPicker.disabled = !folders.length;
   const triggers = [...new Set((cues ?? []).map(({ when }) => when).filter((name) => name !== 'any'))];
   if (!triggers.includes(previewEvent)) previewEvent = '';
   const triggerPicker = get('preview-event');
@@ -1652,10 +1769,11 @@ function editCue(cue, key, value) {
   source.dispatchEvent(new Event('input'));
 }
 
-function selectCue(index, seek, extend = false) {
+function selectCue(index, seek, extend = false, group) {
   if (!extend) cueSelection.clear();
   if (extend && cueSelection.has(index) && cueSelection.size > 1) cueSelection.delete(index);
   else cueSelection.add(index);
+  if (group) for (const member of group) cueSelection.add(member);
   selectedCue = cueSelection.has(index) ? index : [...cueSelection].at(-1);
   get('layer-panel').open = true;
   showCueProperties();
@@ -2571,6 +2689,12 @@ if (batchMode) window.gspecExportJob = async (job) => {
     const deadline = performance.now() + 20000;
     while ((preparingSprites || preparingAudio) && performance.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
     if (get('export-assets').disabled || sampleNotice) throw new Error(sampleNotice || get('sprite-errors').value || 'Effect media is unavailable.');
+    if (job.outfits === true) {
+      const { filename, bytes } = await makeOutfitAtlas(job);
+      const name = outputNameInFolder(filename, job.outputDir, effect.name);
+      await projectFiles.saveBundle(name, bytes, undefined, true);
+      return { output: projectFiles.outputPath(name) ?? name };
+    }
     const controls = get('export-form').elements;
     controls.fps.value = job.fps ?? 30;
     controls.mode.value = job.mode ?? 'sheet';
@@ -2922,23 +3046,76 @@ get('compare-focus').addEventListener('change', (event) => {
 });
 get('compare-audio').addEventListener('change', refreshComparisonAudition);
 get('compare-level').addEventListener('change', refreshComparisonAudition);
+get('audition-folder').addEventListener('change', (event) => {
+  auditionFolder = event.target.value;
+  soloCue = soloGroup = undefined;
+  refreshComparisonAudition();
+  showCueProperties();
+  showMixer();
+});
 get('create-variant').addEventListener('submit', (event) => {
   event.preventDefault();
-  const name = new FormData(event.target).get('name');
+  const { name: nameField, style } = event.currentTarget.elements;
+  const name = nameField.value;
   const cue = effect?.cues?.[selectedCue];
+  const status = get('variant-create-status');
   if (!valid || !cue?.name || name === 'base') return;
-  if (effect.variants?.some((row) => row.name === name)) selectVariant(name);
-  else {
-    activeVariant = alternateVariant = name;
-    source.value = insertStatement(source.value, `variant name=${name} cue=${cue.name}`);
-    source.dispatchEvent(new Event('input'));
+  try {
+    if (effect.variants?.some((row) => row.name === name)) selectVariant(name);
+    else {
+      const selected = effect.cues.filter((row, index) => cueSelection.has(index) && row.name && row.visual !== 'none');
+      const styles = {
+        pixel: ['color=#86DCDA', 'blend=normal', 'pixelSnap=true', 'bloom=0px'],
+        cartoon: ['color=#FFB17E', 'blend=normal', 'thickness=3px', 'bloom=0px'],
+        glow: ['color=#A7A0FF', 'blend=screen', 'bloom=14px', 'opacity=78%'],
+      };
+      let next = source.value;
+      for (const row of style.value && selected.length ? selected : [cue]) {
+        const settings = style.value ? [...styles[style.value]] : [];
+        if (style.value && row.visual === 'flash') settings.push('flashFallback=outline');
+        if (style.value === 'pixel' && ['trail', 'ribbon'].includes(row.visual)) settings.push('ribbonStyle=thin');
+        next = insertStatement(next, [`variant name=${name} cue=${row.name}`, ...settings].join(' '));
+      }
+      editorSpec(next);
+      activeVariant = alternateVariant = name;
+      source.value = next;
+      source.dispatchEvent(new Event('input'));
+    }
+    event.currentTarget.reset();
+    status.value = name + ' 적용';
+  } catch (error) {
+    status.value = error.message;
   }
-  event.target.reset();
+});
+function downloadProductionJobs(suffix, jobs) {
+  const file = projectFiles.savedPath();
+  if (!file) throw new Error('GSpec 파일을 프로젝트에 먼저 저장하세요.');
+  const settings = jobs.map((job) => ({ file, mode: 'atlas', trim: true, incremental: true,
+    width: 360, height: 200, fps: 24, ...job }));
+  download(JSON.stringify({ project: '.', jobs: settings }, null, 2), 'application/json', `${effect.name}-${suffix}.jobs.json`);
+}
+function makeOutfitAtlas(options) {
+  const clips = spriteClipMap(spriteAssets);
+  const masks = spriteMaskMap(effect, spriteAssets);
+  const plans = (effect.outfits ?? []).map(({ name }) => ({ name, origin: previewScene.anchors?.actor ?? previewScene.origin, plan: planTimeline(effect,
+    { ...previewScene, outfit: name, equipment: undefined, swatches: undefined }, inputValues,
+    { variant: activeVariant, spriteClips: clips, spriteMasks: masks }) }));
+  return exportOutfitAtlas(effect, plans, new Map(spriteAssets), options);
+}
+get('preset-jobs').addEventListener('click', () => {
+  const status = get('preset-status');
+  try {
+    const jobs = (effect.presets ?? []).map(({ name }) => ({ preset: name }));
+    if (!jobs.length) throw new Error('저장된 프리셋이 없습니다.');
+    downloadProductionJobs('presets', jobs);
+    status.value = jobs.length + '개 작업 · 프로젝트 루트에 저장';
+  } catch (error) { status.value = error.message; }
 });
 get('solo-layer').addEventListener('click', () => {
   stopPlayback();
   soloCue = soloCue === selectedCue ? undefined : selectedCue;
   soloGroup = undefined;
+  auditionFolder = get('audition-folder').value = '';
   updateAudition();
   drawWaveform();
   showCueProperties();
@@ -3247,6 +3424,7 @@ get('local-background').addEventListener('change', async (event) => {
 });
 get('frame-review').addEventListener('toggle', (event) => { if (event.currentTarget.open) updateFrameReview(); });
 get('refresh-frame-review').addEventListener('click', updateFrameReview);
+get('compare-backgrounds').addEventListener('change', updateFrameReview);
 get('effect-volume').addEventListener('input', (event) => {
   previewVolume = Number(event.target.value) / 100;
   if (volume && !muted) volume.gain.value = previewVolume;
@@ -3512,6 +3690,7 @@ try {
   reset.disabled = false;
   compile(true);
   await projectFiles.connect();
+  unitySources.update(projectFiles.workspaceKey());
   if (!batchMode) {
     preferences = editorPreferences(await readPreference());
     preferenceKey = projectFiles.workspaceKey();

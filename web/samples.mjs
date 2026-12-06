@@ -83,6 +83,9 @@ export const examples = {
   puzzle_board_pack: { title: '퍼즐 판과 결과 피드백', description: '연쇄, 잘못된 배치, 성공 보상과 판 UI 스킨을 함께 편집합니다.', scene: 'board', poster: 840 },
   shifting_weather_pack: { title: '날씨 전환과 환경음 팩', description: '비·눈·안개, 시차 배경과 긴 환경음 루프를 같은 장소에 배치합니다.', scene: 'weather', poster: 3120 },
   prop_interaction_pack: { title: '정비소 소품 팩', description: '상자, 미닫이문, 선로 스위치의 모션과 접촉 마커, 재질음, 작동 범위를 확인합니다.', scene: 'relay', poster: 1800 },
+  frost_gate_workbench: { title: '빙결 관문', description: '경고 범위, 이동하는 냉기 전선, 얼음 파편의 접촉과 소멸, 빙결 문자를 확인합니다.', scene: 'range', poster: 1080 },
+  expedition_wardrobe: { title: '장비 교체형 탐사 캐릭터', description: '색상과 장비 조합을 고르고 걷기, 공격 취소, 승하차 전환을 재생합니다.', scene: 'platform', poster: 910 },
+  torchtrap_room: { title: '횃불과 함정이 있는 던전 방', description: '타일 위에서 탐사 캐릭터와 횃불을 재생하고 발밑 재질, 함정, 동전 획득을 시험합니다.' },
 };
 
 const mineTiles = Array.from({ length: 15 * 7 }, (_, index) => {
@@ -164,6 +167,11 @@ export function sampleScene(effect, origin, inputs = {}) {
           { at: 867, event: 'cancel' }, { at: 1210, event: 'dodge' }, { at: 1810, event: 'settle' }]
           : [{ at: 146, event: 'move', speed: 96 }, { at: 652, event: 'jump' },
             { at: 1052, event: 'land' }, { at: 1354, event: 'settle' }, { at: 1660, event: 'use' }, { at: 2240, event: 'settle' }],
+    }),
+    ...(effect.name === 'expedition_wardrobe' && {
+      anchors: { actor: { x: 98, y: 123 } }, outfit: 'survey', direction: 0, motionSpeed: 96,
+      motionSignals: [{ at: 230, event: 'move', speed: 96 }, { at: 835, event: 'use' },
+        { at: 1140, event: 'cancel' }, { at: 1480, event: 'mount', speed: 136 }, { at: 2200, event: 'dismount' }],
     }),
     ...(effect.name === 'refracted_breath' && {
       anchors: { prism: { x: 278, y: 95 } },

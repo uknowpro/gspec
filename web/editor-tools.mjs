@@ -118,7 +118,10 @@ export function formatStructuredSource(source) {
 
 export function editSelectedCues(text, rows, field, amount, { relative = false } = {}) {
   if (!rows.length || rows.some((row) => row.component)) throw new RangeError('직접 작성한 레이어를 선택하세요.');
+  const moving = relative && field.key === 'at' ? new Set(rows.map(({ name }) => name).filter(Boolean)) : undefined;
   for (const row of [...rows].sort((a, b) => b.line - a.line)) {
+    const parent = row.spawnFrom ?? (row.sync && !row.sync.startsWith('@') ? row.sync.split('.')[0] : undefined);
+    if (moving?.has(parent)) continue;
     const key = relative && field.key === 'at' && row.sync ? 'offset' : field.key;
     const current = row[key] ?? (key === 'offset' ? 0 : undefined);
     if (typeof current === 'string' && current.startsWith('$') || relative && !Number.isFinite(current)) {

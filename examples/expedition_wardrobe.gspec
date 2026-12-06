@@ -1,0 +1,72 @@
+gspec 1
+effect expedition_wardrobe {
+  timeline length=2600ms seed=2195
+  actor facings=4
+  marker name=enter at=230ms
+  marker name=ready at=835ms
+  actorview name=east viewSet=body viewDirection=e sprite=sprite-samples/survey-walker.sprite.json
+  actorview name=west viewSet=body viewDirection=w sprite=sprite-samples/survey-walker.sprite.json flip=true
+  actorview name=south viewSet=body viewDirection=s sprite=sprite-samples/survey-walker.sprite.json
+  actorview name=north viewSet=body viewDirection=n sprite=sprite-samples/survey-walker.sprite.json flip=true
+  actorview name=east_tool viewSet=tool viewDirection=e sprite=sprite-samples/ember-arrow.sprite.json layer=4
+  actorview name=west_tool viewSet=tool viewDirection=w sprite=sprite-samples/ember-arrow.sprite.json layer=-3 flip=true x=-3px y=1px
+  actorview name=south_tool viewSet=tool viewDirection=s sprite=sprite-samples/ember-arrow.sprite.json layer=5
+  actorview name=north_tool viewSet=tool viewDirection=n sprite=sprite-samples/ember-arrow.sprite.json layer=-3
+
+  equipment name=survey_coat slot=body sprite=sprite-samples/survey-walker.sprite.json
+  equipment name=visor slot=eyes sprite=sprite-samples/frost-seal.sprite.json
+  equipment name=crested slot=hair sprite=sprite-samples/ice-spire.sprite.json
+  equipment name=cap slot=armor sprite=sprite-samples/frost-seal.sprite.json hides=hair
+  equipment name=probe slot=mainhand sprite=sprite-samples/ember-arrow.sprite.json
+  equipment name=longstaff slot=mainhand sprite=sprite-samples/ember-arrow.sprite.json blocks=offhand
+  equipment name=lamp slot=offhand sprite=sprite-samples/fire-orb.sprite.json
+  outfit name=survey wear=body:survey_coat,eyes:visor,hair:crested,mainhand:probe,offhand:lamp swatches=cloth:#58BCA5,hair:#FFB278,accent:#FFE3A8
+  outfit name=frost wear=body:survey_coat,eyes:visor,hair:crested,armor:cap,mainhand:longstaff,offhand:lamp swatches=cloth:#8BA9E2,hair:#DDABF0,accent:#C4FBFF
+  outfit name=ember wear=body:survey_coat,hair:crested,mainhand:probe,offhand:lamp swatches=cloth:#D98564,hair:#FFC263,accent:#FCE6C1
+
+  motion name=idle target=attached anchor=actor viewSet=body partSlot=body tintChannel=cloth sprite=sprite-samples/survey-walker.sprite.json size=70px playback=hold
+  pose motion=idle at=0ms frame=1
+  pose motion=idle at=290ms frame=1 angle=3deg
+  joint name=idle_head motion=idle x=1px y=-31px
+  joint name=idle_hand motion=idle anchor=tool
+  motion name=walk target=attached anchor=actor viewSet=body partSlot=body tintChannel=cloth sprite=sprite-samples/survey-walker.sprite.json size=70px playback=loop speedReference=90px/s
+  pose motion=walk at=0ms x=0px
+  pose motion=walk at=550ms x=85px
+  joint name=walk_head motion=walk x=2px y=-31px
+  joint name=walk_hand motion=walk anchor=tool
+  motion name=attack target=attached anchor=actor viewSet=body partSlot=body tintChannel=cloth sprite=sprite-samples/survey-walker.sprite.json size=70px playback=hold
+  pose motion=attack at=0ms x=85px angle=-12deg frame=2
+  pose motion=attack at=145ms x=110px angle=17deg frame=4 layer=1 ease=out
+  pose motion=attack at=440ms x=110px frame=7
+  joint name=attack_head motion=attack x=2px y=-31px
+  joint name=attack_hand motion=attack anchor=tool
+
+  motion name=hair_strip equipmentSlot=hair partSlot=hair tintChannel=hair partJoints=idle_head,walk_head,attack_head size=21px layer=2
+  pose motion=hair_strip at=0ms y=-2px
+  motion name=hat equipmentSlot=armor partSlot=armor tintChannel=accent partJoints=idle_head,walk_head,attack_head size=25px layer=3
+  pose motion=hat at=0ms y=-2px
+  motion name=eyeplate equipmentSlot=eyes partSlot=eyes partJoints=idle_head,walk_head,attack_head size=12px layer=4
+  pose motion=eyeplate at=0ms x=7px y=5px
+  motion name=equipment viewSet=tool equipmentSlot=mainhand partSlot=mainhand tintChannel=accent
+    sprite=sprite-samples/ember-arrow.sprite.json partJoints=idle_hand,walk_hand,attack_hand size=43px
+  pose motion=equipment at=0ms angle=-25deg
+  pose motion=equipment at=145ms angle=12deg layer=5
+  joint name=tool_tip motion=equipment x=19px
+  motion name=lamp equipmentSlot=offhand partSlot=offhand partJoints=idle_head,walk_head,attack_head size=19px layer=-3
+  pose motion=lamp at=0ms x=-19px y=19px
+
+  state name=idle motion=idle
+  state name=walk motion=walk
+  state name=attack motion=attack
+  state name=mounted motion=walk
+  machine initial=idle
+  transition fromState=idle toState=walk when=move blendTime=65ms
+  transition fromState=walk toState=attack when=use blendTime=65ms
+  transition fromState=attack toState=idle when=cancel priority=4 blendTime=95ms
+  transition fromState=idle toState=mounted when=mount blendTime=70ms
+  transition fromState=mounted toState=idle when=dismount blendTime=90ms
+  cue name=sweep folder=actions/strike at=145ms onState=attack target=attached anchor=tool_tip
+    visual=ring color=#FBE7AC size=29px lifetime=340ms audio=bell pitch=379Hz gain=39%
+  cue name=step folder=actions/travel at=160ms onState=walk target=attached anchor=actor follow=false
+    visual=particles amount=7 size=4px color=#BBC8BD lifetime=310ms audio=impact gain=12%
+}

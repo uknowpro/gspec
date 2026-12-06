@@ -8,7 +8,7 @@ import { activeMotionTime, planMotionStates, plannedTransitionWindows } from './
 import { addMotionMarkers, defineMotionBlends, planMotionPhases } from './motion-details.mjs';
 import { planCamera } from './camera.mjs';
 import { sampleOutline, triangulateOutline } from './area.mjs';
-import { particleStates, preciseParticles } from './particles.mjs';
+import { particleSignals, particleStates, preciseParticles } from './particles.mjs';
 import { planFlight } from './flight.mjs';
 import { maskRuns, sampleMask } from './mask.mjs';
 import { seededRandom } from './random.mjs';
@@ -18,7 +18,7 @@ import { outsideWorldViewport, renderBudget } from './render-profile.mjs';
 import { mixHexColor } from './color.mjs';
 import { interruptionFor, planCaptions } from './director.mjs';
 import { planScore } from './score.mjs';
-import { actorCoverage, facingFor } from './actor-rig.mjs';
+import { actorCoverage, actorWardrobe, facingFor } from './actor-rig.mjs';
 
 export { seededRandom } from './random.mjs';
 
@@ -207,6 +207,9 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     return flightOnly && flight ? [{ start: flight.launch, end: flight.end }] : fullTimeline;
   };
   const joints = new Map((effect.joints ?? []).map((joint) => [joint.name, joint]));
+  const spawnSources = new Set(definitions.map(({ spawnFrom }) => spawnFrom).filter(Boolean));
+  const particleSources = new Map();
+  const sourceSignals = new WeakMap();
   const markerSources = new Map(definitions.filter((cue) => cue.visual === 'sprite' && visibleToScene(cue) && cue.count > 0)
     .map((cue) => [cue.name, cue]));
   const derivedMarkers = new Set(effect.motionMarks?.map(({ name }) => name));
@@ -273,13 +276,30 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     if (clipMask && !clippingMasks.has(clipMask)) {
       clippingMasks.set(clipMask, maskRuns(context.areaMasks?.[cue.areaStencil], cue.maskChannel, cue.maskThreshold));
     }
-    for (const [occurrence, span] of spansFor(cue).entries()) {
+    const spans = cue.spawnFrom ? (particleSources.get(cue.spawnFrom) ?? []).flatMap((parent) => {
+      if (!sourceSignals.has(parent)) sourceSignals.set(parent, particleSignals({
+        ...parent, direction: (parent.direction ?? 0) + (parent.facingOffset ?? 0),
+      }));
+      const end = Math.min(playUntil, parent.stateEnd ?? length);
+      const remaining = end - parent.time;
+      return sourceSignals.get(parent).flatMap((signal) => {
+        if (signal.kind !== cue.spawnOn || signal.at > parent.activeFor ||
+            clockElapsed(clocks.visual, parent.time, end) < signal.at) return [];
+        const start = parent.time + (clocks.visual ? wallDuration(clocks.visual, parent.time, signal.at, remaining) : signal.at);
+        if (start >= end || !segmentActive(parent, signal.at)) return [];
+        const attachment = parent.follows && joints.get(parent.entity);
+        const position = attachment && motionPoint(motionByName.get(attachment.motion), start, attachment, context.anchors);
+        return [{ start, end, spawn: { x: parent.x + signal.x + (position ? position.x - parent.anchorX : 0),
+          y: parent.y + signal.y + (position ? position.y - parent.anchorY : 0) } }];
+      });
+    }).sort((a, b) => a.start - b.start).slice(0, Math.min(count, 256)) : spansFor(cue);
+    for (const [occurrence, span] of spans.entries()) {
       const at = cueStart(cue, span);
       if (at < span.start || at >= span.end) continue;
-      const scene = joint ? { ...context, anchors: { ...context.anchors,
+      const scene = span.spawn ? { ...context, origin: span.spawn } : joint ? { ...context, anchors: { ...context.anchors,
         [joint.name]: motionPoint(attachedMotion, at, joint) } } : context;
       const areaCue = span.visualArea ? { ...cue, fieldVisualArea: span.visualArea } : cue;
-      const targets = pointsFor(areaCue, count, scene, random, facing, spriteMasks, terrainIndex)
+      const targets = pointsFor(areaCue, span.spawn ? 1 : count, scene, random, facing, spriteMasks, terrainIndex)
         .filter((point) => areaCue.visual === 'weather' || insideEffectArea(areaCue, scene, point));
       for (const [index, target] of targets.entries()) {
         const emission = cue.emission === 'single' ? 0 : cue.emission === 'pulse' ? Math.floor(index / (cue.burstSize ?? 4)) : index;
@@ -390,6 +410,11 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
         };
         if (segmentsByCue.has(cue.name)) event.segments = segmentsByCue.get(cue.name);
         events.push(event);
+        if (event.visual === 'particles' && spawnSources.has(event.name)) {
+          event.observedParticles = true;
+          if (!particleSources.has(event.name)) particleSources.set(event.name, []);
+          particleSources.get(event.name).push(event);
+        }
         if (sampleChoices && !(distanceMix >= 1 && cue.farSample)) lastSample = nearSample;
         if (soundTake !== undefined) lastTake = soundTake;
         if (cue.overlap === 'restart' || cue.overlap === 'ignore') {
@@ -419,10 +444,13 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   }
   const visualWindow = visualEvents.reduce((maximum, event) => Math.max(maximum, event.visualDuration ?? event.activeFor), 0);
   const weatherScene = visualEvents.some(({ visual }) => visual === 'weather') ? { worldBounds: context.worldBounds, surfaces: context.weatherSurfaces } : undefined;
+  const wardrobe = effect.actor && actorWardrobe(effect, context);
   return { duration: length, loop: loop && !interruption, width: context.width, height: context.height, events: scheduled, impacts,
     ...(interruption && { interruption }), ...(captions.length && { captions }), ...(score && { music: score.data }),
     ...(effect.actor && { actor: { facing: facingFor(context.direction, effect.actor.facings), facings: effect.actor.facings,
       coverage: actorCoverage(effect.actor.facings, effect.actorViews, motions), equipment: effect.equipment ?? [], initial: effect.machine?.initial,
+      outfits: effect.outfits ?? [], outfit: wardrobe.outfit, equipped: wardrobe.equipment, blocked: [...wardrobe.blocked], hidden: [...wardrobe.hidden],
+      swatches: wardrobe.swatches, channels: [...new Set(motions.map(({ tintChannel }) => tintChannel).filter(Boolean))],
       states: effect.states ?? [], transitions: effect.transitions ?? [],
       clips: motions.map(({ name, sprite, partJoints, equipmentSlot, viewSet, playbackRate }) => ({ name, sprite, partJoints, equipmentSlot, viewSet, playbackRate })) } }),
     ...(areaPhases.size && { areaPhases: [...areaPhases.values()].flat().sort((a, b) => a.start - b.start) }),

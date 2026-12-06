@@ -1,0 +1,161 @@
+gspec 1
+pack "torchtrap_room" {
+  tileset "crypt" {
+    size = 32
+    padding = 2
+    seed = 721
+    tile "stone" {
+      pattern = stone
+      connect = floor
+      base = #55566F
+      accent = #9998AF
+      edge = #C0A9A1
+      decor = "crack,stone"
+      chance = 40
+      material = stone
+      sound = footstep_stone
+    }
+    tile "wall" {
+      pattern = grid
+      connect = wall
+      base = #3A344B
+      accent = #67607C
+      edge = #B2AEC0
+      material = stone
+      sound = footstep_stone
+      collision = wall
+    }
+    tile "grate" {
+      pattern = grid
+      base = #463D55
+      accent = #A99085
+      edge = #DECAB0
+      material = metal
+      sound = footstep_metal
+    }
+    tile "pool" {
+      pattern = water
+      connect = wet
+      base = #314D75
+      accent = #6DABC1
+      edge = #BBD9DF
+      frames = 6
+      fps = 10
+      material = water
+      sound = splash
+    }
+    layout "topdown" {
+      rows = "wall wall wall wall wall wall wall wall / wall stone stone stone stone stone stone wall / wall stone pool pool stone grate stone wall / wall stone pool pool stone grate stone wall / wall stone stone stone stone stone stone wall / wall wall wall stone stone wall wall wall"
+    }
+  }
+
+  effect "torch" {
+    timeline length=3100ms seed=32
+    cue name=halo at=0ms visual=light lightRole=foreground size=103px color=#FF9D53 opacity=49%
+      lifetime=3070ms layer=-2
+    cue name=wick at=0ms count=18 every=166ms visual=glow offsetY=-14px size=14px
+      coreColor=#FFECBD color=#FF8246 opacity=88% lifetime=375ms blend=screen
+    cue name=embers at=0ms count=12 every=250ms visual=particles offsetY=-16px amount=5 size=4px
+      direction=-92deg cone=68deg speedMax=35px/s color=#F8B873 lifetime=515ms
+    cue name=firebed at=0ms audio=fire gain=18% lifetime=2960ms
+  }
+
+  effect "spike" {
+    timeline length=810ms seed=98
+    marker name=strike at=255ms
+    cue name=priming at=0ms visual=ring size=24px thickness=2px opacity=75% color=#F3A577 lifetime=250ms
+      audio=mechanism gain=16%
+    cue name=spikes at=0ms sync=@strike visual=sprite sprite=sprite-samples/ice-spire.sprite.json
+      size=32px lifetime=330ms color=#E6CCD5
+    cue name=debris at=0ms sync=@strike visual=particles shape=square amount=15 pixelSnap=true
+      direction=-90deg gravity=290px/s2 size=4px speedMax=102px/s color=#FCE0BB lifetime=460ms
+      audio=impact soundMaterial=metal gain=58%
+  }
+
+  effect "coin" {
+    timeline length=740ms seed=53
+    cue name=coin at=0ms visual=glow coreColor=#FFF8CA color=#FFC755 size=20px lifetime=680ms
+    cue name=pickup at=45ms visual=letters text="+1" glyphMotion=rise color=#FFF2A7 offsetY=-8px
+      size=13px lifetime=600ms audio=bell pitch=710Hz gain=60%
+  }
+
+  effect "footfall" {
+    timeline length=390ms seed=82
+    cue name=stone at=0ms material=stone visual=particles size=4px amount=9 color=#B1A4A4 audio=impact
+      soundMaterial=stone gain=38% lifetime=320ms
+    cue name=wet at=0ms material=water visual=ring size=28px thickness=1px color=#86D3EF
+      audio=step soundMaterial=water gain=42% lifetime=350ms
+    cue name=iron at=0ms material=metal visual=particles size=3px amount=14 color=#FFDDA3
+      audio=impact soundMaterial=metal gain=34% lifetime=270ms
+  }
+
+  effect "scout" {
+    timeline length=3100ms seed=214
+    motion name=scout size=35px sprite=sprite-samples/survey-walker.sprite.json playback=loop
+    pose motion=scout at=0ms x=0px
+    pose motion=scout at=860ms x=30px y=-18px ease=smooth
+    pose motion=scout at=1430ms x=61px y=-33px ease=smooth
+    pose motion=scout at=2070ms x=114px y=-33px ease=smooth
+    pose motion=scout at=2700ms x=150px y=-64px ease=smooth
+  }
+
+  sequence "vault_patrol" {
+    length = 3150ms
+    tileset = "crypt"
+    layout = "topdown"
+    ambient = 76%
+    ramp = "#17172C/#30334C/#575975/#9B8F98/#E3BDA0"
+    play "west_torch" {
+      asset = "torch"
+      at = 0ms
+      cell = "1,1"
+    }
+    play "east_torch" {
+      asset = "torch"
+      at = 26ms
+      cell = "6,1"
+    }
+    play "patrol" {
+      asset = "scout"
+      at = 0ms
+      cell = "1,4"
+    }
+    play "dry_step" {
+      asset = "footfall"
+      at = 295ms
+      cell = "1,4"
+    }
+    play "wet_step" {
+      asset = "footfall"
+      at = 940ms
+      cell = "2,3"
+    }
+    play "iron_step" {
+      asset = "footfall"
+      at = 1550ms
+      cell = "5,3"
+    }
+    play "trap" {
+      asset = "spike"
+      at = 1730ms
+      cell = "5,3"
+    }
+    play "inspect_trap" {
+      asset = "spike"
+      on = "trigger"
+    }
+    play "treasure" {
+      asset = "coin"
+      at = 2350ms
+      cell = "6,2"
+    }
+    play "take_treasure" {
+      asset = "coin"
+      on = "pickup"
+    }
+    play "step" {
+      asset = "footfall"
+      on = "footstep"
+    }
+  }
+}

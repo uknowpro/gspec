@@ -2,7 +2,7 @@ import { clockElapsed } from './clocks.mjs';
 import { activeMotionTime, activeParentPart } from './motion-state.mjs';
 import { spriteFrameAt } from './sprites.mjs';
 import { prepareMotionClip } from './motion-clip.mjs';
-import { actorSprite, facingFor } from './actor-rig.mjs';
+import { actorSprite, actorWardrobe, facingFor } from './actor-rig.mjs';
 
 export const easings = {
   linear: (t) => t,
@@ -30,8 +30,13 @@ export function planMotions(effect, scene, markerTimes, clock, spriteClips, flig
   }
 
   const direction = effect.actor && facingFor(scene.direction, effect.actor.facings);
+  const wardrobe = effect.actor && actorWardrobe(effect, scene);
   const parts = (effect.motions ?? []).map((definition) => {
-    const motion = effect.actor ? { ...definition, ...actorSprite(definition, direction, scene.equipment, effect.actorViews, effect.equipment) } : definition;
+    const slot = definition.partSlot ?? definition.equipmentSlot;
+    const tint = wardrobe && Object.hasOwn(wardrobe.swatches, definition.tintChannel) && wardrobe.swatches[definition.tintChannel];
+    const motion = wardrobe ? { ...definition, ...actorSprite(definition, direction, wardrobe.equipment, effect.actorViews, effect.equipment),
+      ...(slot && (wardrobe.hidden.has(slot) || wardrobe.blocked.has(slot)) && { hidden: true }),
+      ...(tint && { color: tint, tint }) } : definition;
     const { target, anchor } = motion;
     const origin = target === 'screen' ? { x: scene.width / 2, y: scene.height / 2 }
       : target === 'impact' ? scene.impact ?? scene.origin
@@ -147,12 +152,13 @@ export function worldMotionPose(motion, time, local, anchors, pose = motionPoseA
   const parent = activeParentPart(motion, time);
   if (!parent) {
     const origin = motion.target === 'attached' && !motion.flightSpan ? anchors?.[motion.anchor] ?? motion.origin : motion.origin;
-    return { x: origin.x + pose.x, y: origin.y + pose.y, angle: pose.angle, scale: pose.scale / 100, flip: Boolean(motion.flip) };
+    return { x: origin.x + pose.x + (motion.viewX ?? 0), y: origin.y + pose.y + (motion.viewY ?? 0),
+      angle: pose.angle, scale: pose.scale / 100, flip: Boolean(motion.flip) };
   }
   const parentPose = motionPoseAt(parent.motion, time, parent.local);
   const basis = worldMotionPose(parent.motion, time, parent.local, anchors, parentPose);
   const anchor = localMotionAnchor(parent.motion, parent.local, parentPose, parent.joint, basis.flip);
-  return { ...transformPoint(basis, { x: anchor.x + pose.x, y: anchor.y + pose.y }),
+  return { ...transformPoint(basis, { x: anchor.x + pose.x + (motion.viewX ?? 0), y: anchor.y + pose.y + (motion.viewY ?? 0) }),
     angle: basis.angle + pose.angle * (basis.flip ? -1 : 1), scale: basis.scale * pose.scale / 100,
     flip: basis.flip !== Boolean(motion.flip) };
 }

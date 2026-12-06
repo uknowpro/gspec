@@ -78,7 +78,16 @@ export function readPng(file) {
   });
 }
 
-export async function importSpriteFiles(files, { name, fps = 24, state } = {}) {
+export function spriteGrid(width, height, columns, rows, fps) {
+  if (!Number.isInteger(columns) || !Number.isInteger(rows) || columns < 1 || rows < 1 || columns * rows > 4096 ||
+      width % columns || height % rows) throw new RangeError('시트를 같은 크기의 격자로 나눌 수 없습니다.');
+  const frameWidth = width / columns, frameHeight = height / rows;
+  return Array.from({ length: rows * columns }, (_, index) => ({ page: 0, id: 'cell-' + (index + 1),
+    x: index % columns * frameWidth, y: Math.floor(index / columns) * frameHeight,
+    width: frameWidth, height: frameHeight, duration: 1000 / fps }));
+}
+
+export async function importSpriteFiles(files, { name, fps = 24, state, columns = 1, rows = 1 } = {}) {
   spritePath(name);
   if (!files.length || files.reduce((size, file) => size + file.size, 0) > 23 * 1024 * 1024) throw new Error('Select files under 23 MiB in total.');
   const manifests = files.filter(({ name }) => /\.json$/i.test(name));
@@ -100,7 +109,10 @@ export async function importSpriteFiles(files, { name, fps = 24, state } = {}) {
   }
   if (isSpriteGenStrip(metadata)) return validateSpritePackage({ version: 1, clip: readSpriteGenStrip(metadata, pages, name), images });
   if (spriteGenStates(metadata).length) return validateSpritePackage({ version: 1, clip: readSpriteGenAtlas(metadata, pages, name, state), images });
-  const fallbackFrames = pages.map(({ width, height }, page) => ({ page, x: 0, y: 0, width, height, duration: 1000 / fps,
+  const grid = columns !== 1 || rows !== 1;
+  if (grid && (metadata || pages.length !== 1)) throw new RangeError('격자 분할에는 JSON 없이 PNG 시트 한 장을 선택하세요.');
+  const fallbackFrames = grid ? spriteGrid(pages[0].width, pages[0].height, columns, rows, fps)
+    : pages.map(({ width, height }, page) => ({ page, x: 0, y: 0, width, height, duration: 1000 / fps,
     ...(/^[\w.-]{1,128}$/.test(matchingFiles[page].name) && { id: matchingFiles[page].name }) }));
   if (metadata?.pages && metadata.pages.some(({ width, height }, i) => width !== pages[i]?.width || height !== pages[i]?.height)) throw new Error('PNG dimensions do not match the descriptor.');
   return validateSpritePackage({ version: 1, clip: { version: 1, frames: fallbackFrames, ...metadata, name, pages }, images });

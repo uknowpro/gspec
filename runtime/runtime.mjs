@@ -6,10 +6,10 @@ import { echoFields } from './spec.mjs';
 
 const withoutSourceLine = ({ line, component, ...item }) => item;
 const v3Cue = (cue) => ['force', 'fire', 'frost', 'lightning', 'breakage', 'friction', 'step', 'flyby', 'mechanism'].includes(cue.audio) ||
-  ['ribbon', 'flame', 'smear', 'beam', 'weather', 'hitwash', 'decal', 'screen'].includes(cue.visual)
+  ['ribbon', 'flame', 'smear', 'beam', 'weather', 'hitwash', 'decal', 'screen', 'letters'].includes(cue.visual)
   || ['mask', 'annulus', 'front', 'chain'].includes(cue.target) || ['drive', 'soundStage', 'sampleCrossfade', 'sampleChannels', 'sampleRepeat', 'emission', 'density',
     'tileResponse', 'areaInclude', 'areaExclude', 'areaStencil', 'waveGroup', 'waveMerge', 'breathSweep', 'emitterTime', 'emitterCurve', 'particleLife',
-    'vortexStrength', 'surfaceAngle', 'surfaceMode', 'contactEmit', 'expireEmit', 'maskChannel', 'maskMode', 'maskWith',
+    'vortexStrength', 'surfaceAngle', 'surfaceMode', 'contactEmit', 'expireEmit', 'spawnFrom', 'maskChannel', 'maskMode', 'maskWith',
     'drag', 'windX', 'windY', 'speedBias', 'particleHeading', 'surfaceResponses', 'lodCoverage',
     'particleScaleCurve', 'particleOpacityCurve', 'particleSpinCurve', 'particleColorCurve',
     'pixelSnap', 'edgeLight', 'flashFallback', 'soundMaterial', 'resonanceMix', 'impactScale', 'crackle', 'stressCurve',
@@ -41,7 +41,9 @@ export function serializeRuntime(effect, { variant, preset, inputs = {}, scene =
     ...(effect.flight && { flight: withoutSourceLine(effect.flight) }),
     ...(effect.music && { music: effect.music, patterns: effect.patterns.map(withoutSourceLine) }),
     ...(effect.motionclip && { motionclip: effect.motionclip, cels: effect.cels.map(withoutSourceLine) }),
-    ...(effect.actor && { actor: effect.actor, equipment: (effect.equipment ?? []).map(withoutSourceLine), actorViews: (effect.actorViews ?? []).map(withoutSourceLine) }),
+    ...(effect.actor && { actor: effect.actor, equipment: (effect.equipment ?? []).map(withoutSourceLine),
+      actorViews: (effect.actorViews ?? []).map(withoutSourceLine),
+      ...(effect.outfits?.length && { outfits: effect.outfits.map(withoutSourceLine) }) }),
     ...(effect.markers?.length && { markers: effect.markers.map(withoutSourceLine) }),
     ...(effect.motions?.length && { motions: effect.motions.map(withoutSourceLine), poses: effect.poses.map(withoutSourceLine) }),
     ...(effect.roots?.length && { roots: effect.roots.map(withoutSourceLine) }),

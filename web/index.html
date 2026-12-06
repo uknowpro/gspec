@@ -47,6 +47,16 @@
           <select id="project-files"></select>
           <button id="project-save-as" class="button subtle compact" type="button">복사본 저장</button>
           <output id="project-status" role="status"></output>
+          <details id="unity-inspector" hidden>
+            <summary>Unity 소스 인벤토리</summary>
+            <button type="button" class="button subtle compact" data-unity-scan>Assets 검색</button>
+            <label>검색 <input type="search" data-unity-filter></label>
+            <label>파일 <select data-unity-list></select></label>
+            <output data-unity-details></output>
+            <label>저장 이름 <input data-unity-name maxlength="64"></label>
+            <button type="button" class="button outline compact" data-unity-convert disabled>변환</button>
+            <output data-unity-status role="status"></output>
+          </details>
         </div>
         <details class="effect-inspector" id="sample-panel" open>
           <summary>예제</summary>
@@ -68,6 +78,8 @@
             <label>이름 <input name="name" maxlength="64" placeholder="blast" required></label>
             <label>PNG·JSON 파일 <input name="files" type="file" accept=".png,.json" multiple required></label>
             <label>FPS <input name="fps" type="number" min="1" max="120" value="24" required></label>
+            <label>시트 열 <input name="columns" type="number" min="1" max="64" value="1" required></label>
+            <label>시트 행 <input name="rows" type="number" min="1" max="64" value="1" required></label>
             <label hidden>아틀라스 상태 <select name="state"></select></label>
             <label><input name="replace" type="checkbox"> 같은 이름의 원본 교체</label>
             <button class="button outline compact" type="submit">가져오기</button>
@@ -258,6 +270,12 @@
             <label><input data-pack-terrain-collision type="checkbox"> 충돌 영역 표시</label>
             <button class="button compact" type="button" data-pack-terrain-reset>배치 초기화</button>
             <output data-pack-terrain-info aria-live="polite"></output>
+          </div>
+          <div class="inspector-settings" data-pack-room-controls hidden>
+            <label><input type="checkbox" data-pack-room-collision> 방 충돌 경계</label>
+            <label>타일 브러시 <select data-pack-room-brush></select></label>
+            <label>클릭 이벤트 <select data-pack-room-event></select></label>
+            <output data-pack-room-info></output>
           </div>
           <div class="inspector-settings" data-pack-environment-controls hidden>
             <label>카메라 <input type="range" data-pack-environment-pan min="-360" max="720" value="0"></label>
@@ -498,9 +516,38 @@
           <summary>캐릭터 상태와 장비</summary>
           <div class="inspector-settings">
             <label>방향 <select data-actor-facing></select></label>
-            <div class="inspector-settings" data-actor-slots></div>
+            <label>외형 조합 <select data-actor-outfit></select></label>
           </div>
+          <div data-actor-slots></div>
+          <div class="inspector-settings" data-actor-swatches></div>
+          <form data-actor-save class="inspector-settings">
+            <label>조합 이름 <input name="name" pattern="[A-Za-z][A-Za-z0-9_\-]*" required></label>
+            <button class="button subtle compact" type="submit">코드에 조합 저장</button>
+          </form>
           <output data-actor-coverage></output>
+          <details>
+            <summary>모션과 장비 방향 검사</summary>
+            <div data-actor-matrix></div>
+            <form data-actor-align class="inspector-settings">
+              <label>부착점·포즈·방향 <select name="line"></select></label>
+              <label>X (px) <input name="x" type="number" step="any"></label>
+              <label>Y (px) <input name="y" type="number" step="any"></label>
+              <label>그리기 순서 <input name="layer" type="number" step="1"></label>
+              <button class="button subtle compact" type="submit">적용하고 코드 열기</button>
+            </form>
+            <form data-actor-markers class="inspector-settings">
+              <label>이동할 마커 <select name="markers" multiple size="4"></select></label>
+              <label>이동량 (ms) <input name="delta" type="number" step="any" required></label>
+              <button class="button subtle compact" type="submit">마커 함께 이동</button>
+            </form>
+            <button class="button subtle compact" data-actor-jobs type="button">외형 조합 일괄 작업 저장</button>
+            <button class="button subtle compact" data-actor-atlas type="button">외형 조합 공용 아틀라스</button>
+          </details>
+          <form data-actor-rehearse class="inspector-settings" hidden>
+            <label>이벤트와 시간 <textarea name="events" rows="3" placeholder="0 move 100&#10;420 attack&#10;780 hit"></textarea></label>
+            <button class="button subtle compact" type="submit">리허설 재생</button>
+          </form>
+          <output data-actor-report role="status"></output>
           <output data-actor-state></output>
         </details>
         <details class="effect-inspector" id="authoring-review">
@@ -566,6 +613,7 @@
             <button class="button subtle compact" id="extract-component" type="button">선택을 구성요소로 저장</button>
             <output id="cue-copy-status" role="status"></output>
             <button class="button subtle compact" id="solo-layer" type="button" aria-pressed="false">사운드 솔로</button>
+            <label>들을 단계 <select id="audition-folder"><option value="">전체</option></select></label>
             <button class="button subtle compact" id="mute-layer" type="button" aria-pressed="false">레이어 음소거</button>
             <label>변형 <select id="variant-picker"></select></label>
             <button class="button subtle compact" id="compare-variant" type="button" aria-pressed="false">기본과 나란히 비교</button>
@@ -587,7 +635,9 @@
             <summary>변형 만들기</summary>
             <form class="inspector-settings" id="create-variant">
               <label>변형 이름 <input name="name" pattern="[A-Za-z][A-Za-z0-9_\-]*" required></label>
+              <label>스타일 <select name="style"><option value="">현재 레이어</option><option value="pixel">픽셀</option><option value="cartoon">카툰</option><option value="glow">발광</option></select></label>
               <button class="button outline compact" type="submit">만들기</button>
+              <output id="variant-create-status" role="status"></output>
             </form>
           </details>
           <details id="variant-differences" class="advanced-fields" open hidden><summary>변형에서 달라진 값</summary><ul id="variant-diff"></ul></details>
@@ -607,6 +657,7 @@
           <summary>장비·캐릭터 프리셋</summary>
           <div class="inspector-settings">
             <label>프리셋 적용 <select id="preset-picker"></select></label>
+            <button class="button subtle compact" id="preset-jobs" type="button">프리셋 일괄 작업 저장</button>
           </div>
           <form id="create-preset" class="inspector-settings">
             <label>프리셋 이름 <input name="name" pattern="[A-Za-z][A-Za-z0-9_\-]*" required></label>
@@ -645,7 +696,9 @@
           <details id="frame-review" class="audio-diagnostics" hidden>
             <summary>프레임 비교</summary>
             <button class="button subtle compact" id="refresh-frame-review" type="button">현재 위치 주변 프레임</button>
+            <label><input id="compare-backgrounds" type="checkbox"> 현재 프레임 배경 비교</label>
             <div id="frame-review-list" class="frame-review-list"></div>
+            <div id="background-review-list" class="frame-review-list" hidden></div>
           </details>
           <details id="audio-diagnostics" class="audio-diagnostics" hidden>
             <summary>렌더링 및 오디오 진단</summary>

@@ -120,12 +120,21 @@ function readSequence(block, assets, pools) {
   if (first < 0) throw new SpecError(block.line, 'A sequence needs at least one play block.');
   const settings = packSettings(block.body.slice(0, first), packFields.sequence);
   const length = packTime(settings.length, block.line, 1);
+  const ramp = settings.ramp?.split('/');
+  if ((settings.tileset === undefined) !== (settings.layout === undefined) ||
+      !settings.tileset && [settings.ambient, settings.ramp].some((value) => value !== undefined) ||
+      ramp && (ramp.length < 2 || ramp.length > 16 || !ramp.every((color) => /^#[\da-f]{6}$/i.test(color)))) {
+    throw new SpecError(block.line, 'Choose both a tileset and layout for room lighting. A ramp uses 2–16 slash-separated RGB colors.');
+  }
   const plays = new Map();
   for (const play of namedBlocks(block.body.slice(first))) {
     const { name, line } = play;
     if (play.type !== 'play' || plays.has(name) || plays.size >= 64) throw new SpecError(line, 'Use up to 64 uniquely named play blocks.');
     const fields = packSettings(play.body, packFields.play);
-    const { asset, at, after, on, stop, material } = fields;
+    const { asset, at, after, on, stop, material, cell } = fields;
+    if (cell !== undefined && (!settings.tileset || !/^\d{1,3},\d{1,3}$/.test(cell))) {
+      throw new SpecError(line, 'A play cell requires a room and zero-based column,row.');
+    }
     if (!assets.get(asset)?.effect?.timeline && !pools.has(asset)) throw new SpecError(line, 'Play needs a known cue-based asset or sound pool.');
     if ([at, after, on].filter((value) => value !== undefined).length !== 1) {
       throw new SpecError(line, 'Choose one start rule: at, after, or on.');
@@ -140,6 +149,7 @@ function readSequence(block, assets, pools) {
       tune: packNumber(fields.tune ?? '0st', 'st', -24, 24, line),
       ...(at !== undefined && { at: packTime(at, line, 0, length - 0.001) }),
       ...(link && { after: { step: link[1], marker: link[2] } }), ...(on && { on }), ...(stop && { stop }), ...(material && { material }),
+      ...(cell !== undefined && { cell: cell.split(',').map(Number) }),
     });
   }
   const visited = new Set();
@@ -169,7 +179,9 @@ function readSequence(block, assets, pools) {
     budgets[key] = packNumber(settings[key], '', 1, max, block.line);
     if (!Number.isInteger(budgets[key])) throw new SpecError(block.line, 'Sequence render limits must be integers.');
   }
-  return { name: block.name, length, plays: sorted, voiceLimit, ...budgets };
+  return { name: block.name, length, plays: sorted, voiceLimit, ...budgets,
+    ...(settings.tileset && { room: { tileset: settings.tileset, layout: settings.layout,
+      ambient: packNumber(settings.ambient ?? '100%', '%', 10, 100, block.line) / 100, ...(ramp && { ramp }) } }) };
 }
 
 function readPool(block, assets) {
@@ -525,6 +537,14 @@ function parsePackTree(source, read, active, compiled) {
     sequences.set(block.name, readSequence(block, assets, pools));
   }
   const catalogLines = new Map(blocks.filter(({ type }) => assetTypes.has(type) || packProducts.includes(type)).map((entry) => [entry.name, entry.line]));
+  for (const [name, sequence] of sequences) if (sequence.room) {
+    const tiles = tilesets.get(sequence.room.tileset);
+    const grid = tiles && Object.hasOwn(tiles.layouts, sequence.room.layout) && tiles.layouts[sequence.room.layout];
+    if (!grid) throw new SpecError(catalogLines.get(name), 'A room needs an existing terrain layout.');
+    for (const play of sequence.plays) if (play.cell && !grid[play.cell[1]]?.[play.cell[0]]) {
+      throw new SpecError(play.line, 'Choose an occupied room cell for this play.');
+    }
+  }
   const assetMetadata = new Map();
   for (const block of blocks.filter(({ type }) => type === 'meta')) {
     if (!catalogLines.has(block.name) || assetMetadata.has(block.name)) throw new SpecError(block.line, 'Choose one existing catalog asset for this metadata.');
@@ -691,6 +711,10 @@ export function renamePackAsset(source, before, after) {
     }
     if (block.type === 'tileset') for (const { number } of block.body) {
       lines[number - 1] = lines[number - 1].replace(/^(\s*sheet\s*=\s*)("?)([a-z][\w-]*)\2(\s*(?:(?:\/\/|#).*)?)$/i,
+        (match, prefix, quote, name, tail) => name === before ? prefix + quote + after + quote + tail : match);
+    }
+    if (block.type === 'sequence') for (const { number } of block.body) {
+      lines[number - 1] = lines[number - 1].replace(/^(\s*tileset\s*=\s*)("?)([a-z][\w-]*)\2(\s*(?:(?:\/\/|#).*)?)$/i,
         (match, prefix, quote, name, tail) => name === before ? prefix + quote + after + quote + tail : match);
     }
     if (block.type === 'material') for (const { number } of block.body) {

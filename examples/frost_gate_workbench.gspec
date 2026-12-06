@@ -1,0 +1,43 @@
+gspec 1
+effect frost_gate_workbench {
+  timeline length=2600ms seed=9554 particleLimit=780 visualLimit=240
+  input name=reach default=122 min=55 max=220 unit=px
+  input name=duration default=640 min=330 max=980 unit=ms
+  input name=density default=29 min=8 max=50
+  input name=tint type=color default=#91DDFF
+  input name=embers default=12 min=3 max=35
+  preset name=needle inputs=reach:188,duration:480,density:19,tint:#90CFFF,embers:6
+  preset name=glacier inputs=reach:155,duration:900,density:46,tint:#77F4CD,embers:22
+  preset name=shiver inputs=reach:82,duration:580,density:31,tint:#C8A8FF,embers:30
+
+  marker name=raise at=120ms
+  marker name=fracture at=810ms
+  field name=gate sync=@raise warning=470ms activeFor=1010ms linger=630ms
+  motion name=gate_mast target=attached anchor=focus size=1px
+  pose motion=gate_mast at=0ms y=0px
+  joint name=nozzle motion=gate_mast x=-15px y=-18px
+  cue name=perimeter folder=gate/warning at=0ms field=gate fieldPhase=warning target=impact
+    visual=ring color=#F8D6A2 size=105px thickness=2px count=3 every=138ms lifetime=300ms
+  cue name=intake folder=gate/warning at=0ms field=gate fieldPhase=warning target=attached anchor=nozzle
+    visual=glow color=#64D6E9 size=39px opacity=64% lifetime=430ms audio=bell pitch=263Hz gain=23%
+  cue name=cone folder=gate/active at=15ms field=gate target=attached anchor=nozzle
+    visual=flame direction=-5deg flameLength=$reach flameWidth=26px breathSweep=27deg sweepMode=return
+    color=$tint coreColor=#EEF9FF lifetime=$duration opacity=84% blend=screen
+  cue name=front folder=gate/active at=140ms field=gate target=front anchor=impact direction=173deg
+    frontSpeed=160px/s spread=88px areaWidth=114px count=$density every=11ms
+    visual=sprite sprite=sprite-samples/ice-spire.sprite.json size=35px opacity=83% lifetime=390ms
+  cue name=fracture folder=gate/active at=0ms sync=@fracture target=impact
+    visual=particles color=$tint coreColor=#F7FFFF shape=square size=6px amount=$embers
+    direction=-90deg cone=123deg speedMin=53px/s speedMax=172px/s
+    gravity=690px/s2 floor=12px bounce=25% particleLife=650ms lifetime=680ms pixelSnap=true
+    audio=frost pitch=328Hz iceCrystal=90% gain=64%
+  cue name=ice_chip folder=gate/contact at=0ms spawnFrom=fracture spawnOn=collision count=$embers
+    visual=decal decalKind=frost decalWidth=13px decalDepth=5px color=#A9EAFF lifetime=500ms opacity=45%
+    audio=frost soundStage=attack pitch=680Hz gain=5%
+  cue name=mist folder=gate/residue at=7ms spawnFrom=fracture spawnOn=expired count=$embers
+    visual=glow color=#95C4F7 size=13px opacity=35% lifetime=325ms
+  cue name=status folder=gate/active at=45ms sync=@fracture target=impact
+    visual=letters text="FROZEN" color=#DEFCFF glyphMotion=bounce size=16px lifetime=655ms offsetY=-41px layer=20
+  cue name=residue folder=gate/residue at=0ms field=gate fieldPhase=linger target=terrain
+    visual=decal decalKind=frost decalWidth=106px decalDepth=21px color=#78A9D7 opacity=70% lifetime=565ms
+}

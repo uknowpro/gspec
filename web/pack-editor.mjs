@@ -37,6 +37,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
   let playing = false;
   let priorKit;
   let priorTerrain;
+  let priorRoom;
   const initialTerrain = new Map();
   let stale = false;
   const catalog = createAssetBrowser(get, {
@@ -74,6 +75,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
         uiHeight: get('ui-height').valueAsNumber, uiScale: Number(get('ui-scale').value), uiProgress: get('ui-progress').valueAsNumber }),
       ...(preview.material && { dissolve: get('material-dissolve').valueAsNumber, background: get('material-background').checked }),
       ...(preview.tileset && { terrainView: get('terrain-view').value, terrainCollision: get('terrain-collision').checked }),
+      ...(preview.room && { roomCollision: get('room-collision').checked }),
       ...(preview.environment && { environment: environmentSettings() }),
       ...(preview.kit && { kit: { section: get('kit-section').value, name: get('kit-item').value, zones: get('kit-zones').checked } }) });
     if (preview.waveform) {
@@ -191,6 +193,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     get('ui-controls').hidden = true;
     get('material-controls').hidden = true;
     get('terrain-controls').hidden = true;
+    get('room-controls').hidden = true;
     get('environment-controls').hidden = true;
     get('kit-controls').hidden = true;
     get('tile').checked = false;
@@ -234,8 +237,21 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       previewSettings = settings;
       previewSources = sources;
       seek.max = preview.duration;
-      seek.value = Math.min(preview.duration, terrainOptions?.time ?? kitOptions?.time ?? 0);
+      seek.value = Math.min(preview.duration, terrainOptions?.time ?? kitOptions?.time ?? (preview.room ? priorRoom?.time : undefined) ?? 0);
       get('play').disabled = seek.disabled = !preview.duration;
+      if (preview.room) {
+        get('room-controls').hidden = false;
+        const picker = get('room-event');
+        const brush = get('room-brush');
+        const tile = priorRoom?.brush ?? brush.value;
+        brush.replaceChildren(new Option('확인 / 이벤트', ''), ...Object.keys(preview.room.tileset.tiles).map((name) => new Option(name)));
+        brush.value = Object.hasOwn(preview.room.tileset.tiles, tile) ? tile : '';
+        priorRoom = undefined;
+        const currentEvent = picker.value;
+        const events = [...new Set(pack.sequences.get(name).plays.map(({ on }) => on).filter(Boolean))];
+        picker.replaceChildren(new Option('셀 정보', ''), ...events.map((name) => new Option(name)));
+        picker.value = events.includes(currentEvent) ? currentEvent : '';
+      }
       if (preview.skin) {
         get('ui-controls').hidden = false;
         get('ui-widget').replaceChildren(...Object.values(skin.widgets).map(({ name }) => new Option(name)));
@@ -555,7 +571,43 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     get('terrain-info').value = '';
     persistTerrainLayout(view);
   });
+  get('room-collision').addEventListener('change', () => paint());
   canvas.addEventListener('click', (event) => {
+    if (preview?.room) {
+      const layout = preview.sequence.room.layout;
+      const grid = preview.room.grids[layout];
+      const rect = canvas.getBoundingClientRect();
+      const x = Math.floor((event.clientX - rect.left) * grid[0].length / rect.width);
+      const y = Math.floor((event.clientY - rect.top) * grid.length / rect.height);
+      const brush = get('room-brush').value;
+      if (brush && grid[y]?.[x] !== undefined && grid[y][x] !== brush) {
+        const text = grid.map((row, rowIndex) => row.map((tile, columnIndex) =>
+          rowIndex === y && columnIndex === x ? brush : tile ?? '.').join(' ')).join(' / ');
+        priorRoom = { brush, time: seek.valueAsNumber };
+        try {
+          editField(preview.room.tileset.layoutLines[layout], 'rows', '"' + text + '"');
+          get('room-info').value = [x + ',' + y, brush].join(' · ');
+        } catch (error) {
+          priorRoom = undefined;
+          get('room-info').value = error.message;
+        }
+        return;
+      }
+      const item = pickTerrainTile(preview.room.tileset, grid, x, y);
+      get('room-info').value = item ? [x + ',' + y, item.tile.name, item.tile.material, item.tile.sound].filter(Boolean).join(' · ') : '빈 타일';
+      const name = get('room-event').value;
+      if (!item || !name || brush) return;
+      try {
+        const text = get('event').value;
+        const settings = text.trim() ? JSON.parse(text) : {};
+        // Clicks replace the previous preview signal of the same name.
+        settings.signals = [...(settings.signals ?? []).filter((signal) => signal.name !== name),
+          { name, at: 0, data: { cell: [x, y] } }];
+        get('event').value = JSON.stringify(settings, null, 2);
+        void update();
+      } catch (error) { get('room-info').value = error.message; }
+      return;
+    }
     if (!preview?.tileset) return;
     const grid = preview.grids[get('terrain-view').value];
     const rect = canvas.getBoundingClientRect();
@@ -659,6 +711,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       previewSources = imageSources = undefined;
       pack = undefined;
       stale = false;
+      priorRoom = undefined;
       initialTerrain.clear();
       picker.replaceChildren();
       for (const data of sprites.values()) for (const image of data.images) image.close();

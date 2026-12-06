@@ -291,6 +291,7 @@ export async function preparePackExport(pack, selection, settings, resources, op
       const preview = buildPackPreview(pack, item, settings, { ...resources, scene, preparePayload: ({ name }) => payloads.get(name) });
       const asset = item.type === 'asset' ? pack.assets.get(item.name) : undefined;
       const profile = pack.assetMetadata.get(item.name);
+      const dimensions = preview.sequence?.world || scene;
       const camera = options.bakeCamera ?? profile?.bakeCamera ?? bakeCamera;
       const channels = asset?.kind === 'sound' ? 'audio' : 'both';
       const clip = motionExport(preview.plan);
@@ -298,8 +299,8 @@ export async function preparePackExport(pack, selection, settings, resources, op
         name: item.name, width: options.width ?? profile?.width ?? width, height: options.height ?? profile?.height ?? height,
         fps: options.fps ?? profile?.fps ?? fps, duration: preview.duration / 1000, mode: 'atlas',
         frameTimesMs: clip.frameTimesMs,
-        padding: 2, pivot: { x: Math.round((scene?.origin?.x ?? 180) / (scene?.width ?? 360) * width),
-          y: Math.round((scene?.origin?.y ?? 122) / (scene?.height ?? 200) * height) },
+        padding: 2, pivot: { x: Math.round((dimensions?.origin?.x ?? 180) / (dimensions?.width ?? 360) * (options.width ?? profile?.width ?? width)),
+          y: Math.round((dimensions?.origin?.y ?? 122) / (dimensions?.height ?? 200) * (options.height ?? profile?.height ?? height)) },
       });
       if (clip.motionClip) Object.assign(layout, { motionClip: clip.motionClip, loop: clip.loop });
       layout.markers = preview.markers.map((marker) => marker.step ? { ...marker, name: marker.step + '.' + marker.name } : marker);

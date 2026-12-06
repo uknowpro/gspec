@@ -165,6 +165,9 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
     documentKey() {
       return activePath ? `file:${activePath}` : `sample:${samplePath}`;
     },
+    savedPath() {
+      return dirty() ? '' : activePath;
+    },
     exampleName() {
       return activePath ? '' : samplePath.split('/').at(-1).replace(/\.gspec$/, '');
     },
