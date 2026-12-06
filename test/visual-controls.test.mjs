@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import { particleStates } from '../runtime/particles.mjs';
+import { planRuntime, serializeRuntime } from '../runtime/runtime.mjs';
+import { parseSpec } from '../runtime/spec.mjs';
+import { planTimeline } from '../runtime/timeline.mjs';
+import { ribbonPoints } from '../runtime/visuals.mjs';
+
+test('a sprite alpha mask confines the seeded burst and survives runtime export', () => {
+  const source = `gspec 1
+effect glyph {
+  timeline length=800ms seed=9
+  cue at=110ms target=mask sprite=sprites/glyph.sprite.json areaWidth=40px areaHeight=24px
+    count=5 emission=pulse burstSize=2 every=30ms visual=ring
+}`;
+  const effect = parseSpec(source);
+  const scene = { origin: { x: 100, y: 100 } };
+  const spriteMasks = { 'sprites/glyph.sprite.json': { width: 2, height: 2, alpha: [0, 255, 0, 0] } };
+  const plan = planTimeline(effect, scene, {}, { spriteMasks });
+  assert.deepEqual(plan.events.map(({ time }) => time), [110, 110, 140, 140, 170]);
+  assert.ok(plan.events.every(({ x, y }) => x >= 100 && x <= 120 && y >= 88 && y <= 100));
+  assert.deepEqual(planRuntime(JSON.parse(JSON.stringify(serializeRuntime(effect, { scene, spriteMasks })))).events,
+    plan.events.map(({ line, ...event }) => event));
+});
+
+test('density, life controls, and wind curl can be tuned separately and replay deterministically', () => {
+  const source = (mode) => `gspec 1
+effect area_test {
+  timeline length=800ms seed=9
+  cue at=20ms target=area spread=80px density=${mode} count=80 visual=particles
+    color=#001020 endColor=#A0B0C0 endOpacity=20% endScale=60% amount=2
+    swirl=18px swirlRate=3Hz emission=single lifetime=600ms
+}`;
+  const center = { x: 100, y: 100 };
+  const average = (mode) => planTimeline(parseSpec(source(mode)), { origin: center }).events
+    .reduce((sum, { x, y }) => sum + Math.hypot(x - center.x, y - center.y), 0) / 80;
+  assert.ok(average('center') < average('even'));
+  assert.ok(average('edge') > average('even'));
+  const [event] = planTimeline(parseSpec(source('even'))).events;
+  const particles = particleStates(event, 0.5);
+  assert.deepEqual(particleStates(event, 0.5), particles);
+  assert.notDeepEqual(particleStates({ ...event, swirl: 0 }, 0.5), particles);
+  assert.equal(particles[0].scale, 0.8);
+  assert.equal(particles[0].alpha, 0.6);
+  assert.equal(particles[0].color, 'rgb(80 96 112)');
+});
+
+test('a ribbon samples the moving attachment before and after a fast frame boundary', async () => {
+  const source = await readFile(new URL('../examples/guided_fire_arrow.gspec', import.meta.url), 'utf8');
+  const effect = parseSpec(source);
+  const plan = planTimeline(effect, { origin: { x: 20, y: 100 }, target: { x: 220, y: 100 } });
+  const trail = plan.events.find(({ visual }) => visual === 'ribbon');
+  const first = ribbonPoints(plan, trail, 474);
+  const next = ribbonPoints(plan, trail, 490);
+  assert.equal(first.length, 22);
+  assert.ok(next.at(-1).x > first.at(-1).x);
+  assert.ok(next.every((point, i) => !i || (point.x - next[i - 1].x > 0 && point.x - next[i - 1].x < 6)));
+  assert.deepEqual(ribbonPoints(plan, trail, plan.flight.end + 500), []);
+});

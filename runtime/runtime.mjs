@@ -5,9 +5,9 @@ import { reference } from './parameters.mjs';
 
 const withoutSourceLine = ({ line, component, ...item }) => item;
 
-export function serializeRuntime(effect, { variant, preset, inputs = {}, scene = {}, spriteClips, spriteFiles, audioFiles } = {}) {
+export function serializeRuntime(effect, { variant, preset, inputs = {}, scene = {}, spriteClips, spriteFiles, spriteMasks, audioFiles } = {}) {
   const equipment = preset === undefined ? undefined : namedPreset(effect, preset);
-  const parameterized = effect.flight || effect.derived?.length || Object.values(effect.inputs ?? {}).some(({ type, unit }) => type || unit) ||
+  const parameterized = effect.flight || effect.derived?.length || Object.keys(spriteMasks ?? {}).length || Object.values(effect.inputs ?? {}).some(({ type, unit }) => type || unit) ||
     [...(effect.markers ?? []), ...(effect.poses ?? []), ...(effect.motions ?? [])]
       .some((row) => Object.values(row).some((value) => typeof value === 'string' && reference.test(value)));
   return {
@@ -30,6 +30,7 @@ export function serializeRuntime(effect, { variant, preset, inputs = {}, scene =
     ...(effect.machine && { machine: effect.machine, states: effect.states.map(withoutSourceLine), transitions: effect.transitions.map(withoutSourceLine) }),
     ...(spriteClips && Object.keys(spriteClips).length > 0 && { spriteClips }),
     ...(spriteFiles && Object.keys(spriteFiles).length > 0 && { spriteFiles }),
+    ...(spriteMasks && Object.keys(spriteMasks).length > 0 && { spriteMasks }),
     ...(audioFiles && Object.keys(audioFiles).length > 0 && { audioFiles }),
   };
 }
@@ -68,5 +69,7 @@ export function planRuntime(payload, { scene, event, inputs = {}, variant, prese
     if (Number.isFinite(event?.[name] ?? scene?.[name]) && !Object.hasOwn(inputs, name)
       && !Object.hasOwn(equipment?.inputs ?? {}, name)) delete values[name];
   }
-  return planTimeline({ ...payload, inputs: payload.inputs ?? {} }, context, values, { variant: selected, spriteClips: payload.spriteClips });
+  return planTimeline({ ...payload, inputs: payload.inputs ?? {} }, context, values, {
+    variant: selected, spriteClips: payload.spriteClips, spriteMasks: payload.spriteMasks,
+  });
 }

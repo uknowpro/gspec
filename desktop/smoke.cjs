@@ -454,7 +454,13 @@ async function verifyMotion(window) {
       if (get('comparison-stage').hidden || get('comparison-label').textContent !== 'high_arc') {
         throw new Error('A named flight preset cannot be compared on the same preview.');
       }
-      return { motion: motionExport, flightImpactMs: flightTime.valueAsNumber };
+      const flightImpactMs = flightTime.valueAsNumber;
+      get('reset').click();
+      select('example-picker', 'reward_reveal');
+      await waitFor(() => get('filename').textContent === 'reward_reveal.gspec' && !get('export-assets').disabled &&
+        [...get('layer-tracks').querySelectorAll('.lane-region')].some(({ title }) => title.includes('glyph_cast')),
+        'loading the sprite alpha mask and grouped bursts');
+      return { motion: motionExport, flightImpactMs };
     })().catch((error) => ({ error: error.stack || error.message }))
   `, true);
   if (result.error) throw new Error(result.error);

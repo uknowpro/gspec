@@ -9,6 +9,7 @@ import { planCamera } from './camera.mjs';
 import { sampleOutline, triangulateOutline } from './area.mjs';
 import { particleStates } from './particles.mjs';
 import { planFlight } from './flight.mjs';
+import { sampleMask } from './mask.mjs';
 import { seededRandom } from './random.mjs';
 
 export { seededRandom } from './random.mjs';
@@ -19,10 +20,18 @@ function distance(a, b) {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
-function pointsFor(cue, count, scene, random, facing) {
+function pointsFor(cue, count, scene, random, facing, spriteMasks) {
   const { origin, target, impact, terrain, entities, width, height } = scene;
   const center = scene.anchors?.[cue.anchor] ?? (cue.anchor === 'impact' ? impact ?? origin : origin);
+  const radiusFor = () => {
+    const area = random();
+    const radius = cue.density === 'center' ? area ** 1.45 : cue.density === 'edge' ? area ** 0.18 : Math.sqrt(area);
+    return radius * cue.spread;
+  };
   switch (cue.target) {
+    case 'mask':
+      return sampleMask(spriteMasks?.[cue.sprite], count, center, cue.areaWidth ?? cue.spread * 2,
+        cue.areaHeight ?? cue.spread * 2, cue.direction + facing, random);
     case 'flight-branches':
       return (scene.flight?.branches ?? []).slice(0, count);
     case 'flight-contacts':
@@ -54,13 +63,13 @@ function pointsFor(cue, count, scene, random, facing) {
     case 'area':
       return Array.from({ length: count }, () => {
         const angle = random() * Math.PI * 2;
-        const radius = Math.sqrt(random()) * cue.spread;
+        const radius = radiusFor();
         return { x: origin.x + Math.cos(angle) * radius, y: origin.y + Math.sin(angle) * radius };
       });
     case 'sector': {
       return Array.from({ length: count }, () => {
         const angle = (cue.direction + facing + (random() - 0.5) * cue.cone) * Math.PI / 180;
-        const radius = Math.sqrt(random()) * cue.spread;
+        const radius = radiusFor();
         return { x: center.x + Math.cos(angle) * radius, y: center.y + Math.sin(angle) * radius };
       });
     }
@@ -95,7 +104,7 @@ function pointsFor(cue, count, scene, random, facing) {
   }
 }
 
-export function planTimeline(effect, scene = {}, values = {}, { variant, spriteClips } = {}) {
+export function planTimeline(effect, scene = {}, values = {}, { variant, spriteClips, spriteMasks } = {}) {
   const context = { width: 360, height: 200, origin: { x: 180, y: 122 }, terrain: [], entities: [], ...scene };
   const random = seededRandom(eventSeed(effect.timeline.seed, context.sourceId));
   const listener = context.listener ?? context.camera ?? context.origin;
@@ -203,9 +212,10 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
       if (at < span.start || at >= span.end) continue;
       const scene = joint ? { ...context, anchors: { ...context.anchors,
         [joint.name]: motionPoint(attachedMotion, at, joint) } } : context;
-      const targets = pointsFor(cue, count, scene, random, facing);
+      const targets = pointsFor(cue, count, scene, random, facing, spriteMasks);
       for (const [index, target] of targets.entries()) {
-        const time = target.at ?? at + (target.hop ?? index) * cue.every;
+        const emission = cue.emission === 'single' ? 0 : cue.emission === 'pulse' ? Math.floor(index / (cue.burstSize ?? 4)) : index;
+        const time = target.at ?? at + (target.hop ?? emission) * cue.every;
         if (time < at) continue;
         if (time >= span.end) break;
         if (attachedMotion?.flightSpan && activeMotionTime(attachedMotion, time) === undefined) continue;

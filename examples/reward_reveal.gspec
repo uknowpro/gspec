@@ -10,6 +10,10 @@ effect reward_reveal {
     opacity=88% lifetime=655ms blend=screen
   cue name=stars at=0ms sync=@reveal target=screen visual=particles shape=dot amount=$star_count size=32px
     color=$rarity speedMin=25px/s speedMax=150px/s gravity=85px/s2 lifeSpread=29% lifetime=995ms
+  cue name=glyph_cast at=0ms sync=@reveal offset=60ms target=mask sprite=sprite-samples/frost-seal.sprite.json
+    areaWidth=119px areaHeight=53px count=38 emission=pulse burstSize=12 every=100ms
+    visual=particles shape=dot amount=3 speedMin=8px/s speedMax=28px/s color=$rarity endColor=#F5F7FF endScale=30%
+    endOpacity=0% size=10px opacity=72% gravity=-22px/s2 lifetime=680ms
   cue name=shine at=970ms target=screen visual=flash flashShape=directional direction=-38deg color=$rarity size=43px
     opacity=66% lifetime=365ms blend=screen
   preset name=pickup inputs=scale:27,star_count:12,rarity:#B7EF9C

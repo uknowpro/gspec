@@ -118,6 +118,7 @@ let preparingSprites = false;
 let spriteLoad = 0;
 let loadedSprite;
 const spriteAssets = new Map();
+const maskCache = new WeakMap();
 const retiredSprites = [];
 let sampleNotice = '';
 let comparisonNotice = '';
@@ -538,6 +539,41 @@ function spriteClipMap(assets) {
   return Object.fromEntries([...assets].map(([path, { clip }]) => [path, clip]));
 }
 
+function maskPaths(effect) {
+  const cues = effect?.cues ?? [];
+  const paths = new Set(cues.filter(({ target }) => target === 'mask').map(({ sprite }) => sprite));
+  const named = new Map(cues.map((cue) => [cue.name, cue]));
+  for (const { cue, overrides } of effect?.variants ?? []) {
+    const original = named.get(cue);
+    if ((overrides.target ?? original?.target) === 'mask') paths.add(overrides.sprite ?? original?.sprite);
+  }
+  return paths;
+}
+
+function spriteMaskMap(effect, assets) {
+  const masks = {};
+  for (const path of maskPaths(effect)) {
+    const asset = assets.get(path);
+    if (!asset) continue;
+    const { clip, images } = asset;
+    if (!maskCache.has(clip)) {
+      const frame = clip.frames[0];
+      const canvas = document.createElement('canvas');
+      const scale = Math.min(1, 48 / Math.max(frame.width, frame.height));
+      canvas.width = Math.max(1, Math.round(frame.width * scale));
+      canvas.height = Math.max(1, Math.round(frame.height * scale));
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      if (frame.flipX) context.setTransform(-1, 0, 0, 1, canvas.width, 0);
+      context.drawImage(images[frame.page], frame.x, frame.y, frame.width, frame.height, 0, 0, canvas.width, canvas.height);
+      const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+      maskCache.set(clip, { width: canvas.width, height: canvas.height,
+        alpha: Array.from({ length: canvas.width * canvas.height }, (_, i) => data[i * 4 + 3]) });
+    }
+    masks[path] = maskCache.get(clip);
+  }
+  return masks;
+}
+
 function updateComparison() {
   const motionComparison = comparingMotion && timeline?.motions?.length;
   const alternate = activeVariant === 'base' ? alternateVariant ?? effect.variants?.[0]?.name : 'base';
@@ -549,7 +585,9 @@ function updateComparison() {
     : preset && effect.flight && !gameEvent?.flightContacts ? { ...previewScene, flightContacts: sampleScene(effect, origin, preset.inputs).flightContacts }
       : previewScene;
   comparisonTimeline = timeline && (motionComparison || comparing && variant != null)
-    ? planTimeline(effect, alternateScene, preset ? preset.inputs : inputValues, { variant, spriteClips: spriteClipMap(spriteAssets) }) : undefined;
+    ? planTimeline(effect, alternateScene, preset ? preset.inputs : inputValues, {
+      variant, spriteClips: spriteClipMap(spriteAssets), spriteMasks: spriteMaskMap(effect, spriteAssets),
+    }) : undefined;
   get('flash-effect-field').hidden = ![timeline, comparisonTimeline].some((plan) => plan?.events.some(({ visual }) => visual === 'flash'));
   get('comparison-stage').hidden = !comparisonTimeline;
   get('primary-variant-label').hidden = !comparisonTimeline;
@@ -639,7 +677,9 @@ function prepareScene(draft = effect, nextOrigin = origin, fetchSprites = true) 
   get('preview-material').value = previewMaterial;
   const nextPreview = sceneFromGameEvent(gameEvent, { ...sampleScene(draft, nextOrigin, inputValues), event: previewEvent, material: previewMaterial });
   if (previewPlacement) nextPreview.impact = previewPlacement;
-  const nextTimeline = draft.timeline ? planTimeline(draft, nextPreview, inputValues, { variant: activeVariant, spriteClips: spriteClipMap(spriteAssets) }) : undefined;
+  const nextTimeline = draft.timeline ? planTimeline(draft, nextPreview, inputValues, {
+    variant: activeVariant, spriteClips: spriteClipMap(spriteAssets), spriteMasks: spriteMaskMap(draft, spriteAssets),
+  }) : undefined;
   const mix = nextTimeline ? mixTimelineChannels(nextTimeline, sampleRate, audioAssets) : {
     left: nextStorm ? synthesizeStorm(draft, nextStorm.strikes, sampleRate) : synthesizeEffect(draft, sampleRate),
   };
@@ -670,7 +710,7 @@ function refreshPreview(fetchSprites = true) {
 
 async function loadSprites(generation) {
   const paths = [...new Set([...(timeline?.events ?? []).map(({ sprite }) => sprite),
-    ...(comparisonTimeline?.events ?? []).map(({ sprite }) => sprite), ...(timeline?.motions ?? []).map(({ sprite }) => sprite)].filter(Boolean))];
+    ...(comparisonTimeline?.events ?? []).map(({ sprite }) => sprite), ...(timeline?.motions ?? []).map(({ sprite }) => sprite), ...maskPaths(effect)].filter(Boolean))];
   const missing = paths.filter((path) => !spriteAssets.has(path));
   preparingSprites = Boolean(missing.length);
   get('sprite-errors').value = '';
@@ -757,7 +797,8 @@ function updateControls() {
   get('next-frame').disabled = !valid;
   get('effect-color').disabled = !valid || activeVariant !== 'base' || !explicitColor();
   const missingSprite = timeline?.events.some(({ visual, sprite }) => visual === 'sprite' && !spriteAssets.has(sprite))
-    || timeline?.motions?.some(({ sprite }) => sprite && !spriteAssets.has(sprite));
+    || timeline?.motions?.some(({ sprite }) => sprite && !spriteAssets.has(sprite))
+    || [...maskPaths(effect)].some((path) => path && !spriteAssets.has(path));
   get('export-assets').disabled = !valid || preparingAudio || preparingSprites || Boolean(missingSprite);
   get('template-bundle').disabled = !valid || !timeline;
   get('sprite-use').disabled = !valid || !timeline || !loadedSprite;
@@ -1501,7 +1542,9 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
     exportJob = controller;
     button.disabled = true;
     const media = current.timeline ? await runtimeMedia(current.effect, current.sprites, controller.signal) : { files: [] };
-    const runtime = current.timeline ? serializeRuntime(current.effect, { ...current, ...media }) : undefined;
+    const runtime = current.timeline ? serializeRuntime(current.effect, {
+      ...current, ...media, spriteMasks: spriteMaskMap(current.effect, current.sprites),
+    }) : undefined;
     if (runtime && (runtime.spriteClips || current.timeline.markers?.length)) layout.markers = runtimeMarkers(current.timeline, runtime.spriteClips);
     if (current.timeline && (includeStems || includeGroupStems)) {
       const { stems, groupStems } = mixTimelineChannels(current.timeline, sampleRate, current.audioAssets, { includeStems, includeGroupStems });

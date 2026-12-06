@@ -39,10 +39,15 @@ effect snowfall_environment {
   key cue=visibility_drop property=opacity at=3020ms value=27% ease=smooth
   key cue=visibility_drop property=opacity at=4500ms value=9% ease=smooth
   key cue=visibility_drop property=opacity at=5200ms value=0% ease=smooth
+  cue name=ground_powder at=820ms target=world-field count=92 every=41ms visual=particles shape=dot
+    layer=2 amount=5 color=#BDDFEF endColor=#E5F5FF endOpacity=0% endScale=45% direction=8deg cone=28deg
+    speedMin=51px/s speedMax=107px/s swirl=15px swirlRate=2.3Hz gravity=-21px/s2
+    thickness=0.63px bloom=0px size=7px opacity=57% lifetime=820ms
 
   variant name=snowfall cue=low_cloud lifetime=1ms
   variant name=snowfall cue=gust_flakes lifetime=1ms
   variant name=snowfall cue=visibility_drop lifetime=1ms
+  variant name=snowfall cue=ground_powder opacity=0%
   variant name=gusts cue=visibility_drop lifetime=1ms
   preset name=gentle_snow variant=snowfall
   preset name=drifting_gusts variant=gusts

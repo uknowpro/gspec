@@ -6,6 +6,7 @@ effect flame_breath_spell {
   input name=jets default=50 min=17 max=145
   input name=body_count default=1 min=0 max=1
   input name=sweep_count default=0 min=0 max=1
+  input name=procedural_count default=0 min=0 max=1
   input name=cinder_patches default=0 min=0 max=22
   marker name=ignite at=540ms
   cue name=charge at=100ms target=origin visual=glow size=26px color=#EA4D23 opacity=78% lifetime=650ms
@@ -17,6 +18,9 @@ effect flame_breath_spell {
     sprite=sprite-samples/ember-plume.sprite.json size=$jet_size direction=-33deg lifetime=$jet_time opacity=92%
   key cue=sweep property=direction at=450ms value=12deg ease=smooth
   key cue=sweep property=direction at=1270ms value=34deg ease=out
+  cue name=procedural at=0ms sync=@ignite target=origin count=$procedural_count visual=flame
+    flameLength=$jet_size flameWidth=22px coreWidth=38% color=#E95526 coreColor=#FFDC9A flameBend=-12px
+    lifetime=$jet_time opacity=92% blend=screen
   cue name=plume_sparks at=0ms sync=@ignite target=origin count=$jets every=17ms visual=particles
     shape=streak color=#FFAE45 size=60px direction=0deg cone=22deg speedMin=121px/s speedMax=420px/s
     thickness=0.81px gravity=-58px/s2 amount=7 opacity=73% lifetime=630ms lifeSpread=26% blend=screen
@@ -27,4 +31,5 @@ effect flame_breath_spell {
   variant name=sweeping cue=plume_sparks cone=94deg size=46px amount=5
   preset name=sweeping_breath variant=sweeping inputs=body_count:0,sweep_count:1,jet_time:1390,jets:71
   preset name=afterfire inputs=jet_time:1490,jets:78,cinder_patches:19
+  preset name=procedural_flame inputs=body_count:0,procedural_count:1,jet_time:1250
 }

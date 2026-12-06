@@ -1,4 +1,5 @@
 import { seededRandom } from './random.mjs';
+import { mixColor } from './color.mjs';
 
 const radians = Math.PI / 180;
 const sparkLifetime = 0.095;
@@ -39,7 +40,8 @@ function emitImpactSparks(sparks, age, x, floor, force, vx, size, maximum, seed)
 
 export function particleStates(event, t) {
   const { size, seed, amount = 17, cone = 360, direction = 0, lifetime = 280, gravity, speedMin, speedMax, lifeSpread = 0, spin = 0,
-    floor, bounce = 0, friction = 0, impactSparks = 0 } = event;
+    floor, bounce = 0, friction = 0, impactSparks = 0, endScale, endColor, endOpacity,
+    swirl = 0, swirlRate = 2.4 } = event;
   const random = seededRandom(seed);
   const particles = [];
   const sparks = [];
@@ -59,7 +61,20 @@ export function particleStates(event, t) {
     const point = floor != null && gravity > 0
       ? bounceParticle(Math.cos(angle) * initial, Math.sin(angle) * initial, gravity, floor, bounce / 100, friction / 100, seconds, onContact)
       : { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius + (gravity == null ? t * t * size * 1.3 : gravity * seconds * seconds / 2) };
-    particles.push({ ...point, length, angle: angle + spin * radians * seconds, index });
+    if (swirl) {
+      const phase = variation * Math.PI * 2;
+      const motion = seconds * swirlRate * Math.PI * 2;
+      point.x += swirl * (Math.sin(phase + motion) - Math.sin(phase)) * t;
+      point.y += swirl * 0.56 * (Math.cos(phase + motion) - Math.cos(phase)) * t;
+      if (floor != null) point.y = Math.min(point.y, floor);
+    }
+    const progress = t / lifespan;
+    const scale = endScale === undefined ? 1 : 1 + (endScale / 100 - 1) * progress;
+    particles.push({ ...point, length: length * scale, angle: angle + spin * radians * seconds, index,
+      ...(endScale !== undefined && { scale }),
+      ...(endColor && { color: mixColor(event.color, endColor, progress) }),
+      ...(endOpacity !== undefined && { alpha: 1 + (endOpacity / 100 - 1) * progress }),
+    });
   }
   return sparks.length ? particles.concat(sparks) : particles;
 }

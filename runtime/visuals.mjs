@@ -4,6 +4,7 @@ import { motionContactsAt, motionPoint, motionZonesAt, poseAt } from './motion.m
 import { clockElapsed } from './clocks.mjs';
 import { activeMotionTime } from './motion-state.mjs';
 import { particleStates } from './particles.mjs';
+import { mixColor } from './color.mjs';
 
 export { particleStates } from './particles.mjs';
 
@@ -69,14 +70,16 @@ function particles(context, event, t, _plan, points) {
   context.shadowBlur = bloom ?? Math.min(9, size / 4);
   context.shadowColor = color;
   const opacity = context.globalAlpha;
-  for (const { x, y, length, angle, index, alpha = 1 } of points ?? particleStates(event, t)) {
+  for (const { x, y, length, angle, index, alpha = 1, scale = 1, color: particleColor } of points ?? particleStates(event, t)) {
     context.globalAlpha = opacity * alpha;
-    const lineWidth = thickness ?? (index % 6 ? 0.8 : 1.5);
+    const lineWidth = (thickness ?? (index % 6 ? 0.8 : 1.5)) * scale;
+    if (lineWidth <= 0) continue;
+    const tint = particleColor ?? (index % 4 ? color : white);
     if (shape === 'dot' || shape === 'square') {
       context.save();
       context.translate(x, y);
       context.rotate(angle);
-      context.fillStyle = index % 4 ? color : white;
+      context.fillStyle = tint;
       if (shape === 'square') context.fillRect(-lineWidth, -lineWidth, lineWidth * 2, lineWidth * 2);
       else {
         context.beginPath();
@@ -86,7 +89,7 @@ function particles(context, event, t, _plan, points) {
       context.restore();
       continue;
     }
-    stroke(context, index % 4 ? color : white, lineWidth,
+    stroke(context, tint, lineWidth,
       [[x, y], [x - Math.cos(angle) * length, y - Math.sin(angle) * length]]);
   }
 }
@@ -177,7 +180,82 @@ function veil(context, { color, x, y }, _time, plan) {
   context.fillRect(-x, -y, plan.width, plan.height);
 }
 
-const painters = { ring, flash, glow, particles, trail, tracer, arc, bolt, rain, veil,
+function flame(context, event, t) {
+  const { size, color, direction, flameLength = size * 3.8, flameWidth = size * 0.65,
+    coreWidth = 38, coreColor = '#FFF0AA', flameBend = 0, seed } = event;
+  context.rotate((direction ?? 0) * radians);
+  const phase = t * 42 + (seed % 31);
+  const advance = Math.min(1, 0.14 + t * 9);
+  function tongue(length, width, tint, outer) {
+    const edges = [[], []];
+    for (let i = 0; i <= 28; i++) {
+      const u = i / 28;
+      const wave = Math.sin(u * 30 - phase) * 0.7 + Math.sin(u * 55 - phase * 1.7) * 0.3;
+      const envelope = Math.sin(Math.PI * u) ** 0.7;
+      const axis = (flameBend + wave * width * 0.52) * u * u;
+      const radius = width * envelope * (0.75 + wave * 0.25) + Math.min(width, 3) * (1 - u) ** 6;
+      const x = u * length * advance;
+      edges[0].push([x, axis - radius]);
+      edges[1].push([x, axis + radius * (outer ? 1.16 : 0.95)]);
+    }
+    const gradient = context.createLinearGradient(0, 0, length * advance, 0);
+    gradient.addColorStop(0, tint);
+    gradient.addColorStop(0.56, tint);
+    gradient.addColorStop(1, tint + '00');
+    context.fillStyle = gradient;
+    quad(context, edges[0].concat(edges[1].reverse()));
+  }
+  tongue(flameLength, flameWidth, color, true);
+  tongue(flameLength * 0.77, flameWidth * coreWidth / 100, coreColor, false);
+}
+
+function quad(context, points) {
+  context.beginPath();
+  points.forEach(([x, y], index) => index ? context.lineTo(x, y) : context.moveTo(x, y));
+  context.closePath();
+  context.fill();
+}
+
+export function ribbonPoints(plan, event, time, anchors) {
+  const joint = plan.joints?.get(event.anchor);
+  const motion = joint && plan.motionByName.get(joint.motion);
+  if (!motion) return [];
+  const start = Math.max(event.time, time - (event.ribbonTime ?? 230), motion.flightSpan?.start ?? 0);
+  const end = Math.min(time, motion.flightSpan?.end ?? time);
+  if (end <= start) return [];
+  const count = event.ribbonSamples ?? 22;
+  return Array.from({ length: count }, (_, index) => motionPoint(motion, start + (end - start) * index / (count - 1), joint, anchors));
+}
+
+function ribbon(context, event, plan, time, age, anchors) {
+  const points = ribbonPoints(plan, event, time, anchors);
+  const tail = event.tailWidth ?? 0;
+  const head = event.trailWidth ?? event.thickness ?? event.size;
+  const opacity = valueAt(event, 'opacity', age, event.opacity);
+  const rails = [];
+  for (let i = 0; i < points.length; i++) {
+    const point = points[i];
+    const a = points[Math.max(0, i - 1)];
+    const b = points[Math.min(points.length - 1, i + 1)];
+    const d = Math.hypot(b.x - a.x, b.y - a.y);
+    if (d < 0.0001) continue;
+    const t = i / (points.length - 1);
+    const radius = (tail + (head - tail) * t) / 2;
+    const nx = -(b.y - a.y) * radius / d;
+    const ny = (b.x - a.x) * radius / d;
+    rails.push({ left: [point.x + nx, point.y + ny], right: [point.x - nx, point.y - ny], t });
+  }
+  for (let i = 1; i < rails.length; i++) {
+    const from = rails[i - 1];
+    const to = rails[i];
+    const t = (from.t + to.t) / 2;
+    context.fillStyle = mixColor(event.tailColor ?? event.color, event.color, t);
+    context.globalAlpha = opacity * (0.07 + 0.93 * t);
+    quad(context, [from.left, to.left, to.right, from.right]);
+  }
+}
+
+const painters = { ring, flash, glow, particles, trail, tracer, arc, bolt, rain, veil, flame,
   light: (context, { size, color, bloom }) => light(context, color, size, Math.min(1, (bloom ?? 90) / 100)) };
 
 function visibleCel(asset, event, age, poseFrame) {
@@ -319,6 +397,14 @@ export function drawCueEffects(canvas, plan, milliseconds, {
       context.restore();
       continue;
     }
+    if (event.visual === 'ribbon') {
+      context.save();
+      clipForeground(context, plan, layer, view, viewport);
+      context.globalCompositeOperation = blendModes[event.blend] ?? 'source-over';
+      ribbon(context, event, plan, impact.time, age, anchors);
+      context.restore();
+      continue;
+    }
     const paint = painters[event.visual];
     if (!paint && !frame) continue;
     if (event.visual === 'flash' && !flashStrength) continue;
@@ -340,7 +426,8 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     const adjusted = event.curves || event.facingOffset ? { ...event, size: valueAt(event, 'size', age),
       direction: valueAt(event, 'direction', age, event.direction ?? 0) + (event.facingOffset ?? 0),
       bloom: valueAt(event, 'bloom', age) } : event;
-    context.globalAlpha = event.curves?.opacity ? valueAt(event, 'opacity', age) : sprite ? event.opacity : event.opacity * (1 - t) ** 0.8;
+    context.globalAlpha = event.curves?.opacity ? valueAt(event, 'opacity', age)
+      : sprite || (event.visual === 'particles' && event.endOpacity !== undefined) ? event.opacity : event.opacity * (1 - t) ** 0.8;
     if (event.visual === 'flash') context.globalAlpha *= flashStrength;
     if (sprite) drawSprite(context, sprite, adjusted, frame);
     else paint(context, adjusted, t, plan, particlePoints);

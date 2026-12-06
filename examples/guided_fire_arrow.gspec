@@ -18,8 +18,8 @@ effect guided_fire_arrow {
   joint name=left_tail motion=left x=-17px y=0px
   joint name=right_tail motion=right x=-17px y=0px
   cue name=draw at=0ms sync=@cast offset=-235ms target=origin visual=glow size=17px color=$heat opacity=79% lifetime=390ms
-  cue name=wake at=0ms sync=@cast flightOnly=true target=attached anchor=tail follow=false
-    visual=glow color=$heat size=11px opacity=78% lifetime=260ms count=92 every=17ms blend=screen
+  cue name=wake at=0ms sync=@cast target=attached anchor=tail visual=ribbon
+    color=$heat tailColor=#A84628 trailWidth=6px tailWidth=0px ribbonTime=150ms opacity=86% lifetime=1800ms blend=screen
   cue name=left_trace at=0ms sync=@cast flightOnly=true target=attached anchor=left_tail follow=false
     visual=glow color=$heat size=8px opacity=81% lifetime=222ms count=71 every=22ms blend=screen
   cue name=right_trace at=0ms sync=@cast flightOnly=true target=attached anchor=right_tail follow=false

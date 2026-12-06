@@ -98,15 +98,31 @@ const ranges = {
   splitDistance: [0, 4096, 'px'],
   splitTime: [0, 120000, 'ms'],
   branchAngle: [1, 120, 'deg'],
+  burstSize: [1, 64, ''],
+  trailWidth: [0.25, 128, 'px'],
+  tailWidth: [0, 128, 'px'],
+  ribbonTime: [10, 2500, 'ms'],
+  ribbonSamples: [2, 64, ''],
+  endScale: [0, 400, '%'],
+  endOpacity: [0, 100, '%'],
+  swirl: [0, 150, 'px'],
+  swirlRate: [0.1, 30, 'Hz'],
+  flameLength: [8, 768, 'px'],
+  flameWidth: [1, 180, 'px'],
+  coreWidth: [1, 100, '%'],
+  flameBend: [-180, 180, 'px'],
 };
 
 export const keyProperties = ['size', 'opacity', 'bloom', 'direction', 'gain', 'pitch'];
 
 const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness', 'trailLength', 'bloom',
+  'trailWidth', 'tailWidth', 'tailColor', 'ribbonTime', 'ribbonSamples', 'endColor', 'endScale', 'endOpacity', 'swirl', 'swirlRate',
+  'flameLength', 'flameWidth', 'coreWidth', 'coreColor', 'flameBend',
   'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape', 'flashShape', 'sprite', 'motion', 'echoCount', 'echoGap', 'floor', 'bounce', 'friction', 'impactSparks', 'layer', 'parallax'];
 const audioFields = ['audio', 'audioGroup', 'gain', 'gainJitter', 'pitch', 'pitchJitter', 'sample', 'sampleSet', 'sampleStart', 'sampleEnd', 'delay', 'attack', 'release',
   'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'mute', 'duck', 'duckGroups', 'cooldown', 'audioDistance', 'farGain', 'farCutoff', 'farSample'];
 const sharedFields = ['at', 'offset', 'every', 'count', 'target', 'anchor', 'spread', 'areaWidth', 'areaHeight', 'outline', 'lifetime', 'when', 'material', 'contact', 'minImpact', 'minStress', 'flightOnly', 'flightContact',
+  'density', 'emission', 'burstSize',
   'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority', 'throughWalls', 'throughLevels', 'tileMaterial', 'speaker', 'onState', 'stopWithState', 'follow'];
 const cueSettings = [...sharedFields, ...visualFields, ...audioFields];
 export const materials = ['stone', 'metal', 'wood', 'dirt', 'water', 'glass'];
@@ -141,17 +157,18 @@ const parameters = {
   segment: ['cue', 'at', 'length', 'active'],
 };
 
-const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'priority', 'frame', 'layer', 'echoCount', 'impactSparks']);
+const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'priority', 'frame', 'layer', 'echoCount', 'impactSparks', 'burstSize', 'ribbonSamples']);
 const repeatable = new Set(['input', 'derive', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'segment']);
 const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'marker', 'flight']);
-const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playback', 'facing', 'flightPath', 'splitBy']);
+const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playback', 'facing', 'flightPath', 'splitBy', 'emission', 'density']);
+const colorFields = new Set(['color', 'endColor', 'tailColor', 'coreColor']);
 const booleanSettings = new Set(['loop', 'sampleLoop', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow', 'flightOnly', 'orient']);
 const enumValues = {
   loop: ['true', 'false'],
   sampleLoop: ['true', 'false'],
   mute: ['true', 'false'],
   filter: ['none', 'lowpass', 'highpass'],
-  target: ['origin', 'line', 'area', 'sector', 'box', 'polygon', 'nearest', 'attached', 'screen', 'terrain', 'impact', 'propagate', 'board-line', 'world-field', 'flight-branches', 'flight-contacts'],
+  target: ['origin', 'line', 'area', 'sector', 'box', 'polygon', 'nearest', 'attached', 'screen', 'terrain', 'impact', 'propagate', 'board-line', 'world-field', 'flight-branches', 'flight-contacts', 'mask'],
   material: ['any', ...materials],
   tileMaterial: ['any', ...materials],
   throughWalls: ['true', 'false'],
@@ -173,7 +190,9 @@ const enumValues = {
   facing: ['absolute', 'relative', 'surface'],
   contact: ['any', ...contactKinds],
   overlap: ['stack', 'restart', 'ignore'],
-  visual: ['none', 'ring', 'flash', 'glow', 'light', 'particles', 'trail', 'tracer', 'arc', 'bolt', 'rain', 'sprite', 'veil', 'afterimage'],
+  visual: ['none', 'ring', 'flash', 'glow', 'light', 'particles', 'trail', 'tracer', 'arc', 'bolt', 'rain', 'sprite', 'veil', 'afterimage', 'ribbon', 'flame'],
+  density: ['even', 'center', 'edge'],
+  emission: ['steady', 'single', 'pulse'],
   audio: ['none', 'impact', 'thunder', 'bell', 'rain', 'whoosh', 'sample'],
   audioGroup: ['fx', 'ambience', 'voice', 'ui'],
   blend: ['auto', 'normal', 'add', 'screen', 'multiply'],
@@ -242,7 +261,7 @@ export function resolveFields(item, lookup) {
         result[key] = integerSettings.has(key) ? Math.floor(bounded) : bounded;
       } else if (booleanSettings.has(key) && typeof selected === 'boolean') {
         result[key] = selected;
-      } else if (key === 'color' && typeof selected === 'string' && colorValue.test(selected)) {
+      } else if (colorFields.has(key) && typeof selected === 'string' && colorValue.test(selected)) {
         result[key] = selected;
       } else if (parameterChoices.has(key) && parameter.choices?.every((choice) => enumValues[key].includes(choice))) {
         result[key] = selected;
@@ -367,7 +386,7 @@ function parseValue(key, value, line, column, allowReference = false) {
   if (['value', 'default', 'min', 'max', 'choices', 'label', 'description', 'group'].includes(key)) {
     return value.startsWith('"') && value.endsWith('"') ? value.slice(1, -1) : value;
   }
-  if (allowReference && reference.test(value) && (Object.hasOwn(ranges, key) || key === 'color' ||
+  if (allowReference && reference.test(value) && (Object.hasOwn(ranges, key) || colorFields.has(key) ||
       booleanSettings.has(key) || parameterChoices.has(key))) return value;
   if (key === 'outline') {
     try { triangulateOutline(value); }
@@ -384,7 +403,7 @@ function parseValue(key, value, line, column, allowReference = false) {
     return booleanSettings.has(key) ? value === 'true' : value;
   }
 
-  if (key === 'color') {
+  if (colorFields.has(key)) {
     if (colorValue.test(value)) return value;
     throw invalid('color는 #RRGGBB 형식이어야 합니다.');
   }
@@ -574,6 +593,10 @@ export function parseSpec(source) {
       if (cue.farSample && cue.audio !== 'sample') throw new SpecError(cue.line, 'farSample에는 audio=sample이 필요합니다.');
       if (cue.farCutoff != null && cue.filter === 'none') throw new SpecError(cue.line, 'farCutoff에는 lowpass 또는 highpass 필터가 필요합니다.');
       if (cue.visual === 'sprite' && !cue.sprite) throw new SpecError(cue.line, 'visual=sprite에는 sprite 경로가 필요합니다.');
+      if (cue.target === 'mask' && !cue.sprite) throw new SpecError(cue.line, 'target=mask에는 sprite 경로가 필요합니다.');
+      if (cue.visual === 'ribbon' && (cue.target !== 'attached' || !joints.has(cue.anchor))) {
+        throw new SpecError(cue.line, 'visual=ribbon은 모션의 joint에 부착해야 합니다.');
+      }
       if (cue.visual === 'afterimage' && !motions.has(cue.motion)) throw new SpecError(cue.line, 'visual=afterimage에는 등록된 motion이 필요합니다.');
       if (cue.visual === 'particles' && resolved.floor != null && !(resolved.gravity > 0)) throw new SpecError(cue.line, '입자 바닥에는 양수인 gravity가 필요합니다.');
       if (cue.impactSparks != null && (cue.visual !== 'particles' || resolved.floor == null)) {
