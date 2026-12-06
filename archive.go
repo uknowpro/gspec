@@ -88,6 +88,15 @@ func checkArchive(archive *zip.Reader, requireAssets bool) (archiveReport, error
 	if !requireAssets {
 		return report, nil
 	}
+	if entries["gspec.gamemaker.json"] != nil {
+		var index gameMakerIndex
+		if err := readJSON("gspec.gamemaker.json", &index); err != nil {
+			return report, err
+		}
+		var err error
+		report.Frames, err = validateGameMakerIndex(index, entries)
+		return report, err
+	}
 	if err := verifyProductReferences(entries, readJSON); err != nil {
 		return report, err
 	}

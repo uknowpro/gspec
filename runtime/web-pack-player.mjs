@@ -1,0 +1,102 @@
+function checkFrames(value) {
+  if (![1, 2].includes(value?.version) || !Array.isArray(value.frames) || !value.frames.length ||
+      !Number.isFinite(value.pivot?.x) || !Number.isFinite(value.pivot?.y)) {
+    throw new TypeError('Expected a GSpec frame manifest.');
+  }
+  let limit = 0;
+  for (const frame of value.frames) {
+    if (![frame.timeMs, frame.durationMs, frame.width, frame.height, frame.x, frame.y].every(Number.isFinite) ||
+      frame.timeMs < limit - .01 || frame.durationMs <= 0 || frame.width < 1 || frame.height < 1 || frame.x < 0 || frame.y < 0 ||
+      !relativeFile(frame.file)) throw new RangeError('Invalid GSpec frame data.');
+    limit = frame.timeMs + frame.durationMs;
+  }
+  return limit;
+}
+const relativeFile = (name) => typeof name === 'string' && /^[\w.-]+$/i.test(name) && name !== '.' && name !== '..';
+
+export async function loadGSpecAnimation(url, { fetcher = fetch, decode = createImageBitmap } = {}) {
+  const response = await fetcher(url);
+  if (!response.ok) throw new Error('Could not load GSpec manifest: ' + url);
+  const source = response.url || new URL(url, globalThis.location?.href).href;
+  const manifest = await response.json();
+  const duration = checkFrames(manifest);
+  const images = new Map();
+  try {
+    for (const name of new Set(manifest.frames.map(({ file }) => file))) {
+      const image = await fetcher(new URL(name, source));
+      if (!image.ok) throw new Error('Could not load GSpec image: ' + name);
+      images.set(name, await decode(await image.blob()));
+    }
+    for (const frame of manifest.frames) {
+      const image = images.get(frame.file);
+      if (frame.x + frame.width > image.width || frame.y + frame.height > image.height) throw new RangeError('Frame exceeds its page.');
+    }
+    const audio = manifest.audio;
+    if (audio && !relativeFile(audio)) throw new RangeError('Invalid GSpec audio path.');
+    return { manifest, images, duration, audioURL: audio ? new URL(audio, source).href : undefined,
+      close() { for (const image of images.values()) image.close?.(); images.clear(); } };
+  } catch (error) {
+    for (const image of images.values()) image.close?.();
+    throw error;
+  }
+}
+
+export function frameAt(animation, time) {
+  const { duration, manifest } = animation;
+  if (!Number.isFinite(time)) throw new RangeError('Use a finite frame time.');
+  const loop = manifest.loop || manifest.playback === 'loop';
+  const position = loop && time >= 0 ? time % duration : Math.max(0, Math.min(duration, time));
+  return manifest.frames.findLast((frame) => frame.timeMs <= position + .0001) ?? manifest.frames[0];
+}
+
+export function drawGSpecFrame(context, animation, time, x = 0, y = 0) {
+  const frame = frameAt(animation, time);
+  const { pivot } = animation.manifest;
+  context.drawImage(animation.images.get(frame.file), frame.x, frame.y, frame.width, frame.height,
+    x + (frame.offsetX ?? 0) - pivot.x, y + (frame.offsetY ?? 0) - pivot.y, frame.width, frame.height);
+  return frame;
+}
+
+export function createGSpecPlayer(animation, { onMarker, onFinish, playAudio } = {}) {
+  const markers = [...(animation.manifest.markers ?? [])].filter(({ timeMs }) =>
+    Number.isFinite(timeMs) && timeMs >= 0 && timeMs <= animation.duration).sort((a, b) => a.timeMs - b.timeMs);
+  const loop = animation.manifest.loop || animation.manifest.playback === 'loop';
+  let state = { playing: false, elapsed: -1 };
+  let clearAudio;
+  function stop() {
+    state = { ...state, playing: false };
+    if (typeof clearAudio === 'function') clearAudio();
+    clearAudio = undefined;
+  }
+  return {
+    start() {
+      stop();
+      state = { playing: true, elapsed: -1 };
+      clearAudio = animation.audioURL ? playAudio?.(animation.audioURL, loop) : undefined;
+    },
+    stop,
+    advance(elapsed) {
+      if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed < state.elapsed) throw new RangeError('Player time must advance monotonically.');
+      if (!state.playing) return frameAt(animation, state.elapsed);
+      const current = state;
+      const cycle = Math.floor(Math.max(0, state.elapsed) / animation.duration);
+      const through = loop ? Math.floor(elapsed / animation.duration) : 0;
+      if (markers.length && (through - cycle) * markers.length > 10_000) throw new RangeError('Advance in shorter steps to preserve all animation markers.');
+      for (let pass = cycle; markers.length && pass <= through; pass++) {
+        const since = pass === cycle ? state.elapsed : -1;
+        const base = pass * animation.duration;
+        for (const marker of markers) {
+          if (base + marker.timeMs <= since || base + marker.timeMs > elapsed) continue;
+          onMarker?.({ ...marker, elapsed: base + marker.timeMs });
+          if (current !== state) return frameAt(animation, elapsed);
+        }
+      }
+      state.elapsed = elapsed;
+      if (!loop && elapsed >= animation.duration) {
+        stop();
+        onFinish?.();
+      }
+      return frameAt(animation, elapsed);
+    },
+  };
+}

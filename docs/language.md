@@ -399,6 +399,22 @@ Image metadata can set `pixelsPerUnit`, `filter`, and `compression` in the asset
 
 The playback prefab dispatches authored animation markers to `GSpecMarkerRelay`. Configure a route to emit particles, play a sound, invoke a hit callback, spawn another effect, or pulse a light. Assign a camera transform to the shake rig for camera motion. Use the import report to check pipeline support. The material importer uses a live shader in URP Forward, with Camera Opaque Texture for scene refraction, and a baked PNG in URP 2D and Built-in. [Unity prefab reimport](https://docs.unity3d.com/ScriptReference/PrefabUtility.SaveAsPrefabAsset.html)
 
+### Godot, GameMaker, and web import
+
+Copy the Godot integrations and extracted pack into a Godot 4 project. Let the editor import the source PNG and WAV files, then run the headless pack importer with the project-relative pack path. Open `Preview.tscn` in the generated folder. Reimport to the same location to retain the resource identifiers. [Godot ResourceSaver](https://docs.godotengine.org/en/stable/classes/class_resourcesaver.html)
+
+```sh
+godot --headless --path PROJECT --script res://import_pack_cli.gd -- res://exports/example.pack.json
+```
+
+The preview contains SpriteFrames, audio, UI controls such as NinePatchRect, and separately saved shader materials. Emit `player.game_event.emit(&"play_activate")` to play an imported sequence named `activate`. Emit `&"stop"` to stop it. Connect `marker_reached` to game logic. The import report identifies features represented by baked files and points to the live planner for dynamic timing.
+
+`gspec builds gamemaker --output sprites.zip game.zip` exports full-size frame PNGs, millisecond durations, origins, marker data, and game-kit polygons. Put the extracted data in Included Files and add `gspec_import.gml` as a script. Load it with `gspec_load`, choose a frame with `gspec_frame`, and release resources with `gspec_unload`. [GameMaker sprite_add](https://manual.gamemaker.io/monthly/en/GameMaker_Language/GML_Reference/Asset_Management/Sprites/Sprite_Manipulation/sprite_add.htm)
+
+In a browser, import `loadGSpecAnimation`, `createGSpecPlayer`, and `drawGSpecFrame` from `runtime/web-pack-player.mjs`. Supply the frame manifest URL and advance the player with elapsed milliseconds. Pass a marker callback and an optional audio player. The module loads the PNG and WAV files directly through the host page.
+
+GSpec coordinates use pixels from the top left with clockwise degrees. Use `engineCoordinates` in `runtime/engine-units.mjs` to convert. Unity flips the vertical axis and rotation, Godot and Canvas use radians, and GameMaker uses counterclockwise degrees. The baked PNG and WAV exports remain usable in any of these engines without a live planner.
+
 Copy the Unity material shader and importer into a URP project or the Godot shader and loader into a Godot project. Unity refraction uses a Universal Renderer with Opaque Texture enabled. Godot refraction reads the screen texture. Use the same `.material.json` to set textures and parameters in both engines. [Unity URP shader structure](https://docs.unity3d.com/6000.0/Documentation/Manual/urp/writing-shaders-urp-basic-unlit-structure.html), [Godot screen-reading shaders](https://docs.godotengine.org/en/stable/tutorials/shaders/screen-reading_shaders.html)
 
 ## Contact and screen feedback

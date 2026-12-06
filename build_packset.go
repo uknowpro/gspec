@@ -133,6 +133,9 @@ func validBundleFile(name string) bool {
 }
 
 func transferZipEntry(writer *zip.Writer, name string, method uint16, source *zip.File) error {
+	if source == nil {
+		return fmt.Errorf("missing ZIP content for %q", name)
+	}
 	to, err := writer.CreateHeader(&zip.FileHeader{Name: name, Method: method})
 	if err != nil {
 		return err

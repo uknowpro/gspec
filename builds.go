@@ -40,6 +40,8 @@ func runBuilds(args []string, output, diagnostics io.Writer) error {
 		return runPackSetExport(args[1:], output, diagnostics)
 	case "unpack":
 		return runPackSetUnpack(args[1:], output, diagnostics)
+	case "gamemaker":
+		return runGameMakerExport(args[1:], output, diagnostics)
 	}
 	if args[0] != "list" && args[0] != "clean" {
 		return fmt.Errorf("unknown build operation: %s", args[0])

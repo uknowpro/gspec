@@ -6,6 +6,7 @@ signal finished
 
 @export var sprite: AnimatedSprite2D
 @export var audio_player: AudioStreamPlayer2D
+@export var timing: Dictionary = {}
 
 var _manifest: Dictionary = {}
 var _rows: Array = []
@@ -19,6 +20,8 @@ var _revision := 0
 
 func _ready() -> void:
 	set_process(false)
+	if not timing.is_empty():
+		_configure_timing(timing)
 
 
 func load_effect(manifest_path: String) -> Error:
@@ -28,11 +31,8 @@ func load_effect(manifest_path: String) -> Error:
 	var status := GSpecFrames.load_frames(manifest_path, sprite)
 	if status != OK:
 		return status
-	_manifest = sprite.get_meta(&"gspec_manifest")
-	_rows = _manifest["frames"]
-	_markers = _manifest.get("markers", [])
-	var last: Dictionary = _rows.back()
-	_duration = float(last["timeMs"]) + float(last["durationMs"])
+	timing = sprite.get_meta(&"gspec_manifest")
+	_configure_timing(timing)
 	var wav := String(_manifest.get("audio", ""))
 	if is_instance_valid(audio_player):
 		audio_player.stream = null
@@ -53,6 +53,16 @@ func load_effect(manifest_path: String) -> Error:
 		add_child(audio_player)
 	audio_player.stream = stream
 	return OK
+
+
+func _configure_timing(data: Dictionary) -> void:
+	_manifest = data
+	_rows = _manifest.get("frames", [])
+	_markers = _manifest.get("markers", [])
+	if _rows.is_empty():
+		return
+	var last: Dictionary = _rows.back()
+	_duration = float(last["timeMs"]) + float(last["durationMs"])
 
 
 func play() -> void:
