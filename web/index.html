@@ -21,6 +21,7 @@
         <output id="save-state" aria-live="polite"></output>
       </div>
       <button class="button outline desktop-update" id="desktop-update" type="button" hidden></button>
+      <label class="appearance-control">보기 <select id="editor-appearance"><option value="dark">어둡게</option><option value="light">밝게</option><option value="contrast">고대비</option><option value="system">시스템</option></select></label>
       <button class="button subtle" id="toggle-code" type="button" aria-expanded="false" aria-controls="source-panel">코드</button>
       <button class="button subtle top-action" id="save-spec" type="button">코드 저장 <span aria-hidden="true">↓</span></button>
       <button class="button outline" id="export-assets" type="button" disabled>에셋 내보내기</button>
@@ -190,6 +191,42 @@
             <label>재생 항목 <select data-pack-selection></select></label>
             <label>팩 프리셋 <select data-pack-preset></select></label>
           </div>
+          <details class="pack-catalog" data-pack-catalog>
+            <summary>애셋 찾아보기</summary>
+            <div class="pack-controls">
+              <label>유형 <select data-pack-catalog-kind></select></label>
+              <label>태그 <select data-pack-catalog-tag></select></label>
+              <label>사용처 <select data-pack-catalog-usage></select></label>
+              <label>목록 <select data-pack-catalog-list><option value="">전체</option><option value="favorites">즐겨찾기</option><option value="recent">최근 열기</option></select></label>
+              <label>썸네일 <select data-pack-catalog-matte><option value="dark">어두움</option><option value="light">밝음</option><option value="transparent">투명</option></select></label>
+              <button class="button compact" type="button" data-pack-catalog-favorite aria-pressed="false">즐겨찾기</button>
+              <button class="button compact" type="button" data-pack-catalog-source>선언으로 이동</button>
+            </div>
+            <div class="pack-catalog-assets" data-pack-catalog-assets></div>
+            <div class="pack-controls" data-pack-catalog-related></div>
+            <details class="pack-batch" data-pack-catalog-batch>
+              <summary>선택한 애셋 일괄 편집</summary>
+              <form class="inspector-settings" data-pack-catalog-form>
+                <label>태그 <input type="text" name="tags" placeholder="weather,spell"></label>
+                <label>팔레트 프리셋 <select name="preset"></select></label>
+                <label>너비 <input type="number" name="width" min="16" max="4096"></label>
+                <label>높이 <input type="number" name="height" min="16" max="4096"></label>
+                <label>FPS <input type="number" name="fps" min="1" max="120"></label>
+                <label>오디오 스템 <select name="stems"><option value="">유지</option><option value="true">포함</option><option value="false">제외</option></select></label>
+                <label>카메라 <select name="bakeCamera"><option value="">유지</option><option value="true">굽기</option><option value="false">제외</option></select></label>
+                <button class="button compact" type="submit">적용</button>
+                <output data-pack-catalog-status aria-live="polite"></output>
+              </form>
+            </details>
+            <div class="pack-controls" data-pack-catalog-palette hidden>
+              <label>팔레트 <select data-pack-catalog-palette-name></select></label>
+              <label>색상 <select data-pack-catalog-swatch></select></label>
+              <input type="color" aria-label="팔레트 색상" data-pack-catalog-color>
+              <button class="button compact" type="button" data-pack-catalog-palette-reset>색상 원래대로</button>
+              <button class="button compact" type="button" data-pack-catalog-palette-apply>코드에 적용</button>
+              <output data-pack-catalog-palette-status aria-live="polite"></output>
+            </div>
+          </details>
           <canvas data-pack-canvas width="720" height="400" aria-label="팩 연출 미리보기"></canvas>
           <div class="inspector-settings" data-pack-ui-controls hidden>
             <label>UI 항목 <select data-pack-ui-widget></select></label>

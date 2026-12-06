@@ -43,6 +43,7 @@ import { packMedia } from './pack-preview.mjs';
 import { preparePackExport } from './pack-export.mjs';
 import { environmentResources } from '../runtime/environment.mjs';
 import { kitResources } from '../runtime/game-kit.mjs';
+import { batchPackMetadata, replacePackField } from './catalog-source.mjs';
 import { generatedSpriteName } from '../runtime/pack-images.mjs';
 import { flightInspector } from './flight-inspector.mjs';
 import { activeCaptions, directorExport } from '../runtime/director.mjs';
@@ -211,6 +212,11 @@ const packWorkspace = packEditor(get('pack-workspace'), {
   loadSprite: loadPackSprite,
   loadAudio: loadPackAudio,
   masks: spriteMaskMap,
+  catalogScope: () => projectFiles.documentKey(),
+  catalogPreferences: packCatalogPreferences,
+  jumpToSource: (line) => jumpToCode(line),
+  batchEdit: (names, fields) => applyPackEdit(batchPackMetadata(source.value, names, fields)),
+  editField: (line, field, value) => applyPackEdit(replacePackField(source.value, line, field, value)),
   exportSelection: async (pack, selection, settings, media) => (await savePackExport(pack, selection, settings, media)).output,
   async rename(before, after) {
     const text = renamePackAsset(source.value, before, after);
@@ -222,6 +228,14 @@ const packWorkspace = packEditor(get('pack-workspace'), {
     return true;
   },
 });
+
+function applyPackEdit(revised) {
+  if (!valid) throw new Error('코드 오류를 수정한 뒤 적용하세요.');
+  if (revised === source.value) return;
+  parsePack(revised, (path) => componentSources.get(path));
+  source.value = revised;
+  source.dispatchEvent(new Event('input'));
+}
 
 async function loadPackSprite(path) {
   const { data } = await sprites.load(path, { refresh: batchMode });
@@ -1812,12 +1826,12 @@ function compile(newDocument = false) {
   updatePackHelp();
   get('add-pack-version').hidden = true;
 
+  const previousPack = document.body.hasAttribute('data-pack');
   try {
     const text = source.value;
     const packMode = isPackDocument(text);
-    const previousMode = document.body.hasAttribute('data-pack');
     document.body.toggleAttribute('data-pack', packMode);
-    if (previousMode && !packMode) packWorkspace.clear();
+    if (newDocument && previousPack && !packMode) packWorkspace.clear();
     if (packMode || hasComponents(text)) {
       const missing = (packMode ? packDependencies : missingComponentPaths)(text, (path) => componentSources.get(path));
       if (missing.length) {
@@ -1831,7 +1845,9 @@ function compile(newDocument = false) {
             return compile(newDocument);
           }).catch((error) => {
             if (source.value !== text) return;
-            setStatus('error', error.message);
+            diagnostic = error instanceof SpecError ? error : undefined;
+            const held = !newDocument && previousPack && packWorkspace.hold(error.message);
+            setStatus('error', held ? error.message + ' · 이전 정상 프리뷰 표시 중' : error.message);
             updateControls();
           });
       }
@@ -1859,6 +1875,7 @@ function compile(newDocument = false) {
       return packWorkspace.open(pack, newDocument);
     }
     const parsed = editorSpec(text);
+    if (previousPack) packWorkspace.clear();
     const changed = newDocument === true || parsed.name !== effect?.name;
     const nextOrigin = changed ? (parsed.storm || parsed.timeline ? stormOrigin : defaultOrigin) : origin;
     if (changed) {
@@ -1910,10 +1927,14 @@ function compile(newDocument = false) {
     diagnostic = error instanceof SpecError ? error : undefined;
     get('format-source').hidden = true;
     const message = error instanceof SpecError ? `${error.line}:${error.column} · ${error.message}` : error.message;
-    setStatus('error', effect ? `${message} · 이전 정상 프리뷰 표시 중` : message);
+    const held = !newDocument && previousPack && packWorkspace.hold(message);
+    if (held) document.body.toggleAttribute('data-pack', true);
+    setStatus('error', effect || held ? `${message} · 이전 정상 프리뷰 표시 중` : message);
     get('example-copy').disabled = true;
     if (document.body.hasAttribute('data-pack')) {
-      packWorkspace.clear();
+      if (!held) packWorkspace.clear();
+      get('undo-source').disabled = !editHistory.canUndo();
+      get('redo-source').disabled = !editHistory.canRedo();
       return;
     }
   }
@@ -2437,8 +2458,8 @@ if (batchMode) window.gspecExportJob = async (job) => {
         materialTimeMs: job.materialTimeMs, materialDissolve: job.materialDissolve, materialBackground: job.materialBackground,
         environmentTarget: job.environment, environmentTimeMs: job.environmentTimeMs, environmentPan: job.environmentPan,
         environmentPhase: job.environmentPhase, environmentLighting: job.environmentLighting,
-      }, {}, { width: job.width, height: job.height, fps: job.fps, wavFormat: job.wavFormat, stems: job.stems === true, texture: job.texture,
-        incremental: job.incremental === true, bakeCamera: job.bakeCamera === true, keepExisting: true });
+      }, {}, { width: job.width, height: job.height, fps: job.fps, wavFormat: job.wavFormat, stems: job.stems, texture: job.texture,
+        incremental: job.incremental === true, bakeCamera: job.bakeCamera, keepExisting: true });
     }
     const preset = job.preset === undefined ? undefined : namedPreset(effect, job.preset);
     const variant = job.variant ?? preset?.variant ?? 'base';
@@ -3270,6 +3291,21 @@ function workspacePreferences() {
   return workspace;
 }
 
+function packCatalogPreferences(change) {
+  const workspace = workspacePreferences();
+  if (!workspace) return {};
+  if (!workspace.catalogs || typeof workspace.catalogs !== 'object' || Array.isArray(workspace.catalogs)) workspace.catalogs = {};
+  const key = projectFiles.documentKey();
+  const saved = workspace.catalogs[key] ?? {};
+  const state = { favorites: Array.isArray(saved.favorites) ? saved.favorites : [], recent: Array.isArray(saved.recent) ? saved.recent : [] };
+  if (!change) return state;
+  delete workspace.catalogs[key];
+  workspace.catalogs[key] = { ...state, ...change };
+  for (const previous of Object.keys(workspace.catalogs).slice(0, -32)) delete workspace.catalogs[previous];
+  schedulePreferences();
+  return workspace.catalogs[key];
+}
+
 function rememberDocument() {
   const workspace = workspacePreferences();
   if (!workspace || !valid) return;
@@ -3300,6 +3336,25 @@ for (const id of ['library-width', 'inspector-width']) get(id).addEventListener(
   preferences.panels[id] = Number(get(id).value);
   schedulePreferences();
 });
+const preferredDark = matchMedia('(prefers-color-scheme: dark)');
+const forcedColors = matchMedia('(forced-colors: active)');
+function applyAppearance() {
+  const mode = get('editor-appearance').value;
+  const appearance = forcedColors.matches ? 'contrast'
+    : mode === 'system' ? preferredDark.matches ? 'dark' : 'light' : mode;
+  document.documentElement.dataset.appearance = appearance;
+}
+get('editor-appearance').addEventListener('change', () => {
+  const mode = get('editor-appearance').value;
+  applyAppearance();
+  void window.gspecWindowMenu?.appearance?.(mode);
+  if (preferences) {
+    preferences.panels.appearance = mode;
+    schedulePreferences();
+  }
+});
+preferredDark.addEventListener('change', applyAppearance);
+forcedColors.addEventListener('change', applyAppearance);
 window.addEventListener('gspec:document-saved', () => {
   updateExamples();
   rememberDocument();
@@ -3322,6 +3377,10 @@ try {
   if (!batchMode) {
     preferences = editorPreferences(await readPreference());
     preferenceKey = projectFiles.workspaceKey();
+    const appearance = preferences.panels.appearance;
+    if (['dark', 'light', 'contrast', 'system'].includes(appearance)) get('editor-appearance').value = appearance;
+    applyAppearance();
+    void window.gspecWindowMenu?.appearance?.(get('editor-appearance').value);
     for (const id of ['library-width', 'inspector-width']) setPanelWidth(id, preferences.panels[id]);
     const last = workspacePreferences().last;
     await projectFiles.restoreDocument(last, (path) => Object.keys(examples).some((name) => examplePath(name) === path));

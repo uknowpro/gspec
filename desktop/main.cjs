@@ -24,6 +24,19 @@ const batchArgument = process.argv.indexOf('--batch-export');
 const batch = batchArgument >= 0;
 const windowsUpdates = app.isPackaged && process.platform === 'win32' && process.arch === 'x64' && !smoke && !batch;
 const windowChrome = { color: '#14141f', symbolColor: '#ecebf5', height: 32 };
+const windowPalettes = {
+  dark: windowChrome,
+  light: { color: '#edf0f7', symbolColor: '#20253a', height: 32 },
+  contrast: { color: '#0a0a0a', symbolColor: '#ffffff', height: 32 },
+};
+let appearanceMode = 'dark';
+
+function updateWindowAppearance() {
+  const mode = nativeTheme.shouldUseHighContrastColors ? 'contrast'
+    : appearanceMode === 'system' ? nativeTheme.shouldUseDarkColors ? 'dark' : 'light' : appearanceMode;
+  if (editor?.customChrome) editor.setTitleBarOverlay(windowPalettes[mode]);
+  return { mode, color: windowPalettes[mode].color, customChrome: Boolean(editor?.customChrome) };
+}
 let backend;
 let editor;
 let switching = false;
@@ -248,6 +261,13 @@ function configureWindowMenu() {
   Menu.setApplicationMenu(menu);
   ipcMain.handle('window-menu:items', (event) => editorSender(event) && editor.customChrome
     ? menu.items.map(({ id, label }) => ({ id, label })) : []);
+  ipcMain.handle('window-menu:appearance', (event, mode) => {
+    if (!editorSender(event) || !['dark', 'light', 'contrast', 'system'].includes(mode)) return null;
+    appearanceMode = mode;
+    nativeTheme.themeSource = mode === 'contrast' ? 'dark' : mode;
+    return updateWindowAppearance();
+  });
+  nativeTheme.on('updated', updateWindowAppearance);
   ipcMain.handle('window-menu:open', (event, id, left, bottom) => {
     if (!editorSender(event) || !editor.customChrome || typeof id !== 'string' || !Number.isFinite(left) || !Number.isFinite(bottom)) return;
     const submenu = menu.getMenuItemById(id)?.submenu;

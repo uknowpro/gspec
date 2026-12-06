@@ -8,6 +8,7 @@ export function serializeRuntimePack(pack, makePayload = ({ effect }) => seriali
     sequences: Object.fromEntries(pack.sequences),
     pools: Object.fromEntries(pack.pools),
     presets: Object.fromEntries([...pack.presets].map(([name, preset]) => [name, { ...preset, overrides: Object.fromEntries(preset.overrides) }])),
+    ...(pack.assetMetadata?.size && { assetMetadata: Object.fromEntries(pack.assetMetadata) }),
   };
 }
 
@@ -20,6 +21,7 @@ export function readRuntimePack(payload) {
     assets: new Map(Object.entries(payload.assets).map(([name, { kind, payload }]) => [name, { name, kind, effect: payload }])),
     sequences: new Map(Object.entries(payload.sequences)),
     pools: new Map(Object.entries(payload.pools ?? {})),
+    assetMetadata: new Map(Object.entries(payload.assetMetadata ?? {})),
     presets: new Map(Object.entries(payload.presets ?? {}).map(([name, settings]) => [name,
       { ...settings, overrides: new Map(Object.entries(settings.overrides ?? {})) }])),
   };

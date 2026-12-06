@@ -5,6 +5,7 @@ import { spriteMaterialFields } from './sprite-material.mjs';
 import { tileFields, tilesetFields, tilesetLayoutFields } from './tileset.mjs';
 import { environmentBlocks, environmentFields } from './environment.mjs';
 import { gameKitBlocks, gameKitFields } from './game-kit.mjs';
+import { catalogFields } from './pack-catalog.mjs';
 
 const geometry = ['shape', 'x', 'y', 'width', 'height', 'radius', 'fill', 'texture', 'points'];
 const transform = ['offsetX', 'offsetY', 'rotate', 'opacity', 'blend', 'flipX', 'flipY', 'alignX', 'alignY', 'snap'];
@@ -67,6 +68,7 @@ export function packFieldHint(source, caret) {
   if (stack.at(-2) === 'environment' && Object.hasOwn(environmentBlocks, type)) return environmentBlocks[type].join(' · ');
   if (type === 'layer' && stack.at(-2) === 'mask') return packFields.maskLayer.join(' · ');
   if (Object.hasOwn(packFields, type)) return packFields[type].join(' · ');
+  if (type === 'meta') return catalogFields.join(' · ');
   if (type === 'effect' || type === 'sound') return 'timeline · input · marker · music · pattern · cue · variant · preset';
   if (type === 'motion') return 'timeline · motion · motionclip · cel · clipmark · pose · root · joint';
   if (type === 'ui') return 'button · panel · gauge · icon';

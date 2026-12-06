@@ -92,6 +92,7 @@ export function readTileset(block, assets, split, settings, namedBlocks) {
   const padding = integer(value.padding, 1, 0, 8, block.line, 'Padding');
   const seed = integer(value.seed, 1, 0, 4294967295, block.line, 'Seed');
   const tiles = Object.create(null), layouts = Object.create(null);
+  const layoutLines = Object.create(null);
   const entries = namedBlocks(children);
   for (const entry of entries.filter(({ type }) => type === 'tile')) {
     if (Object.hasOwn(tiles, entry.name) || !namePattern.test(entry.name)) throw new SpecError(entry.line, 'Use a unique tile name.');
@@ -108,13 +109,14 @@ export function readTileset(block, assets, split, settings, namedBlocks) {
       throw new SpecError(entry.line, 'Separate layout rows with / and use tile names or . for up to 24 × 18 cells.');
     }
     layouts[entry.name] = grid;
+    layoutLines[entry.name] = entry.line;
   }
   if (!Object.keys(layouts).length) layouts.topdown = Array.from({ length: 7 }, () => Array(11).fill(null));
   const tileList = Object.values(tiles);
   const cells = tileList.reduce((sum, tile) => sum + tile.frames * tile.variants * tile.modes, 0);
   const stride = size + 2 * padding;
   if (cells * stride * stride > 14_000_000) throw new SpecError(block.line, 'Tiles exceed the atlas pixel budget. Reduce frames, decor variants, or tile dimensions.');
-  return { name: block.name, size, padding, seed, tiles, layouts };
+  return { name: block.name, size, padding, seed, tiles, layouts, layoutLines };
 }
 
 export function tileResources(spec) {

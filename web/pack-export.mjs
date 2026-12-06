@@ -227,6 +227,7 @@ export async function preparePackExport(pack, selection, settings, resources, op
     ...(tilesets.length && { tilesets: tilesetFiles }), ...(environments.length && { environments: environmentIndex }),
     ...(gameKits.length && { gameKits: gameKitIndex }) };
   const fingerprint = incremental || texture !== undefined ? await buildFingerprint({ manifest, selection, settings, width, height, fps, wavFormat, stems, texture, bakeCamera,
+    overrides: { width: options.width, height: options.height, fps: options.fps, stems: options.stems, bakeCamera: options.bakeCamera },
     renderer: options.renderer }, [...media.files, ...staticFiles]) : undefined;
   const filename = name + (fingerprint ? '--' + fingerprint.slice(0, 20) : '') + '.zip';
   async function render() {
@@ -241,10 +242,13 @@ export async function preparePackExport(pack, selection, settings, resources, op
     for (const item of selections) {
       const preview = buildPackPreview(pack, item, settings, { ...resources, scene, preparePayload: ({ name }) => payloads.get(name) });
       const asset = item.type === 'asset' ? pack.assets.get(item.name) : undefined;
+      const profile = pack.assetMetadata.get(item.name);
+      const camera = options.bakeCamera ?? profile?.bakeCamera ?? bakeCamera;
       const channels = asset?.kind === 'sound' ? 'audio' : 'both';
       const clip = motionExport(preview.plan);
       const layout = layoutFrames({
-        name: item.name, width, height, fps, duration: preview.duration / 1000, mode: 'atlas',
+        name: item.name, width: options.width ?? profile?.width ?? width, height: options.height ?? profile?.height ?? height,
+        fps: options.fps ?? profile?.fps ?? fps, duration: preview.duration / 1000, mode: 'atlas',
         frameTimesMs: clip.frameTimesMs,
         padding: 2, pivot: { x: Math.round((scene?.origin?.x ?? 180) / (scene?.width ?? 360) * width),
           y: Math.round((scene?.origin?.y ?? 122) / (scene?.height ?? 200) * height) },
@@ -252,8 +256,8 @@ export async function preparePackExport(pack, selection, settings, resources, op
       if (clip.motionClip) Object.assign(layout, { motionClip: clip.motionClip, loop: clip.loop });
       layout.markers = preview.markers.map((marker) => marker.step ? { ...marker, name: marker.step + '.' + marker.name } : marker);
       const plans = preview.plan ? [preview.plan] : preview.sequence.instances.map(({ plan }) => plan);
-      layout.director = directorExport(plans, bakeCamera);
-      const mix = preview.mix(rate, { includeStems: stems });
+      layout.director = directorExport(plans, camera);
+      const mix = preview.mix(rate, { includeStems: options.stems ?? profile?.stems ?? stems });
       const wav = mix.left.length ? encodeWav(mix.left, rate, mix.right, wavFormat) : undefined;
       if (!wav && channels === 'audio') throw new RangeError('No active sound layers in ' + item.name + '.');
       if (wav && channels !== 'audio') layout.audio = item.name + '.wav';
@@ -264,7 +268,7 @@ export async function preparePackExport(pack, selection, settings, resources, op
         layout.actor = item.name + '.actor.json';
         tracks.push({ name: layout.actor, bytes: encoder.encode(JSON.stringify({ version: 1, ...preview.plan.actor }, null, 2)) });
       }
-      const entries = await effectFiles(layout, (canvas, time) => paintPackPreview(canvas, preview, time * 1000, resources.sprites, layer, { camera: bakeCamera }),
+      const entries = await effectFiles(layout, (canvas, time) => paintPackPreview(canvas, preview, time * 1000, resources.sprites, layer, { camera }),
         { channels, audio: wav, timeline: preview.plan, files: tracks });
       const prefix = selection.type === 'bundle' ? (item.type === 'asset' ? 'assets/' : 'sequences/') + item.name + '/' : '';
       const names = entries.map(({ name }) => prefix + name);

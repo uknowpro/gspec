@@ -373,6 +373,14 @@ A `prefab` groups image, motion, effect, sound, and nested prefab `part` blocks 
 
 Batch with `"gameKit":"walkway"` to export `.gamekit.json` together with its referenced images, motions, effects, sounds, and meshes.
 
+### Catalog and export profiles
+
+Open the asset browser to filter a pack by type, name, tag, or dependency. Assets link back to their source declarations and forward to the sequences and other products that use them. Favorites and recent selections are saved per document in the current workspace. Thumbnail mattes show dark, light, or transparent backgrounds. Sound previews include a waveform.
+
+Use `meta "asset_name"` to set comma-separated `tags`, a default pack `preset`, export `width` and `height` in pixels, export `fps`, `stems`, or `bakeCamera`. Explicit job options override the export profile. In the browser, select multiple assets to edit these settings together. For local image assets, the size edit updates the source image dimensions.
+
+Changing a palette swatch previews the color across matching assets. Direct local palettes can write that change back to code. Code edits, batch edits, authored terrain painting, and game-kit geometry edits use the same undo history. The last successful pack preview stays visible when a new edit has an error.
+
 Copy the Unity material shader and importer into a URP project or the Godot shader and loader into a Godot project. Unity refraction uses a Universal Renderer with Opaque Texture enabled. Godot refraction reads the screen texture. Use the same `.material.json` to set textures and parameters in both engines. [Unity URP shader structure](https://docs.unity3d.com/6000.0/Documentation/Manual/urp/writing-shaders-urp-basic-unlit-structure.html), [Godot screen-reading shaders](https://docs.godotengine.org/en/stable/tutorials/shaders/screen-reading_shaders.html)
 
 ## Contact and screen feedback

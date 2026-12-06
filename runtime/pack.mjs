@@ -12,6 +12,7 @@ import { readSpriteMaterial, spriteMaterialFields } from './sprite-material.mjs'
 import { readTileset, tileResources } from './tileset.mjs';
 import { readEnvironment } from './environment.mjs';
 import { readGameKit } from './game-kit.mjs';
+import { readAssetMetadata } from './pack-catalog.mjs';
 
 const headerPattern = /^([a-z]+)\s+(?:"([a-z][\w-]*)"|([a-z][\w-]*))\s*\{$/i;
 const assetPath = /^(?:[a-z\d][\w.-]*\/)*[a-z\d][\w.-]*\.gspec$/i;
@@ -508,7 +509,7 @@ function parsePackTree(source, read, active, compiled) {
       atlases.set(block.name, { name: block.name, ...options, cells: members });
       continue;
     }
-    if (assetTypes.has(block.type) || sharedCommands.has(block.type) || ['pool', 'bus'].includes(block.type)) continue;
+    if (assetTypes.has(block.type) || sharedCommands.has(block.type) || ['pool', 'bus', 'meta'].includes(block.type)) continue;
     if (block.type === 'export') {
       if (block.body.length || exports.has(block.name) || !assets.has(block.name)) throw new SpecError(block.line, 'Export an existing asset once, with an empty export block.');
       exports.add(block.name);
@@ -523,8 +524,14 @@ function parsePackTree(source, read, active, compiled) {
     if (sequences.has(block.name) || assets.has(block.name) || pools.has(block.name)) throw new SpecError(block.line, 'Duplicate pack name: ' + block.name + '.');
     sequences.set(block.name, readSequence(block, assets, pools));
   }
+  const catalogLines = new Map(blocks.filter(({ type }) => assetTypes.has(type) || packProducts.includes(type)).map((entry) => [entry.name, entry.line]));
+  const assetMetadata = new Map();
+  for (const block of blocks.filter(({ type }) => type === 'meta')) {
+    if (!catalogLines.has(block.name) || assetMetadata.has(block.name)) throw new SpecError(block.line, 'Choose one existing catalog asset for this metadata.');
+    assetMetadata.set(block.name, readAssetMetadata(block, packSettings, packNumber, { presets }));
+  }
   return { kind: 'pack', version: 1, name, line: root.line, assets, sequences, inputs: shared.inputs, presets, pools, atlases, skins, materials, tilesets, environments, gameKits, buses: shared.buses,
-    exports: exports.size ? exports : new Set(assets.keys()), imageSources };
+    exports: exports.size ? exports : new Set(assets.keys()), imageSources, assetMetadata, catalogLines };
 }
 
 export function packDependencies(source, read = () => undefined) {
@@ -590,6 +597,7 @@ function applicableInputs(values, definitions) {
 
 export function resolvePackAsset(pack, name, { preset, inputs, overrides } = {}) {
   const asset = packAsset(pack, name);
+  preset ??= pack.assetMetadata?.get(name)?.preset;
   const { named, values } = sharedInputs(pack, preset, inputs, asset.line);
   const specific = named?.overrides.get(name);
   const explicit = overrides?.[name];
@@ -718,7 +726,7 @@ export function renamePackAsset(source, before, after) {
     }
   }
   for (const block of blocks) {
-    if (block.type === 'export' && block.name === before) renameLabel(block);
+    if (['export', 'meta'].includes(block.type) && block.name === before) renameLabel(block);
     if (!['sequence', 'pool', 'preset'].includes(block.type)) continue;
     const first = block.body.findIndex(({ text }) => headerPattern.test(text.trim()));
     if (first < 0) continue;

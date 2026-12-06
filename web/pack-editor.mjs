@@ -9,10 +9,13 @@ import { pickTerrainTile } from '../runtime/tileset.mjs';
 import { terrainBounds } from './tileset-preview.mjs';
 import { compareLayerStorage, measureLayerSeams } from './environment-preview.mjs';
 import { convexPolygon, kitResources, kitScenario } from '../runtime/game-kit.mjs';
+import { createAssetBrowser } from './asset-browser.mjs';
+import { mixTimelineChannels } from '../runtime/audio.mjs';
 
 const rate = 44100;
 
-export function packEditor(element, { loadSprite, loadAudio, masks, rename, exportSelection }) {
+export function packEditor(element, { loadSprite, loadAudio, masks, rename, exportSelection, catalogPreferences, catalogScope,
+  jumpToSource, batchEdit, editField }) {
   const get = (key) => element.querySelector('[data-pack-' + key + ']');
   const canvas = get('canvas');
   const layer = document.createElement('canvas');
@@ -30,6 +33,30 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
   let nextSelection;
   let generation = 0;
   let playing = false;
+  let priorKit;
+  let priorTerrain;
+  const initialTerrain = new Map();
+  let stale = false;
+  const catalog = createAssetBrowser(get, {
+    open(key) { showChoices(key); picker.value = key; void update(); },
+    preferences: catalogPreferences, source: jumpToSource, refresh: () => update(),
+    batch: batchEdit, palette: (asset, value) => editField(asset.line, 'colors', formatInputValue(value)),
+    thumbnail: updateThumbnail,
+  });
+
+  function updateThumbnail() {
+    if (!preview || stale) return;
+    catalog.thumbnail(picker.value, () => {
+      if (preview.image) return preview.image.canvas.toDataURL();
+      const thumbnail = document.createElement('canvas');
+      thumbnail.width = 152;
+      thumbnail.height = 86;
+      const context = thumbnail.getContext('2d');
+      context.imageSmoothingEnabled = false;
+      context.drawImage(canvas, 0, 0, thumbnail.width, thumbnail.height);
+      return thumbnail.toDataURL();
+    });
+  }
 
   function environmentSettings() {
     const phase = get('environment-phase').value;
@@ -47,6 +74,13 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       ...(preview.tileset && { terrainView: get('terrain-view').value, terrainCollision: get('terrain-collision').checked }),
       ...(preview.environment && { environment: environmentSettings() }),
       ...(preview.kit && { kit: { section: get('kit-section').value, name: get('kit-item').value, zones: get('kit-zones').checked } }) });
+    if (preview.waveform) {
+      const context = canvas.getContext('2d');
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(preview.waveform, 0, 0);
+      context.fillStyle = '#BFACFB';
+      context.fillRect(time / preview.duration * (canvas.width - 1), canvas.height * .1, 1, canvas.height * .8);
+    }
     if (preview.kit && get('kit-section').value === 'scenario') {
       const frame = kitScenario(preview.kit, time);
       get('kit-info').value = [frame.history.at(-1)?.action, frame.parts.length + '개 파트',
@@ -96,7 +130,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     const signals = parsed.signals ?? (pack.name === 'thunder_kit'
       ? [{ name: 'impact', at: 360, data: { impact: scene.impact, material: 'glass', impactSpeed: 180 } }] : []);
     const environment = preview?.environment && environmentSettings();
-    return { scene, event: parsed.event, signals, inputs: parsed.inputs, preset: preset.value || undefined,
+    return { scene, event: parsed.event, signals, inputs: { ...parsed.inputs, ...catalog.inputs() }, preset: preset.value || undefined,
       ...(preview?.material && { materialTimeMs: seek.valueAsNumber, materialDissolve: get('material-dissolve').valueAsNumber,
         materialBackground: get('material-background').checked }),
       ...(preview?.tileset && { terrainLayouts: { [preview.tileset.name]: preview.grids } }),
@@ -134,6 +168,11 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
   }
 
   async function update() {
+    if (stale) return;
+    const kitOptions = priorKit;
+    priorKit = undefined;
+    const terrainOptions = priorTerrain;
+    priorTerrain = undefined;
     const current = ++generation;
     stop();
     preview = undefined;
@@ -193,7 +232,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       previewSettings = settings;
       previewSources = sources;
       seek.max = preview.duration;
-      seek.value = 0;
+      seek.value = Math.min(preview.duration, terrainOptions?.time ?? kitOptions?.time ?? 0);
       get('play').disabled = seek.disabled = !preview.duration;
       if (preview.skin) {
         get('ui-controls').hidden = false;
@@ -215,7 +254,12 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
           .map((name) => new Option(name === 'side' ? '횡스크롤' : '탑다운', name)));
         get('terrain-brush').replaceChildren(new Option('확인', ''), new Option('지우기', '.'),
           ...Object.keys(preview.tileset.tiles).map((name) => new Option(name, name)));
-        get('terrain-info').value = '';
+        if (terrainOptions?.view && Object.hasOwn(preview.grids, terrainOptions.view)) {
+          get('terrain-view').value = terrainOptions.view;
+          get('terrain-brush').value = terrainOptions.brush;
+        }
+        get('terrain-info').value = terrainOptions?.info ?? '';
+        if (!initialTerrain.has(preview.tileset.name)) initialTerrain.set(preview.tileset.name, preview.tileset.layouts);
       }
       if (preview.environment) {
         get('environment-controls').hidden = false;
@@ -227,8 +271,17 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       }
       if (preview.kit) {
         get('kit-controls').hidden = false;
-        get('kit-section').value = 'scenario';
+        get('kit-section').value = kitOptions?.section ?? 'scenario';
         chooseKitSection();
+        if (kitOptions?.item && [...get('kit-item').options].some(({ value }) => value === kitOptions.item)) {
+          get('kit-item').value = kitOptions.item;
+          chooseKitItem();
+          if (kitOptions.vertex) get('kit-vertex').value = kitOptions.vertex;
+          kitFields();
+        }
+      }
+      if (type === 'asset' && pack.assets.get(name)?.kind === 'sound' && preview.plan) {
+        preview.waveform = waveformCanvas(canvas.width, canvas.height, preview.plan, audio);
       }
       const image = preview.image?.metadata;
       get('tile-field').hidden = !(image?.repeatX || image?.repeatY);
@@ -270,6 +323,8 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
               : preview.kit ? name + ' · 프리팹 ' + preview.kit.prefabs.length + '개 · 메시 ' + preview.kit.meshes.length + '개'
                 : preview.image ? name + ' · PNG' : name + ' · ' + preview.duration + 'ms';
       paint();
+      catalog.opened(picker.value);
+      updateThumbnail();
     } catch (error) {
       if (current === generation) status.value = error.message;
     }
@@ -339,19 +394,28 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     if (!preview?.kit || !event.currentTarget.checkValidity() || !Number.isFinite(event.currentTarget.valueAsNumber)) return;
     const key = get('kit-item').value;
     const x = get('kit-x').valueAsNumber, y = get('kit-y').valueAsNumber;
-    if (get('kit-section').value === 'collider') {
+    const section = get('kit-section').value;
+    priorKit = { section, item: key, vertex: get('kit-vertex').value, time: seek.valueAsNumber };
+    if (section === 'collider') {
       const index = Number(get('kit-vertex').value);
       const points = preview.contours[key].map((point, i) => i === index ? [x, y] : point);
-      if (convexPolygon(points)) preview.contours[key] = points;
+      if (convexPolygon(points)) {
+        const collider = preview.kit.colliders.find(({ name }) => name === key);
+        try { editField(collider.line, 'points', '"' + points.map((point) => point.join(',')).join(';') + '"'); }
+        catch (error) { get('kit-info').value = error.message; }
+      }
       else {
+        priorKit = undefined;
         kitFields();
         get('kit-info').value = '볼록 다각형을 유지하는 좌표를 입력하세요.';
         return;
       }
-    } else if (get('kit-section').value === 'hitbox') {
-      preview.boxes[key] = { x, y, width: get('kit-width').valueAsNumber, height: get('kit-height').valueAsNumber };
+    } else if (section === 'hitbox') {
+      const hitbox = preview.kit.hitboxes.find(({ name }) => name === key);
+      const box = [x, y, get('kit-width').valueAsNumber, get('kit-height').valueAsNumber];
+      try { editField(hitbox.line, 'box', '"' + box.join(',') + '"'); }
+      catch (error) { get('kit-info').value = error.message; }
     }
-    kitFields();
   }
 
   function showComparison() {
@@ -484,9 +548,10 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
   get('terrain-reset').addEventListener('click', () => {
     if (!preview?.tileset) return;
     const view = get('terrain-view').value;
-    preview.grids[view] = preview.tileset.layouts[view].map((row) => [...row]);
+    const original = initialTerrain.get(preview.tileset.name)?.[view] ?? preview.tileset.layouts[view];
+    preview.grids[view] = original.map((row) => [...row]);
     get('terrain-info').value = '';
-    paint();
+    persistTerrainLayout(view);
   });
   canvas.addEventListener('click', (event) => {
     if (!preview?.tileset) return;
@@ -502,8 +567,22 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     get('terrain-info').value = item
       ? `${x}, ${y} · ${item.tile.name} · ${item.tile.material} · ${item.tile.sound ?? ''} · 연결 ${item.mask} · 변형 ${item.variant}`
       : `${x}, ${y} · 빈 타일`;
-    paint();
+    if (brush) persistTerrainLayout(get('terrain-view').value);
+    else paint();
   });
+  function persistTerrainLayout(view) {
+    const line = preview.tileset.layoutLines[view];
+    const rows = preview.grids[view].map((row) => row.map((tile) => tile ?? '.').join(' ')).join(' / ');
+    if (!line) { paint(); return; }
+    priorTerrain = { view, brush: get('terrain-brush').value, info: get('terrain-info').value, time: seek.valueAsNumber };
+    try {
+      editField(line, 'rows', '"' + rows + '"');
+      paint();
+    } catch (error) {
+      priorTerrain = undefined;
+      get('terrain-info').value = error.message;
+    }
+  }
   get('play').addEventListener('click', async () => {
     if (playing) { stop(); return; }
     if (!preview?.duration) return;
@@ -547,7 +626,9 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       }
       if (pack !== document) imageSources = undefined;
       pack = document;
+      stale = false;
       element.hidden = false;
+      catalog.bind(pack, catalogScope?.(), reset);
       showChoices(nextSelection ?? (picker.value || (pack.skins?.size ? 'skin:' + pack.skins.keys().next().value
         : pack.materials?.size ? 'material:' + pack.materials.keys().next().value : pack.tilesets.size ? 'tileset:' + pack.tilesets.keys().next().value
           : pack.environments.size ? 'environment:' + pack.environments.keys().next().value : pack.gameKits.size ? 'gamekit:' + pack.gameKits.keys().next().value
@@ -566,11 +647,41 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       previewSettings = undefined;
       previewSources = imageSources = undefined;
       pack = undefined;
+      stale = false;
+      initialTerrain.clear();
       picker.replaceChildren();
       for (const data of sprites.values()) for (const image of data.images) image.close();
       sprites.clear();
       audio.clear();
       element.hidden = true;
     },
+    hold(message) {
+      if (!pack || element.hidden) return false;
+      stale = true;
+      generation++;
+      stop();
+      get('status').value = message;
+      get('export').disabled = get('bundle').disabled = get('rename').disabled = true;
+      return true;
+    },
   };
+}
+
+function waveformCanvas(width, height, plan, audio) {
+  const picture = document.createElement('canvas');
+  picture.width = width;
+  picture.height = height;
+  const context = picture.getContext('2d');
+  const { left } = mixTimelineChannels({ ...plan, duration: Math.min(plan.duration, 12000) }, 8000, audio);
+  context.strokeStyle = '#68CBAD';
+  context.beginPath();
+  const bucket = Math.max(1, Math.ceil(left.length / width));
+  for (let x = 0; x < width; x++) {
+    let peak = 0;
+    for (let i = x * bucket; i < Math.min((x + 1) * bucket, left.length); i++) peak = Math.max(peak, Math.abs(left[i]));
+    context.moveTo(x + .5, height / 2 - peak * height * .43);
+    context.lineTo(x + .5, height / 2 + peak * height * .43);
+  }
+  context.stroke();
+  return picture;
 }

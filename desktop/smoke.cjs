@@ -47,6 +47,16 @@ async function verifyEditor(window) {
           getComputedStyle(get('window-menu')).appRegion !== 'drag') {
           throw new Error('The themed title bar should keep the native controls and menus.');
         }
+        const appearance = get('editor-appearance');
+        for (const [mode, color, rgb] of [['light', '#edf0f7', 'rgb(237, 240, 247)'], ['contrast', '#0a0a0a', 'rgb(10, 10, 10)'],
+          ['dark', '#14141f', 'rgb(20, 20, 31)']]) {
+          appearance.value = mode;
+          appearance.dispatchEvent(new Event('change'));
+          const nativeStyle = await window.gspecWindowMenu.appearance(mode);
+          if (!nativeStyle.customChrome || nativeStyle.color !== color ||
+            getComputedStyle(document.querySelector('.topbar')).backgroundColor !== rgb)
+            throw new Error('The native window and the editor did not use the same ' + mode + ' theme.');
+        }
       }
       if (!get('example-picker').querySelector('option[value="flame_breath_spell"]')) {
         throw new Error('Fire Breath is missing from the first page of examples.');
@@ -442,7 +452,8 @@ async function verifyMotion(window) {
       get('edit-bus').elements.gain.value = '64';
       get('edit-bus').requestSubmit();
       if (!get('source').value.includes('bus audioGroup=fx gain=64%')) throw new Error('The authored group gain did not update.');
-      if (get('bus-meters').querySelectorAll('meter').length !== 4) throw new Error('Group peak meters are missing.');
+      if (get('bus-meters').querySelectorAll('meter').length !== get('edit-bus').elements.group.options.length)
+        throw new Error('Group peak meters are missing.');
       get('export-assets').click();
       const form = get('export-form');
       form.elements.width.value = '120';
