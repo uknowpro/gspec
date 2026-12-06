@@ -66,18 +66,26 @@ export function packTime(value, line, minimum = 0, maximum = 120000) {
   return milliseconds;
 }
 
-function readSequence(block, assets) {
+function packNumber(value, unit, min, max, line) {
+  const valid = typeof value === 'string' && value.endsWith(unit);
+  const raw = valid ? value.slice(0, unit ? -unit.length : value.length) : '';
+  const numeric = /^-?\d+(?:\.\d+)?$/.test(raw) ? Number(raw) : NaN;
+  if (!Number.isFinite(numeric) || numeric < min || numeric > max) throw new SpecError(line, 'Use a number from ' + min + ' to ' + max + unit + '.');
+  return numeric;
+}
+
+function readSequence(block, assets, pools) {
   const first = block.body.findIndex(({ text }) => headerPattern.test(text.trim()));
   if (first < 0) throw new SpecError(block.line, 'A sequence needs at least one play block.');
-  const settings = packSettings(block.body.slice(0, first), ['length']);
+  const settings = packSettings(block.body.slice(0, first), ['length', 'voiceLimit']);
   const length = packTime(settings.length, block.line, 1);
   const plays = new Map();
   for (const play of namedBlocks(block.body.slice(first))) {
     const { name, line } = play;
     if (play.type !== 'play' || plays.has(name) || plays.size >= 64) throw new SpecError(line, 'Use up to 64 uniquely named play blocks.');
-    const fields = packSettings(play.body, ['asset', 'at', 'after', 'on', 'offset', 'stop', 'material']);
+    const fields = packSettings(play.body, ['asset', 'at', 'after', 'on', 'offset', 'stop', 'material', 'gain', 'tune']);
     const { asset, at, after, on, stop, material } = fields;
-    if (!assets.get(asset)?.effect.timeline) throw new SpecError(line, 'Play needs a known cue-based asset.');
+    if (!assets.get(asset)?.effect.timeline && !pools.has(asset)) throw new SpecError(line, 'Play needs a known cue-based asset or sound pool.');
     if ([at, after, on].filter((value) => value !== undefined).length !== 1) {
       throw new SpecError(line, 'Choose one start rule: at, after, or on.');
     }
@@ -87,6 +95,8 @@ function readSequence(block, assets) {
     }
     plays.set(name, {
       name, asset, line, offset: packTime(fields.offset ?? '0ms', line, -120000),
+      gain: packNumber(fields.gain ?? '100%', '%', 0, 200, line) / 100,
+      tune: packNumber(fields.tune ?? '0st', 'st', -24, 24, line),
       ...(at !== undefined && { at: packTime(at, line, 0, length - 0.001) }),
       ...(link && { after: { step: link[1], marker: link[2] } }), ...(on && { on }), ...(stop && { stop }), ...(material && { material }),
     });
@@ -100,9 +110,9 @@ function readSequence(block, assets) {
       const parent = plays.get(play.after.step);
       if (!parent) throw new SpecError(play.line, 'Unknown sequence step: ' + play.after.step + '.');
       visit(parent, [...chain, play.name]);
-      const effect = assets.get(parent.asset).effect;
-      if (![...(effect.markers ?? []), ...(effect.motionMarks ?? [])].some(({ name }) => name === play.after.marker) &&
-          !effect.cues.some(({ visual }) => visual === 'sprite') && !effect.variants?.some(({ overrides }) => overrides.visual === 'sprite')) {
+      const related = pools.has(parent.asset) ? pools.get(parent.asset).takes.map(({ asset }) => assets.get(asset).effect) : [assets.get(parent.asset).effect];
+      if (related.every((effect) => ![...(effect.markers ?? []), ...(effect.motionMarks ?? [])].some(({ name }) => name === play.after.marker) &&
+          !effect.cues.some(({ visual }) => visual === 'sprite') && !effect.variants?.some(({ overrides }) => overrides.visual === 'sprite'))) {
         throw new SpecError(play.line, 'Unknown marker on step ' + parent.name + ': ' + play.after.marker + '.');
       }
     }
@@ -110,7 +120,29 @@ function readSequence(block, assets) {
     visited.add(play.name);
   }
   for (const play of plays.values()) visit(play, []);
-  return { name: block.name, length, plays: sorted };
+  const voiceLimit = packNumber(settings.voiceLimit ?? '48', '', 1, 128, block.line);
+  if (!Number.isInteger(voiceLimit)) throw new SpecError(block.line, 'Voice limit must be an integer.');
+  return { name: block.name, length, plays: sorted, voiceLimit };
+}
+
+function readPool(block, assets) {
+  const first = block.body.findIndex(({ text }) => headerPattern.test(text.trim()));
+  if (first < 0) throw new SpecError(block.line, 'A sound pool needs at least one take.');
+  const { recent = '0' } = packSettings(block.body.slice(0, first), ['recent']);
+  const memory = packNumber(recent, '', 0, 32, block.line);
+  if (!Number.isInteger(memory)) throw new SpecError(block.line, 'Recent take count must be an integer.');
+  const names = new Set();
+  const takes = namedBlocks(block.body.slice(first)).map((entry) => {
+    const { name, line } = entry;
+    if (entry.type !== 'take' || names.has(name) || names.size >= 32) throw new SpecError(line, 'Use up to 32 distinct take blocks.');
+    names.add(name);
+    const { asset, material, weight = '1', minImpact = '0px/s' } = packSettings(entry.body, ['asset', 'material', 'weight', 'minImpact']);
+    if (assets.get(asset)?.kind !== 'sound' || material && !/^[a-z][\w-]*$/i.test(material)) {
+      throw new SpecError(line, 'A take needs a sound asset and an optional material name.');
+    }
+    return { name, asset, material, weight: packNumber(weight, '', 0.001, 1000, line), minImpact: packNumber(minImpact, 'px/s', 0, 6000, line) };
+  });
+  return { name: block.name, recent: memory, takes };
 }
 
 function declarations(source, blocks) {
@@ -137,8 +169,8 @@ function declarations(source, blocks) {
 }
 
 function sharedSettings(source, root) {
-  const blocks = root.blocks.filter(({ type }) => sharedCommands.has(type));
-  if (!blocks.length) return { inputs: {}, commands: [] };
+  const blocks = root.blocks.filter(({ type }) => sharedCommands.has(type) || type === 'bus');
+  if (!blocks.length) return { inputs: {}, commands: [], buses: {} };
   const original = source.split(/\r?\n/);
   const lines = Array(root.end + 2).fill('');
   lines[root.line - 1] = 'effect pack_inputs {';
@@ -147,8 +179,9 @@ function sharedSettings(source, root) {
   lines[root.end] = 'cue at=0ms visual=ring';
   lines[root.end + 1] = '}';
   const text = lines.join('\n');
-  const { inputs } = parseSpec(text);
-  return { inputs, commands: readSpecCommands(text).commands.filter(({ name }) => sharedCommands.has(name)) };
+  const { inputs, buses } = parseSpec(text);
+  return { inputs, commands: readSpecCommands(text).commands.filter(({ name }) => sharedCommands.has(name)),
+    buses: Object.fromEntries((buses ?? []).map((bus) => [bus.audioGroup, bus])) };
 }
 
 function withSharedSettings(source, commands) {
@@ -225,18 +258,23 @@ export function parsePack(source, read = () => undefined) {
   }
   const sequences = new Map();
   const presets = new Map();
+  const pools = new Map();
+  for (const block of blocks.filter(({ type }) => type === 'pool')) {
+    if (assets.has(block.name) || pools.has(block.name)) throw new SpecError(block.line, 'Duplicate pack name: ' + block.name + '.');
+    pools.set(block.name, readPool(block, assets));
+  }
   for (const block of blocks) {
-    if (assetTypes.has(block.type) || sharedCommands.has(block.type)) continue;
+    if (assetTypes.has(block.type) || sharedCommands.has(block.type) || ['pool', 'bus'].includes(block.type)) continue;
     if (block.type === 'preset') {
       if (presets.has(block.name)) throw new SpecError(block.line, 'Duplicate pack preset: ' + block.name + '.');
       presets.set(block.name, readPackPreset(block, assets, shared.inputs));
       continue;
     }
     if (block.type !== 'sequence') throw new SpecError(block.line, 'Unknown pack block: ' + block.type + '.');
-    if (sequences.has(block.name) || assets.has(block.name)) throw new SpecError(block.line, 'Duplicate pack name: ' + block.name + '.');
-    sequences.set(block.name, readSequence(block, assets));
+    if (sequences.has(block.name) || assets.has(block.name) || pools.has(block.name)) throw new SpecError(block.line, 'Duplicate pack name: ' + block.name + '.');
+    sequences.set(block.name, readSequence(block, assets, pools));
   }
-  return { kind: 'pack', version: 1, name, assets, sequences, inputs: shared.inputs, presets };
+  return { kind: 'pack', version: 1, name, assets, sequences, inputs: shared.inputs, presets, pools, buses: shared.buses };
 }
 
 export function packDependencies(source, read = () => undefined) {

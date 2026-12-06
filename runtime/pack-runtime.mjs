@@ -1,5 +1,7 @@
 import { planRuntime, runtimeMarkers, serializeRuntime } from './runtime.mjs';
 import { resolvePackAsset } from './pack.mjs';
+import { choosePackSound } from './pack-audio.mjs';
+import { eventSeed } from './game-event.mjs';
 
 const timedInputs = ['motionSignals', 'flightContacts', 'flightTargets'];
 
@@ -12,7 +14,7 @@ function instanceEvent(event, signal, at, stop) {
   return context;
 }
 
-export function planPackSequence(pack, name, { scene, event, signals = [], bindings = {}, inputs, preset, makePayload, select } = {}) {
+export function planPackSequence(pack, name, { scene, event, signals = [], bindings = {}, inputs, preset, makePayload, select, soundHistory = new Map(), seed = 1 } = {}) {
   const sequence = pack.sequences.get(name);
   if (!sequence) throw new RangeError('Unknown GSpec sequence: ' + name);
   if (!Array.isArray(signals) || signals.length > 256 || signals.some((signal) =>
@@ -44,8 +46,15 @@ export function planPackSequence(pack, name, { scene, event, signals = [], bindi
         trace.push({ step: step.name, at, status: 'cancelled' });
         continue;
       }
-      const asset = pack.assets.get(step.asset);
-      const selection = select?.(asset, step, request) ?? resolvePackAsset(pack, step.asset, { inputs, preset, overrides: bindings });
+      const pool = pack.pools.get(step.asset);
+      const take = pool && choosePackSound(pool, { material, speed: request.signal?.data?.impactSpeed ?? event?.impactSpeed ?? scene?.impactSpeed,
+        seed: eventSeed(seed ^ Math.round(at), step.name), history: soundHistory });
+      if (pool && !take) {
+        trace.push({ step: step.name, at, status: 'no-matching-sound' });
+        continue;
+      }
+      const asset = pack.assets.get(take?.asset ?? step.asset);
+      const selection = select?.(asset, step, request) ?? resolvePackAsset(pack, asset.name, { inputs, preset, overrides: bindings });
       if (instances.length >= 256) throw new RangeError('A pack sequence supports up to 256 active instances.');
       if (!payloads.has(selection.asset.name)) {
         const payload = makePayload ? makePayload(selection.asset) : serializeRuntime(selection.asset.effect);
@@ -59,7 +68,8 @@ export function planPackSequence(pack, name, { scene, event, signals = [], bindi
       const end = Math.min(stop, at + start.duration);
       const markers = runtimeMarkers(start, payload.spriteClips).filter(({ timeMs }) => at + timeMs < end)
         .map((marker) => ({ ...marker, timeMs: at + marker.timeMs, step: step.name }));
-      const instance = { id: step.name + ':' + realised.length, step: step.name, asset: selection.asset.name, at, end, plan: start, payload, markers };
+      const instance = { id: step.name + ':' + realised.length, step: step.name, asset: selection.asset.name, at, end, plan: start, payload, markers,
+        gain: step.gain, tune: step.tune, ...(take && { take: take.name }) };
       instances.push(instance);
       realised.push({ ...instance, signal: request.signal });
       trace.push({ step: step.name, at, end, status: end === stop && end < at + start.duration ? 'stopped' : 'scheduled' });
@@ -70,5 +80,5 @@ export function planPackSequence(pack, name, { scene, event, signals = [], bindi
   const markers = instances.flatMap(({ markers }) => markers).sort((a, b) => a.timeMs - b.timeMs);
   const parameterBindings = instances.flatMap((instance) => (instance.plan.parameterBindings ?? [])
     .map((binding) => ({ ...binding, asset: instance.asset, step: instance.step, startMs: instance.at })));
-  return { name, duration: sequence.length, instances, markers, trace, parameterBindings };
+  return { name, duration: sequence.length, instances, markers, trace, parameterBindings, buses: pack.buses, voiceLimit: sequence.voiceLimit };
 }

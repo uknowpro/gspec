@@ -12,6 +12,12 @@ pack "thunder_kit" {
     value = map(input.intensity, 10%, 100%, 25px, 61px)
   }
 
+  bus "fx" {
+    gain       = 86%
+    ceiling    = 79%
+    voiceLimit = 8
+  }
+
   effect "warning" {
     timeline {
       length = 360ms
@@ -53,6 +59,27 @@ pack "thunder_kit" {
     cue name=rumble at=65ms audio=thunder lifetime=995ms gain=60% eqHigh=-3dB
   }
 
+  sound "thunder_glass" {
+    timeline length=750ms seed=842
+    cue name=chime at=0ms audio=frost soundMaterial=glass iceCrystal=88% pitch=640Hz lifetime=570ms gain=$intensity
+    cue name=crack at=75ms audio=lightning lifetime=520ms electricHum=35% crackle=81% gain=58%
+  }
+
+  pool "impacts" {
+    recent = 1
+
+    take "rolling" {
+      asset  = "thunder"
+      weight = 2
+    }
+    take "glass" {
+      asset     = "thunder_glass"
+      material  = "glass"
+      minImpact = 80px/s
+      weight    = 3
+    }
+  }
+
   asset "residue" {
     path = "examples/part_tail_embers.gspec"
   }
@@ -92,6 +119,18 @@ pack "thunder_kit" {
       asset = "residue"
       on    = "impact"
       stop  = "cancel"
+    }
+  }
+
+  sequence "surface_echo" {
+    length = 1.8s
+    voiceLimit = 5
+
+    play "contact" {
+      asset = "impacts"
+      on    = "impact"
+      gain  = 92%
+      tune  = -2st
     }
   }
 }

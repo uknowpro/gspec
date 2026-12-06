@@ -140,7 +140,7 @@ function stemName(event) {
 }
 
 const audioGroupName = (event) => event.audioGroup ?? 'fx';
-const audioClock = (event, plan) => event.audioClock === 'wall' ? undefined : plan?.clocks?.audio;
+const audioClock = (event, plan) => event.audioClock === 'wall' ? undefined : event.packAudioClock ?? plan?.clocks?.audio;
 
 function readVoice(voice, pitched, index, clock, elapsedSamples) {
   if (pitched) return pitched[index];
@@ -277,7 +277,7 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), {
     const pan = (event.pan ?? 0) / 100;
     const leftGain = 1 - Math.max(0, pan);
     const rightGain = 1 + Math.min(0, pan);
-    const groupGain = (plan.buses?.[event.audioGroup]?.gain ?? 100) / 100;
+    const groupGain = (plan.buses?.[event.audioGroup]?.gain ?? 100) / 100 * (event.packGain ?? 1);
     const startMs = start * 1000 / rate;
     const elapsedSamples = (index) => clockElapsed(clock, startMs, (start + index) * 1000 / rate, loopLength) * rate / 1000;
     const keepPitch = clock && (event.audioClock === 'stretch' || event.audioClock !== 'follow' && clock.keepPitch);

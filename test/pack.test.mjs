@@ -4,6 +4,7 @@ import test from 'node:test';
 import { compileDocument, isPack, packAsset, packDependencies, parsePack, resolvePackAsset } from '../runtime/pack.mjs';
 import { planTimeline } from '../runtime/timeline.mjs';
 import { planPackSequence } from '../runtime/pack-runtime.mjs';
+import { choosePackSound, mixPackSequence, sequenceAudioPlan } from '../runtime/pack-audio.mjs';
 
 const sample = await readFile(new URL('../examples/thunder_kit.gspec', import.meta.url), 'utf8');
 const residue = await readFile(new URL('../examples/part_tail_embers.gspec', import.meta.url), 'utf8');
@@ -15,7 +16,7 @@ test('a pack compiles inline and linked assets into independent effect plans', (
   assert.deepEqual(packDependencies(sample, read), []);
   const pack = compileDocument(sample, read);
   assert.equal(pack.name, 'thunder_kit');
-  assert.deepEqual([...pack.assets.keys()], ['warning', 'strike', 'thunder', 'residue']);
+  assert.deepEqual([...pack.assets.keys()], ['warning', 'strike', 'thunder', 'thunder_glass', 'residue']);
   const thunder = planTimeline(packAsset(pack, 'thunder').effect);
   assert.equal(thunder.duration, 1150);
   assert.equal(thunder.visualEvents.length, 0);
@@ -68,4 +69,32 @@ test('play steps start together or follow named markers and stop with live event
   assert.deepEqual(stoppedBeforeOffset.instances.map(({ asset }) => asset), ['warning']);
   assert.throws(() => parsePack(sample.replace('after  = warning.charged', 'after  = rumble.contact'), read), /cycle/);
   assert.throws(() => parsePack(sample.replace('warning.charged', 'warning.missing'), read), /Unknown marker/);
+});
+
+test('surface pools filter takes and avoid repeating the last eligible sound', () => {
+  const pack = parsePack(sample, read);
+  const pool = pack.pools.get('impacts');
+  const history = new Map();
+  assert.equal(choosePackSound(pool, { material: 'glass', speed: 25, history }).name, 'rolling');
+  assert.equal(choosePackSound(pool, { material: 'glass', speed: 195, history }).name, 'glass');
+  assert.equal(choosePackSound(pool, { material: 'glass', speed: 195, history }).name, 'rolling');
+  const plan = planPackSequence(pack, 'surface_echo', { soundHistory: history, signals: [
+    { name: 'impact', at: 110, data: { material: 'glass', impactSpeed: 195 } },
+    { name: 'impact', at: 390, data: { material: 'glass', impactSpeed: 195 } },
+  ] });
+  assert.deepEqual(plan.instances.map(({ take }) => take), ['glass', 'rolling']);
+  assert.equal(sequenceAudioPlan(plan).events[0].pitchOffset, -2);
+  assert.ok(mixPackSequence(plan, 8000).rms > 0.005);
+});
+
+test('global audio bus admission applies across separate sound instances', () => {
+  const pack = parsePack(sample.replace('voiceLimit = 8', 'voiceLimit = 1'), read);
+  const plan = planPackSequence(pack, 'surface_echo', { signals: [
+    { name: 'impact', at: 110, data: { material: 'stone' } },
+    { name: 'impact', at: 140, data: { material: 'stone' } },
+  ] });
+  const mixed = mixPackSequence(plan, 8000, new Map(), { includeStems: true });
+  assert.equal(mixed.voices, 1);
+  assert.ok(mixed.dropped >= 1);
+  assert.ok(mixed.stems.has('thunder__crack'));
 });

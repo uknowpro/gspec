@@ -23,3 +23,9 @@ Pass `signals: [{ name: "impact", at: 420, data: { impact: { x: 155, y: 99 } } }
 Declare `input`, `derive`, or `require` at pack level to use a setting in multiple assets. A declaration inside an asset can supply its own defaults. Inputs supplied to a sequence change every applicable asset. A pack `preset` can set shared `inputs` and apply an `override "asset"` with a different input or a variant on just that asset. An explicit per-asset override takes final precedence.
 
 `resolvePackAsset` returns the selected asset, variant, and resolved input settings. The sequence plan also includes `parameterBindings` with an asset and step on each resolved parameter occurrence.
+
+## Sound selection and mixing
+
+Use a named `pool` with `take` blocks to select among sound assets. Each take can specify a `weight`, a matching `material`, and a minimum collision speed in `minImpact`. `recent` skips the specified number of recently chosen takes when alternatives are available. Pass the same `soundHistory` map to successive plans to keep that memory during play.
+
+A play can set `gain` and `tune` for that instance. The sequence's `voiceLimit` and named pack `bus` blocks control arbitration across voices from different assets. `mixPackSequence` in [pack-audio.mjs](../runtime/pack-audio.mjs) renders the shared mix and optional stems through the same mixer as standalone effects.
