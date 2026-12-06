@@ -87,7 +87,7 @@ const sampleGroups = {
   projectile: ['투사체', ['prism_repeater', 'flight_corridor', 'flight_response_lab', 'guided_fireball', 'guided_fire_arrow', 'projectile_lab', 'range_patterns', 'shooter_ricochet']],
   breath: ['브레스', ['flame_breath_spell', 'refracted_breath', 'ember_breath_kit', 'fieldcraft_lab']],
   area: ['광역', ['aurora_bastion', 'faultline_watch', 'fieldcraft_lab', 'frost_spell', 'flame_breath_spell', 'storm_patterns', 'pressure_front', 'thunder_domain', 'violet_rift', 'arc_circuit', 'crowd_pulse', 'mine_resonance']],
-  environment: ['환경', ['dusk_rainline', 'snowfall_environment', 'after_the_rain', 'load_test', 'window_hours']],
+  environment: ['환경', ['stormglass_weather', 'dusk_rainline', 'snowfall_environment', 'after_the_rain', 'load_test', 'window_hours']],
   interface: ['UI 피드백', ['soft_ui_sound', 'reward_reveal', 'puzzle_chain', 'screen_alert', 'board_feedback', 'window_hours']],
   audio: ['효과음', ['soft_ui_sound', 'surface_audio_lab', 'mix_bridge_lab', 'element_sound_lab', 'projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
   motion: ['모션', ['motion_trace_lab', 'motion_route_lab', 'platform_contacts', 'relay_intercept', 'signal_relay', 'inspection_cycle', 'recovery_drill', 'landing_profile', 'counter_step', 'range_patterns']],
@@ -116,6 +116,7 @@ let timeline;
 let comparisonTimeline;
 let comparing = false;
 let comparingMotion = false;
+let comparingWeather = false;
 let comparisonFocus = 'all';
 let comparisonOffset = 0;
 let previewScene;
@@ -671,14 +672,17 @@ function render() {
   const legacyTransparent = Boolean(transparent || customBackdrop);
   get('audio-diagnostics').hidden = !timeline;
   if (timeline) {
-    const focus = comparisonTimeline ? comparisonFocus : 'all';
-    const { active, total, particles, omittedParticles, culled } = drawPreview(terrain, timeline, position, focus);
-    if (comparisonTimeline) drawPreview(get('comparison-canvas'), comparisonTimeline,
-      Math.max(0, Math.min(comparisonTimeline.duration / 1000, position + comparisonOffset)), focus);
+    const weatherComparison = Boolean(comparingWeather && timeline.weatherScene && comparisonTimeline);
+    const focus = comparisonTimeline && !weatherComparison ? comparisonFocus : 'all';
+    const { active, total, particles, omittedParticles, culled, precipitation } =
+      drawPreview(terrain, timeline, position, focus, weatherComparison ? 'authored' : undefined);
+    const companion = comparisonTimeline && drawPreview(get('comparison-canvas'), comparisonTimeline,
+      Math.max(0, Math.min(comparisonTimeline.duration / 1000, position + comparisonOffset)), focus, weatherComparison ? 'economy' : undefined);
     flightDetails.paint(position * 1000, spriteAssets);
     const particleMetric = particles == null ? '' : ` · 파편 ${particles}/${particles + omittedParticles}`;
     const rms = audition.rms ? `${(20 * Math.log10(audition.rms)).toFixed(1)} dBFS` : '−∞ dBFS';
-    const stats = `시각 ${active}/${total}${particleMetric}${culled ? ` · 화면 밖 ${culled}` : ''} · 최대 동시 발음 ${audition.voices}/${timeline.voiceLimit} · 생략 ${audition.dropped} · 합친 반복음 ${audition.merged ?? 0} · 보정 전 피크 ${Math.round(audition.peak * 100)}% · RMS ${rms} · 초과 샘플 ${audition.clipped ?? 0}`;
+    const weatherCount = precipitation === undefined ? '' : ' · 날씨 입자 ' + precipitation + (weatherComparison ? ' / ' + companion.precipitation : '');
+    const stats = `시각 ${active}/${total}${particleMetric}${weatherCount}${culled ? ` · 화면 밖 ${culled}` : ''} · 최대 동시 발음 ${audition.voices}/${timeline.voiceLimit} · 생략 ${audition.dropped} · 합친 반복음 ${audition.merged ?? 0} · 보정 전 피크 ${Math.round(audition.peak * 100)}% · RMS ${rms} · 초과 샘플 ${audition.clipped ?? 0}`;
     if (metrics.value !== stats) metrics.value = stats;
     phase = timeline.loop ? '반복 타임라인' : '이펙트 타임라인';
   } else if (storm) {
@@ -1024,6 +1028,7 @@ function spriteMaskMap(effect, assets) {
 
 function updateComparison() {
   const motionComparison = comparingMotion && timeline?.motions?.length;
+  const weatherComparison = Boolean(comparingWeather && timeline?.weatherScene);
   const alternate = activeVariant === 'base' ? alternateVariant ?? effect.variants?.[0]?.name : 'base';
   const preset = motionComparison ? undefined : effect.presets?.find(({ name }) => name === comparisonPreset)
     ?? (alternate === undefined ? effect.presets?.[0] : undefined);
@@ -1032,7 +1037,7 @@ function updateComparison() {
   const alternateScene = motionComparison ? { ...previewScene, rootMotion: stationary ? 'authored' : 'inPlace' }
     : preset && effect.flight && !gameEvent?.flightContacts ? { ...previewScene, flightContacts: sampleScene(effect, origin, preset.inputs).flightContacts }
       : previewScene;
-  comparisonTimeline = timeline && (motionComparison || comparing && variant != null)
+  comparisonTimeline = weatherComparison ? timeline : timeline && (motionComparison || comparing && variant != null)
     ? planTimeline(effect, alternateScene, preset ? preset.inputs : inputValues, {
       variant, spriteClips: spriteClipMap(spriteAssets), spriteMasks: spriteMaskMap(effect, spriteAssets),
     }) : undefined;
@@ -1042,8 +1047,9 @@ function updateComparison() {
   get('stage-frame').toggleAttribute('data-compare', Boolean(comparisonTimeline));
   get('compare-variant').setAttribute('aria-pressed', String(Boolean(comparing && comparisonTimeline)));
   get('compare-motion').setAttribute('aria-pressed', String(Boolean(motionComparison && comparisonTimeline)));
-  get('primary-variant-label').textContent = motionComparison ? (stationary ? '제자리' : '이동') : activeVariant === 'base' ? '기본' : activeVariant;
-  get('comparison-label').textContent = motionComparison ? (stationary ? '이동' : '제자리') : preset?.name ?? (variant === 'base' ? '기본' : variant ?? '');
+  get('compare-weather').setAttribute('aria-pressed', String(weatherComparison));
+  get('primary-variant-label').textContent = weatherComparison ? '원본 밀도' : motionComparison ? (stationary ? '제자리' : '이동') : activeVariant === 'base' ? '기본' : activeVariant;
+  get('comparison-label').textContent = weatherComparison ? '경량 밀도' : motionComparison ? (stationary ? '이동' : '제자리') : preset?.name ?? (variant === 'base' ? '기본' : variant ?? '');
   get('compare-preset-field').hidden = !comparing || !effect.presets?.length;
   const listener = get('compare-audio');
   listener.options[0].textContent = `왼쪽 · ${get('primary-variant-label').textContent}`;
@@ -1260,6 +1266,7 @@ function updateControls() {
   get('position-y').disabled = !valid || !timeline;
   get('show-zones-field').hidden = !timeline?.zones?.length;
   get('show-areas-field').hidden = !timeline?.areaPhases?.some(({ damageArea, visualArea }) => damageArea || visualArea);
+  get('compare-weather').hidden = !timeline?.weatherScene;
   get('compare-motion').hidden = !valid || !timeline?.motions?.length;
   get('contrast-outline').disabled = !transparent || !timeline;
   get('previous-frame').disabled = !valid;
@@ -2622,6 +2629,7 @@ function refreshComparison() {
 get('compare-variant').addEventListener('click', () => {
   comparing = !comparing;
   comparingMotion = false;
+  comparingWeather = false;
   refreshComparison();
 });
 get('compare-preset').addEventListener('change', (event) => {
@@ -2631,6 +2639,12 @@ get('compare-preset').addEventListener('change', (event) => {
 get('compare-motion').addEventListener('click', () => {
   comparingMotion = !comparingMotion;
   comparing = false;
+  comparingWeather = false;
+  refreshComparison();
+});
+get('compare-weather').addEventListener('click', () => {
+  comparingWeather = !comparingWeather;
+  comparingMotion = comparing = false;
   refreshComparison();
 });
 get('compare-alignment').addEventListener('change', () => {

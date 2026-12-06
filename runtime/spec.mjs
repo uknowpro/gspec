@@ -41,6 +41,15 @@ const ranges = {
   drag: [0, 99, '%'],
   windX: [-3000, 3000, 'px/s2'],
   windY: [-3000, 3000, 'px/s2'],
+  weatherCount: [1, 700, ''],
+  weatherSpeed: [-600, 800, 'px/s'],
+  weatherLength: [0.5, 360, 'px'],
+  weatherWind: [-640, 640, 'px/s'],
+  weatherVariation: [0, 100, '%'],
+  weatherAccumulation: [0, 100, '%'],
+  weatherFogHeight: [1, 100, '%'],
+  thunderDistance: [0, 40000, 'px'],
+  thunderSpeed: [1, 10000, 'px/s'],
   speedBias: [-100, 100, '%'],
   lodCoverage: [0, 100, '%'],
   thickness: [0.25, 128, 'px'],
@@ -201,14 +210,17 @@ export const echoFields = ['echoMode', 'echoClock', 'echoFadeClock', 'echoHold',
 const beamFields = ['beamFrom', 'beamTo', 'beamRange', 'beamMode', 'beamBounces', 'beamBranches', 'beamBranchAt', 'beamBranchAngle',
   'beamPulse', 'beamPulseRate', 'beamMaterialRules'];
 const breathFields = ['breathSweep', 'sweepMode', 'breathCone', 'breathPulses', 'breathProfile', 'breathCollision'];
+const weatherFields = ['weatherKind', 'weatherCount', 'weatherSpeed', 'weatherLength', 'weatherWind',
+  'weatherDensity', 'weatherVariation', 'weatherAccumulation', 'weatherFogHeight', 'weatherWorld', 'weatherSplash'];
 const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness', 'trailLength', 'bloom',
   'sizeCurve', 'opacityCurve',
   'trailWidth', 'tailWidth', 'tailColor', 'ribbonTime', 'ribbonSamples', 'ribbonSpacing', 'ribbonBreak', 'ribbonStyle',
   'endColor', 'endScale', 'endOpacity', 'swirl', 'swirlRate',
   'flameLength', 'flameWidth', 'coreWidth', 'coreColor', 'flameBend',
   'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape', 'flashShape', 'sprite', 'motion', 'echoCount', 'echoGap',
-  ...echoFields, 'smearWindow', 'smearStretch', 'floor', 'bounce', 'friction', 'impactSparks', 'layer', 'parallax'];
-const audioFields = ['audio', 'audioGroup', 'gain', 'gainCurve', 'gainJitter', 'pitch', 'pitchJitter', 'sample', 'sampleSet', 'sampleStart', 'sampleEnd', 'delay', 'attack', 'release',
+  ...echoFields, ...weatherFields, 'smearWindow', 'smearStretch', 'floor', 'bounce', 'friction', 'impactSparks', 'layer', 'parallax'];
+const audioFields = ['audio', 'audioGroup', 'gain', 'gainCurve', 'gainJitter', 'pitch', 'pitchJitter', 'sample', 'sampleSet', 'sampleStart', 'sampleEnd',
+  'delay', 'thunderDistance', 'thunderSpeed', 'attack', 'release',
   'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'sampleCrossfade', 'sampleChannels', 'sampleRepeat', 'soundStage', 'drive',
   'soundMaterial', 'resonanceMix', 'impactScale', 'impactReference', 'stressCurve', 'crackle', 'electricHum', 'iceCrystal', 'iceAir', 'doppler', 'scrape',
   'trimSnap', 'removeDC', 'noiseGate', 'eqLow', 'eqHigh', 'compression', 'compressAt', 'occlusion', 'occlusionCutoff', 'audioClock',
@@ -288,17 +300,17 @@ const parameters = {
 };
 
 const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'priority', 'frame', 'layer', 'echoCount', 'impactSparks', 'burstSize', 'ribbonSamples', 'occurrence', 'fps', 'contactEmit', 'expireEmit']);
-for (const field of ['beamBounces', 'beamBranches', 'breathPulses']) integerSettings.add(field);
+for (const field of ['beamBounces', 'beamBranches', 'breathPulses', 'weatherCount']) integerSettings.add(field);
 const repeatable = new Set(['input', 'derive', 'require', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'root', 'phase', 'field', 'motionmark', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'segment']);
 const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'root', 'marker', 'flight']);
 const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playback', 'facing', 'flightPath', 'splitBy', 'emission', 'density',
   'beamMode', 'chainRule', 'sweepMode', 'breathProfile', 'ribbonStyle', 'surfaceMode', 'particleHeading', 'maskChannel', 'maskMode', 'maskOp', 'flashFallback', 'soundMaterial', 'audioClock', 'sampleChannels',
-  'echoMode', 'echoClock', 'echoFadeClock', 'echoHold', 'echoFade', 'echoSpace', 'stencilMode', 'waveMerge']);
+  'echoMode', 'echoClock', 'echoFadeClock', 'echoHold', 'echoFade', 'echoSpace', 'stencilMode', 'waveMerge', 'weatherKind']);
 const colorFields = new Set(['color', 'endColor', 'tailColor', 'coreColor', 'echoTint']);
 const curveFields = new Set(['sizeCurve', 'opacityCurve', 'gainCurve', 'flightSpeedCurve', 'branchSpeedCurve', 'emitterCurve', 'stressCurve',
-  'particleScaleCurve', 'particleOpacityCurve', 'particleSpinCurve', 'particleColorCurve']);
+  'particleScaleCurve', 'particleOpacityCurve', 'particleSpinCurve', 'particleColorCurve', 'weatherDensity']);
 const booleanSettings = new Set(['loop', 'sampleLoop', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow', 'flightOnly',
-  'orient', 'tileResponse', 'pixelSnap', 'removeDC', 'breathCollision', 'clipArea']);
+  'orient', 'tileResponse', 'pixelSnap', 'removeDC', 'breathCollision', 'clipArea', 'weatherWorld', 'weatherSplash']);
 const enumValues = {
   loop: ['true', 'false'],
   sampleLoop: ['true', 'false'],
@@ -314,6 +326,9 @@ const enumValues = {
   ribbonStyle: ['ribbon', 'thin', 'energy', 'echo'],
   stencilMode: ['include', 'exclude'],
   clipArea: ['true', 'false'],
+  weatherKind: ['rain', 'snow', 'dust', 'leaves', 'embers', 'fog'],
+  weatherWorld: ['true', 'false'],
+  weatherSplash: ['true', 'false'],
   waveMerge: ['first', 'priority', 'blend'],
   breathCollision: ['true', 'false'],
   surfaceMode: ['bounce', 'slide', 'stick', 'vanish'],
@@ -349,7 +364,8 @@ const enumValues = {
   facing: ['absolute', 'relative', 'surface'],
   contact: ['any', ...contactKinds],
   overlap: ['stack', 'restart', 'ignore'],
-  visual: ['none', 'ring', 'flash', 'glow', 'light', 'particles', 'trail', 'tracer', 'arc', 'bolt', 'beam', 'rain', 'sprite', 'veil', 'afterimage', 'ribbon', 'flame', 'smear'],
+  visual: ['none', 'ring', 'flash', 'glow', 'light', 'particles', 'trail', 'tracer', 'arc', 'bolt', 'beam', 'rain', 'weather',
+    'sprite', 'veil', 'afterimage', 'ribbon', 'flame', 'smear'],
   echoMode: ['time', 'cel', 'distance'],
   echoClock: ['motion', 'visual', 'wall'],
   echoFadeClock: ['motion', 'visual', 'wall'],

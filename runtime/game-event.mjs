@@ -106,6 +106,14 @@ export function sceneFromGameEvent(event, scene = {}) {
     result.bounceMaterials = Object.fromEntries(profiles.map(([name, { restitution, deflection }]) => [name, { restitution, deflection }]));
   }
   if (event.worldBounds != null) result.worldBounds = eventRectangle(event.worldBounds, 'world bounds');
+  if (event.weatherSurfaces != null) {
+    if (!Array.isArray(event.weatherSurfaces) || event.weatherSurfaces.length > 64) throw new TypeError('Invalid weather surfaces.');
+    result.weatherSurfaces = event.weatherSurfaces.map((surface) => {
+      const bounds = eventRectangle(surface, 'weather surface');
+      if (!['ground', 'roof', 'ledge', 'water'].includes(surface.kind)) throw new TypeError('Unknown weather surface kind.');
+      return { ...bounds, kind: surface.kind };
+    });
+  }
   for (const key of ['beamObstacles', 'audioObstacles']) {
     if (event[key] == null) continue;
     if (!Array.isArray(event[key]) || event[key].length > 128) throw new TypeError(`Invalid ${key}.`);

@@ -261,6 +261,12 @@ For a breath, select `breathProfile=flame`, `frost`, `poison`, or `steam`. `brea
 
 A ribbon can use `ribbonSpacing` for distance-based samples and `ribbonBreak` to drop the tail after turns beyond an angle. Set `ribbonStyle` to `ribbon`, `thin`, `energy`, or `echo` to compare shapes on the same route. [Refracted Breath](../examples/refracted_breath.gspec) includes staged emissions, medium presets, a reflecting beam, and trail variants.
 
+## Weather
+
+Use `visual=weather` with `weatherKind=rain|snow|dust|leaves|embers|fog`. Weather uses three depth layers with different speed, size, and parallax. Set `weatherWorld=true` to use the scene's world bounds. `weatherWind`, `weatherSpeed`, `weatherCount`, and `weatherDensity` control direction, fall speed, amount, and intensity over time. Use `weatherVariation` for slower intensity changes across loops. The preview can display authored and economy density side by side.
+
+Exclude indoor areas with `areaExclude`. Add rectangular `weatherSurfaces` to the scene or game event and mark each `kind` as `water`, `roof`, `ground`, or `ledge`. Enable `weatherSplash` for rain contacts and `weatherAccumulation` for snow or dust. `weatherFogHeight` confines fog to the specified percentage of the view measured upward from its bottom. Add `thunderDistance` and `thunderSpeed` on an audio cue synced to a flash to delay the sound by distance divided by propagation speed in project coordinates. [Stormglass Weather](../examples/stormglass_weather.gspec)
+
 Use `target=chain` with `chainRange` for the maximum hop and `chainRule=nearest|farthest|sequence` to choose its order. Sequence uses entity IDs. With `target=propagate tileResponse=true`, scene `tileResponses` can change a material's delay, color, gain multiplier, or lifetime multiplier. Cues sharing a `waveGroup` emit once per tile or pixel position within the configured `mergeWindow`.
 
 `field name=storm at=180ms warning=320ms activeFor=700ms linger=400ms` defines three consecutive windows. A cue with `field=storm fieldPhase=warning|active|linger` starts relative to its window and ends when that phase closes. The runtime exposes these spans as `areaPhases`. [Fieldcraft Lab](../examples/fieldcraft_lab.gspec)

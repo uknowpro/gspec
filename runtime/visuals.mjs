@@ -10,6 +10,7 @@ import { afterimagesAt, customAfterimage } from './afterimages.mjs';
 import { beamAt } from './fields.mjs';
 import { beamThickness, breathAxis } from './beam-path.mjs';
 import { opticFields } from './optics.mjs';
+import { paintWeather, weatherFrame } from './weather.mjs';
 
 export { particleStates } from './particles.mjs';
 
@@ -652,6 +653,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
   const blurCap = renderBlurCap(profile);
   if (shake && !transparent && (impact.offsetX || impact.offsetY)) context.translate(impact.offsetX * shake, impact.offsetY * shake);
   const motionTime = impact.motionTime ?? impact.time;
+  let precipitation = 0;
   const drawables = (plan.motions ?? []).map((motion) => motionDrawable(motion, motionTime, sprites)).filter(Boolean);
   for (const item of stats.visible) {
     const { event, age } = item;
@@ -724,7 +726,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
       continue;
     }
     const paint = painters[event.visual];
-    if (!paint && !frame) continue;
+    if (!paint && !frame && event.visual !== 'weather') continue;
     if (event.visual === 'flash' && !flashStrength && event.flashFallback !== 'outline') continue;
     const t = age / event.lifetime;
     context.save();
@@ -752,7 +754,8 @@ export function drawCueEffects(canvas, plan, milliseconds, {
       Object.assign(adjusted, opticFields(event, age));
     }
     context.globalAlpha = event.curves?.opacity || event.opacityCurve ? valueAt(event, 'opacity', age)
-      : sprite || (event.visual === 'particles' && (event.endOpacity !== undefined || event.particleOpacityCurve)) ? event.opacity : event.opacity * (1 - t) ** 0.8;
+      : sprite || event.visual === 'weather' || (event.visual === 'particles' && (event.endOpacity !== undefined || event.particleOpacityCurve))
+        ? event.opacity : event.opacity * (1 - t) ** 0.8;
     if (event.visual === 'flash') {
       const strength = context.globalAlpha;
       if (event.flashFallback === 'outline' && flashStrength < 1) {
@@ -764,6 +767,12 @@ export function drawCueEffects(canvas, plan, milliseconds, {
       context.globalAlpha = strength * flashStrength;
     }
     if (sprite) drawSprite(context, sprite, adjusted, frame, event.curves?.color && adjusted.color);
+    else if (event.visual === 'weather') {
+      const weather = { ...adjusted, x, y };
+      const output = weatherFrame(weather, plan, t, milliseconds, view, profile);
+      precipitation += output.points.length;
+      paintWeather(context, weather, output);
+    }
     else if (event.visual !== 'flash' || flashStrength) paint(context, event.visual === 'beam' || event.visual === 'flame'
       ? { ...adjusted, x: event.pixelSnap ? Math.round(x) : x, y: event.pixelSnap ? Math.round(y) : y,
         ...(event.visual === 'beam' && { beam: beamAt(plan, adjusted, motionTime, anchors) }) }
@@ -785,5 +794,6 @@ export function drawCueEffects(canvas, plan, milliseconds, {
   }
   if (showAreas) drawAreaGuides(context, plan, impact.time);
   context.restore();
-  return { active: stats.visible.length, total: stats.total, particles: stats.particles, omittedParticles: stats.omittedParticles, culled: stats.culled };
+  return { active: stats.visible.length, total: stats.total, particles: stats.particles, omittedParticles: stats.omittedParticles, culled: stats.culled,
+    ...(plan.weatherScene && { precipitation }) };
 }

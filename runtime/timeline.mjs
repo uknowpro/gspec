@@ -266,7 +266,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
         [joint.name]: motionPoint(attachedMotion, at, joint) } } : context;
       const areaCue = span.visualArea ? { ...cue, fieldVisualArea: span.visualArea } : cue;
       const targets = pointsFor(areaCue, count, scene, random, facing, spriteMasks, terrainIndex)
-        .filter((point) => insideEffectArea(areaCue, scene, point));
+        .filter((point) => areaCue.visual === 'weather' || insideEffectArea(areaCue, scene, point));
       for (const [index, target] of targets.entries()) {
         const emission = cue.emission === 'single' ? 0 : cue.emission === 'pulse' ? Math.floor(index / (cue.burstSize ?? 4)) : index;
         const response = cue.tileResponse && target.material && Object.hasOwn(scene.tileResponses ?? {}, target.material)
@@ -338,6 +338,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
           fromX: from.x + offsetX,
           fromY: from.y + offsetY,
           visual: cue.visual, audio: cue.audio, size: cue.size, color: response?.color ?? cue.color,
+          ...(cue.thunderDistance && { delay: (cue.delay ?? 0) + cue.thunderDistance / (cue.thunderSpeed ?? 343) * 1000 }),
           ...(response?.amount !== undefined && { amount: Math.min(500, Math.round(cue.amount * response.amount)) }),
           ...(response?.speed !== undefined && cue.speedMin != null && { speedMin: cue.speedMin * response.speed }),
           ...(response?.speed !== undefined && cue.speedMax != null && { speedMax: cue.speedMax * response.speed }),
@@ -377,6 +378,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     event.visualDuration = wallDuration(clocks.visual, event.time, event.activeFor, bounded, loop ? length : undefined);
   }
   const visualWindow = visualEvents.reduce((maximum, event) => Math.max(maximum, event.visualDuration ?? event.activeFor), 0);
+  const weatherScene = visualEvents.some(({ visual }) => visual === 'weather') ? { worldBounds: context.worldBounds, surfaces: context.weatherSurfaces } : undefined;
   return { duration: length, loop, width: context.width, height: context.height, events: scheduled, impacts,
     ...(areaPhases.size && { areaPhases: [...areaPhases.values()].flat().sort((a, b) => a.start - b.start) }),
     ...(context.effectAreas && { areaShapes: context.effectAreas }),
@@ -387,7 +389,8 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     ...(impacts.length && { visualHolds, motionHolds }),
     visualLimit, voiceLimit, visualEvents, visualWindow, particleLimit, ...(flashLimit !== undefined && { flashLimit: flashLimit / 100 }),
     lodNear, lodFar, camera: context.camera ?? context.origin,
-    ...(events.some(({ target }) => target === 'world-field') && { worldField: true }),
+    ...(weatherScene && { weatherScene }),
+    ...(weatherScene || events.some(({ target }) => target === 'world-field') ? { worldField: true } : {}),
     ...(context.occluders?.length && { occluders: context.occluders }),
     sceneId: context.sceneId, ...(cameraTrack && { cameraTrack }), ...(Object.keys(clocks).length && { clocks }),
     ...(flight && { flight: { launch: flight.launch, end: flight.end, landing: flight.landing, contacts: flight.contacts, branches: flight.branches } }),

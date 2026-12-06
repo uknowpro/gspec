@@ -6,14 +6,14 @@ import { echoFields } from './spec.mjs';
 
 const withoutSourceLine = ({ line, component, ...item }) => item;
 const v3Cue = (cue) => ['force', 'fire', 'frost', 'lightning', 'breakage', 'friction', 'step', 'flyby'].includes(cue.audio) ||
-  ['ribbon', 'flame', 'smear', 'beam'].includes(cue.visual)
+  ['ribbon', 'flame', 'smear', 'beam', 'weather'].includes(cue.visual)
   || ['mask', 'annulus', 'front', 'chain'].includes(cue.target) || ['drive', 'soundStage', 'sampleCrossfade', 'sampleChannels', 'sampleRepeat', 'emission', 'density',
     'tileResponse', 'areaInclude', 'areaExclude', 'areaStencil', 'waveGroup', 'waveMerge', 'breathSweep', 'emitterTime', 'emitterCurve', 'particleLife',
     'vortexStrength', 'surfaceAngle', 'surfaceMode', 'contactEmit', 'expireEmit', 'maskChannel', 'maskMode', 'maskWith',
     'drag', 'windX', 'windY', 'speedBias', 'particleHeading', 'surfaceResponses', 'lodCoverage',
     'particleScaleCurve', 'particleOpacityCurve', 'particleSpinCurve', 'particleColorCurve',
     'pixelSnap', 'edgeLight', 'flashFallback', 'soundMaterial', 'resonanceMix', 'impactScale', 'crackle', 'stressCurve',
-    'electricHum', 'iceCrystal', 'iceAir', 'doppler', 'scrape',
+    'electricHum', 'iceCrystal', 'iceAir', 'doppler', 'scrape', 'thunderDistance',
     'trimSnap', 'removeDC', 'noiseGate', 'eqLow', 'eqHigh', 'compression', 'occlusion', 'audioClock',
     'endScale', 'endColor', 'endOpacity', 'swirl', 'opacityCurve', 'sizeCurve', 'gainCurve', ...echoFields].some((field) => cue[field] != null);
 

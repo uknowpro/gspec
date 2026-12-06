@@ -30,6 +30,7 @@ export const examples = {
   frost_spell: { title: '블리자드 주문', description: '즉시 빙결, 이동하는 냉기 전선, 반복 타격을 비교합니다.', scene: 'range', poster: 780 },
   storm_patterns: { title: '낙뢰 패턴', description: '한 지점, 연쇄, 지형 전파, 여러 지점 낙뢰를 선택합니다.', scene: 'mine', poster: 745 },
   snowfall_environment: { title: '환경용 눈보라', description: '눈송이와 지면 눈안개를 잔눈, 돌풍, 화이트아웃으로 비교합니다.', scene: 'weather', poster: 2900 },
+  stormglass_weather: { title: '지붕 아래 날씨 실험실', description: '눈보라, 빗물 파문, 낮은 안개와 거리만큼 늦게 도착하는 천둥을 비교합니다.', scene: 'weather', poster: 2830 },
   shooter_ricochet: { title: '탄환 반사와 관통', description: '표면 방향에 맞춘 도탄과 관통을 확인합니다.', scene: 'range', poster: 670 },
   platform_contacts: { title: '플랫포머 접촉', description: '발 착지, 벽 접촉, 미끄러짐, 이중 점프의 시각 신호입니다.', scene: 'terrain', poster: 1060 },
   reward_reveal: { title: '보상 공개', description: '획득, 강화, 희귀 보상에 다른 시각 피드백을 씁니다.', scene: 'puzzle', poster: 1060 },
@@ -158,6 +159,14 @@ export function sampleScene(effect, origin, inputs = {}) {
       bounceMaterials: { metal: { restitution: 0.76, deflection: 10 } },
     }),
     ...(scene === 'weather' && { worldBounds: { x: -180, y: 0, width: 720, height: 200 } }),
+    ...(effect.name === 'stormglass_weather' && {
+      anchors: { gust: { x: 51, y: 118 } },
+      effectAreas: { shelter: [{ x: 112, y: 85, width: 71, height: 59 }] },
+      weatherSurfaces: [{ x: 107, y: 78, width: 81, height: 7, kind: 'roof' },
+        { x: 45, y: 157, width: 146, height: 5, kind: 'ground' },
+        { x: 198, y: 145, width: 119, height: 5, kind: 'water' },
+        { x: 289, y: 132, width: 52, height: 8, kind: 'ledge' }],
+    }),
     ...(intercept && { relayNodes: true, anchors: { pad: { x: 184, y: 143 }, bank: { x: 175, y: 96 } } }),
     ...(effect.name === 'pressure_front' && { anchors: { bank: { x: 195, y: 96 } } }),
     ...(effect.name === 'inspection_cycle' && { motionSignals: [
@@ -443,6 +452,15 @@ export function drawSampleScene(canvas, preview, origin, time) {
       context.beginPath();
       context.ellipse(x, y, radius, 2, 0, 0, Math.PI * 2);
       context.stroke();
+    }
+    for (const surface of preview.weatherSurfaces ?? []) {
+      const { x, y, width, height, kind } = surface;
+      if (kind === 'roof') {
+        rectangle(context, '#293447', x, y + height, 4, 60);
+        rectangle(context, '#273342', x + width - 4, y + height, 4, 60);
+      }
+      rectangle(context, kind === 'water' ? '#263E52' : '#3B4357', x, y, width, height);
+      rectangle(context, kind === 'water' ? '#5C8199' : '#858899', x, y, width, 1);
     }
     return;
   }
