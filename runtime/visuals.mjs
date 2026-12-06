@@ -543,8 +543,87 @@ function clipForeground(context, plan, layer, view, viewport) {
   }
 }
 
+function traceAreaShape(context, shape) {
+  const { x, y, radius, innerRadius = 0, points } = shape;
+  if (points) {
+    for (const [index, point] of points.entries()) index ? context.lineTo(point.x, point.y) : context.moveTo(point.x, point.y);
+    context.closePath();
+  } else if (radius && shape.type === 'sector') {
+    const left = (shape.direction - shape.angle / 2) * radians, right = (shape.direction + shape.angle / 2) * radians;
+    context.moveTo(x + radius * Math.cos(left), y + radius * Math.sin(left));
+    context.arc(x, y, radius, left, right);
+    if (innerRadius) context.arc(x, y, innerRadius, right, left, true);
+    else context.lineTo(x, y);
+    context.closePath();
+  } else if (radius) {
+    context.moveTo(x + radius, y);
+    context.arc(x, y, radius, 0, fullCircle);
+    if (innerRadius) {
+      context.moveTo(x + innerRadius, y);
+      context.arc(x, y, innerRadius, 0, -fullCircle, true);
+    }
+  } else context.rect(x, y, shape.width, shape.height);
+}
+
+function clipCueAreas(context, plan, event) {
+  if (!event.clipArea) return;
+  const add = (shapes) => {
+    context.beginPath();
+    for (const shape of shapes) traceAreaShape(context, shape);
+    context.clip();
+  };
+  if (event.fieldVisualArea) add(plan.areaShapes?.[event.fieldVisualArea] ?? []);
+  if (event.areaInclude) add(event.areaInclude.flatMap((name) => plan.areaShapes?.[name] ?? []));
+  for (const name of event.areaExclude ?? []) for (const shape of plan.areaShapes?.[name] ?? []) {
+    context.beginPath();
+    context.rect(-1e6, -1e6, 2e6, 2e6);
+    traceAreaShape(context, shape);
+    context.clip('evenodd');
+  }
+  const runs = plan.areaMasks?.[event.clipMask];
+  if (!runs) return;
+  const subtract = event.stencilMode === 'exclude';
+  const center = plan.areaAnchors?.[event.anchor] ?? (event.anchor === 'impact' ? plan.areaImpact ?? plan.areaOrigin : plan.areaOrigin);
+  const width = event.areaWidth ?? event.spread * 2, height = event.areaHeight ?? event.spread * 2;
+  const angle = event.direction * radians;
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  context.beginPath();
+  if (subtract) context.rect(-1e6, -1e6, 2e6, 2e6);
+  for (const run of runs) {
+    const left = (run.x - 0.5) * width, top = (run.y - 0.5) * height;
+    const right = left + run.width * width, bottom = top + run.height * height;
+    context.moveTo(center.x + left * cos - top * sin, center.y + left * sin + top * cos);
+    context.lineTo(center.x + right * cos - top * sin, center.y + right * sin + top * cos);
+    context.lineTo(center.x + right * cos - bottom * sin, center.y + right * sin + bottom * cos);
+    context.lineTo(center.x + left * cos - bottom * sin, center.y + left * sin + bottom * cos);
+    context.closePath();
+  }
+  context.clip(subtract ? 'evenodd' : 'nonzero');
+}
+
+function drawAreaGuides(context, plan, milliseconds) {
+  const active = (plan.areaPhases ?? []).filter(({ start, end }) => milliseconds >= start && milliseconds < end);
+  context.save();
+  context.lineWidth = 1;
+  context.font = '8px system-ui';
+  for (const [field, color, dashed] of [['visualArea', '#A8C6FF', [4, 3]], ['damageArea', '#FF997A', []]]) {
+    const names = new Set(active.flatMap((phase) => phase[field] ? [phase[field]] : []));
+    context.strokeStyle = context.fillStyle = color;
+    context.setLineDash(dashed);
+    for (const name of names) for (const shape of plan.areaShapes?.[name] ?? []) {
+      const { x, y, radius, points } = shape;
+      context.beginPath();
+      traceAreaShape(context, shape);
+      context.stroke();
+      context.fillText(name, points?.[0]?.x ?? x - (radius ?? 0), (points?.[0]?.y ?? y) - 4);
+    }
+  }
+  context.restore();
+}
+
 export function drawCueEffects(canvas, plan, milliseconds, {
-  transparent = false, anchors, sprites, camera, shake = true, flashStrength = 1, showZones = false, view, onlyVisual, projectView = false, profile, visibility,
+  transparent = false, anchors, sprites, camera, shake = true, flashStrength = 1, showZones = false, showAreas = false,
+  view, onlyVisual, projectView = false, profile, visibility,
   countParticles,
 } = {}) {
   const context = canvas.getContext('2d');
@@ -596,6 +675,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
       const opacity = valueAt(event, 'opacity', age, event.opacity);
       context.save();
       clipForeground(context, plan, layer, view, viewport);
+      clipCueAreas(context, plan, event);
       context.globalCompositeOperation = blendModes[event.blend] ?? 'source-over';
       if (event.echoSpace === 'screen' && view) {
         const { x, y, scale } = parallaxOffset(plan, view, 0);
@@ -627,6 +707,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
       if (!smear) continue;
       context.save();
       clipForeground(context, plan, layer, view, viewport);
+      clipCueAreas(context, plan, event);
       context.globalCompositeOperation = blendModes[event.blend] ?? 'source-over';
       context.globalAlpha = valueAt(event, 'opacity', age, event.opacity) * (1 - age / event.lifetime);
       drawMotion(context, motionDrawable(motion, motionTime, sprites), anchors, { smear });
@@ -636,6 +717,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     if (event.visual === 'ribbon') {
       context.save();
       clipForeground(context, plan, layer, view, viewport);
+      clipCueAreas(context, plan, event);
       context.globalCompositeOperation = blendModes[event.blend] ?? 'source-over';
       ribbon(context, event, plan, motionTime, age, anchors);
       context.restore();
@@ -647,6 +729,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     const t = age / event.lifetime;
     context.save();
     clipForeground(context, plan, layer, view, viewport);
+    clipCueAreas(context, plan, event);
     if (view && event.parallax != null && event.parallax !== 100) {
       const { x, y, scale } = parallaxOffset(plan, view, event.parallax);
       context.translate(x, y);
@@ -700,6 +783,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     context.fillStyle = '#fff3b7';
     context.fillRect(x - 2, y - 2, 4, 4);
   }
+  if (showAreas) drawAreaGuides(context, plan, impact.time);
   context.restore();
   return { active: stats.visible.length, total: stats.total, particles: stats.particles, omittedParticles: stats.omittedParticles, culled: stats.culled };
 }

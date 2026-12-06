@@ -247,6 +247,10 @@ Wide cues can target a `sector`, `box`, or `polygon`. A sector uses `spread`, `d
 
 Use `target=annulus innerRadius=24px spread=80px` for a ring-shaped area. `areaInclude` and `areaExclude` list named groups of rectangles from the scene's `effectAreas`, so one cue can cover an arena with several safe cutouts. For a moving front use `target=front`, `frontSpeed`, `areaWidth`, and `direction`. Its points start when the front reaches their depth.
 
+A field can start and stop from `startSignal` and `stopSignal`. Supply named, timed `fieldSignals` in the game event. A repeated start begins a new warning, active, and lingering phase. A stop ends the current phase and its visual cues at the signal time. Use `damageArea` and `visualArea` to compare gameplay geometry and effect placement in the preview. The engine planner returns both named shapes and phase timings.
+
+`effectAreas` can combine rectangles, polygons, circles, annuli, and sectors. Use `areaExclude` for safe regions and `areaStencil` with `stencilMode=exclude` for an alpha cutout. `clipArea=true` clips rendered pixels as well as restricting emission points. Choose `waveMerge=priority` to keep the higher-priority cue at overlapping tile hits or `waveMerge=blend` to combine matching visuals. Tile material responses can scale particle amount and speed in addition to color, lifetime, sound gain, and arrival delay. [Faultline Watch](../examples/faultline_watch.gspec)
+
 `visual=beam` connects two positions named by `beamFrom` and `beamTo`. Endpoints can be `origin`, `impact`, `target`, scene anchors, or motion joints. `beamMode=blocked` stops at the first `beamObstacles` rectangle. `breathSweep` turns a flame through a signed angle, and `sweepMode=return` sweeps back before the cue ends.
 
 For a reflecting beam, set `beamMode=reflect` and `beamBounces`. Host obstacles can include a `material`. Use `beamMaterialRules=metal:reflect/stone:stop/glass:pass` to choose the behavior of each surface. `beamBranches`, `beamBranchAt`, and `beamBranchAngle` split the first segment. Set `beamPulse` in percent and `beamPulseRate` in Hz. Thickness, range, and pulse intensity accept keyframes.

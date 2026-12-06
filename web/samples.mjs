@@ -46,6 +46,7 @@ export const examples = {
   flight_response_lab: { title: '유도·도탄 실험실', description: '속도 곡선, 가속 구역, 재질별 반사와 분열탄의 개별 착탄을 비교합니다.', scene: 'range', poster: 646 },
   flight_corridor: { title: '협로 투사체 실험실', description: '좁은 벽과 모서리에서 관통·도탄·착탄을 비교하고, 엔진 충돌 기록을 타임라인에서 확인합니다.', scene: 'range', poster: 744 },
   fieldcraft_lab: { title: '광역·광선 실험실', description: '안전 구역, 광선 차단, 이동 전선, 재질별 타일 반응과 예고·잔류 시간을 비교합니다.', scene: 'mine', poster: 1020 },
+  faultline_watch: { title: '지형 균열과 안전지대', description: '게임 신호로 광역을 시작·취소하고, 바닥 균열의 시각 범위와 타격 범위를 겹쳐 봅니다.', scene: 'mine', poster: 730 },
   particle_foundry: { title: '입자 주조 실험실', description: '방출 속도, 이동 소용돌이, 경사면의 반사와 마찰, 텍스처 가장자리 마스크를 비교합니다.', scene: 'range', poster: 772 },
   surface_audio_lab: { title: '재질·이동 효과음 실험실', description: '발걸음, 표면 마찰, 파열, 통과음, 전기와 얼음의 레이어를 들어 봅니다.', scene: 'surface', poster: 1010 },
   mix_bridge_lab: { title: '믹싱·차폐 실험실', description: '벽 너머 소리와 버스 한도, 레이어별 재생 속도를 비교합니다.', scene: 'range', poster: 720 },
@@ -126,6 +127,18 @@ export function sampleScene(effect, origin, inputs = {}) {
     ...(effect.name === 'aurora_bastion' && {
       anchors: { center: { x: 187, y: 101 }, frontpoint: { x: 45, y: 103 } },
       effectAreas: { stage: [{ x: 30, y: 31, width: 300, height: 144 }], entrance: [{ x: 149, y: 107, width: 63, height: 50 }] },
+    }),
+    ...(effect.name === 'faultline_watch' && {
+      impact: { x: 68, y: 97 },
+      anchors: { breach: { x: 52, y: 91 } },
+      fieldSignals: [{ name: 'raise', at: 110 }, { name: 'clear', at: 1070 }, { name: 'raise', at: 1730 }],
+      effectAreas: {
+        glare: [{ type: 'polygon', points: [{ x: 35, y: 58 }, { x: 297, y: 31 }, { x: 329, y: 153 }, { x: 80, y: 158 }] }],
+        hazard: [{ type: 'sector', x: 64, y: 84, radius: 213, innerRadius: 9, angle: 61, direction: 13 }],
+        shelter: [{ type: 'circle', x: 161, y: 110, radius: 24 }],
+      },
+      tileResponses: { stone: { color: '#88A0DD' }, dirt: { color: '#C8AD9B', delay: 26 },
+        water: { color: '#8ACFDC', delay: 83, life: 1.4 }, glass: { color: '#B986E9', delay: 18, life: 1.2 } },
     }),
     ...(effect.name === 'dusk_rainline' && { anchors: { frontpoint: { x: 27, y: 104 } } }),
     ...(effect.name === 'flight_response_lab' && {

@@ -94,7 +94,7 @@ export function flightInspector(panel, edit, seek) {
   });
   return {
     update(plan, config, scene) {
-      const motion = plan?.motionByName.get(config?.motion);
+      const motion = plan?.motionByName?.get(config?.motion);
       panel.hidden = !motion || !plan.flight;
       if (panel.hidden) { state = undefined; return; }
       state = { plan, config, motion, scene };

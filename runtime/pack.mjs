@@ -292,7 +292,7 @@ function referenceError(line, path, error) {
 function mapEffectImages(effect, map) {
   function fields(source) {
     const current = { ...source };
-    for (const key of ['sprite', 'maskWith']) if (generatedSpriteName(source[key])) current[key] = map(source[key]);
+    for (const key of ['sprite', 'maskWith', 'areaStencil']) if (generatedSpriteName(source[key])) current[key] = map(source[key]);
     return current;
   }
   return { ...effect, ...(effect.cues && { cues: effect.cues.map(fields) }),
@@ -422,7 +422,7 @@ function parsePackTree(source, read, active, compiled) {
     const effect = asset.effect;
     if (!effect) continue;
     for (const fields of [...effect.cues ?? [], ...effect.motions ?? [], ...(effect.variants ?? []).map(({ overrides }) => overrides)]) {
-      for (const path of [fields.sprite, fields.maskWith]) {
+      for (const path of [fields.sprite, fields.maskWith, fields.areaStencil]) {
         const name = generatedSpriteName(path);
         if (name && !assets.get(name)?.image && !imageSources.has(name)) throw new SpecError(asset.line, 'Unknown generated image: ' + name + '.');
       }
@@ -622,7 +622,7 @@ export function renamePackAsset(source, before, after) {
         (match, prefix, quote, name) => name === before ? prefix + quote + after + quote : match);
     }
     for (const { number } of block.body) {
-      lines[number - 1] = lines[number - 1].replace(/\b((?:sprite|maskWith)\s*=\s*"?pack-sprites\/)([a-z][\w-]*)(\.sprite\.json)\b/gi,
+      lines[number - 1] = lines[number - 1].replace(/\b((?:sprite|maskWith|areaStencil)\s*=\s*"?pack-sprites\/)([a-z][\w-]*)(\.sprite\.json)\b/gi,
         (match, prefix, name, suffix) => name === before ? prefix + after + suffix : match);
       if (block.type === 'sprite' || block.type === 'mask') lines[number - 1] = lines[number - 1].replace(/^(\s*(?:texture|mask|emission)\s*=\s*)("?)([a-z][\w-]*)\2(\s*(?:(?:\/\/|#).*)?)$/i,
         (match, prefix, quote, name, tail) => name === before ? prefix + quote + after + quote + tail : match);

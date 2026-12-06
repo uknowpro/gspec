@@ -8,7 +8,7 @@ const withoutSourceLine = ({ line, component, ...item }) => item;
 const v3Cue = (cue) => ['force', 'fire', 'frost', 'lightning', 'breakage', 'friction', 'step', 'flyby'].includes(cue.audio) ||
   ['ribbon', 'flame', 'smear', 'beam'].includes(cue.visual)
   || ['mask', 'annulus', 'front', 'chain'].includes(cue.target) || ['drive', 'soundStage', 'sampleCrossfade', 'sampleChannels', 'sampleRepeat', 'emission', 'density',
-    'tileResponse', 'areaInclude', 'areaExclude', 'waveGroup', 'breathSweep', 'emitterTime', 'emitterCurve', 'particleLife',
+    'tileResponse', 'areaInclude', 'areaExclude', 'areaStencil', 'waveGroup', 'waveMerge', 'breathSweep', 'emitterTime', 'emitterCurve', 'particleLife',
     'vortexStrength', 'surfaceAngle', 'surfaceMode', 'contactEmit', 'expireEmit', 'maskChannel', 'maskMode', 'maskWith',
     'drag', 'windX', 'windY', 'speedBias', 'particleHeading', 'surfaceResponses', 'lodCoverage',
     'particleScaleCurve', 'particleOpacityCurve', 'particleSpinCurve', 'particleColorCurve',

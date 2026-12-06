@@ -51,6 +51,7 @@ export function planEngineEvent(payload, options = {}) {
     events: plan.events.map(engineEvent),
     ...(plan.flight && { flight: plan.flight }),
     ...(plan.areaPhases && { areaPhases: plan.areaPhases }),
+    ...(plan.areaShapes && { areaShapes: plan.areaShapes }),
     ...(plan.states && { states: plan.states }),
     ...(options.sampleAtMs !== undefined && { optics: opticsAt(plan, options.sampleAtMs) }),
   };

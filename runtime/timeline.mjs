@@ -10,7 +10,7 @@ import { planCamera } from './camera.mjs';
 import { sampleOutline, triangulateOutline } from './area.mjs';
 import { particleStates, preciseParticles } from './particles.mjs';
 import { planFlight } from './flight.mjs';
-import { sampleMask } from './mask.mjs';
+import { maskRuns, sampleMask } from './mask.mjs';
 import { seededRandom } from './random.mjs';
 import { chainPoints, insideEffectArea, mergeWaveEvents, planFields, sampleField } from './fields.mjs';
 import { firstSweep } from './geometry.mjs';
@@ -122,6 +122,7 @@ function pointsFor(cue, count, scene, random, facing, spriteMasks, terrainIndex)
 
 export function planTimeline(effect, scene = {}, values = {}, { variant, spriteClips, spriteMasks } = {}) {
   const context = { width: 360, height: 200, origin: { x: 180, y: 122 }, terrain: [], entities: [], ...scene };
+  if (spriteMasks) context.areaMasks = spriteMasks;
   const scope = effect.timeline.seedScope ?? 'source';
   const sourceSeed = eventSeed(effect.timeline.seed, scope === 'asset' ? undefined : context.sourceId);
   const seed = scope === 'cast' ? eventSeed(sourceSeed, context.castId) : sourceSeed;
@@ -182,13 +183,13 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const motionByName = new Map(motions.map((motion) => [motion.name, motion]));
   defineMotionBlends(states, motionByName);
   addMotionMarkers(markerTimes, effect.motionMarks, motionByName, length);
-  const areaPhases = planFields(effect.fields, markerTimes, length);
+  const areaPhases = planFields(effect.fields, markerTimes, length, context);
+  const clippingMasks = new Map();
   const cameraTrack = planCamera(effect.cameraKeys, markerTimes);
   const phases = planMotionPhases(effect.phases, motionByName, length);
   const spansFor = ({ onState, onPhase, flightOnly, field, fieldPhase }) => {
     if (field) {
-      const phase = areaPhases.get(`${field}:${fieldPhase ?? 'active'}`);
-      return phase ? [phase] : [];
+      return areaPhases.get(`${field}:${fieldPhase ?? 'active'}`) ?? [];
     }
     if (onPhase) return phases.filter(({ name, state }) => name === onPhase && (!onState || state === onState));
     if (onState) return byState.get(onState) ?? [];
@@ -254,13 +255,18 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     const sampleChoices = cue.sampleRepeat === 'avoid' && [...new Set(cue.sampleSet ?? [])];
     let lastSample;
     const lifetime = loop ? Math.min(length, cue.lifetime) : cue.lifetime;
+    const clipMask = cue.clipArea && cue.areaStencil ? [cue.areaStencil, cue.maskChannel, cue.maskThreshold].join('|') : undefined;
+    if (clipMask && !clippingMasks.has(clipMask)) {
+      clippingMasks.set(clipMask, maskRuns(context.areaMasks?.[cue.areaStencil], cue.maskChannel, cue.maskThreshold));
+    }
     for (const [occurrence, span] of spansFor(cue).entries()) {
       const at = cueStart(cue, span);
       if (at < span.start || at >= span.end) continue;
       const scene = joint ? { ...context, anchors: { ...context.anchors,
         [joint.name]: motionPoint(attachedMotion, at, joint) } } : context;
-      const targets = pointsFor(cue, count, scene, random, facing, spriteMasks, terrainIndex)
-        .filter((point) => insideEffectArea(cue, scene, point));
+      const areaCue = span.visualArea ? { ...cue, fieldVisualArea: span.visualArea } : cue;
+      const targets = pointsFor(areaCue, count, scene, random, facing, spriteMasks, terrainIndex)
+        .filter((point) => insideEffectArea(areaCue, scene, point));
       for (const [index, target] of targets.entries()) {
         const emission = cue.emission === 'single' ? 0 : cue.emission === 'pulse' ? Math.floor(index / (cue.burstSize ?? 4)) : index;
         const response = cue.tileResponse && target.material && Object.hasOwn(scene.tileResponses ?? {}, target.material)
@@ -332,12 +338,17 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
           fromX: from.x + offsetX,
           fromY: from.y + offsetY,
           visual: cue.visual, audio: cue.audio, size: cue.size, color: response?.color ?? cue.color,
+          ...(response?.amount !== undefined && { amount: Math.min(500, Math.round(cue.amount * response.amount)) }),
+          ...(response?.speed !== undefined && cue.speedMin != null && { speedMin: cue.speedMin * response.speed }),
+          ...(response?.speed !== undefined && cue.speedMax != null && { speedMax: cue.speedMax * response.speed }),
           gain: cue.gain / 100, pitch: cue.pitch, sample, gainScale: gainScale * distanceGain * impactGain * obstacleGain * (response?.gain ?? 1), pitchOffset,
           ...(occluded && { occludedCutoff: cue.occlusionCutoff ?? 950 }),
           ...(cue.soundMaterial === 'scene' && { soundMaterial: target.material ?? scene.material }),
           ...(cue.farCutoff != null && { cutoff: cutoff + distanceMix * (cue.farCutoff - cutoff) }),
           opacity: cue.opacity / 100, lifetime: eventLifetime, activeFor: eventLifetime, seed,
           ...(target.contact && { flightHit: { ...target.contact, normal: target.normal, material: target.material } }),
+          ...(areaCue.fieldVisualArea && { fieldVisualArea: areaCue.fieldVisualArea }),
+          ...(clipMask && { clipMask }),
           ...((cue.onState || cue.onPhase || cue.field) && { stateStart: span.start }),
           ...((cue.stopWithState || cue.flightOnly || cue.field) && { stateEnd: span.end }),
         };
@@ -367,7 +378,10 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   }
   const visualWindow = visualEvents.reduce((maximum, event) => Math.max(maximum, event.visualDuration ?? event.activeFor), 0);
   return { duration: length, loop, width: context.width, height: context.height, events: scheduled, impacts,
-    ...(areaPhases.size && { areaPhases: [...areaPhases.values()] }),
+    ...(areaPhases.size && { areaPhases: [...areaPhases.values()].flat().sort((a, b) => a.start - b.start) }),
+    ...(context.effectAreas && { areaShapes: context.effectAreas }),
+    ...(clippingMasks.size && { areaMasks: Object.fromEntries(clippingMasks),
+      areaOrigin: context.origin, areaImpact: context.impact, areaAnchors: context.anchors }),
     ...(visualEvents.some(({ visual, breathCollision }) => visual === 'beam' || visual === 'flame' && breathCollision) && { beamScene: { origin: context.origin, target: context.target,
       impact: context.impact, anchors: context.anchors, beamObstacles: context.beamObstacles } }),
     ...(impacts.length && { visualHolds, motionHolds }),

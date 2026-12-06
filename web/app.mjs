@@ -86,7 +86,7 @@ const sampleGroups = {
   impact: ['충돌', ['ground_impact', 'projectile_lab', 'material_lab', 'counter_step', 'mine_resonance', 'load_test']],
   projectile: ['투사체', ['prism_repeater', 'flight_corridor', 'flight_response_lab', 'guided_fireball', 'guided_fire_arrow', 'projectile_lab', 'range_patterns', 'shooter_ricochet']],
   breath: ['브레스', ['flame_breath_spell', 'refracted_breath', 'ember_breath_kit', 'fieldcraft_lab']],
-  area: ['광역', ['aurora_bastion', 'fieldcraft_lab', 'frost_spell', 'flame_breath_spell', 'storm_patterns', 'pressure_front', 'thunder_domain', 'violet_rift', 'arc_circuit', 'crowd_pulse', 'mine_resonance']],
+  area: ['광역', ['aurora_bastion', 'faultline_watch', 'fieldcraft_lab', 'frost_spell', 'flame_breath_spell', 'storm_patterns', 'pressure_front', 'thunder_domain', 'violet_rift', 'arc_circuit', 'crowd_pulse', 'mine_resonance']],
   environment: ['환경', ['dusk_rainline', 'snowfall_environment', 'after_the_rain', 'load_test', 'window_hours']],
   interface: ['UI 피드백', ['soft_ui_sound', 'reward_reveal', 'puzzle_chain', 'screen_alert', 'board_feedback', 'window_hours']],
   audio: ['효과음', ['soft_ui_sound', 'surface_audio_lab', 'mix_bridge_lab', 'element_sound_lab', 'projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
@@ -604,7 +604,8 @@ function drawPreviewBackground(canvas, time) {
 function drawPreviewScene(canvas, plan, screenStrength, time, view, onlyVisual, profile, projectView = false) {
   if (!transparent && !projectView) drawPreviewBackground(canvas, time);
   const stats = drawCueEffects(canvas, plan, time * 1000, { transparent, sprites: spriteAssets,
-    shake: screenStrength, flashStrength: Number(get('flash-effect-level').value) / 100, showZones: get('show-zones').checked, view, onlyVisual, projectView, profile });
+    shake: screenStrength, flashStrength: Number(get('flash-effect-level').value) / 100, showZones: get('show-zones').checked,
+    showAreas: get('show-areas').checked, view, onlyVisual, projectView, profile });
   if (get('show-origin').checked) {
     const context = canvas.getContext('2d');
     const sprite = plan.events.find((event) => event.id.startsWith(`${selectedCue}:`) && event.visual === 'sprite'
@@ -982,9 +983,11 @@ function spriteClipMap(assets) {
 function maskPaths(effect) {
   const cues = effect?.cues ?? [];
   const paths = new Set(cues.filter(({ target }) => target === 'mask').flatMap(({ sprite, maskWith }) => [sprite, maskWith].filter(Boolean)));
+  for (const { areaStencil } of cues) if (areaStencil) paths.add(areaStencil);
   const named = new Map(cues.map((cue) => [cue.name, cue]));
   for (const { cue, overrides } of effect?.variants ?? []) {
     const original = named.get(cue);
+    if (overrides.areaStencil) paths.add(overrides.areaStencil);
     if ((overrides.target ?? original?.target) === 'mask') {
       for (const path of [overrides.sprite ?? original?.sprite, overrides.maskWith ?? original?.maskWith]) if (path) paths.add(path);
     }
@@ -1256,6 +1259,7 @@ function updateControls() {
   get('position-x').disabled = !valid;
   get('position-y').disabled = !valid || !timeline;
   get('show-zones-field').hidden = !timeline?.zones?.length;
+  get('show-areas-field').hidden = !timeline?.areaPhases?.some(({ damageArea, visualArea }) => damageArea || visualArea);
   get('compare-motion').hidden = !valid || !timeline?.motions?.length;
   get('contrast-outline').disabled = !transparent || !timeline;
   get('previous-frame').disabled = !valid;
@@ -2100,7 +2104,7 @@ async function describeExport() {
 function mediaReferences(effect) {
   const definitions = [...effect.cues, ...(effect.motions ?? []), ...(effect.variants ?? []).map(({ overrides }) => overrides)];
   return {
-    spritePaths: new Set(definitions.flatMap(({ sprite, maskWith }) => [sprite, maskWith]).filter(Boolean)),
+    spritePaths: new Set(definitions.flatMap(({ sprite, maskWith, areaStencil }) => [sprite, maskWith, areaStencil]).filter(Boolean)),
     soundPaths: new Set(definitions.flatMap(({ sample, sampleSet, farSample }) => [sample, ...(sampleSet ?? []), farSample]).filter(Boolean)),
   };
 }
@@ -2862,6 +2866,7 @@ get('preview-profile').addEventListener('change', () => {
 });
 get('measure-preview').addEventListener('click', measurePreview);
 get('show-zones').addEventListener('change', render);
+get('show-areas').addEventListener('change', render);
 get('screen-effect-level').addEventListener('input', render);
 get('flash-effect-level').addEventListener('input', render);
 reducedMotion.addEventListener('change', render);

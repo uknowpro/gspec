@@ -1,14 +1,24 @@
-import { containsPoint, firstSweep } from './geometry.mjs';
+import { firstSweep } from './geometry.mjs';
 import { motionPoint } from './motion.mjs';
 import { beamPath } from './beam-path.mjs';
+import { areaContains } from './area-shapes.mjs';
+import { maskContains } from './mask.mjs';
+import { mixHexColor } from './color.mjs';
 
 const radians = Math.PI / 180;
 const distance = (from, to) => Math.hypot(to.x - from.x, to.y - from.y);
 
 export function insideEffectArea(cue, scene, point) {
   const inside = (key) => Object.hasOwn(scene.effectAreas ?? {}, key) &&
-    scene.effectAreas[key].some((rectangle) => containsPoint(rectangle, point));
-  return (!cue.areaInclude || cue.areaInclude.some(inside)) && !cue.areaExclude?.some(inside);
+    scene.effectAreas[key].some((shape) => areaContains(shape, point));
+  if (cue.fieldVisualArea && !inside(cue.fieldVisualArea) || cue.areaInclude && !cue.areaInclude.some(inside) || cue.areaExclude?.some(inside)) return false;
+  if (!cue.areaStencil) return true;
+  const mask = scene.areaMasks?.[cue.areaStencil];
+  if (!mask) return false;
+  const center = scene.anchors?.[cue.anchor] ?? (cue.anchor === 'impact' ? scene.impact ?? scene.origin : scene.origin);
+  const shape = maskContains(mask, point, center, cue.areaWidth ?? cue.spread * 2, cue.areaHeight ?? cue.spread * 2,
+    cue.direction ?? 0, cue.maskChannel, cue.maskThreshold);
+  return cue.stencilMode === 'exclude' ? !shape : shape;
 }
 
 export function sampleField(cue, count, scene, center, direction, random) {
@@ -52,17 +62,27 @@ export function chainPoints(cue, scene, origin, count) {
   return result;
 }
 
-export function planFields(areas, markerTimes, duration) {
+export function planFields(areas, markerTimes, duration, scene) {
   const phases = new Map();
+  const signals = scene.fieldSignals ?? [];
   for (const area of areas ?? []) {
-    const at = area.sync ? markerTimes.get(area.sync.slice(1)) : area.at;
-    if (at === undefined) continue;
-    let start = at + (area.offset ?? 0);
-    for (const [name, length] of [['warning', area.warning], ['active', area.activeFor], ['linger', area.linger]]) {
-      const end = start + length;
-      if (start < duration && end > 0 && length) phases.set(`${area.name}:${name}`,
-        { area: area.name, phase: name, start: Math.max(0, start), end: Math.min(duration, end) });
-      start = end;
+    const starts = area.startSignal ? signals.filter(({ name }) => name === area.startSignal).map(({ at }) => at)
+      : [area.sync ? markerTimes.get(area.sync.slice(1)) : area.at];
+    if (starts[0] === undefined) continue;
+    const interruptions = area.stopSignal ? signals.filter(({ name }) => name === area.stopSignal).map(({ at }) => at) : [];
+    for (const [index, at] of starts.entries()) {
+      let start = at + (area.offset ?? 0);
+      const stop = Math.min(duration, starts[index + 1] ?? Infinity, interruptions.find((time) => time >= at) ?? Infinity);
+      for (const [name, length] of [['warning', area.warning], ['active', area.activeFor], ['linger', area.linger]]) {
+        const end = start + length;
+        if (start < stop && end > 0 && length) {
+          const key = `${area.name}:${name}`;
+          if (!phases.has(key)) phases.set(key, []);
+          phases.get(key).push({ area: area.name, phase: name, start: Math.max(0, start), end: Math.min(stop, end),
+            ...(area.damageArea && { damageArea: area.damageArea }), ...(area.visualArea && { visualArea: area.visualArea }) });
+        }
+        start = end;
+      }
     }
   }
   return phases;
@@ -95,13 +115,27 @@ export function beamAt(plan, event, time, anchors) {
 
 export function mergeWaveEvents(events) {
   const groups = new Map();
-  return events.filter((event) => {
-    if (!event.waveGroup) return true;
+  const result = [];
+  for (const event of events) {
+    if (!event.waveGroup) { result.push(event); continue; }
     const id = event.entity ?? `${Math.round(event.x)}:${Math.round(event.y)}`;
     const key = `${event.waveGroup}:${id}`;
-    const previous = groups.get(key);
-    if (previous && event.time - previous.time <= (event.mergeWindow ?? 60)) return false;
-    groups.set(key, event);
-    return true;
-  });
+    const entry = groups.get(key);
+    if (!entry || event.time - entry.at > (event.mergeWindow ?? 60)) {
+      groups.set(key, { at: event.time, index: result.length });
+      result.push(event);
+      continue;
+    }
+    const previous = result[entry.index];
+    const mode = event.waveMerge ?? previous.waveMerge ?? 'first';
+    const priority = (event.priority ?? 0) > (previous.priority ?? 0);
+    if (mode === 'priority' && priority) result[entry.index] = event;
+    if (mode === 'blend' && event.visual === previous.visual) {
+      const base = priority ? event : previous;
+      result[entry.index] = { ...base, time: entry.at, opacity: 1 - (1 - previous.opacity) * (1 - event.opacity),
+        color: mixHexColor(previous.color, event.color, event.opacity / Math.max(0.001, previous.opacity + event.opacity)),
+        size: Math.max(event.size, previous.size), gain: Math.max(event.gain, previous.gain) };
+    }
+  }
+  return result.sort((a, b) => a.time - b.time);
 }

@@ -11,6 +11,34 @@ function channelAt(mask, x, y, channel) {
   return Number.isFinite(value) ? Math.max(0, Math.min(255, value)) : 0;
 }
 
+export function maskContains(mask, point, center, width, height, facing, channel = 'alpha', threshold = 50) {
+  if (!validMask(mask) || !width || !height) return false;
+  const angle = facing * Math.PI / 180;
+  const dx = point.x - center.x, dy = point.y - center.y;
+  const x = Math.floor(((dx * Math.cos(angle) + dy * Math.sin(angle)) / width + 0.5) * mask.width);
+  const y = Math.floor(((dy * Math.cos(angle) - dx * Math.sin(angle)) / height + 0.5) * mask.height);
+  const value = channelAt(mask, x, y, channel);
+  return value > 0 && value >= threshold * 2.55;
+}
+
+export function maskRuns(mask, channel = 'alpha', threshold = 50) {
+  if (!validMask(mask)) return [];
+  const rows = [];
+  for (let y = 0; y < mask.height; y++) {
+    let start = -1;
+    for (let x = 0; x <= mask.width; x++) {
+      const value = channelAt(mask, x, y, channel);
+      if (value > 0 && value >= threshold * 2.55) {
+        if (start < 0) start = x;
+      } else if (start >= 0) {
+        rows.push({ x: start / mask.width, y: y / mask.height, width: (x - start) / mask.width, height: 1 / mask.height });
+        start = -1;
+      }
+    }
+  }
+  return rows;
+}
+
 export function sampleMask(mask, count, center, width, height, facing, random,
   { channel = 'alpha', mode = 'fill', threshold = 0, other, operation = 'intersect' } = {}) {
   if (!validMask(mask)) return [];

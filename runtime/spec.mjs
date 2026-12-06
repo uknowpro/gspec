@@ -214,7 +214,7 @@ const audioFields = ['audio', 'audioGroup', 'gain', 'gainCurve', 'gainJitter', '
   'trimSnap', 'removeDC', 'noiseGate', 'eqLow', 'eqHigh', 'compression', 'compressAt', 'occlusion', 'occlusionCutoff', 'audioClock',
   'mute', 'duck', 'duckGroups', 'cooldown', 'audioDistance', 'farGain', 'farCutoff', 'farSample'];
 const sharedFields = ['at', 'offset', 'every', 'count', 'target', 'anchor', 'spread', 'areaWidth', 'areaHeight', 'outline', 'lifetime', 'when', 'material', 'contact', 'minImpact', 'minStress', 'flightOnly', 'flightContact',
-  'innerRadius', 'frontSpeed', 'areaInclude', 'areaExclude', 'chainRange', 'chainRule', 'tileResponse', 'waveGroup', 'mergeWindow',
+  'innerRadius', 'frontSpeed', 'areaInclude', 'areaExclude', 'areaStencil', 'stencilMode', 'clipArea', 'chainRange', 'chainRule', 'tileResponse', 'waveGroup', 'waveMerge', 'mergeWindow',
   'field', 'fieldPhase', ...beamFields, ...breathFields, 'folder',
   'density', 'emission', 'burstSize',
   'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority', 'throughWalls', 'throughLevels', 'tileMaterial', 'speaker', 'onState', 'onPhase', 'stopWithState', 'follow'];
@@ -233,7 +233,7 @@ const scopes = {
     timing: ['at', 'sync', 'offset', 'count', 'every', 'lifetime', 'emission', 'burstSize', 'overlap', 'onState', 'onPhase',
       'stopWithState', 'field', 'fieldPhase', 'flightOnly', 'priority'],
     placement: ['target', 'anchor', 'offsetX', 'offsetY', 'spread', 'areaWidth', 'areaHeight', 'outline', 'facing', 'follow',
-      'frontSpeed', 'innerRadius', 'areaInclude', 'areaExclude', 'chainRange', 'chainRule', 'waveGroup', 'mergeWindow', 'tileResponse',
+      'frontSpeed', 'innerRadius', 'areaInclude', 'areaExclude', 'areaStencil', 'stencilMode', 'clipArea', 'chainRange', 'chainRule', 'waveGroup', 'waveMerge', 'mergeWindow', 'tileResponse',
       'throughWalls', 'throughLevels', 'tileMaterial', 'density', 'flightContact'],
     visual: [...visualFields, ...extendedParticleFields, ...beamFields, ...breathFields],
     audio: audioFields,
@@ -271,7 +271,7 @@ const parameters = {
   pose: ['motion', 'at', 'sync', 'offset', 'x', 'y', 'angle', 'scale', 'frame', 'ease'],
   root: ['motion', 'at', 'sync', 'offset', 'x', 'y', 'ease'],
   phase: ['name', 'motion', 'at', 'length'],
-  field: ['name', 'at', 'sync', 'offset', 'warning', 'activeFor', 'linger'],
+  field: ['name', 'at', 'sync', 'offset', 'warning', 'activeFor', 'linger', 'startSignal', 'stopSignal', 'damageArea', 'visualArea'],
   motionmark: ['name', 'motion', 'motionEvent', 'occurrence'],
   flight: ['motion', 'launch', 'land', 'flightSpeed', 'flightRange', 'flightPath', 'arcHeight', 'curveOffset', 'orient',
     'control1x', 'control1y', 'control2x', 'control2y', 'branches', 'splitBy', 'splitDistance', 'splitTime', 'branchAngle',
@@ -293,11 +293,12 @@ const repeatable = new Set(['input', 'derive', 'require', 'cue', 'variant', 'pre
 const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'root', 'marker', 'flight']);
 const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playback', 'facing', 'flightPath', 'splitBy', 'emission', 'density',
   'beamMode', 'chainRule', 'sweepMode', 'breathProfile', 'ribbonStyle', 'surfaceMode', 'particleHeading', 'maskChannel', 'maskMode', 'maskOp', 'flashFallback', 'soundMaterial', 'audioClock', 'sampleChannels',
-  'echoMode', 'echoClock', 'echoFadeClock', 'echoHold', 'echoFade', 'echoSpace']);
+  'echoMode', 'echoClock', 'echoFadeClock', 'echoHold', 'echoFade', 'echoSpace', 'stencilMode', 'waveMerge']);
 const colorFields = new Set(['color', 'endColor', 'tailColor', 'coreColor', 'echoTint']);
 const curveFields = new Set(['sizeCurve', 'opacityCurve', 'gainCurve', 'flightSpeedCurve', 'branchSpeedCurve', 'emitterCurve', 'stressCurve',
   'particleScaleCurve', 'particleOpacityCurve', 'particleSpinCurve', 'particleColorCurve']);
-const booleanSettings = new Set(['loop', 'sampleLoop', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow', 'flightOnly', 'orient', 'tileResponse', 'pixelSnap', 'removeDC', 'breathCollision']);
+const booleanSettings = new Set(['loop', 'sampleLoop', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow', 'flightOnly',
+  'orient', 'tileResponse', 'pixelSnap', 'removeDC', 'breathCollision', 'clipArea']);
 const enumValues = {
   loop: ['true', 'false'],
   sampleLoop: ['true', 'false'],
@@ -311,6 +312,9 @@ const enumValues = {
   sweepMode: ['once', 'return', 'pulse'],
   breathProfile: ['flame', 'frost', 'poison', 'steam'],
   ribbonStyle: ['ribbon', 'thin', 'energy', 'echo'],
+  stencilMode: ['include', 'exclude'],
+  clipArea: ['true', 'false'],
+  waveMerge: ['first', 'priority', 'blend'],
   breathCollision: ['true', 'false'],
   surfaceMode: ['bounce', 'slide', 'stick', 'vanish'],
   particleHeading: ['fixed', 'outward', 'inward', 'clockwise', 'counterclockwise'],
@@ -541,7 +545,7 @@ function parseValue(key, value, line, column, allowReference = false, fps = 60) 
     }
     return Object.fromEntries(entries);
   }
-  if (key === 'sprite' || key === 'maskWith') {
+  if (key === 'sprite' || key === 'maskWith' || key === 'areaStencil') {
     if (/^(sprites|sprite-samples|pack-sprites)\/[A-Za-z][\w-]{0,63}\.sprite\.json$/.test(value)) return value;
     throw invalid('sprite에는 sprites/<이름>.sprite.json을 입력하세요.');
   }
@@ -623,7 +627,8 @@ function parseValue(key, value, line, column, allowReference = false, fps = 60) 
     catch (error) { throw invalid(error.message); }
     return value;
   }
-  if (['name', 'variant', 'cue', 'when', 'anchor', 'mirrorAnchor', 'speaker', 'motion', 'initial', 'fromState', 'toState', 'onState', 'onPhase', 'extends'].includes(key)) {
+  if (['name', 'variant', 'cue', 'when', 'anchor', 'mirrorAnchor', 'speaker', 'motion', 'initial', 'fromState', 'toState', 'onState', 'onPhase',
+    'extends', 'startSignal', 'stopSignal', 'damageArea', 'visualArea'].includes(key)) {
     if (/^[a-z][\w-]*$/i.test(value)) return value;
     throw invalid('name에는 영문으로 시작하는 식별자를 입력하세요.');
   }
@@ -762,8 +767,9 @@ export function parseSpec(source) {
     } else if (command === 'key') {
       keys.push({ ...resolved, value: parseValue(resolved.property, resolved.value, line, 1, false, fps), line });
     } else if (command === 'field') {
-      if (fields.has(resolved.name) || fields.size === 32 || (resolved.sync && !resolved.sync.startsWith('@'))) {
-        throw new SpecError(line, 'Provide up to 32 unique fields with optional @marker bindings.');
+      if (fields.has(resolved.name) || fields.size === 32 || (resolved.sync && !resolved.sync.startsWith('@')) ||
+          (resolved.startSignal && (resolved.sync || Object.hasOwn(values, 'at')))) {
+        throw new SpecError(line, 'Provide up to 32 fields and one start rule per field.');
       }
       fields.set(resolved.name, { ...resolved, line });
     } else if (command === 'impact') {
@@ -1013,9 +1019,9 @@ export function parseSpec(source) {
     if (phases.size) effect.phases = [...phases.values()];
     if (fields.size) {
       for (const field of fields.values()) {
-        if (field.at >= effect.timeline.length || field.offset && !field.sync ||
+        if (field.at >= effect.timeline.length || field.offset && !field.sync && !field.startSignal ||
             field.sync && !markers.has(field.sync.slice(1)) && !motionMarks.has(field.sync.slice(1))) {
-          throw new SpecError(field.line, 'Field timing must reference the timeline or a known marker.');
+          throw new SpecError(field.line, 'Field timing must reference the timeline, a known marker, or a start signal.');
         }
       }
       effect.fields = [...fields.values()];

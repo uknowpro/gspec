@@ -1,3 +1,5 @@
+import { normalizeAreaShape } from './area-shapes.mjs';
+
 const id = /^[a-zA-Z0-9][\w.-]{0,63}$/;
 export const contactKinds = ['impact', 'bounce', 'slide', 'break'];
 export const flightContactKinds = ['impact', 'bounce', 'pierce'];
@@ -121,17 +123,27 @@ export function sceneFromGameEvent(event, scene = {}) {
     if (entries.length > 32 || entries.some(([name, rectangles]) => !id.test(name) || !Array.isArray(rectangles) || rectangles.length > 32)) {
       throw new TypeError('Invalid included or excluded area.');
     }
-    result.effectAreas = Object.fromEntries(entries.map(([name, rectangles]) => [name, rectangles.map((rectangle) => eventRectangle(rectangle, name))]));
+    result.effectAreas = Object.fromEntries(entries.map(([name, shapes]) => [name,
+      shapes.map((shape) => normalizeAreaShape(shape, name, eventPoint, eventRectangle))]));
+  }
+  if (event.fieldSignals != null) {
+    if (!Array.isArray(event.fieldSignals) || event.fieldSignals.length > 128 || event.fieldSignals.some((signal) =>
+      !signal || typeof signal.name !== 'string' || !id.test(signal.name) || !Number.isFinite(signal.at) || signal.at < 0)) {
+      throw new TypeError('Invalid field signals.');
+    }
+    result.fieldSignals = event.fieldSignals.map(({ name, at }) => ({ name, at })).sort((a, b) => a.at - b.at);
   }
   if (event.tileResponses != null) {
     const entries = Object.entries(event.tileResponses);
     if (entries.length > 24 || entries.some(([name, response]) => {
       if (!id.test(name) || !response) return true;
-      const { delay = 0, gain = 1, life = 1, color = '#FFFFFF' } = response;
+      const { delay = 0, gain = 1, life = 1, color = '#FFFFFF', amount = 1, speed = 1 } = response;
       return !Number.isFinite(delay) || delay < 0 || delay > 10000 || !Number.isFinite(gain) || gain < 0 || gain > 4 ||
-        !Number.isFinite(life) || life < 0.05 || life > 4 || typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color);
+        !Number.isFinite(life) || life < 0.05 || life > 4 || typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color) ||
+        [amount, speed].some((scale) => !Number.isFinite(scale) || scale < 0 || scale > 4);
     })) throw new TypeError('Invalid tile responses.');
-    result.tileResponses = Object.fromEntries(entries.map(([name, { delay, gain, life, color }]) => [name, { delay, gain, life, color }]));
+    result.tileResponses = Object.fromEntries(entries.map(([name, { delay, gain, life, color, amount, speed }]) =>
+      [name, { delay, gain, life, color, amount, speed }]));
   }
   if (event.occluders != null) {
     if (!Array.isArray(event.occluders) || event.occluders.length > 128) throw new TypeError('Invalid scene occluder list.');
