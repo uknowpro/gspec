@@ -18,6 +18,6 @@ const apps = await packager({
   dir: desktop, name: 'GSpec', executableName: 'GSpec',
   out: resolve(desktop, 'out'), overwrite: true, asar: true,
   extraResource: [host, resolve(root, 'LICENSE')],
-  ignore: [/^\/out(?:\/|$)/, /^\/package\.mjs$/, /^\/smoke-runner\.mjs$/],
+  ignore: [/^\/out(?:\/|$)/, /^\/installer(?:\/|$)/, /^\/(?:windows-package|package|smoke-runner)\.mjs$/],
 });
 for (const app of apps) console.log(app);

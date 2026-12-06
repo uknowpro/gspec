@@ -2,7 +2,7 @@
 
 GSpec is an offline authoring tool for 2D game effects. A `.gspec` file describes procedural visuals, imported sprites, sound, and timing. Both editions share the same editor and project format.
 
-**[Download GSpec](https://github.com/uknowpro/gspec/releases)**. Choose a portable archive for the local browser editor, or the desktop package for an Electron window. Extract ZIP and tar archives before running them. On Ubuntu 24.04, install the desktop `.deb` with `sudo apt install ./<package>.deb`.
+**[Download GSpec](https://github.com/uknowpro/gspec/releases)**. Run the Windows `-setup.exe` to install GSpec Desktop for your account and add it to the Start menu. Extract the portable ZIP or tar archive to use the editor in a local browser. On Ubuntu 24.04, install the desktop `.deb` with `sudo apt install ./<package>.deb`.
 
 ## Run locally
 
@@ -30,7 +30,7 @@ npm --prefix desktop run package
 npm --prefix desktop run smoke
 ```
 
-Packages appear under `desktop/out/`. The app bundles the local host and the shared editor. Use **File → Open Project** to work directly in a game directory.
+Packages appear under `desktop/out/`. The app bundles the local host and the shared editor. Use **File → Open Project** to work directly in a game directory. On Windows, `npm --prefix desktop run installer` builds the Setup EXE with Inno Setup 6.
 
 ## Format
 

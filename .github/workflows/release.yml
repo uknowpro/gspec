@@ -52,7 +52,7 @@ jobs:
       - run: node --test
       - run: npm --prefix desktop ci
       - run: npm --prefix desktop run package
-      - if: runner.os != 'Linux'
+      - if: runner.os == 'macOS'
         run: npm --prefix desktop run smoke
       - if: runner.os == 'Linux'
         run: |
@@ -60,7 +60,7 @@ jobs:
           sudo chown root:root "$helper"
           sudo chmod 4755 "$helper"
           xvfb-run --auto-servernum npm --prefix desktop run smoke
-      - name: Archive Windows builds
+      - name: Package the Windows portable build and desktop installer
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -69,7 +69,9 @@ jobs:
           New-Item -ItemType Directory -Force -Path release,dist/portable | Out-Null
           Copy-Item -LiteralPath dist/desktop-host/gspec.exe,README.md,LICENSE -Destination dist/portable
           Compress-Archive -Path 'dist/portable/*' -DestinationPath "release/gspec-$env:PACKAGE_LABEL-windows-$arch.zip"
-          Compress-Archive -LiteralPath "desktop/out/GSpec-win32-$arch" -DestinationPath "release/gspec-desktop-$env:PACKAGE_LABEL-windows-$arch.zip"
+          npm --prefix desktop run installer -- (Join-Path $PWD 'release')
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./desktop/installer/smoke.ps1 -Setup "release/gspec-desktop-$env:PACKAGE_LABEL-windows-$arch-setup.exe" -Version (Get-Content VERSION -Raw).Trim()
       - name: Archive macOS and Linux portable builds
         if: runner.os != 'Windows'
         shell: bash
@@ -144,8 +146,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          files=(release/*.zip release/*.tar.gz release/*.deb)
+          files=(release/*.zip release/*.tar.gz release/*.deb release/*.exe)
           test "${#files[@]}" -eq 6
-          (cd release && sha256sum *.zip *.tar.gz *.deb > SHA256SUMS)
+          (cd release && sha256sum *.zip *.tar.gz *.deb *.exe > SHA256SUMS)
           gh release create "$GITHUB_REF_NAME" "${files[@]}" release/SHA256SUMS \
             --verify-tag --title "GSpec $GITHUB_REF_NAME" --notes-file docs/release-notes.md

@@ -34,8 +34,17 @@ jobs:
       - run: node --test
       - run: npm --prefix desktop ci
       - run: npm --prefix desktop run package
-      - if: runner.os != 'Linux'
+      - if: runner.os == 'macOS'
         run: npm --prefix desktop run smoke
+      - name: Verify the installed Windows application
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = (Get-Content VERSION -Raw).Trim()
+          $folder = Join-Path $env:RUNNER_TEMP 'gspec-installer'
+          npm --prefix desktop run installer -- $folder
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./desktop/installer/smoke.ps1 -Setup (Join-Path $folder "gspec-desktop-v$version-windows-x64-setup.exe") -Version $version
       - if: runner.os == 'Linux'
         run: |
           helper="desktop/out/GSpec-linux-$(node -p process.arch)/chrome-sandbox"

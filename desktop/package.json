@@ -9,6 +9,7 @@
   "scripts": {
     "start": "electron .",
     "package": "node package.mjs",
+    "installer": "node windows-package.mjs",
     "smoke": "node smoke-runner.mjs"
   },
   "devDependencies": {
