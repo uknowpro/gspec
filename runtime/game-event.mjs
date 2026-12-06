@@ -1,5 +1,6 @@
 const id = /^[a-zA-Z0-9][\w.-]{0,63}$/;
 export const contactKinds = ['impact', 'bounce', 'slide', 'break'];
+export const flightContactKinds = ['impact', 'bounce', 'pierce'];
 export const gameParameters = ['strength', 'impactSpeed', 'stressRatio', 'friction', 'comboIndex', 'urgency', 'progress', 'timeOfDay'];
 
 export function boardPositions(board) {
@@ -31,6 +32,13 @@ function eventRectangle(value, label) {
   return { x, y, width, height };
 }
 
+function eventNormal(value) {
+  const { x, y } = eventPoint(value, 'surface normal');
+  const length = Math.hypot(x, y);
+  if (!length) throw new TypeError('A surface normal must have a direction.');
+  return { x: x / length, y: y / length };
+}
+
 export function sceneFromGameEvent(event, scene = {}) {
   if (event == null) return scene;
   if (typeof event !== 'object' || Array.isArray(event)) throw new TypeError('Expected a game event object.');
@@ -53,6 +61,18 @@ export function sceneFromGameEvent(event, scene = {}) {
     result[name] = event[name];
   }
   for (const name of ['origin', 'impact', 'target', 'camera', 'listener']) if (event[name] != null) result[name] = eventPoint(event[name], name);
+  if (event.flightContacts != null) {
+    if (!Array.isArray(event.flightContacts) || event.flightContacts.length > 64) throw new TypeError('Invalid flight contacts.');
+    result.flightContacts = event.flightContacts.map((entry) => {
+      if (!entry || !Number.isFinite(entry.at) || entry.at < 0 || !flightContactKinds.includes(entry.kind) ||
+          (entry.kind === 'bounce' && !entry.normal)) throw new TypeError('Invalid flight contact.');
+      return { at: entry.at, point: eventPoint(entry.point, 'flight contact'), kind: entry.kind,
+        ...(entry.normal && { normal: eventNormal(entry.normal) }) };
+    }).sort((a, b) => a.at - b.at);
+    if (result.flightContacts.some((entry, index, contacts) => index && entry.at === contacts[index - 1].at)) {
+      throw new TypeError('Flight contact times must be distinct.');
+    }
+  }
   if (event.worldBounds != null) result.worldBounds = eventRectangle(event.worldBounds, 'world bounds');
   if (event.occluders != null) {
     if (!Array.isArray(event.occluders) || event.occluders.length > 128) throw new TypeError('Invalid scene occluder list.');
@@ -75,10 +95,7 @@ export function sceneFromGameEvent(event, scene = {}) {
     result.contact = event.contact;
   }
   if (event.surfaceNormal != null) {
-    const { x, y } = eventPoint(event.surfaceNormal, 'surface normal');
-    const length = Math.hypot(x, y);
-    if (!length) throw new TypeError('A surface normal must have a direction.');
-    result.surfaceNormal = { x: x / length, y: y / length };
+    result.surfaceNormal = eventNormal(event.surfaceNormal);
   }
   if (event.anchors != null) {
     const entries = Object.entries(event.anchors);

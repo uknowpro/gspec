@@ -57,6 +57,14 @@ const plan = planRuntime(payload, {
 
 Scene angles are clockwise in screen coordinates. Pass optional `terrain` points for terrain cues. A cue with `target=attached` exposes its target ID and initial anchor. The Canvas renderer accepts updated positions in its `anchors` option. For other engines, use PNG and WAV directly or map the scheduled events to the engine's own effects and audio APIs.
 
+For a procedural flight, pass `event.flightContacts` with up to 64 distinct timestamps in timeline milliseconds. Each entry has `at`, a `point`, and `kind=impact|bounce|pierce`. A bounce requires a nonzero `normal`. The first actual impact ends the flight, moves the landing marker and impact cues, and cuts layers marked `flightOnly`. Use `target=flight-contacts` to show intermediate contacts and `flightContact=bounce` or `flightContact=pierce` to select among them.
+
+```js
+const plan = planRuntime(payload, { event: { origin: { x: 60, y: 120 }, target: { x: 250, y: 100 },
+  flightContacts: [{ at: 620, kind: 'impact', point: { x: 145, y: 110 }, normal: { x: -1, y: 0 } }],
+} });
+```
+
 Call `planRuntime(payload, { preset: 'reinforced', event })` to select a reusable setup. An explicit `variant` or named `inputs` override the corresponding preset setting. Other values can still come from the scene or game event.
 
 For a motion graph, pass `event.motionSignals` as a list of `{ at, event, speed? }` records to `planRuntime`. State-relative cues, impacts, and zones follow the supplied entries. Each event from a state-relative cue carries `stateStart`. A cue with `stopWithState=true` also carries the wall-clock cutoff `stateEnd`. Baked PNG and WAV assets use the signals from the exported selection.

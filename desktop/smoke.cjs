@@ -418,7 +418,29 @@ async function verifyMotion(window) {
         && get('export-list').textContent.includes('audio/groups/fx.wav'), 'inspect the contact and group stems');
       form.requestSubmit();
       await waitFor(() => get('export-status').value.includes('완료'), 'export motion');
-      return { motion: get('export-status').value };
+      const motionExport = get('export-status').value;
+      get('reset').click();
+      select('example-picker', 'guided_fireball');
+      await waitFor(() => get('filename').textContent === 'guided_fireball.gspec' && !get('export-assets').disabled,
+        'opening the parameterized fireball');
+      select('motion-marker-name', 'land');
+      const flightTime = get('motion-marker-time');
+      const before = flightTime.valueAsNumber;
+      if (!flightTime.disabled || before <= 700) throw new Error('The calculated landing marker is missing.');
+      select('preset-picker', 'swift');
+      if (flightTime.valueAsNumber >= before) throw new Error('The flight preset did not move the landing marker.');
+      const velocity = [...get('preview-inputs').querySelectorAll('label')]
+        .find((label) => label.textContent.includes('Travel speed')).querySelector('input');
+      const fast = flightTime.valueAsNumber;
+      velocity.value = '340';
+      velocity.dispatchEvent(new Event('input'));
+      if (flightTime.valueAsNumber <= fast) throw new Error('The travel-speed slider did not update timing live.');
+      get('game-event-input').value = JSON.stringify({
+        flightContacts: [{ at: 410, kind: 'impact', point: { x: 150, y: 112 } }],
+      });
+      get('game-event-form').requestSubmit();
+      if (flightTime.valueAsNumber !== 410) throw new Error('The engine impact did not move the landing marker.');
+      return { motion: motionExport, flightImpactMs: flightTime.valueAsNumber };
     })().catch((error) => ({ error: error.stack || error.message }))
   `, true);
   if (result.error) throw new Error(result.error);

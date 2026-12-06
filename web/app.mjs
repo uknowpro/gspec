@@ -52,7 +52,7 @@ const examplePath = (name) => `/examples/${name}.gspec`;
 const defaultExamplePath = examplePath('thunder_domain');
 const sampleGroups = {
   impact: ['충돌', ['ground_impact', 'projectile_lab', 'material_lab', 'counter_step', 'mine_resonance', 'load_test']],
-  projectile: ['투사체', ['projectile_lab', 'range_patterns']],
+  projectile: ['투사체', ['projectile_lab', 'range_patterns', 'guided_fireball']],
   area: ['광역', ['pressure_front', 'thunder_domain', 'violet_rift', 'arc_circuit', 'crowd_pulse', 'mine_resonance']],
   environment: ['환경', ['after_the_rain', 'load_test', 'window_hours']],
   interface: ['UI 피드백', ['puzzle_chain', 'screen_alert', 'board_feedback', 'window_hours']],
@@ -405,6 +405,7 @@ function drawPreviewScene(canvas, plan, screenStrength, time, view, onlyVisual, 
     context.setTransform(canvas.width / plan.width, 0, 0, canvas.height / plan.height, 0, 0);
     if (projectView) projectWorldView(context, plan, view);
     for (const [label, point, color] of [['원점', previewScene.origin, '#ffffff'], ['발생 위치', previewScene.impact, '#ffe09f'],
+      ...(plan.flight ? [['실제 착탄', plan.flight.landing, '#a3e9ff']] : []),
       ...(sprite ? [['스프라이트 피벗', sprite, '#b9f2ce']] : [])]) {
       const { x, y } = point;
       context.lineWidth = 2;
@@ -1151,11 +1152,13 @@ function showMotionMarkers() {
 function showMarkerTime() {
   const selected = effect?.markers?.find(({ name }) => name === get('motion-marker-name').value);
   const field = get('motion-marker-time');
-  const bound = typeof selected?.at === 'string' && parameterReference.test(selected.at);
+  const computed = selected && effect?.flight?.land === '@' + selected.name;
+  const bound = computed || (typeof selected?.at === 'string' && parameterReference.test(selected.at));
   field.disabled = bound;
   get('edit-motion-marker').querySelector('button[type="submit"]').disabled = bound;
   field.value = bound ? timeline?.markers?.find(({ name }) => name === selected.name)?.timeMs ?? '' : selected?.at ?? '';
-  get('motion-marker-status').value = bound ? selected.at + ' 파라미터를 조절하세요.' : '';
+  get('motion-marker-status').value = computed ? '궤적과 속도로 계산한 착탄 시간입니다.'
+    : bound ? selected.at + ' 파라미터를 조절하세요.' : '';
 }
 
 function showMixer() {
@@ -1485,6 +1488,7 @@ get('motion-marker-name').addEventListener('change', showMarkerTime);
 get('edit-motion-marker').addEventListener('submit', (event) => {
   event.preventDefault();
   const marker = effect?.markers?.find(({ name }) => name === get('motion-marker-name').value);
+  if (get('motion-marker-time').disabled) return;
   const time = get('motion-marker-time').valueAsNumber;
   if (!valid || !marker || !Number.isFinite(time)) return;
   const next = writeStatementSetting(source.value, marker.line, 'at', `${time}ms`);

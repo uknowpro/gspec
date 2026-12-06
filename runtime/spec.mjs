@@ -1,4 +1,4 @@
-import { contactKinds } from './game-event.mjs';
+import { contactKinds, flightContactKinds } from './game-event.mjs';
 import { triangulateOutline } from './area.mjs';
 import { colorValue, convertParameter, declareInput, inputTypes, inputUnits, readInputValue, reference, resolveParameters } from './parameters.mjs';
 
@@ -87,6 +87,17 @@ const ranges = {
   particleLimit: [1, 40000, ''],
   lodNear: [0, 4096, 'px'],
   lodFar: [0, 4096, 'px'],
+  flightSpeed: [1, 6000, 'px/s'],
+  flightRange: [1, 4096, 'px'],
+  arcHeight: [-1024, 1024, 'px'],
+  curveOffset: [-1024, 1024, 'px'],
+  control1x: [-4096, 4096, 'px'],
+  control1y: [-4096, 4096, 'px'],
+  control2x: [-4096, 4096, 'px'],
+  control2y: [-4096, 4096, 'px'],
+  splitDistance: [0, 4096, 'px'],
+  splitTime: [0, 120000, 'ms'],
+  branchAngle: [1, 120, 'deg'],
 };
 
 export const keyProperties = ['size', 'opacity', 'bloom', 'direction', 'gain', 'pitch'];
@@ -95,7 +106,7 @@ const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness'
   'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape', 'flashShape', 'sprite', 'motion', 'echoCount', 'echoGap', 'floor', 'bounce', 'friction', 'impactSparks', 'layer', 'parallax'];
 const audioFields = ['audio', 'audioGroup', 'gain', 'gainJitter', 'pitch', 'pitchJitter', 'sample', 'sampleSet', 'sampleStart', 'sampleEnd', 'delay', 'attack', 'release',
   'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'mute', 'duck', 'duckGroups', 'cooldown', 'audioDistance', 'farGain', 'farCutoff', 'farSample'];
-const sharedFields = ['at', 'every', 'count', 'target', 'anchor', 'spread', 'areaWidth', 'areaHeight', 'outline', 'lifetime', 'when', 'material', 'contact', 'minImpact', 'minStress',
+const sharedFields = ['at', 'every', 'count', 'target', 'anchor', 'spread', 'areaWidth', 'areaHeight', 'outline', 'lifetime', 'when', 'material', 'contact', 'minImpact', 'minStress', 'flightOnly', 'flightContact',
   'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority', 'throughWalls', 'throughLevels', 'tileMaterial', 'speaker', 'onState', 'stopWithState', 'follow'];
 const cueSettings = [...sharedFields, ...visualFields, ...audioFields];
 export const materials = ['stone', 'metal', 'wood', 'dirt', 'water', 'glass'];
@@ -116,6 +127,8 @@ const parameters = {
   marker: ['name', 'at'],
   motion: ['name', 'target', 'anchor', 'sprite', 'size', 'color', 'layer', 'playback', 'flip'],
   pose: ['motion', 'at', 'sync', 'offset', 'x', 'y', 'angle', 'scale', 'frame', 'ease'],
+  flight: ['motion', 'launch', 'land', 'flightSpeed', 'flightRange', 'flightPath', 'arcHeight', 'curveOffset', 'orient',
+    'control1x', 'control1y', 'control2x', 'control2y', 'branches', 'splitBy', 'splitDistance', 'splitTime', 'branchAngle'],
   joint: ['name', 'motion', 'x', 'y', 'anchor'],
   zone: ['name', 'motion', 'x', 'y', 'radius', 'at', 'sync', 'lifetime', 'role', 'onState'],
   clock: ['channel', 'at', 'length', 'rate', 'ramp', 'pitchMode', 'variant'],
@@ -129,15 +142,15 @@ const parameters = {
 
 const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'priority', 'frame', 'layer', 'echoCount', 'impactSparks']);
 const repeatable = new Set(['input', 'derive', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'segment']);
-const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'marker']);
-const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playback', 'facing']);
-const booleanSettings = new Set(['loop', 'sampleLoop', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow']);
+const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'marker', 'flight']);
+const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playback', 'facing', 'flightPath', 'splitBy']);
+const booleanSettings = new Set(['loop', 'sampleLoop', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow', 'flightOnly', 'orient']);
 const enumValues = {
   loop: ['true', 'false'],
   sampleLoop: ['true', 'false'],
   mute: ['true', 'false'],
   filter: ['none', 'lowpass', 'highpass'],
-  target: ['origin', 'line', 'area', 'sector', 'box', 'polygon', 'nearest', 'attached', 'screen', 'terrain', 'impact', 'propagate', 'board-line', 'world-field'],
+  target: ['origin', 'line', 'area', 'sector', 'box', 'polygon', 'nearest', 'attached', 'screen', 'terrain', 'impact', 'propagate', 'board-line', 'world-field', 'flight-branches', 'flight-contacts'],
   material: ['any', ...materials],
   tileMaterial: ['any', ...materials],
   throughWalls: ['true', 'false'],
@@ -146,6 +159,11 @@ const enumValues = {
   active: ['true', 'false'],
   stopWithState: ['true', 'false'],
   follow: ['true', 'false'],
+  flightOnly: ['true', 'false'],
+  orient: ['true', 'false'],
+  flightContact: ['any', ...flightContactKinds],
+  flightPath: ['straight', 'arc', 'curve'],
+  splitBy: ['distance', 'time', 'contact'],
   playback: ['inherit', 'once', 'hold', 'loop', 'pingpong'],
   role: ['contact', 'receiver', 'sensor'],
   channel: ['motion', 'visual', 'camera', 'audio'],
@@ -169,6 +187,8 @@ const optional = {
   impact: { hold: 0, shake: 0, sync: null, onState: null },
   motion: { target: 'origin', anchor: null, sprite: null, size: 28, color: '#82DED1', layer: 0, playback: 'inherit', flip: false },
   pose: { sync: null, offset: 0, x: 0, y: 0, angle: 0, scale: 100, frame: null, ease: 'linear' },
+  flight: { flightRange: 360, flightPath: 'straight', arcHeight: 54, curveOffset: 48, orient: true,
+    splitBy: 'distance', splitDistance: 85, splitTime: 300, branchAngle: 24 },
   joint: { x: 0, y: 0, anchor: null },
   zone: { x: 0, y: 0, radius: 10, at: 0, sync: null, lifetime: 100, role: 'contact', onState: null },
   clock: { ramp: 0, pitchMode: 'follow' },
@@ -237,9 +257,11 @@ export function resolveCueValues(cue, inputs) {
   return resolveFields(cue, (name) => ({ value: inputs[name] }));
 }
 
-export function resolveMotionFields(effect, lookup) {
+export function resolveMotionFields(effect, lookup, overrides) {
   const { length } = effect.timeline;
-  const markers = (effect.markers ?? []).map((marker) => resolveFields(marker, lookup));
+  const markers = (effect.markers ?? []).map((marker) => ({
+    ...resolveFields(marker, lookup), ...(overrides?.has(marker.name) && { at: overrides.get(marker.name) }),
+  }));
   const markerTimes = new Map(markers.map(({ name, at }) => [name, at]));
   const timesByMotion = new Map();
   const poses = (effect.poses ?? []).map((entry) => {
@@ -301,6 +323,16 @@ function parseValue(key, value, line, column, allowReference = false) {
   if (key === 'sprite') {
     if (/^(sprites|sprite-samples)\/[A-Za-z][\w-]{0,63}\.sprite\.json$/.test(value)) return value;
     throw invalid('sprite에는 sprites/<이름>.sprite.json을 입력하세요.');
+  }
+  if (key === 'launch' || key === 'land') {
+    if (/^@[a-z][\w-]*$/i.test(value)) return value;
+    throw invalid('발사·착탄은 @marker로 지정하세요.');
+  }
+  if (key === 'branches') {
+    const names = value.split(',');
+    if (names.length > 8 || new Set(names).size !== names.length ||
+        names.some((name) => !/^[a-z][\w-]*$/i.test(name))) throw invalid('분열 모션 이름을 최대 8개까지 입력하세요.');
+    return names;
   }
   if (key === 'sync') {
     if (/^(?:[a-z][\w-]*\.[a-z][\w-]*|@[a-z][\w-]*)$/i.test(value)) return value;
@@ -438,7 +470,8 @@ export function parseSpec(source) {
     const resolved = { ...optional[command], ...values };
     const required = { cue: ['at'], variant: ['name', 'cue'], timeline: ['length'], pose: ['motion'], impact: ['at'], camera: [],
       clock: ['channel', 'at', 'length', 'rate'], transition: ['fromState', 'toState', 'when'],
-      input: ['name', 'default'], derive: ['name', 'value'] }[command] ?? expected;
+      input: ['name', 'default'], derive: ['name', 'value'],
+      flight: ['motion', 'launch', 'land', 'flightSpeed'] }[command] ?? expected;
     const missing = required.filter((key) => !Object.hasOwn(resolved, key));
     if (missing.length) throw new SpecError(line, `${missing.join(', ')} 값을 입력하세요.`);
 
@@ -491,7 +524,7 @@ export function parseSpec(source) {
     }
   }
 
-  if (cues.length || effect.timeline || keys.length || impacts.length || variants.length || presets.size || markers.size || motions.size || poses.length || joints.size || zones.size || clocks.length || buses.size || effect.machine || states.size || transitions.length || camera.length || segments.length) {
+  if (cues.length || effect.timeline || keys.length || impacts.length || variants.length || presets.size || markers.size || motions.size || poses.length || joints.size || zones.size || clocks.length || buses.size || effect.machine || states.size || transitions.length || camera.length || segments.length || effect.flight) {
     if (!effect.timeline || !(cues.length || motions.size)) throw new SpecError(footer.number, 'timeline과 하나 이상의 cue 또는 motion이 필요합니다.');
     if ((effect.timeline.lodFar ?? 0) > 0 && (effect.timeline.lodNear ?? 0) >= effect.timeline.lodFar) {
       throw new SpecError(commands.find(({ name }) => name === 'timeline').line, 'lodNear는 lodFar보다 가까워야 합니다.');
@@ -513,6 +546,11 @@ export function parseSpec(source) {
     function validateCue(cue) {
       validateScope(cue);
       const resolved = resolveFields(cue, defaults);
+      if ((resolved.flightOnly || ['flight-branches', 'flight-contacts'].includes(resolved.target)) && !effect.flight) {
+        throw new SpecError(cue.line, '이 레이어에는 flight가 필요합니다.');
+      }
+      if (resolved.flightOnly && resolved.onState) throw new SpecError(cue.line, 'flightOnly와 onState는 함께 사용할 수 없습니다.');
+      if (resolved.flightContact && resolved.target !== 'flight-contacts') throw new SpecError(cue.line, 'flightContact에는 target=flight-contacts가 필요합니다.');
       if (resolved.at >= effect.timeline.length) throw new SpecError(cue.line, 'cue의 시작은 타임라인 종료보다 앞서야 합니다.');
       if (cue.audio === 'sample' && !cue.sample && !cue.sampleSet) throw new SpecError(cue.line, 'audio=sample에는 sample 경로가 필요합니다.');
       if ((cue.farGain != null || cue.farCutoff != null || cue.farSample) && !cue.audioDistance) {
@@ -592,8 +630,28 @@ export function parseSpec(source) {
     }
     effect.cues = cues;
     const posed = new Set();
+    const flight = effect.flight;
+    const flying = new Set(flight ? [flight.motion, ...(flight.branches ?? [])] : []);
+    if (flight) {
+      const line = commands.find(({ name }) => name === 'flight').line;
+      effect.flight = { ...flight, line };
+      resolveFields(effect.flight, defaults);
+      if (flight.launch === flight.land || !markers.has(flight.launch.slice(1)) || !markers.has(flight.land.slice(1))) {
+        throw new SpecError(line, '서로 다른 launch와 land 마커를 정의하세요.');
+      }
+      if (flying.size !== 1 + (flight.branches?.length ?? 0) || [...flying].some((name) => !motions.has(name))) {
+        throw new SpecError(line, 'flight와 branches에 서로 다른 모션을 정의하세요.');
+      }
+      if ([...flying].some((name) => motions.get(name).target !== 'origin')) {
+        throw new SpecError(line, 'flight 모션에는 target=origin을 사용하세요.');
+      }
+      if ([...states.values()].some(({ motion }) => flying.has(motion))) {
+        throw new SpecError(line, 'flight 모션은 상태 머신과 시간을 공유할 수 없습니다.');
+      }
+    }
     for (const pose of poses) {
       if (!motions.has(pose.motion)) throw new SpecError(pose.line, `모션을 찾을 수 없습니다: ${pose.motion}`);
+      if (flying.has(pose.motion)) throw new SpecError(pose.line, 'flight가 궤적 포즈를 생성합니다.');
       if (pose.frame && !motions.get(pose.motion).sprite) throw new SpecError(pose.line, 'frame에는 스프라이트 모션이 필요합니다.');
       if (pose.sync && !markers.has(pose.sync.slice(1))) throw new SpecError(pose.line, '마커를 찾을 수 없습니다: ' + pose.sync);
       posed.add(pose.motion);
@@ -601,7 +659,7 @@ export function parseSpec(source) {
     for (const motion of motions.values()) {
       if (!['origin', 'impact', 'attached', 'screen'].includes(motion.target)) throw new SpecError(motion.line, '지원하지 않는 모션 기준점입니다.');
       if (motion.target === 'attached' && !motion.anchor) throw new SpecError(motion.line, 'target=attached에는 anchor가 필요합니다.');
-      if (!posed.has(motion.name)) throw new SpecError(motion.line, '모션에는 하나 이상의 pose가 필요합니다.');
+      if (!posed.has(motion.name) && !flying.has(motion.name)) throw new SpecError(motion.line, '모션에는 pose 또는 flight가 필요합니다.');
     }
     for (const item of [...joints.values(), ...zones.values()]) {
       if (!motions.has(item.motion)) throw new SpecError(item.line, `모션을 찾을 수 없습니다: ${item.motion}`);

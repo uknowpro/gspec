@@ -28,6 +28,7 @@ effect puzzle_chain {
 | `marker` | A unique `name` and timeline `at`. Cues and impacts can use `sync=@name`. |
 | `motion` | A named motion layer with an optional `sprite` path, `target`, `anchor`, `size`, `color`, `layer`, `flip`, and `playback`. |
 | `pose` | A `motion` name and either an absolute `at` or `sync=@marker` with a signed `offset`. Set `x`, `y`, `angle`, `scale`, `ease`, and an optional 1-based sprite `frame`. |
+| `flight` | Generate motion poses between named `launch` and `land` markers. Configure speed, maximum range, path, orientation, and optional split branches. |
 | `joint` | A named attachment at local `x` and `y` on a `motion`. Use `target=attached anchor=<joint name>` on a cue. |
 | `zone` | A debug region with a name, `motion`, local position, `radius`, and `role=contact`, `receiver`, or `sensor`. Schedule it with `at` or `sync=@marker` and set its `lifetime`. |
 | `clock` | Apply `rate` to `channel=motion`, `visual`, `camera`, or `audio` during `at` and `length`. `ramp` blends the rate. An optional `variant` limits the clock to that version. |
@@ -75,6 +76,18 @@ See [Projectile Lab](../examples/projectile_lab.gspec) for a layered effect with
 Save a named combination with `preset name=reinforced variant=steel inputs=strength:64`. Applying it fills the declared inputs and selects the variant. Inputs omitted from a preset use the effect defaults. The editor can write the current variant and input values as a preset. Runtime JSON and batch export also accept the preset name.
 
 ## Motion and contact markers
+
+A `flight` takes an origin motion and two authored marker names. The planner updates `land` to the actual landing time and drives `target=impact` from the same landing point. Flight motions use generated poses rather than authored `pose` rows. [Guided Fireball](../examples/guided_fireball.gspec)
+
+```gspec
+flight motion=orb launch=@cast land=@land flightPath=arc flightSpeed=360px/s
+  flightRange=180px arcHeight=46px
+cue at=0ms sync=@land target=impact visual=flash audio=impact
+```
+
+Choose `straight`, `arc`, or `curve` for `flightPath`. Travel speed follows the length of the path. `flightRange` bounds the straight-line displacement from the origin for an uninterrupted flight. An arc lifts up by `arcHeight`. A curve uses two Bézier control points with `control1x`, `control1y`, `control2x`, and `control2y` offsets along and across the flight direction. `curveOffset` supplies opposite transverse offsets when explicit controls are omitted. Set `orient=false` for a sprite that should maintain its orientation.
+
+For split shots, list existing motion names in `branches`, set `splitBy=distance|time|contact`, and set `splitDistance` or launch-relative `splitTime` when applicable. `branchAngle` controls separation. Use `target=flight-branches` and set `count` to the number of branch effects. Add `flightOnly=true` to flight trails or looping flight audio to cut them off at landing.
 
 ```text
 gspec 1

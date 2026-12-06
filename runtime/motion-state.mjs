@@ -54,6 +54,7 @@ export function plannedTransitionWindows(visits, states = [], transitions = []) 
 }
 
 export function activeMotionTime(motion, time) {
+  if (motion.flightSpan && (time < motion.flightSpan.start || time >= motion.flightSpan.end)) return undefined;
   const span = motion.intervals?.find(({ start, end }) => time >= start && time < end);
   if (motion.intervals && !span) return undefined;
   const start = span?.start ?? 0;

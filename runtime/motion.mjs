@@ -10,7 +10,7 @@ export const easings = {
   step: () => 0,
 };
 
-export function planMotions(effect, scene, markerTimes, clock, spriteClips) {
+export function planMotions(effect, scene, markerTimes, clock, spriteClips, flight) {
   const tracks = new Map();
   const inPlace = scene.rootMotion === 'inPlace';
   for (const { motion, at, sync, offset, x, y, angle, scale, frame, ease } of effect.poses ?? []) {
@@ -26,9 +26,12 @@ export function planMotions(effect, scene, markerTimes, clock, spriteClips) {
       : target === 'attached' ? scene.anchors?.[anchor] ?? scene.origin : scene.origin;
     const spriteClip = spriteClips?.[motion.sprite];
     const clip = spriteClip && motion.playback !== 'inherit' ? { ...spriteClip, playback: motion.playback } : spriteClip;
-    return { ...motion, origin, poses: tracks.get(motion.name).sort((a, b) => a.time - b.time), ...(clock && { clock }),
+    const generated = flight?.tracks.get(motion.name);
+    const fallback = tracks.get(motion.name)?.sort((a, b) => a.time - b.time);
+    if (!generated && !fallback) return null;
+    return { ...motion, ...(generated ?? { origin, poses: fallback, ...(clock && { clock }) }),
       ...(clip && { clip, extent: clip.frames.reduce((max, frame) => Math.max(max, frame.width, frame.height), 1) }) };
-  }).sort((a, b) => (a.layer ?? 0) - (b.layer ?? 0));
+  }).filter(Boolean).sort((a, b) => (a.layer ?? 0) - (b.layer ?? 0));
 }
 
 export function poseAt({ poses, clock }, time) {
@@ -54,9 +57,9 @@ export function poseAt({ poses, clock }, time) {
 }
 
 export function motionPoint(motion, time, offset, anchors) {
-  const motionTime = activeMotionTime(motion, time) ?? 0;
+  const motionTime = activeMotionTime(motion, time) ?? (motion.flightSpan ? time : 0);
   const pose = poseAt(motion, motionTime);
-  const origin = motion.target === 'attached' ? anchors?.[motion.anchor] ?? motion.origin : motion.origin;
+  const origin = motion.target === 'attached' && !motion.flightSpan ? anchors?.[motion.anchor] ?? motion.origin : motion.origin;
   const angle = pose.angle * Math.PI / 180;
   const scale = pose.scale / 100;
   const cel = offset.anchor && motionFrameAt(motion, motionTime, pose);

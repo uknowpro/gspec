@@ -7,7 +7,7 @@ const withoutSourceLine = ({ line, ...item }) => item;
 
 export function serializeRuntime(effect, { variant, preset, inputs = {}, scene = {}, spriteClips, spriteFiles, audioFiles } = {}) {
   const equipment = preset === undefined ? undefined : namedPreset(effect, preset);
-  const parameterized = effect.derived?.length || Object.values(effect.inputs ?? {}).some(({ type, unit }) => type || unit) ||
+  const parameterized = effect.flight || effect.derived?.length || Object.values(effect.inputs ?? {}).some(({ type, unit }) => type || unit) ||
     [...(effect.markers ?? []), ...(effect.poses ?? []), ...(effect.motions ?? [])]
       .some((row) => Object.values(row).some((value) => typeof value === 'string' && reference.test(value)));
   return {
@@ -18,6 +18,7 @@ export function serializeRuntime(effect, { variant, preset, inputs = {}, scene =
       scene, ...(preset && { preset }) },
     ...(effect.presets?.length && { presets: effect.presets.map(withoutSourceLine) }),
     ...(effect.derived?.length && { derived: effect.derived.map(withoutSourceLine) }),
+    ...(effect.flight && { flight: withoutSourceLine(effect.flight) }),
     ...(effect.markers?.length && { markers: effect.markers.map(withoutSourceLine) }),
     ...(effect.motions?.length && { motions: effect.motions.map(withoutSourceLine), poses: effect.poses.map(withoutSourceLine) }),
     ...(effect.joints?.length && { joints: effect.joints.map(withoutSourceLine) }),
