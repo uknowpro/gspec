@@ -5,6 +5,7 @@ import { soundRooms } from './sound-space.mjs';
 const id = /^[a-zA-Z0-9][\w.-]{0,63}$/;
 export const contactKinds = ['impact', 'bounce', 'slide', 'break'];
 export const flightContactKinds = ['impact', 'bounce', 'pierce'];
+const musicBoundaries = ['beat', 'bar', 'end'];
 export const gameParameters = ['strength', 'impactSpeed', 'motionSpeed', 'stressRatio', 'friction', 'comboIndex', 'urgency', 'progress', 'timeOfDay'];
 
 export function boardPositions(board) {
@@ -82,6 +83,16 @@ export function sceneFromGameEvent(event, scene = {}) {
       throw new TypeError('Invalid game event ambience clock or activity.');
     }
     result.ambience = { elapsedMs, activity, rate, paused, ...(releaseAtMs != null && { releaseAtMs }) };
+  }
+  if (event.musicChanges != null) {
+    if (!Array.isArray(event.musicChanges) || event.musicChanges.length > 96) throw new TypeError('Invalid music change list.');
+    result.musicChanges = event.musicChanges.map((change) => {
+      const { at, state, quantize = 'bar' } = change ?? {};
+      if (!Number.isFinite(at) || at < 0 || at > 120000 || typeof state !== 'string' || !id.test(state) || !musicBoundaries.includes(quantize)) {
+        throw new TypeError('Invalid music change time, state, or boundary.');
+      }
+      return { at, state, quantize };
+    }).sort((a, b) => a.at - b.at);
   }
   for (const name of ['origin', 'impact', 'target', 'camera', 'listener']) if (event[name] != null) result[name] = eventPoint(event[name], name);
   if (event.flightContacts != null) {

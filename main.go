@@ -159,7 +159,12 @@ func run(args []string, output, diagnostics io.Writer) error {
 }
 
 func editorHandler() http.Handler {
+	vorbis := vorbisHandler()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/audio/vorbis" {
+			vorbis.ServeHTTP(w, r)
+			return
+		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)

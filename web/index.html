@@ -387,13 +387,18 @@
           <div id="bus-meters" class="bus-meters"></div>
           <output id="bus-mix-details" role="status"></output>
           <form id="edit-bus" class="inspector-settings">
-            <label>그룹 <select name="group"><option value="fx">효과음</option><option value="ambience">환경음</option><option value="voice">음성</option><option value="ui">UI</option></select></label>
+            <label>그룹 <select name="group"><option value="fx">효과음</option><option value="ambience">환경음</option><option value="voice">음성</option><option value="ui">UI</option><option value="music">음악</option></select></label>
             <label>볼륨 (%) <input type="number" name="gain" min="0" max="100" value="100" step="any" required></label>
             <label><input type="checkbox" name="mute"> 그룹 음소거</label>
             <button class="button subtle compact" id="solo-group" type="button" aria-pressed="false">그룹 솔로</button>
             <button class="button outline compact" type="submit">믹스 적용</button>
             <output id="bus-status" role="status"></output>
           </form>
+        </details>
+        <details class="effect-inspector" id="score-preview" hidden>
+          <summary>음악 박자와 상태</summary>
+          <output></output>
+          <div data-score-bars></div>
         </details>
         <details class="effect-inspector" id="authoring-review">
           <summary>경로·리소스·픽셀 점검</summary>
@@ -620,6 +625,7 @@
       <label><input type="checkbox" name="trim"> 투명 여백 자르기</label>
       <label><input type="checkbox" name="stems"> 레이어별 WAV 포함</label>
       <label><input type="checkbox" name="groupStems"> 오디오 그룹별 WAV 포함</label>
+      <label><input type="checkbox" name="vorbis"> Ogg Vorbis 포함 (FFmpeg)</label>
       <label><input type="checkbox" name="measure"> 픽셀과 발음 진단 포함</label>
       <label><input type="checkbox" name="bakeCamera"> 카메라 이동·회전·흔들림을 PNG에 굽기</label>
       <output id="export-summary"></output>

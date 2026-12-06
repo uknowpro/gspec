@@ -17,6 +17,7 @@ import { soundPlacement } from './sound-space.mjs';
 import { outsideWorldViewport, renderBudget } from './render-profile.mjs';
 import { mixHexColor } from './color.mjs';
 import { interruptionFor, planCaptions } from './director.mjs';
+import { planScore } from './score.mjs';
 
 export { seededRandom } from './random.mjs';
 
@@ -402,6 +403,8 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     }
   }
 
+  const score = effect.music && playUntil > 0 ? planScore(effect.music, effect.patterns, context.musicChanges, playUntil, seed) : undefined;
+  if (score) events.push(...score.events);
   events.sort((left, right) => left.time - right.time);
   const merged = events.some(({ waveGroup }) => waveGroup) ? mergeWaveEvents(events) : events;
   const scheduled = interruption ? merged.filter(({ time }) => time < playUntil)
@@ -416,7 +419,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const visualWindow = visualEvents.reduce((maximum, event) => Math.max(maximum, event.visualDuration ?? event.activeFor), 0);
   const weatherScene = visualEvents.some(({ visual }) => visual === 'weather') ? { worldBounds: context.worldBounds, surfaces: context.weatherSurfaces } : undefined;
   return { duration: length, loop: loop && !interruption, width: context.width, height: context.height, events: scheduled, impacts,
-    ...(interruption && { interruption }), ...(captions.length && { captions }),
+    ...(interruption && { interruption }), ...(captions.length && { captions }), ...(score && { music: score.data }),
     ...(areaPhases.size && { areaPhases: [...areaPhases.values()].flat().sort((a, b) => a.start - b.start) }),
     ...(context.effectAreas && { areaShapes: context.effectAreas }),
     ...(clippingMasks.size && { areaMasks: Object.fromEntries(clippingMasks),

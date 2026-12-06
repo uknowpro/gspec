@@ -8,8 +8,8 @@ public static class GSpecLivePlan
 {
     [Serializable] public sealed class Cue
     {
-        public string name, visual, audio, color, asset, step, instance, audioGroup, sample;
-        public float timeMs, audioAtMs, durationMs, x, y, fromX, fromY, gain, size, tune;
+        public string name, visual, audio, color, asset, step, instance, audioGroup, sample, instrument;
+        public float timeMs, audioAtMs, durationMs, x, y, fromX, fromY, gain, size, tune, pitch;
         public long seed;
         public SpatialSound spatial;
         public SampleBlend sampleBlend;
@@ -41,6 +41,28 @@ public static class GSpecLivePlan
         public float timeMs;
     }
 
+    [Serializable] public sealed class Beat
+    {
+        public int bar, beat;
+        public float timeMs;
+    }
+
+    [Serializable] public sealed class MusicSection
+    {
+        public float start, end;
+        public string state;
+    }
+
+    [Serializable] public sealed class MusicScore
+    {
+        public float bpm;
+        public int[] meter;
+        public int sectionBars;
+        public Beat[] grid;
+        public MusicSection[] sections;
+        public string[] tracks;
+    }
+
     [Serializable] public sealed class SoundHistory
     {
         public string pool;
@@ -56,6 +78,7 @@ public static class GSpecLivePlan
         public Cue[] events;
         public Marker[] markers;
         public SoundHistory[] soundHistory;
+        public MusicScore music;
     }
 
 #if UNITY_WEBGL && !UNITY_EDITOR

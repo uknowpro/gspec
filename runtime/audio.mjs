@@ -6,6 +6,7 @@ import { sampleChannels, voiceProcessor } from './audio-processing.mjs';
 import { grainTexture } from './sound-texture.mjs';
 import { roomReflections } from './sound-space.mjs';
 import { readSample, sampleWindow } from './sample-loop.mjs';
+import { scoreOscillator } from './score.mjs';
 
 const tau = Math.PI * 2;
 const voiceLength = { impact: 0.34, thunder: 1.45, bell: 0.43, rain: 2, whoosh: 0.52 };
@@ -17,7 +18,8 @@ function oscillator(frequency, time) {
 function voiceSeconds(event, source, clock, start) {
   const speed = 2 ** (((event.tune ?? 0) + (event.pitchOffset ?? 0)) / 12);
   const window = source && sampleWindow(event, source);
-  const sourceDuration = source ? window.length / source.rate / speed : designedLength(event) ?? voiceLength[event.audio] ?? 0;
+  const sourceDuration = source ? window.length / source.rate / speed : event.audio === 'score' ? event.lifetime / 1000
+    : designedLength(event) ?? voiceLength[event.audio] ?? 0;
   const remaining = (event.activeFor ?? event.lifetime) - (event.delay ?? 0);
   const stateTime = event.stateEnd === undefined ? Infinity : clockElapsed(clock, start, event.stateEnd);
   const maximum = Math.max(0, Math.min(remaining, stateTime) / 1000);
@@ -63,6 +65,9 @@ function makeVoice(event, rate, source, seconds, samples = source?.samples, subt
       value = designed(time, noise, pitch);
     } else {
       switch (event.audio) {
+        case 'score':
+          value = scoreOscillator(event, time, phaseRadians, noise, filtered);
+          break;
         case 'impact':
           value = (noise * Math.exp(-time * 33) * 0.52 + oscillator(85 - time * 105, time) * 0.55) * Math.exp(-time * 8);
           break;

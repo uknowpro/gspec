@@ -8,6 +8,9 @@ import { drawCueEffects, projectWorldView } from '../runtime/visuals.mjs';
 import { decodePCM16Wav, mixTimelineChannels } from '../runtime/audio.mjs';
 import { auditSound, mixedBusStats, sampleChannels, snapSampleIndex, stereoFoldReport, waveformStats } from '../runtime/audio-processing.mjs';
 import { audioLoopMetadata, inspectLoop, sampleWindow } from '../runtime/sample-loop.mjs';
+import { scoreAlignment } from '../runtime/score.mjs';
+import { scorePreview } from './score-preview.mjs';
+import { encodeVorbis, vorbisEncoder } from './audio-vorbis.mjs';
 import { completionAt, editSelectedCues, formatStructuredSource, insertStatement, moveSharedMarkers, offsetAt, retimeCues, sectionNames, setFirstColor, snapPlayhead, statementNames, stepFrame, writeStatementSetting } from './editor-tools.mjs';
 import { cueFields, keyProperties, materials, readSpecCommands, variantCues } from '../runtime/spec.mjs';
 import { buildFingerprint, exportEffect, layoutFrames, zipFiles } from './export-assets.mjs';
@@ -60,6 +63,8 @@ let opaqueBackground = 'scene';
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const reference = referenceVideo(get('reference-panel'), download);
 const groupMeters = busMeters(get('bus-meters'), get('edit-bus').elements.group, get('bus-mix-details'));
+const scoreDetails = scorePreview(get('score-preview'), (time) => seekTime(time, false));
+get('score-preview').addEventListener('toggle', () => scoreDetails.paint(position * 1000));
 const waveform = get('waveform');
 const scrub = get('scrub');
 const play = get('play');
@@ -95,7 +100,7 @@ const sampleGroups = {
   area: ['광역', ['aurora_bastion', 'faultline_watch', 'fieldcraft_lab', 'frost_spell', 'flame_breath_spell', 'storm_patterns', 'pressure_front', 'thunder_domain', 'violet_rift', 'arc_circuit', 'crowd_pulse', 'mine_resonance']],
   environment: ['환경', ['stormglass_weather', 'beacon_director', 'dusk_rainline', 'snowfall_environment', 'after_the_rain', 'load_test', 'window_hours']],
   interface: ['UI 피드백', ['soft_ui_sound', 'reward_reveal', 'puzzle_chain', 'screen_alert', 'board_feedback', 'window_hours']],
-  audio: ['효과음', ['harmonic_workbench', 'contact_studio', 'valve_gallery', 'reservoir_loop', 'soft_ui_sound', 'surface_audio_lab', 'mix_bridge_lab', 'element_sound_lab', 'projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
+  audio: ['효과음', ['harmonic_workbench', 'contact_studio', 'valve_gallery', 'reservoir_loop', 'relay_score', 'jingle_signals', 'soft_ui_sound', 'surface_audio_lab', 'mix_bridge_lab', 'element_sound_lab', 'projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
   motion: ['모션', ['motion_trace_lab', 'motion_route_lab', 'platform_contacts', 'relay_intercept', 'signal_relay', 'inspection_cycle', 'recovery_drill', 'landing_profile', 'counter_step', 'range_patterns']],
 };
 get('example-category').replaceChildren(new Option('전체', ''), ...Object.entries(sampleGroups).map(([key, [label]]) => new Option(label, key)));
@@ -721,6 +726,7 @@ function render() {
     const companion = comparisonTimeline && drawPreview(get('comparison-canvas'), comparisonTimeline,
       Math.max(0, Math.min(comparisonTimeline.duration / 1000, position + comparisonOffset)), focus, weatherComparison ? 'economy' : undefined);
     flightDetails.paint(position * 1000, spriteAssets);
+    scoreDetails.paint(position * 1000);
     const particleMetric = particles == null ? '' : ` · 파편 ${particles}/${particles + omittedParticles}`;
     const rms = audition.rms ? `${(20 * Math.log10(audition.rms)).toFixed(1)} dBFS` : '−∞ dBFS';
     const weatherCount = precipitation === undefined ? '' : ' · 날씨 입자 ' + precipitation + (weatherComparison ? ' / ' + companion.precipitation : '');
@@ -826,6 +832,7 @@ function updateTimeline() {
   const visualDuration = timeline ? timeline.duration / 1000 : storm?.duration ?? (cinematic ? cinematicDuration(effect, origin) : effect ? pulseDuration(effect.pulse, origin) : 0);
   duration = Math.max(visualDuration, (samples?.length ?? 0) / sampleRate);
   position = Math.min(position, duration);
+  scoreDetails.update(timeline?.music, position * 1000);
   scrub.max = String(duration);
   get('timeline-position').max = String(Math.round(duration * 1000));
   drawTimeRuler();
@@ -2147,6 +2154,14 @@ async function describeExport() {
       ? mixTimelineChannels(timeline, sampleRate, audioAssets, { listStems, listGroupStems }) : {};
     const files = visual ? [...(layout.packing ? [`${layout.name}-NN.png`] : layout.pages.map(({ file }) => file)), `${layout.name}.frames.json`] : [];
     if (audio) files.push(`${layout.name}.wav`);
+    if (audio && timeline?.music) files.push(`${layout.name}.score.json`);
+    if (audio && audioLoopMetadata(timeline, samples, sampleRate, audioAssets)) files.push(`${layout.name}.audio-loop.json`);
+    if (audio && controls.vorbis.checked) {
+      const encoder = await vorbisEncoder();
+      if (version !== exportPreviewVersion || exportJob) return;
+      if (!encoder) throw new Error('Ogg Vorbis 내보내기에는 FFmpeg (libvorbis)가 필요합니다.');
+      files.push(`${layout.name}.ogg`);
+    }
     const selection = layout.selection;
     const archive = `${layout.name}.zip`;
     const destination = projectFiles.outputPath(archive) ?? `브라우저 다운로드 · ${archive}`;
@@ -2268,25 +2283,35 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
     const layout = exportLayout(suffix);
     exportJob = controller;
     button.disabled = true;
+    const oggEncoder = controls.vorbis.checked && hasAudio ? await vorbisEncoder(controller.signal) : undefined;
+    if (controls.vorbis.checked && hasAudio && !oggEncoder) throw new Error('Ogg Vorbis 내보내기에는 FFmpeg (libvorbis)가 필요합니다.');
     const media = current.timeline ? await runtimeMedia(current.effect, current.sprites, current.audioAssets, controller.signal, channels) : { files: [] };
     const runtime = current.timeline ? serializeRuntime(current.effect, {
       ...current, ...media, channels, spriteMasks: spriteMaskMap(current.effect, current.sprites),
     }) : undefined;
     if (runtime && (runtime.spriteClips || current.timeline.markers?.length)) layout.markers = runtimeMarkers(current.timeline, runtime.spriteClips);
     if (hasAudio) layout.audio = `${layout.name}.wav`;
+    if (oggEncoder) layout.oggAudio = `${layout.name}.ogg`;
     const loopMetadata = hasAudio && audioLoopMetadata(current.timeline, current.samples, sampleRate, current.audioAssets);
     if (loopMetadata) {
       layout.audioLoop = `${layout.name}.audio-loop.json`;
       if (runtime) runtime.audioLoop = layout.audioLoop;
       media.files.push({ name: layout.audioLoop, bytes: new TextEncoder().encode(JSON.stringify(loopMetadata, null, 2)) });
     }
-    const measured = layout.measure && runtime && hasAudio ? mixTimelineChannels(current.timeline, sampleRate, current.audioAssets,
-      { includeStems, includeGroupStems: true }) : undefined;
+    const score = current.timeline?.music;
+    const measured = (layout.measure || score && (includeStems || includeGroupStems)) && runtime && hasAudio
+      ? mixTimelineChannels(current.timeline, sampleRate, current.audioAssets, { includeStems, includeGroupStems: layout.measure || includeGroupStems }) : undefined;
     if (layout.measure && runtime && hasAudio) {
       runtime.audioMetrics = { onsetsMs: audioOnsets(current.samples, current.rightSamples, sampleRate), sampleRate,
         left: auditSound(current.samples, sampleRate), ...(current.rightSamples && { right: auditSound(current.rightSamples, sampleRate) }),
         mono: stereoFoldReport(current.samples, current.rightSamples), dropped: measured.dropped,
         buses: Object.fromEntries([...measured.groupStems].map(([name, track]) => [name, mixedBusStats(track, measured.busLevels[name], sampleRate)])) };
+    }
+    if (score && runtime && hasAudio) {
+      const name = `${layout.name}.score.json`;
+      runtime.scoreFile = name;
+      const alignment = scoreAlignment(score, sampleRate, current.samples.length, measured?.stems);
+      media.files.push({ name, bytes: new TextEncoder().encode(JSON.stringify({ version: 1, ...score, alignment, ...(layout.oggAudio && { ogg: layout.oggAudio }) }, null, 2)) });
     }
     const outputPath = (file) => projectFiles.outputPath(file) ?? file;
     let fingerprint;
@@ -2295,7 +2320,7 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
       const revision = await fetch('/api/renderer', { signal: controller.signal });
       if (!revision.ok) throw new Error('Could not identify the local renderer.');
       fingerprint = await buildFingerprint({ renderer: await revision.text(), source: current.source, runtime, layout, channels,
-        includeStems, includeGroupStems, wavFormat }, media.files);
+        includeStems, includeGroupStems, wavFormat, oggEncoder }, media.files);
       name = `${layout.name}--${fingerprint.slice(0, 20)}.zip`;
       if (await projectFiles.hasBuild(name, fingerprint, controller.signal)) return { output: outputPath(name), cached: true,
         ...(explainCache && { cacheReason: 'verified-fingerprint' }) };
@@ -2303,12 +2328,13 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
     }
     if (hasAudio && current.timeline && (includeStems || includeGroupStems)) {
       const { stems, groupStems } = measured ?? mixTimelineChannels(current.timeline, sampleRate, current.audioAssets, { includeStems, includeGroupStems });
-      for (const [directory, tracks] of [['stems', stems], ['groups', includeGroupStems ? groupStems : null]]) {
+      for (const [directory, tracks] of [['stems', includeStems ? stems : null], ['groups', includeGroupStems ? groupStems : null]]) {
         for (const [name, { left, right }] of tracks ?? []) media.files.push({
           name: `audio/${directory}/${name}.wav`, bytes: new Uint8Array(encodeWav(left, sampleRate, right, wavFormat, loopMetadata?.loop)),
         });
       }
     }
+    if (oggEncoder) media.files.push({ name: layout.oggAudio, bytes: await encodeVorbis(encodeWav(current.samples, sampleRate, current.rightSamples), controller.signal) });
     const archive = await exportEffect(layout, draw, {
       audio: hasAudio ? encodeWav(current.samples, sampleRate, current.rightSamples, wavFormat, loopMetadata?.loop) : undefined,
       runtime,
@@ -2410,6 +2436,7 @@ if (batchMode) window.gspecExportJob = async (job) => {
         job.frameTimesMs.some((time) => !Number.isFinite(time)))) throw new TypeError('frameTimesMs must be an array of times.');
     controls.frameTimesMs.value = job.frameTimesMs?.join(',') ?? '';
     controls.wavFormat.value = job.wavFormat ?? 'pcm16';
+    controls.vorbis.checked = job.vorbis === true;
     const sizes = job.resolutions ?? [{ width: job.width ?? 360, height: job.height ?? 200 }];
     if (!Array.isArray(sizes) || sizes.length < 1 || sizes.length > 8) throw new RangeError('Specify 1–8 export resolutions.');
     const unique = new Set();

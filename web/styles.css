@@ -261,6 +261,8 @@ summary { min-height: 27px; align-content: center; }
 .advanced-fields, .audio-diagnostics { margin-top: 6px; font-size: 12px; color: #c6bfd7; }
 #synth-stages canvas { display: block; max-width: 100%; height: auto; margin: 6px 0; }
 #synth-stages output { display: block; margin: 5px 0; }
+#score-preview [data-score-bars] { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
+#score-preview [aria-current="step"] { border-color: var(--violet); }
 #footstep-matrix { border-collapse: collapse; width: min(100%, 400px); margin: 10px 0; }
 #footstep-matrix caption { text-align: left; margin-bottom: 6px; }
 #footstep-matrix th, #footstep-matrix td { text-align: center; padding: 3px; border-bottom: 1px solid var(--line); }

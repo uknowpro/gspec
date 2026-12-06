@@ -3,6 +3,7 @@ import { readStructure, sourceRows } from './spec-structure.mjs';
 import { triangulateOutline } from './area.mjs';
 import { footwearKinds, soundSurfaces, surfaceStates } from './sound-materials.mjs';
 import { soundRooms } from './sound-space.mjs';
+import { musicModes, musicTiming, musicVoices, readScoreNote, readScorePattern } from './score.mjs';
 import { colorValue, convertParameter, declareInput, inputTypes, inputUnits, readCurve, readInputValue, reference, resolveParameters } from './parameters.mjs';
 
 const ranges = {
@@ -125,6 +126,12 @@ const ranges = {
   enterAt: [0, 120000, 'ms'],
   occurrence: [1, 64, ''],
   fps: [1, 240, ''],
+  bpm: [30, 300, ''],
+  beat: [0, 1200, ''],
+  sectionBars: [1, 64, ''],
+  alternateEvery: [1, 64, ''],
+  transpose: [-36, 36, ''],
+  gate: [5, 160, '%'],
   floor: [0, 4096, 'px'],
   bounce: [0, 95, '%'],
   friction: [0, 100, '%'],
@@ -324,7 +331,9 @@ const parameters = {
   preset: ['name', 'variant', 'inputs', 'extends', 'overlays'],
   key: ['cue', 'property', 'at', 'value', 'ease'],
   impact: ['at', 'hold', 'shake', 'sync', 'onState', 'onPhase', 'motion', 'actors', 'holdPolicy', 'freeze', 'shakeAngle', 'shakeRate', 'shakeDecay'],
-  marker: ['name', 'at', 'sync', 'offset'],
+  marker: ['name', 'at', 'sync', 'offset', 'beat'],
+  music: ['bpm', 'meter', 'rootNote', 'mode', 'initial', 'sectionBars'],
+  pattern: ['name', 'instrument', 'notes', 'alternate', 'alternateEvery', 'transpose', 'musicStates', 'gain', 'pan', 'gate'],
   motion: ['name', 'target', 'anchor', 'sprite', 'size', 'color', 'layer', 'playback', 'flip', 'stride'],
   pose: ['motion', 'at', 'sync', 'offset', 'x', 'y', 'angle', 'scale', 'frame', 'ease'],
   root: ['motion', 'at', 'sync', 'offset', 'x', 'y', 'ease'],
@@ -348,9 +357,9 @@ const parameters = {
 
 const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'priority', 'frame', 'layer', 'echoCount', 'impactSparks', 'burstSize', 'ribbonSamples', 'occurrence', 'fps', 'contactEmit', 'expireEmit']);
 for (const field of ['beamBounces', 'beamBranches', 'breathPulses', 'weatherCount', 'flashRepeat', 'decalLimit', 'takeCount',
-  'sampleLoopIn', 'sampleLoopOut', 'sampleLoopFade']) integerSettings.add(field);
+  'sampleLoopIn', 'sampleLoopOut', 'sampleLoopFade', 'sectionBars', 'alternateEvery', 'transpose']) integerSettings.add(field);
 const repeatable = new Set(['input', 'derive', 'require', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'root', 'phase',
-  'field', 'motionmark', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'caption', 'segment']);
+  'field', 'motionmark', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'caption', 'segment', 'pattern']);
 const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'root', 'marker', 'flight', 'impact']);
 const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playback', 'facing', 'flightPath', 'splitBy', 'emission', 'density',
   'beamMode', 'chainRule', 'sweepMode', 'breathProfile', 'ribbonStyle', 'surfaceMode', 'particleHeading', 'maskChannel', 'maskMode', 'maskOp', 'flashFallback', 'soundMaterial', 'audioClock', 'sampleChannels',
@@ -447,7 +456,9 @@ const enumValues = {
   textureStage: ['attack', 'body', 'tail'],
   sampleChannels: ['mono', 'stereo', 'left', 'right', 'swap', 'side'],
   sampleRepeat: ['allow', 'avoid'],
-  audioGroup: ['fx', 'ambience', 'voice', 'ui'],
+  audioGroup: ['fx', 'ambience', 'voice', 'ui', 'music'],
+  mode: musicModes,
+  instrument: musicVoices,
   blend: ['auto', 'normal', 'add', 'screen', 'multiply'],
   shape: ['streak', 'dot', 'square'],
   flashShape: ['radial', 'directional'],
@@ -458,6 +469,8 @@ const optional = {
   timeline: { loop: false, seed: 1 },
   preset: { variant: 'base', inputs: {} },
   template: { tags: [] },
+  music: { meter: [4, 4], mode: 'minor', initial: 'idle', sectionBars: 4 },
+  pattern: { gain: 68, pan: 0, transpose: 0, gate: 82, alternateEvery: 4 },
   key: { ease: 'linear' },
   impact: { hold: 0, shake: 0, sync: null, onState: null },
   field: { at: 0, warning: 0, linger: 0 },
@@ -589,6 +602,21 @@ export function variantCues(effect, name) {
 
 function parseValue(key, value, line, column, allowReference = false, fps = 60) {
   const invalid = (message) => new SpecError(line, message, column);
+  if (key === 'meter') {
+    const pair = /^(\d{1,2})\/(2|4|8|16)$/.exec(value);
+    if (!pair || Number(pair[1]) < 1 || Number(pair[1]) > 12) throw invalid('Use a meter like 4/4 or 7/8.');
+    return [Number(pair[1]), Number(pair[2])];
+  }
+  if (key === 'musicStates') {
+    const states = value.split(',');
+    if (states.length > 16 || new Set(states).size !== states.length || states.some((state) => !/^[a-z][\w-]*$/i.test(state)))
+      throw invalid('Use distinct music state names separated by commas.');
+    return states;
+  }
+  if (['rootNote', 'notes', 'alternate'].includes(key)) {
+    try { return key === 'rootNote' ? readScoreNote(value) : readScorePattern(value); }
+    catch (error) { throw invalid(error.message); }
+  }
   if (key === 'surfaceResponses' || key === 'beamMaterialRules') {
     const entries = value.split('/').map((item) => /^([a-z][\w-]*):([a-z]+)$/i.exec(item));
     const allowed = key === 'surfaceResponses' ? enumValues.surfaceMode : ['reflect', 'stop', 'pass'];
@@ -807,6 +835,7 @@ export function parseSpec(source) {
   const camera = [];
   const captions = [];
   const segments = [];
+  const patterns = new Map();
   for (const { name: command, line, assignments } of commands) {
     const expected = Object.hasOwn(parameters, command) ? parameters[command] : undefined;
     if (!expected) throw new SpecError(line, `지원하는 명령은 ${Object.keys(parameters).join(', ')}입니다. 입력값: ${command}`);
@@ -830,6 +859,7 @@ export function parseSpec(source) {
       motion: ['name'], joint: ['name', 'motion'], zone: ['name', 'motion'], marker: ['name'], preset: ['name'], template: ['phase'],
       clock: ['channel', 'at', 'length', 'rate'], transition: ['fromState', 'toState', 'when'],
       input: ['name', 'default'], derive: ['name', 'value'],
+      music: ['bpm', 'rootNote'], pattern: ['name', 'instrument', 'notes'],
       flight: ['motion', 'launch', 'land', 'flightSpeed'], field: ['name', 'activeFor'], bus: ['audioGroup'] }[command] ?? expected;
     const missing = required.filter((key) => !Object.hasOwn(resolved, key));
     if (missing.length) throw new SpecError(line, `${missing.join(', ')} 값을 입력하세요.`);
@@ -873,6 +903,10 @@ export function parseSpec(source) {
       clocks.push({ ...resolved, line });
     } else if (command === 'segment') {
       segments.push({ ...resolved, line });
+    } else if (command === 'pattern') {
+      if (patterns.has(resolved.name) || patterns.size >= 16) throw new SpecError(line, 'Provide up to 16 patterns with distinct names.');
+      if (resolved.alternate && resolved.alternate.length !== resolved.notes.length) throw new SpecError(line, 'A pattern and its alternate need the same number of steps.');
+      patterns.set(resolved.name, { ...resolved, line });
     } else if (command === 'bus') {
       if (buses.has(resolved.audioGroup)) throw new SpecError(line, `이미 정의된 오디오 그룹입니다: ${resolved.audioGroup}`);
       buses.set(resolved.audioGroup, { ...resolved, line });
@@ -880,8 +914,8 @@ export function parseSpec(source) {
       const { fromState: from, toState: to, ...settings } = resolved;
       transitions.push({ from, to, ...settings, line });
     } else if (['marker', 'motion', 'joint', 'zone', 'state', 'phase', 'motionmark'].includes(command)) {
-      if (command === 'marker' && (Object.hasOwn(values, 'at') === Boolean(values.sync) || values.sync && !values.sync.startsWith('@') || !values.sync && values.offset)) {
-        throw new SpecError(line, 'marker에는 at 또는 sync=@marker 중 하나를 입력하세요.');
+      if (command === 'marker' && (['at', 'sync', 'beat'].filter((key) => Object.hasOwn(values, key)).length !== 1 || values.sync && !values.sync.startsWith('@') || !values.sync && values.offset)) {
+        throw new SpecError(line, 'Marker needs one of at, beat, or sync=@marker.');
       }
       const definitions = { marker: markers, motion: motions, joint: joints, zone: zones, state: states, phase: phases, motionmark: motionMarks }[command];
       if (definitions.has(resolved.name)) throw new SpecError(line, `이미 정의된 ${command}입니다: ${resolved.name}`);
@@ -896,8 +930,17 @@ export function parseSpec(source) {
     }
   }
 
-  if (cues.length || effect.timeline || keys.length || impacts.length || variants.length || presets.size || markers.size || motions.size || poses.length || roots.length || phases.size || motionMarks.size || joints.size || zones.size || clocks.length || buses.size || effect.machine || states.size || transitions.length || camera.length || segments.length || effect.flight) {
-    if (!effect.timeline || !(cues.length || motions.size)) throw new SpecError(footer.number, 'timeline과 하나 이상의 cue 또는 motion이 필요합니다.');
+  if (cues.length || effect.timeline || effect.music || patterns.size || keys.length || impacts.length || variants.length || presets.size || markers.size || motions.size || poses.length || roots.length || phases.size || motionMarks.size || joints.size || zones.size || clocks.length || buses.size || effect.machine || states.size || transitions.length || camera.length || segments.length || effect.flight) {
+    if (!effect.timeline || !(cues.length || motions.size || patterns.size)) throw new SpecError(footer.number, 'A timeline needs a cue, motion or musical pattern.');
+    if (Boolean(effect.music) !== Boolean(patterns.size)) throw new SpecError(footer.number, 'Declare a music block and at least one pattern together.');
+    if (effect.music) {
+      for (const cue of cues) if (patterns.has(cue.name)) throw new SpecError(cue.line, 'Music patterns and cues need distinct names for stem exports.');
+      effect.patterns = [...patterns.values()];
+    }
+    for (const marker of markers.values()) if (marker.beat != null) {
+      if (!effect.music) throw new SpecError(marker.line, 'A beat marker needs a music block.');
+      marker.at = marker.beat * musicTiming(effect.music).beatMs;
+    }
     if ((effect.timeline.lodFar ?? 0) > 0 && (effect.timeline.lodNear ?? 0) >= effect.timeline.lodFar) {
       throw new SpecError(commands.find(({ name }) => name === 'timeline').line, 'lodNear는 lodFar보다 가까워야 합니다.');
     }

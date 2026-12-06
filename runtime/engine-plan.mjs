@@ -32,7 +32,7 @@ function engineEvent(cue) {
     paused: Boolean(cue.ambientPaused), rate: cue.ambientRate ?? 1 } : undefined;
   return { name, timeMs: time, audioAtMs: time + (delay ?? 0), durationMs: Math.min(activeFor, (stateEnd ?? Infinity) - time),
     visual, audio, x, y, fromX, fromY, gain: gain * (gainScale ?? 1), color, size, seed, ...(flightHit && { flightHit }),
-    ...(audio !== 'none' && { audioGroup: cue.audioGroup, ...(cue.sample && { sample: cue.sample }) }),
+    ...(audio !== 'none' && { audioGroup: cue.audioGroup, ...(cue.sample && { sample: cue.sample }), ...(cue.instrument && { instrument: cue.instrument, pitch: cue.pitch }) }),
     ...(spatial && { spatial }), ...(cue.sampleBlend && { sampleBlend: cue.sampleBlend }),
     ...(sampleLoop && { sampleLoop }),
     ...(feedback && { feedback: { ...feedback, opacity: cue.opacity, curves: cue.curves,
@@ -86,6 +86,7 @@ export function planEngineEvent(payload, options = {}) {
     markers: runtimeMarkers(plan, payload.spriteClips),
     events: plan.events.map(engineEvent),
     ...(plan.flight && { flight: plan.flight }),
+    ...(plan.music && { music: plan.music }),
     ...(plan.areaPhases && { areaPhases: plan.areaPhases }),
     ...(plan.areaShapes && { areaShapes: plan.areaShapes }),
     ...(plan.states && { states: plan.states }),

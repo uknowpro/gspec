@@ -301,6 +301,16 @@ Set `sampleResume=true` on sustained layers to restore the host's `event.ambienc
 
 The mix of a looping timeline contains a WAV `smpl` loop. The exported `.audio-loop.json` also records source loop positions and seam diagnostics. [Reservoir Loop](../examples/reservoir_loop.gspec) combines three sustained beds, intermittent calls and gusts, and distance-dependent pan and gain.
 
+## Musical patterns and states
+
+`music` sets quarter-note `bpm`, `meter`, a `rootNote` with an octave, and a melodic `mode`. Each `pattern` divides a measure into as many positions as its `notes` list. Use scale degrees, `-` rests, or `x` drum hits. A note like `4*2~78` plays degree four for two steps at 78% velocity. Use `alternate` with `alternateEvery` to change a line periodically. `marker name=hit beat=8` shares the same clock as the score and can drive any effect, camera, or caption cue.
+
+`musicStates` gates a pattern by the current state. Send `event.musicChanges` entries such as `{ "at": 4370, "state": "battle", "quantize": "bar" }`. Supported boundaries are `beat`, `bar`, and `end`, which uses the arranged phrase length from `sectionBars`. The preview shows the current beat and state and can jump to any measure.
+
+Export stems with the mix to get each scheduled pattern on the same sample grid. The `.score.json` sidecar provides beat times, state boundaries, the maximum sample-rounding error, and stem end offsets. The [relay score](../examples/relay_score.gspec) uses 4/4 transitions and beat-driven visuals. The [jingle set](../examples/jingle_signals.gspec) plays success, failure and reward themes in 6/8.
+
+Use the Ogg Vorbis checkbox, or `"vorbis":true` in a batch job, to export a compressed mix alongside the WAV. Put FFmpeg with `libvorbis` on PATH or set `GSPEC_FFMPEG` to its executable. WAV stems and loop metadata remain available in the same archive. [FFmpeg Vorbis encoder](https://ffmpeg.org/ffmpeg-codecs.html#libvorbis), [Unity Audio Clip](https://docs.unity3d.com/6000.0/Documentation/Manual/class-AudioClip.html), [Godot audio imports](https://docs.godotengine.org/en/stable/tutorials/assets_pipeline/importing_audio_samples.html)
+
 ## Contact and screen feedback
 
 Use `visual=hitwash motion=shield` to tint the current pose. `washKind` can be `solid`, `rim`, or `sweep`. `flashRepeat` and `flashRecovery` shape each flash independently of color keyframes. `flashFallback=outline` keeps a silhouette when reducing the preview flash level. Use layer order and scene occluders to place the feedback in front of or behind world geometry.

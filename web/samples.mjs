@@ -57,6 +57,8 @@ export const examples = {
   mix_bridge_lab: { title: '믹싱·차폐 실험실', description: '벽 너머 소리와 버스 한도, 레이어별 재생 속도를 비교합니다.', scene: 'range', poster: 720 },
   valve_gallery: { title: '밸브실 공간음', description: '밸브 소리가 거리, 문 열림, 실내와 동굴의 잔향에 따라 달라지고 경보음은 환경음을 낮춥니다.', scene: 'surface', poster: 1240 },
   reservoir_loop: { title: '저수지 환경음', description: '화로, 펌프, 중계 장치의 반복 범위를 샘플 단위로 편집하고 활동량에 따라 바뀌는 믹스를 확인합니다.', scene: 'surface', poster: 780 },
+  relay_score: { title: '중계소의 적응형 음악', description: '음악과 시각 효과가 같은 박자를 따르고, 상황에 따라 다음 박이나 마디에서 반주가 바뀝니다.', scene: 'relay', poster: 8540 },
+  jingle_signals: { title: '성공·실패·보상 징글', description: '6/8박자에서 같은 음계와 반주를 쓰는 세 가지 징글을 비교합니다.' },
   prism_repeater: { title: '프리즘 연사', description: '빛의 연사, 유리 파편, 발사 뒤 잔광을 확인합니다.', scene: 'range', poster: 610 },
   aurora_bastion: { title: '오로라 결계', description: '안전한 출입구를 남기고 주문의 예고, 파동과 잔류를 비교합니다.', scene: 'range', poster: 1395 },
   dusk_rainline: { title: '황혼의 비 전선', description: '월드 좌표를 따라 구름, 빗줄기, 물결이 차례로 지나갑니다.', scene: 'weather', poster: 2050 },
@@ -99,6 +101,7 @@ export function sampleScene(effect, origin, inputs = {}) {
   const impact = intercept ? { x: 205, y: 116 } : scene === 'relay' ? { x: 226, y: 92 } : scene === 'range' ? { x: 155 + origin * 6, y: 98 }
     : scene === 'mine' ? { x: origin * tile + 6, y: 119 } : { x: origin * tile + 6, y: 115 };
   const contactPreset = inputs.preview_contact ?? effect.inputs?.preview_contact?.default;
+  const take = inputs.take ?? effect.inputs?.take?.default;
   const flightContacts = effect.name === 'flight_corridor' && contactPreset === 'host' ? [
     { at: 370, kind: 'pierce', point: { x: 121, y: 98 }, normal: { x: -1, y: 0 }, material: 'glass' },
     { at: 560, kind: 'bounce', point: { x: 181, y: 118 }, normal: { x: 0, y: -1 }, material: 'metal' },
@@ -130,6 +133,12 @@ export function sampleScene(effect, origin, inputs = {}) {
       listener: { x: 225 - (inputs.listener_distance ?? effect.inputs.listener_distance.default), y: 105 },
       ambience: { activity: inputs.activity ?? effect.inputs.activity.default, rate: (inputs.rate ?? effect.inputs.rate.default) / 100 },
     }),
+    ...(effect.name === 'relay_score' && {
+      musicChanges: take === 'calm' ? [] : take === 'arc' ? [
+        { at: 4370, state: 'alert', quantize: 'bar' }, { at: 8190, state: 'battle', quantize: 'beat' }, { at: 10300, state: 'idle', quantize: 'end' },
+      ] : [{ at: 4370, state: 'battle', quantize: take === 'phrase' ? 'end' : take }],
+    }),
+    ...(effect.name === 'jingle_signals' && { musicChanges: [{ at: 0, state: inputs.outcome ?? effect.inputs.outcome.default }] }),
     ...(effect.name === 'refracted_breath' && {
       anchors: { prism: { x: 278, y: 95 } },
       beamObstacles: [{ x: 196, y: 65, width: 12, height: 57, material: 'metal' },

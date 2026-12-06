@@ -1,0 +1,18 @@
+gspec 1
+effect jingle_signals {
+  timeline length=3750ms seed=96328 voiceLimit=16
+  input name=outcome type=choice default=success choices=success,failure,reward
+  music bpm=96 meter=6/8 rootNote=G3 mode=major initial=success sectionBars=1
+  bus audioGroup=music gain=80% ceiling=74%
+  pattern name=success_keys instrument=chime musicStates=success notes=0~85,2~78,4~81,-,7*2~97,-
+    alternate=4~64,2~71,5~78,-,7*2~92,- alternateEvery=2 gain=73% transpose=7
+  pattern name=failure_keys instrument=pluck musicStates=failure notes=4~77,3~70,2*2~57,-,-,0~46
+    alternate=1~71,-,0*3~81,-,-,- alternateEvery=2 gain=75%
+  pattern name=reward_keys instrument=chime musicStates=reward notes=0~77,4~70,7~92,9~80,11~73,14~91
+    alternate=7~70,9~76,11~84,14~87,18*2~92,- alternateEvery=2 gain=69% pan=13% transpose=3
+  pattern name=floor instrument=pad notes=0*3~65,-,-,4*3~62,-,- alternate=4*3~52,-,-,0*3~73,-,-
+    alternateEvery=2 gain=52% transpose=-7 pan=-27%
+  preset name=success
+  preset name=failure inputs=outcome:failure
+  preset name=reward inputs=outcome:reward
+}

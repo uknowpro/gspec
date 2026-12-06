@@ -1,0 +1,53 @@
+gspec 1
+effect relay_score {
+  timeline length=16000ms loop=true seed=787207 voiceLimit=24
+  input name=take type=choice default=arc choices=arc,calm,beat,bar,phrase
+  music {
+    bpm = 120
+    meter = 4/4
+    rootNote = D3
+    mode = dorian
+    initial = idle
+    sectionBars = 2
+  }
+  bus audioGroup=music gain=79% ceiling=76% voiceLimit=16
+  marker name=charge beat=4
+  marker name=switch beat=12
+  marker name=overload beat=17
+  marker name=settle beat=24
+  pattern residue {
+    instrument = pad
+    notes = [0*5~48,-,-,-,4*4~47,-,-,-]
+    alternate = [3*4~44,-,-,-,2*3~51,-,-,-]
+    alternateEvery = 2
+    transpose = -7
+    gain = 40%
+    pan = -28%
+  }
+  pattern relay_keys {
+    instrument = chime
+    notes = [0~68,-,4~65,7~54,-,9~53,7~41,4~37]
+    alternate = [3~70,5~41,-,7~49,10~55,-,9~48,5~45]
+    alternateEvery = 2
+    transpose = 7
+    gain = 52%
+    pan = 33%
+  }
+  pattern name=low_line
+    instrument=bass notes=0*2~84,-,0~61,-,4*2~78,-,3~59,- alternate=0*2~85,-,3~63,-,2*2~73,-,-,1~62
+    alternateEvery=2 transpose=-7 gain=58% musicStates=alert,battle
+  pattern name=pulse instrument=kick notes=x,-,-,-,x,-,-,- gain=62% musicStates=alert,battle
+  pattern name=snare instrument=snare notes=-,-,0~75,-,-,-,0~89,- gain=60% pan=8% musicStates=battle
+  pattern name=hats instrument=hat notes=0~57,-,0~81,0~31,0~62,-,0~85,0~50 gain=58% pan=-37% musicStates=battle
+  cue name=station_hum at=0ms audio=sample sample=examples/media/reservoir_rotor.wav sampleChannels=stereo
+    audioGroup=ambience sampleLoop=true sampleLoopFade=248 sampleReleaseAt=15400ms lifetime=15980ms gain=24% attack=38ms release=65ms
+  cue name=charge_wave at=0ms sync=@charge visual=ring size=65px color=#73C5DD lifetime=450ms
+  cue name=switch_wave at=0ms sync=@switch visual=ring size=94px color=#E4DCA0 lifetime=520ms
+  cue name=flash_wave at=0ms sync=@overload visual=flash size=93px color=#DCA3EF lifetime=560ms
+  cue name=settle_ring at=0ms sync=@settle visual=ring size=104px color=#84DBC9 lifetime=810ms
+  preset name=arc
+  preset name=calm inputs=take:calm
+  preset name=next_beat inputs=take:beat
+  preset name=next_bar inputs=take:bar
+  preset name=phrase_end inputs=take:phrase
+}
