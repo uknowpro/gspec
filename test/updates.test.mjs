@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import updates from '../desktop/updates.cjs';
 import session from '../desktop/session.cjs';
 import preferences from '../desktop/update-preferences.cjs';
+import windowsInstall from '../desktop/windows-update-install.cjs';
 
 const tag = 'v0.6.0';
 const name = `gspec-desktop-${tag}-windows-x64-setup.exe`;
@@ -130,4 +131,31 @@ test('automatic checks observe the saved schedule and the user preference', asyn
   assert.equal(updateCheckDue(settings, now + day), true);
   assert.equal(updateCheckDue(settings, now - 1), true);
   assert.equal(updateCheckDue({ ...settings, autoCheck: false }, now + day), false);
+});
+
+test('a restart installs only a newer version in the existing installation and checks what Setup produced', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'gspec install test '));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const oldFolder = join(root, 'app-0.5.99');
+  const newFolder = join(root, 'app-0.6.0');
+  await mkdir(oldFolder);
+  await writeFile(join(root, 'unins000.exe'), 'uninstaller fixture');
+  const { windowsInstallRoot, installWindowsUpdate } = windowsInstall;
+  assert.equal(await windowsInstallRoot(join(oldFolder, 'GSpec.exe'), '0.5.99'), root);
+  assert.equal(await windowsInstallRoot(join(root, 'portable', 'GSpec.exe'), '0.5.99'), null);
+  const old = join(oldFolder, 'GSpec.exe');
+  const installer = join(root, 'installer.exe');
+  await writeFile(old, 'prior version');
+  await assert.rejects(installWindowsUpdate(root, installer, '0.6.0', tag), /newer/);
+  await assert.rejects(installWindowsUpdate(root, installer, '0.5.99', tag, async () => {}), /expected GSpec executable/);
+  const target = await installWindowsUpdate(root, installer, '0.5.99', tag, async (path, args) => {
+    assert.equal(path, installer);
+    assert.ok(args.includes(`/DIR=${root}`));
+    assert.ok(args.includes('/NORESTART'));
+    assert.ok(args.includes('/NOCLOSEAPPLICATIONS'));
+    await mkdir(newFolder);
+    await writeFile(join(newFolder, 'GSpec.exe'), 'new version');
+  });
+  assert.equal(target, join(newFolder, 'GSpec.exe'));
+  assert.equal(await readFile(old, 'utf8'), 'prior version');
 });

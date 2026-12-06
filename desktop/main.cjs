@@ -7,6 +7,7 @@ const { readBatch, exportBatch } = require('./batch.cjs');
 const { checkForWindowsUpdate, cacheInstaller, cachedInstaller, savedRelease, verifyInstaller, startInstaller } = require('./updates.cjs');
 const { rememberProject, restoreProject } = require('./session.cjs');
 const { readUpdatePreferences, saveUpdatePreferences, updateCheckDue } = require('./update-preferences.cjs');
+const { windowsInstallRoot, installWindowsUpdate, launchDesktop } = require('./windows-update-install.cjs');
 
 const smoke = process.env.GSPEC_DESKTOP_SMOKE === '1';
 const sessionSmoke = smoke && process.env.GSPEC_DESKTOP_SESSION_SMOKE;
@@ -26,6 +27,9 @@ let availableUpdate;
 let readyInstaller;
 let activeDownload;
 let presentingUpdate = false;
+let installingUpdate = false;
+const primaryInstance = !windowsUpdates || app.requestSingleInstanceLock();
+if (!primaryInstance) app.quit();
 
 function editorSender(event) {
   const frame = event.senderFrame;
@@ -141,7 +145,7 @@ async function presentUpdate(window = editor) {
       await dialog.showMessageBox(window, { type: 'info', message: `GSpec ${update.tag.slice(1)} is downloading in the background.` });
       return;
     }
-    const action = readyInstaller ? 'Install update' : 'Download update';
+    const action = readyInstaller ? 'Restart and update' : 'Download update';
     const { response } = await dialog.showMessageBox(window, {
       type: 'info', message: `GSpec ${update.tag.slice(1)} is ${readyInstaller ? 'ready to install' : 'available'}.`,
       buttons: [action, 'Release notes', 'Later'], defaultId: 0, cancelId: 2,
@@ -161,7 +165,18 @@ async function presentUpdate(window = editor) {
     if (window.isDestroyed() || !await canUpdate(window)) return;
     window.setEnabled(false);
     if (!await canUpdate(window)) return;
-    await startInstaller(installer);
+    installingUpdate = true;
+    window.setProgressBar(2);
+    const root = await windowsInstallRoot(process.execPath, app.getVersion());
+    if (root) {
+      const target = await installWindowsUpdate(root, installer, app.getVersion(), update.tag);
+      app.releaseSingleInstanceLock();
+      try { await launchDesktop(target); }
+      catch (error) { app.requestSingleInstanceLock(); throw error; }
+    } else {
+      await startInstaller(installer);
+    }
+    installingUpdate = false;
     app.quit();
   } catch (error) {
     if (!window.isDestroyed()) {
@@ -169,8 +184,12 @@ async function presentUpdate(window = editor) {
       await updateError(window, 'GSpec could not prepare the update.', error);
     }
   } finally {
+    installingUpdate = false;
     presentingUpdate = false;
-    if (!window.isDestroyed()) window.setEnabled(true);
+    if (!window.isDestroyed()) {
+      window.setEnabled(true);
+      window.setProgressBar(-1);
+    }
   }
 }
 
@@ -267,6 +286,7 @@ function reportError(error) {
 }
 
 app.whenReady().then(async () => {
+  if (!primaryInstance) return;
   if (batch) {
     const plan = await readBatch(process.argv[batchArgument + 1]);
     await showEditor(plan.project);
@@ -320,6 +340,12 @@ app.whenReady().then(async () => {
 app.on('activate', () => {
   if (!editor) showEditor(project).catch(reportError);
 });
+app.on('second-instance', () => {
+  if (!editor || installingUpdate) return;
+  if (editor.isMinimized()) editor.restore();
+  editor.focus();
+});
+app.on('before-quit', (event) => { if (installingUpdate) event.preventDefault(); });
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
