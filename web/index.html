@@ -7,6 +7,7 @@
   <title>GSpec · 에셋 스튜디오</title>
   <link rel="stylesheet" href="/web/styles.css">
   <script src="/web/app.mjs" type="module"></script>
+  <script src="/web/desktop-updates.mjs" type="module"></script>
 </head>
 <body>
   <header class="topbar">
@@ -17,6 +18,7 @@
         <span id="filename">thunder_domain.gspec</span>
         <output id="save-state" aria-live="polite"></output>
       </div>
+      <button class="button outline desktop-update" id="desktop-update" type="button" hidden></button>
       <button class="button subtle" id="toggle-code" type="button" aria-expanded="false" aria-controls="source-panel">코드</button>
       <button class="button subtle top-action" id="save-spec" type="button">코드 저장 <span aria-hidden="true">↓</span></button>
       <button class="button outline" id="export-assets" type="button" disabled>에셋 내보내기</button>

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import updates from '../desktop/updates.cjs';
 import session from '../desktop/session.cjs';
+import preferences from '../desktop/update-preferences.cjs';
 
 const tag = 'v0.6.0';
 const name = `gspec-desktop-${tag}-windows-x64-setup.exe`;
@@ -90,4 +91,20 @@ test('the desktop restores projects from a shared profile and leaves prior edito
   assert.equal(await readFile(settings, 'utf8'), '{"panels":{"inspector":300}}');
   await rm(current, { recursive: true });
   assert.equal(session.restoreProject(profile), undefined);
+});
+
+test('automatic checks observe the saved schedule and the user preference', async (t) => {
+  const profile = await mkdtemp(join(tmpdir(), 'gspec-update-profile-'));
+  t.after(() => rm(profile, { recursive: true, force: true }));
+  const { readUpdatePreferences, saveUpdatePreferences, updateCheckDue } = preferences;
+  const now = Date.now();
+  const day = 24 * 60 * 60 * 1000;
+  const defaults = readUpdatePreferences(profile);
+  assert.equal(updateCheckDue(defaults, now), true);
+  assert.equal(saveUpdatePreferences(profile, { ...defaults, lastCheck: now }), true);
+  const settings = readUpdatePreferences(profile);
+  assert.equal(updateCheckDue(settings, now + day - 1), false);
+  assert.equal(updateCheckDue(settings, now + day), true);
+  assert.equal(updateCheckDue(settings, now - 1), true);
+  assert.equal(updateCheckDue({ ...settings, autoCheck: false }, now + day), false);
 });

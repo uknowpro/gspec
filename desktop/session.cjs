@@ -11,17 +11,23 @@ function restoreProject(profile) {
   }
 }
 
-function rememberProject(profile, project) {
-  const path = join(profile, 'desktop-session.json');
+function writeProfileJSON(profile, file, data) {
+  const path = join(profile, file);
   const temporary = `${path}.${randomUUID()}.tmp`;
   try {
-    writeFileSync(temporary, JSON.stringify({ project }), { encoding: 'utf8', flag: 'wx' });
+    writeFileSync(temporary, JSON.stringify(data), { encoding: 'utf8', flag: 'wx' });
     renameSync(temporary, path);
+    return true;
   } catch (error) {
     console.warn(error.message);
     try { rmSync(temporary, { force: true }); }
     catch (cleanupError) { console.warn(cleanupError.message); }
+    return false;
   }
 }
 
-module.exports = { restoreProject, rememberProject };
+function rememberProject(profile, project) {
+  return writeProfileJSON(profile, 'desktop-session.json', { project });
+}
+
+module.exports = { restoreProject, rememberProject, writeProfileJSON };

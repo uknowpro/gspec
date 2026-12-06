@@ -6,12 +6,14 @@ const { verifyEditor } = require('./smoke.cjs');
 const { readBatch, exportBatch } = require('./batch.cjs');
 const { checkForWindowsUpdate, downloadInstaller, startInstaller } = require('./updates.cjs');
 const { rememberProject, restoreProject } = require('./session.cjs');
+const { readUpdatePreferences, saveUpdatePreferences, updateCheckDue } = require('./update-preferences.cjs');
 
 const smoke = process.env.GSPEC_DESKTOP_SMOKE === '1';
 const sessionSmoke = smoke && process.env.GSPEC_DESKTOP_SESSION_SMOKE;
 if (sessionSmoke) app.setPath('userData', resolve(sessionSmoke));
 const batchArgument = process.argv.indexOf('--batch-export');
 const batch = batchArgument >= 0;
+const windowsUpdates = app.isPackaged && process.platform === 'win32' && process.arch === 'x64' && !smoke && !batch;
 let backend;
 let editor;
 let switching = false;
@@ -19,6 +21,8 @@ let project;
 let pendingOrigin;
 let savedPreferences;
 let checkingForUpdate = false;
+let updatePreferences;
+let availableUpdate;
 
 function editorSender(event) {
   const frame = event.senderFrame;
@@ -59,14 +63,28 @@ async function openProject() {
   if (!canceled && filePaths[0]) showEditor(filePaths[0]).catch(reportError);
 }
 
-async function checkForUpdate() {
+function publishUpdate() {
+  if (editor && !editor.isDestroyed()) editor.webContents.send('desktop-update:changed', availableUpdate?.tag ?? null);
+}
+
+function saveUpdateSettings() {
+  return saveUpdatePreferences(app.getPath('userData'), updatePreferences);
+}
+
+async function checkForUpdate(automatic = false) {
   if (!editor || checkingForUpdate) return;
+  if (automatic && !updateCheckDue(updatePreferences)) return;
   const window = editor;
   checkingForUpdate = true;
   let installer;
   let installing = false;
   try {
+    updatePreferences.lastCheck = Date.now();
+    saveUpdateSettings();
     const update = await checkForWindowsUpdate(app.getVersion());
+    availableUpdate = update;
+    publishUpdate();
+    if (automatic) return;
     if (window.isDestroyed()) return;
     if (!update) {
       await dialog.showMessageBox(window, { type: 'info', message: `GSpec ${app.getVersion()} is up to date.` });
@@ -88,7 +106,7 @@ async function checkForUpdate() {
     installer = undefined;
     app.quit();
   } catch (error) {
-    if (!window.isDestroyed()) {
+    if (!automatic && !window.isDestroyed()) {
       window.setEnabled(true);
       await dialog.showMessageBox(window, {
         type: 'error', message: installing ? 'GSpec could not start the update.' : 'GSpec could not check for updates.', detail: error.message,
@@ -123,8 +141,15 @@ function applicationMenu() {
     ] },
     { role: 'editMenu' },
     { role: 'viewMenu', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'togglefullscreen' }] },
-    ...(app.isPackaged && process.platform === 'win32' && process.arch === 'x64' ? [
-      { label: 'Help', submenu: [{ label: 'Check for Updates…', click: checkForUpdate }] },
+    ...(windowsUpdates ? [
+      { label: 'Help', submenu: [
+        { label: 'Check for Updates…', click: () => checkForUpdate() },
+        { label: 'Automatically Check for Updates', type: 'checkbox', checked: updatePreferences.autoCheck, click(item) {
+          updatePreferences.autoCheck = item.checked;
+          saveUpdateSettings();
+          if (item.checked) void checkForUpdate(true);
+        } },
+      ] },
     ] : []),
   ]);
 }
@@ -192,6 +217,11 @@ app.whenReady().then(async () => {
     app.exit(exitCode);
     return;
   }
+  if (windowsUpdates) {
+    updatePreferences = readUpdatePreferences(app.getPath('userData'));
+    ipcMain.handle('desktop-update:status', (event) => editorSender(event) ? availableUpdate?.tag ?? null : null);
+    ipcMain.on('desktop-update:open', (event) => { if (editorSender(event)) void checkForUpdate(); });
+  }
   Menu.setApplicationMenu(applicationMenu());
   setupPreferences();
   const restored = (!smoke || sessionSmoke) && !process.env.GSPEC_PROJECT ? restoreProject(app.getPath('userData')) : undefined;
@@ -215,6 +245,10 @@ app.whenReady().then(async () => {
   if (smoke) {
     await verifyEditor(editor);
     app.exit(0);
+  }
+  if (windowsUpdates) {
+    void checkForUpdate(true);
+    setInterval(() => { void checkForUpdate(true); }, 60 * 60_000).unref();
   }
 }).catch(reportError);
 

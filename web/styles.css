@@ -30,6 +30,7 @@ button:disabled { cursor: default; opacity: .52; }
 .file-state span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #save-state { color: var(--muted); font: 12px system-ui, sans-serif; }
 [data-unsaved="true"] #save-state { color: #ffcf91; }
+.button.desktop-update { border-color: #595073; color: #e5d8ff; }
 
 .workspace { padding-block: 14px; }
 .project-heading { margin-bottom: 12px; }
