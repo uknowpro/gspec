@@ -65,13 +65,43 @@ export function sceneFromGameEvent(event, scene = {}) {
     if (!Array.isArray(event.flightContacts) || event.flightContacts.length > 64) throw new TypeError('Invalid flight contacts.');
     result.flightContacts = event.flightContacts.map((entry) => {
       if (!entry || !Number.isFinite(entry.at) || entry.at < 0 || !flightContactKinds.includes(entry.kind) ||
-          (entry.kind === 'bounce' && !entry.normal)) throw new TypeError('Invalid flight contact.');
+          (entry.kind === 'bounce' && !entry.normal) || ['branch', 'material'].some((key) =>
+            entry[key] != null && (typeof entry[key] !== 'string' || !id.test(entry[key])))) throw new TypeError('Invalid flight contact.');
       return { at: entry.at, point: eventPoint(entry.point, 'flight contact'), kind: entry.kind,
-        ...(entry.normal && { normal: eventNormal(entry.normal) }) };
+        ...(entry.normal && { normal: eventNormal(entry.normal) }), ...(entry.branch && { branch: entry.branch }),
+        ...(entry.material && { material: entry.material }) };
     }).sort((a, b) => a.at - b.at);
-    if (result.flightContacts.some((entry, index, contacts) => index && entry.at === contacts[index - 1].at)) {
-      throw new TypeError('Flight contact times must be distinct.');
+    const keys = result.flightContacts.map(({ branch, at }) => `${branch ?? ''}:${at}`);
+    if (new Set(keys).size !== keys.length) {
+      throw new TypeError('Flight contact times must be distinct per track.');
     }
+  }
+  for (const [field, maximum] of [['flightTargets', 64], ['flightRegions', 32], ['flightObstacles', 128]]) {
+    if (event[field] == null) continue;
+    if (!Array.isArray(event[field]) || event[field].length > maximum) throw new TypeError(`Invalid game event ${field}.`);
+    result[field] = event[field].map((entry) => {
+      if (field === 'flightTargets') {
+        if (!Number.isFinite(entry?.at) || entry.at < 0) throw new TypeError('Invalid flight target time.');
+        return { at: entry.at, point: eventPoint(entry.point, 'flight target') };
+      }
+      const rectangle = eventRectangle(entry, field);
+      if (field === 'flightRegions') return { ...rectangle, force: eventPoint(entry.force, 'flight force') };
+      const { kind = 'impact', material } = entry;
+      if (!['impact', 'bounce'].includes(kind) || material != null && (typeof material !== 'string' || !id.test(material))) {
+        throw new TypeError('Invalid flight obstacle response.');
+      }
+      return { ...rectangle, kind, ...(material && { material }) };
+    });
+    if (field === 'flightTargets') result[field].sort((a, b) => a.at - b.at);
+  }
+  if (event.bounceMaterials != null) {
+    const profiles = Object.entries(event.bounceMaterials);
+    if (profiles.length > 32 || profiles.some(([name, profile]) => !id.test(name) || !profile ||
+      !Number.isFinite(profile.restitution) || profile.restitution < 0 || profile.restitution > 2 ||
+      profile.deflection != null && (!Number.isFinite(profile.deflection) || Math.abs(profile.deflection) > 90))) {
+      throw new TypeError('Invalid bounce material profile.');
+    }
+    result.bounceMaterials = Object.fromEntries(profiles.map(([name, { restitution, deflection }]) => [name, { restitution, deflection }]));
   }
   if (event.worldBounds != null) result.worldBounds = eventRectangle(event.worldBounds, 'world bounds');
   if (event.occluders != null) {

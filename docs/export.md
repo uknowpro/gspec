@@ -58,7 +58,7 @@ const plan = planRuntime(payload, {
 
 Scene angles are clockwise in screen coordinates. Pass optional `terrain` points for terrain cues. A cue with `target=attached` exposes its target ID and initial anchor. The Canvas renderer accepts updated positions in its `anchors` option. For other engines, use PNG and WAV directly or map the scheduled events to the engine's own effects and audio APIs.
 
-For a procedural flight, pass `event.flightContacts` with up to 64 distinct timestamps in timeline milliseconds. Each entry has `at`, a `point`, and `kind=impact|bounce|pierce`. A bounce requires a nonzero `normal`. The first actual impact ends the flight, moves the landing marker and impact cues, and cuts layers marked `flightOnly`. Use `target=flight-contacts` to show intermediate contacts and `flightContact=bounce` or `flightContact=pierce` to select among them.
+For a procedural flight, pass up to 64 `event.flightContacts` with distinct timestamps per track in timeline milliseconds. Each entry has `at`, a `point`, and `kind=impact|bounce|pierce`. A bounce requires a nonzero `normal`. The first primary impact ends the flight, moves the landing marker and impact cues, and cuts layers marked `flightOnly`. A contact with a `branch` motion name changes that branch's landing independently. Use `target=flight-contacts` to show intermediate contacts and `flightContact=bounce` or `flightContact=pierce` to select among them.
 
 ```js
 const plan = planRuntime(payload, { event: { origin: { x: 60, y: 120 }, target: { x: 250, y: 100 },

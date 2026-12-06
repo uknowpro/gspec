@@ -13,10 +13,14 @@ export function customAfterimage(event) {
 
 function timesAt(plan, motion, time) {
   const wall = plan.loop ? time % plan.duration : time;
-  const visual = impactAt(plan, wall).time;
-  const local = activeMotionTime(motion, visual);
-  const hold = visual < wall || Boolean(plan.impacts?.some(({ at, hold, motion: track }) => !track && at === wall && hold > 0))
-    || Boolean(motion.holds?.some(({ at, end }) => at <= visual && visual < end));
+  const impact = impactAt(plan, wall);
+  const visual = impact.time;
+  const motionTime = impact.motionTime ?? visual;
+  const local = activeMotionTime(motion, motionTime);
+  const hold = motionTime < wall || (plan.motionHolds
+    ? plan.motionHolds.some(({ at, end }) => at <= wall && wall < end)
+    : Boolean(plan.impacts?.some(({ at, hold, motion: track }) => !track && at === wall && hold > 0)))
+    || Boolean(motion.holds?.some(({ at, end }) => at <= motionTime && motionTime < end));
   return { time, wall, visual, local, hold };
 }
 

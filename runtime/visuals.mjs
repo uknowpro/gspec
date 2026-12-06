@@ -411,7 +411,8 @@ export function drawCueEffects(canvas, plan, milliseconds, {
   const stats = visibilityAt(plan, impact.time, camera, milliseconds, onlyVisual, { profile, viewport: cullingViewport });
   const blurCap = renderBlurCap(profile);
   if (shake && !transparent && (impact.offsetX || impact.offsetY)) context.translate(impact.offsetX * shake, impact.offsetY * shake);
-  const drawables = (plan.motions ?? []).map((motion) => motionDrawable(motion, impact.time, sprites)).filter(Boolean);
+  const motionTime = impact.motionTime ?? impact.time;
+  const drawables = (plan.motions ?? []).map((motion) => motionDrawable(motion, motionTime, sprites)).filter(Boolean);
   for (const item of stats.visible) {
     const { event, age } = item;
     const sprite = event.visual === 'sprite' ? sprites?.get(event.sprite) : undefined;
@@ -449,7 +450,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
         }
       } else {
         for (let i = event.echoCount; i > 0; i--) {
-          const time = impact.time - event.echoGap * i;
+          const time = motionTime - event.echoGap * i;
           const echo = time >= 0 && motionDrawable(motion, time, sprites);
           if (!echo) continue;
           context.globalAlpha = opacity * (1 - age / event.lifetime) * (1 - i / (event.echoCount + 1));
@@ -461,13 +462,13 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     }
     if (event.visual === 'smear') {
       const motion = plan.motionByName?.get(event.motion);
-      const smear = smearAt(motion, impact.time, event);
+      const smear = smearAt(motion, motionTime, event);
       if (!smear) continue;
       context.save();
       clipForeground(context, plan, layer, view, viewport);
       context.globalCompositeOperation = blendModes[event.blend] ?? 'source-over';
       context.globalAlpha = valueAt(event, 'opacity', age, event.opacity) * (1 - age / event.lifetime);
-      drawMotion(context, motionDrawable(motion, impact.time, sprites), anchors, { smear });
+      drawMotion(context, motionDrawable(motion, motionTime, sprites), anchors, { smear });
       context.restore();
       continue;
     }
@@ -475,7 +476,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
       context.save();
       clipForeground(context, plan, layer, view, viewport);
       context.globalCompositeOperation = blendModes[event.blend] ?? 'source-over';
-      ribbon(context, event, plan, impact.time, age, anchors);
+      ribbon(context, event, plan, motionTime, age, anchors);
       context.restore();
       continue;
     }
@@ -491,7 +492,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
       context.scale(scale, scale);
     }
     const joint = event.follows && plan.joints?.get(event.entity);
-    const anchor = joint ? motionPoint(plan.motionByName.get(joint.motion), impact.time, joint, anchors)
+    const anchor = joint ? motionPoint(plan.motionByName.get(joint.motion), motionTime, joint, anchors)
       : event.follows && event.entity != null && anchors?.[event.entity];
     const offsetX = anchor ? anchor.x - event.anchorX : 0;
     const offsetY = anchor ? anchor.y - event.anchorY : 0;
@@ -507,14 +508,14 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     else paint(context, adjusted, t, plan, particlePoints, blurCap);
     context.restore();
   }
-  if (showZones) for (const { role, x, y, radius } of motionZonesAt(plan, impact.time, anchors)) {
+  if (showZones) for (const { role, x, y, radius } of motionZonesAt(plan, motionTime, anchors)) {
     context.strokeStyle = { contact: '#ffbc8d', receiver: '#86ded1', sensor: '#c4abff' }[role];
     context.lineWidth = 1.5;
     context.beginPath();
     context.arc(x, y, radius, 0, fullCircle);
     context.stroke();
   }
-  if (showZones) for (const { point, normal } of motionContactsAt(plan, impact.time, anchors)) {
+  if (showZones) for (const { point, normal } of motionContactsAt(plan, motionTime, anchors)) {
     const { x, y } = point;
     stroke(context, '#fff3b7', 1.5, [[x, y], [x + normal.x * 14, y + normal.y * 14]]);
     context.fillStyle = '#fff3b7';

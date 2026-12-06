@@ -5,7 +5,7 @@ import { motionPoint } from '../runtime/motion.mjs';
 import { activeMotionTime } from '../runtime/motion-state.mjs';
 import { parseSpec } from '../runtime/spec.mjs';
 import { planRuntime, serializeRuntime } from '../runtime/runtime.mjs';
-import { planTimeline, visibilityAt } from '../runtime/timeline.mjs';
+import { impactAt, planTimeline, visibilityAt } from '../runtime/timeline.mjs';
 
 const source = `gspec 1
 effect aimed {
@@ -80,4 +80,69 @@ test('split branches have their own motions and impact points and never spawn af
   const early = planRuntime(runtime, { event: { flightContacts: [{ at: 400, point: { x: 80, y: 100 }, kind: 'impact' }] } });
   assert.equal(early.motions.length, 1);
   assert.ok(!early.events.some(({ name }) => name === 'branch_hit'));
+});
+
+test('curved speed, homing, force fields, and swept contacts change trajectory deterministically', () => {
+  const accelerated = parseSpec(source.replace('arcHeight=$height', 'arcHeight=$height flightSpeedCurve=0:0.5/0.5:1/1:2'));
+  const fast = planTimeline(accelerated, scene);
+  assert.ok(fast.flight.end < 1600);
+  assert.ok(motionPoint(fast.motions[0], 400, pivot).x < 70);
+  const homing = parseSpec(source.replace('flightPath=$route', 'flightPath=homing turnRate=400deg/s homingDelay=80ms'));
+  const runtime = serializeRuntime(homing, { scene });
+  const game = { flightTargets: [{ at: 300, point: { x: 190, y: 57 } }] };
+  const guided = planRuntime(runtime, { event: game });
+  assert.ok(guided.flight.landing.y < 85);
+  const event = { ...game, flightRegions: [{ x: 30, y: 70, width: 100, height: 65, force: { x: 0, y: 100 } }] };
+  const blown = planRuntime(runtime, { event });
+  assert.ok(motionPoint(blown.motions[0], 390, pivot).y > motionPoint(guided.motions[0], 390, pivot).y + 10);
+  assert.deepEqual(planRuntime(runtime, { event }).flight, blown.flight);
+  const swept = serializeRuntime(parseSpec(source.replace('arcHeight=$height', 'arcHeight=$height flightRadius=4px')), { scene });
+  const blocked = planRuntime(swept, { event: { flightObstacles: [{ x: 100, y: 97, width: 0.2, height: 8 }] } });
+  assert.deepEqual(blocked.flight.landing, { x: 96, y: 100 });
+  assert.equal(blocked.flight.end, 480);
+});
+
+test('material bounces and simultaneous contacts use independent branch schedules', () => {
+  const spec = parseSpec(source.replace('  flight motion=', '  motion name=left\n  motion name=right\n  flight motion=')
+    .replace('arcHeight=$height', 'arcHeight=$height branches=left,right splitBy=time splitTime=175ms')
+    .replace('\n}', '\n  cue name=branch_hit at=0ms sync=@hit target=flight-branches count=2 visual=flash\n}'));
+  const runtime = serializeRuntime(spec, { scene });
+  const event = {
+    flightContacts: [
+      { at: 425, point: { x: 72, y: 68 }, kind: 'impact', branch: 'left' },
+      { at: 425, point: { x: 73, y: 125 }, kind: 'impact', branch: 'right' },
+      { at: 600, point: { x: 120, y: 100 }, kind: 'bounce', normal: { x: -1, y: 0 }, material: 'alloy' },
+    ],
+    bounceMaterials: { alloy: { restitution: 0.5, deflection: 22 } },
+  };
+  const plan = planRuntime(runtime, { event });
+  assert.equal(plan.flight.end, 1800);
+  assert.ok(plan.flight.landing.y < 100);
+  assert.equal(plan.flight.contacts.length, 3);
+  assert.deepEqual(plan.events.filter(({ name }) => name === 'branch_hit').map(({ x, y, time }) => [x, y, time]),
+    [[72, 68, 425], [73, 125, 425]]);
+});
+
+test('actor holds and global freeze clocks handle repeated impacts and directional shake', () => {
+  const spec = parseSpec(source.replace('\n}', `
+  motion name=actor
+  pose motion=actor at=0ms
+  pose motion=actor at=800ms x=120px
+  impact at=200ms hold=100ms freeze=motion holdPolicy=extend shake=4px shakeAngle=90deg
+  impact at=250ms hold=90ms freeze=motion holdPolicy=extend
+  impact at=250ms hold=28ms freeze=visual
+  impact at=130ms actors=orb:20ms,actor:120ms
+  impact at=165ms actors=actor:15ms holdPolicy=replace
+}`));
+  const plan = planTimeline(spec, scene);
+  assert.equal(impactAt(plan, 275).time, 250);
+  assert.equal(impactAt(plan, 275).motionTime, 200);
+  assert.equal(impactAt(plan, 389).motionTime, 200);
+  assert.equal(impactAt(plan, 390).time, 390);
+  assert.equal(impactAt(plan, 390).motionTime, undefined);
+  assert.ok(Math.abs(impactAt(plan, 200).offsetX) < 1e-10);
+  assert.equal(impactAt(plan, 200).offsetY, 4);
+  assert.equal(activeMotionTime(plan.motionByName.get('orb'), 140), 130);
+  assert.equal(activeMotionTime(plan.motionByName.get('actor'), 170), 165);
+  assert.equal(activeMotionTime(plan.motionByName.get('actor'), 185), 185);
 });

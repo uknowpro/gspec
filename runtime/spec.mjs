@@ -100,6 +100,12 @@ const ranges = {
   lodNear: [0, 4096, 'px'],
   lodFar: [0, 4096, 'px'],
   flightSpeed: [1, 6000, 'px/s'],
+  flightRadius: [0, 128, 'px'],
+  homingDelay: [0, 10000, 'ms'],
+  turnRate: [1, 1440, 'deg/s'],
+  shakeAngle: [-360, 360, 'deg'],
+  shakeRate: [1, 120, 'Hz'],
+  shakeDecay: [1, 2000, 'ms'],
   flightRange: [1, 4096, 'px'],
   arcHeight: [-1024, 1024, 'px'],
   curveOffset: [-1024, 1024, 'px'],
@@ -158,7 +164,7 @@ const parameters = {
   variant: ['name', 'cue', ...cueSettings],
   preset: ['name', 'variant', 'inputs', 'extends', 'overlays'],
   key: ['cue', 'property', 'at', 'value', 'ease'],
-  impact: ['at', 'hold', 'shake', 'sync', 'onState', 'onPhase', 'motion'],
+  impact: ['at', 'hold', 'shake', 'sync', 'onState', 'onPhase', 'motion', 'actors', 'holdPolicy', 'freeze', 'shakeAngle', 'shakeRate', 'shakeDecay'],
   marker: ['name', 'at', 'sync', 'offset'],
   motion: ['name', 'target', 'anchor', 'sprite', 'size', 'color', 'layer', 'playback', 'flip', 'stride'],
   pose: ['motion', 'at', 'sync', 'offset', 'x', 'y', 'angle', 'scale', 'frame', 'ease'],
@@ -166,7 +172,8 @@ const parameters = {
   phase: ['name', 'motion', 'at', 'length'],
   motionmark: ['name', 'motion', 'motionEvent', 'occurrence'],
   flight: ['motion', 'launch', 'land', 'flightSpeed', 'flightRange', 'flightPath', 'arcHeight', 'curveOffset', 'orient',
-    'control1x', 'control1y', 'control2x', 'control2y', 'branches', 'splitBy', 'splitDistance', 'splitTime', 'branchAngle'],
+    'control1x', 'control1y', 'control2x', 'control2y', 'branches', 'splitBy', 'splitDistance', 'splitTime', 'branchAngle',
+    'flightSpeedCurve', 'flightRadius', 'turnRate', 'homingDelay'],
   joint: ['name', 'motion', 'x', 'y', 'anchor', 'mirrorAnchor'],
   zone: ['name', 'motion', 'x', 'y', 'radius', 'at', 'sync', 'lifetime', 'role', 'onState', 'onPhase'],
   clock: ['channel', 'at', 'length', 'rate', 'ramp', 'pitchMode', 'variant'],
@@ -184,7 +191,7 @@ const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'root', '
 const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playback', 'facing', 'flightPath', 'splitBy', 'emission', 'density',
   'echoMode', 'echoClock', 'echoFadeClock', 'echoHold', 'echoFade', 'echoSpace']);
 const colorFields = new Set(['color', 'endColor', 'tailColor', 'coreColor', 'echoTint']);
-const curveFields = new Set(['sizeCurve', 'opacityCurve', 'gainCurve']);
+const curveFields = new Set(['sizeCurve', 'opacityCurve', 'gainCurve', 'flightSpeedCurve']);
 const booleanSettings = new Set(['loop', 'sampleLoop', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow', 'flightOnly', 'orient']);
 const enumValues = {
   loop: ['true', 'false'],
@@ -203,7 +210,9 @@ const enumValues = {
   flightOnly: ['true', 'false'],
   orient: ['true', 'false'],
   flightContact: ['any', ...flightContactKinds],
-  flightPath: ['straight', 'arc', 'curve'],
+  flightPath: ['straight', 'arc', 'curve', 'homing'],
+  holdPolicy: ['max', 'extend', 'replace'],
+  freeze: ['both', 'visual', 'motion', 'none'],
   splitBy: ['distance', 'time', 'contact'],
   phase: ['cast', 'flight', 'impact', 'tail'],
   playback: ['inherit', 'once', 'hold', 'loop', 'pingpong'],
@@ -407,6 +416,13 @@ function parseValue(key, value, line, column, allowReference = false, fps = 60) 
   if (key === 'launch' || key === 'land') {
     if (/^@[a-z][\w-]*$/i.test(value)) return value;
     throw invalid('발사·착탄은 @marker로 지정하세요.');
+  }
+  if (key === 'actors') {
+    const entries = value.split(',').map((entry) => /^([a-z][\w-]*):([^:]+)$/i.exec(entry));
+    if (entries.length > 16 || entries.some((entry) => !entry) || new Set(entries.map((entry) => entry[1])).size !== entries.length) {
+      throw invalid('Provide up to 16 distinct motion:hold pairs.');
+    }
+    return Object.fromEntries(entries.map(([, name, hold]) => [name, parseValue('hold', hold, line, column, false, fps)]));
   }
   if (key === 'branches') {
     const names = value.split(',');
@@ -938,6 +954,10 @@ export function parseSpec(source) {
       for (const impact of impacts) {
         if (impact.at >= effect.timeline.length) throw new SpecError(impact.line, '타격 시점은 타임라인 종료보다 앞서야 합니다.');
         if (impact.motion && !motions.has(impact.motion)) throw new SpecError(impact.line, `모션을 찾을 수 없습니다: ${impact.motion}`);
+        if (impact.motion && impact.actors) throw new SpecError(impact.line, 'Use either motion or actors on each impact.');
+        for (const name of Object.keys(impact.actors ?? {})) {
+          if (!motions.has(name)) throw new SpecError(impact.line, `Unknown impact actor ${name}.`);
+        }
       }
       effect.impacts = impacts.sort((a, b) => a.at - b.at);
     }

@@ -1,0 +1,37 @@
+gspec 1
+effect flight_response_lab {
+  timeline length=2600ms seed=32
+  input name=route type=choice default=homing choices=straight,arc,homing label="Guidance"
+  input name=velocity type=curve default=0:0.7/0.28:1.35/0.78:1.02/1:0.8 label="Speed by distance"
+  preset name=guidance inputs=route:homing
+  preset name=ricochet inputs=route:straight
+  preset name=lob inputs=route:arc
+  marker name=fire at=210ms
+  marker name=land at=970ms
+  motion name=core size=11px color=#FFE5AC
+  motion name=upper size=6px color=#91EEEF
+  motion name=lower size=6px color=#FFC498
+  motion name=actor target=origin size=17px color=#C9D1FF layer=-1
+  motion name=receiver target=impact size=18px color=#A1FFD9 layer=-1
+  pose motion=actor at=0ms x=-19px y=9px
+  pose motion=actor at=210ms x=-5px y=9px
+  pose motion=actor at=450ms x=-12px y=12px
+  pose motion=receiver at=0ms x=6px y=14px
+  pose motion=receiver sync=@land x=6px y=14px
+  pose motion=receiver sync=@land offset=190ms x=20px y=18px
+  flight motion=core launch=@fire land=@land flightSpeed=235px/s flightRange=228px
+    flightPath=$route flightSpeedCurve=$velocity flightRadius=3px turnRate=380deg/s homingDelay=30ms
+    arcHeight=54px branches=upper,lower splitBy=distance splitDistance=62px branchAngle=26deg
+  joint name=exhaust motion=core
+  cue name=charge at=60ms visual=ring audio=bell color=#ABA7FF size=38px lifetime=240ms
+  cue name=wake at=0ms sync=@fire target=attached anchor=exhaust follow=false flightOnly=true
+    visual=glow color=#FFC577 size=18px opacity=70% count=128 every=12ms lifetime=185ms
+  cue name=reflection at=0ms target=flight-contacts flightContact=bounce count=8
+    visual=ring audio=bell color=#8FF3FF size=29px lifetime=225ms facing=surface
+  cue name=landing at=0ms sync=@land target=impact visual=ring audio=impact
+    color=#F9D894 size=52px opacity=90% lifetime=380ms
+  cue name=fragment_landing at=0ms sync=@land target=flight-branches count=2
+    visual=ring audio=bell color=#9CF8DD size=30px lifetime=315ms
+  impact at=0ms sync=@land actors=actor:50ms,receiver:120ms holdPolicy=max shake=5px shakeAngle=13deg shakeRate=18Hz shakeDecay=220ms
+  impact at=0ms sync=@land hold=38ms freeze=visual holdPolicy=max
+}

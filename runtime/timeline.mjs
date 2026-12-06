@@ -205,12 +205,18 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     const at = cueStart(impact, span);
     return at < span.end ? [{ ...impact, at }] : [];
   })).sort((a, b) => a.at - b.at);
-  for (const { motion, at, hold } of impacts) {
-    if (motion && hold > 0) {
-      const track = motionByName.get(motion);
-      if (!track) continue;
-      (track.holds ??= []).push({ at, end: at + hold });
+  const visualHolds = [];
+  const motionHolds = [];
+  for (const { motion, actors, at, hold, freeze = 'both', holdPolicy } of impacts) {
+    if (freeze !== 'visual' && freeze !== 'none') {
+      for (const [name, duration] of Object.entries(actors ?? (motion ? { [motion]: hold } : {}))) {
+        const track = motionByName.get(name);
+        if (track) recordHold(track.holds ??= [], at, duration, holdPolicy);
+      }
     }
+    if (motion || actors) continue;
+    if (freeze === 'both' || freeze === 'visual') recordHold(visualHolds, at, hold, holdPolicy);
+    if (freeze === 'both' || freeze === 'motion') recordHold(motionHolds, at, hold, holdPolicy);
   }
 
   for (const [cueIndex, cue] of definitions.entries()) {
@@ -238,8 +244,11 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
       for (const [index, target] of targets.entries()) {
         const emission = cue.emission === 'single' ? 0 : cue.emission === 'pulse' ? Math.floor(index / (cue.burstSize ?? 4)) : index;
         const time = target.at ?? at + (target.hop ?? emission) * cue.every;
-        if (time < at) continue;
-        if (time >= span.end) break;
+        if (time < (cue.target === 'flight-branches' && cue.sync === `@${flight?.landingName}` ? span.start : at)) continue;
+        if (time >= span.end) {
+          if (cue.target === 'flight-branches') continue;
+          break;
+        }
         if (attachedMotion?.flightSpan && activeMotionTime(attachedMotion, time) === undefined) continue;
         const targetFacing = cue.facing === 'surface' && target.normal ? Math.atan2(target.normal.y, target.normal.x) * 180 / Math.PI : facing;
         const radians = targetFacing * Math.PI / 180;
@@ -316,6 +325,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   }
   const visualWindow = visualEvents.reduce((maximum, event) => Math.max(maximum, event.visualDuration ?? event.activeFor), 0);
   return { duration: length, loop, width: context.width, height: context.height, events, impacts,
+    ...(impacts.length && { visualHolds, motionHolds }),
     visualLimit, voiceLimit, visualEvents, visualWindow, particleLimit, lodNear, lodFar, camera: context.camera ?? context.origin,
     ...(events.some(({ target }) => target === 'world-field') && { worldField: true }),
     ...(context.occluders?.length && { occluders: context.occluders }),
@@ -354,21 +364,44 @@ function keyedValue(event, property, age, fallback) {
   return previous.value * units;
 }
 
+function recordHold(holds, at, hold, policy) {
+  if (!hold) return;
+  const active = holds.filter((span) => at < span.end);
+  if (policy === 'replace') for (const span of active) span.end = at;
+  if (policy && policy !== 'replace' && active.length) {
+    const first = active[0];
+    const end = Math.max(...active.map((span) => span.end));
+    first.end = policy === 'extend' ? end + hold : Math.max(end, at + hold);
+    for (const span of active.slice(1)) span.end = at;
+    return;
+  }
+  holds.push({ at, end: at + hold });
+}
+
 export function impactAt(plan, milliseconds) {
   const time = playheadTime(plan, milliseconds);
-  let frozen = time;
+  const frozenAt = (holds) => holds?.find(({ at, end }) => at <= time && time < end)?.at ?? time;
+  let frozen = frozenAt(plan.visualHolds);
+  const motionTime = frozenAt(plan.motionHolds);
   let offsetX = 0;
   let offsetY = 0;
   for (const impact of plan.impacts ?? []) {
     const elapsed = time - impact.at;
     if (elapsed < 0) break;
-    if (!impact.motion && elapsed < impact.hold) frozen = Math.min(frozen, impact.at);
+    if (!plan.visualHolds && !impact.motion && elapsed < impact.hold) frozen = Math.min(frozen, impact.at);
     const cameraElapsed = clockElapsed(plan.clocks?.camera, impact.at, time);
-    const strength = impact.shake * Math.max(0, 1 - cameraElapsed / 220);
-    offsetX += Math.sin(cameraElapsed * 0.16) * strength;
-    offsetY += Math.cos(cameraElapsed * 0.23) * strength * 0.45;
+    const strength = impact.shake * Math.max(0, 1 - cameraElapsed / (impact.shakeDecay ?? 220));
+    const phase = cameraElapsed * (impact.shakeRate == null ? 0.16 : impact.shakeRate * Math.PI / 500);
+    if (impact.shakeAngle == null) {
+      offsetX += Math.sin(phase) * strength;
+      offsetY += Math.cos(phase * (0.23 / 0.16)) * strength * 0.45;
+    } else {
+      const angle = impact.shakeAngle * Math.PI / 180;
+      offsetX += Math.cos(angle) * Math.cos(phase) * strength;
+      offsetY += Math.sin(angle) * Math.cos(phase) * strength;
+    }
   }
-  return { time: frozen, offsetX, offsetY };
+  return { time: frozen, offsetX, offsetY, ...(plan.motionHolds && motionTime !== frozen && { motionTime }) };
 }
 
 export function playheadTime(plan, milliseconds) {
