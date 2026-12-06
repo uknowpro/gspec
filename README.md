@@ -32,6 +32,8 @@ npm --prefix desktop run smoke
 
 Packages appear under `desktop/out/`. The app bundles the local host and the shared editor. Use **File → Open Project** to work directly in a game directory. On Windows, `npm --prefix desktop run installer` builds the Setup EXE with Inno Setup 6.
 
+Use **Help → Check for Updates** on Windows to check the latest stable desktop release.
+
 ## Format
 
 | Command | Purpose |

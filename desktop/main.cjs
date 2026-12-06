@@ -1,9 +1,10 @@
-const { app, BrowserWindow, Menu, dialog, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron');
 const { resolve, join } = require('node:path');
 const { readFileSync, writeFileSync, renameSync } = require('node:fs');
 const { startBackend } = require('./backend.cjs');
 const { verifyEditor } = require('./smoke.cjs');
 const { readBatch, exportBatch } = require('./batch.cjs');
+const { checkForWindowsUpdate } = require('./updates.cjs');
 
 const smoke = process.env.GSPEC_DESKTOP_SMOKE === '1';
 const batchArgument = process.argv.indexOf('--batch-export');
@@ -14,6 +15,7 @@ let switching = false;
 let project;
 let pendingOrigin;
 let savedPreferences;
+let checkingForUpdate = false;
 
 function editorSender(event) {
   const frame = event.senderFrame;
@@ -54,6 +56,31 @@ async function openProject() {
   if (!canceled && filePaths[0]) showEditor(filePaths[0]).catch(reportError);
 }
 
+async function checkForUpdate() {
+  if (!editor || checkingForUpdate) return;
+  const window = editor;
+  checkingForUpdate = true;
+  try {
+    const update = await checkForWindowsUpdate(app.getVersion());
+    if (window.isDestroyed()) return;
+    if (!update) {
+      await dialog.showMessageBox(window, { type: 'info', message: `GSpec ${app.getVersion()} is up to date.` });
+      return;
+    }
+    const { response } = await dialog.showMessageBox(window, {
+      type: 'info', message: `GSpec ${update.tag.slice(1)} is available.`,
+      buttons: ['Open release', 'Later'], defaultId: 0, cancelId: 1,
+    });
+    if (response === 0) await shell.openExternal(update.releasePage);
+  } catch (error) {
+    if (!window.isDestroyed()) await dialog.showMessageBox(window, {
+      type: 'error', message: 'GSpec could not check for updates.', detail: error.message,
+    });
+  } finally {
+    checkingForUpdate = false;
+  }
+}
+
 function applicationMenu() {
   return Menu.buildFromTemplate([
     ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
@@ -63,6 +90,9 @@ function applicationMenu() {
     ] },
     { role: 'editMenu' },
     { role: 'viewMenu', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'togglefullscreen' }] },
+    ...(app.isPackaged && process.platform === 'win32' && process.arch === 'x64' ? [
+      { label: 'Help', submenu: [{ label: 'Check for Updates…', click: checkForUpdate }] },
+    ] : []),
   ]);
 }
 
