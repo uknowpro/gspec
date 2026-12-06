@@ -19,7 +19,7 @@ export const packFields = Object.freeze({
   palette: ['colors', 'base'],
   shade: ['from', 'to', 'amount'],
   ramp: ['from', 'to', 'steps', 'positions'],
-  sequence: ['length', 'voiceLimit'],
+  sequence: ['length', 'voiceLimit', 'visualLimit', 'particleLimit'],
   play: ['asset', 'at', 'after', 'on', 'offset', 'stop', 'material', 'gain', 'tune'],
   pool: ['recent'],
   take: ['asset', 'material', 'weight', 'minImpact'],

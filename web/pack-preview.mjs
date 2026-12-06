@@ -1,6 +1,6 @@
 import { mixTimelineChannels } from '../runtime/audio.mjs';
 import { mixPackSequence } from '../runtime/pack-audio.mjs';
-import { planPackSequence } from '../runtime/pack-runtime.mjs';
+import { planPackSequence, sequenceVisibility } from '../runtime/pack-runtime.mjs';
 import { resolvePackAsset } from '../runtime/pack.mjs';
 import { planRuntime, runtimeMarkers, serializeRuntime } from '../runtime/runtime.mjs';
 import { drawCueEffects } from '../runtime/visuals.mjs';
@@ -70,16 +70,20 @@ export function paintPackPreview(canvas, preview, time, sprites, layer, view = {
     }
     return;
   }
-  if (preview.plan) return drawCueEffects(canvas, preview.plan, time, { transparent: true, sprites, shake: false });
+  if (preview.plan) return drawCueEffects(canvas, preview.plan, time, { transparent: true, sprites, shake: false, countParticles: view.measure });
   const context = canvas.getContext('2d');
   context.clearRect(0, 0, canvas.width, canvas.height);
   if (layer.width !== canvas.width) layer.width = canvas.width;
   if (layer.height !== canvas.height) layer.height = canvas.height;
-  for (const { plan, at, end } of preview.sequence.instances) {
+  const sequence = preview.sequence;
+  const budget = view.measure || sequence.particleLimit || sequence.visualLimit ? sequenceVisibility(sequence, time) : undefined;
+  const groups = budget?.groups ?? sequence.instances.map((instance) => ({ instance }));
+  for (const { instance: { plan, at, end }, visibility } of groups) {
     if (time < at || time >= end) continue;
-    drawCueEffects(layer, plan, time - at, { transparent: true, sprites, shake: false });
+    drawCueEffects(layer, plan, time - at, { transparent: true, sprites, shake: false, visibility });
     context.drawImage(layer, 0, 0);
   }
+  if (budget) return { active: budget.active, total: budget.total, particles: budget.particles, omittedParticles: budget.omittedParticles };
 }
 
 export function packMedia(assets) {

@@ -38,6 +38,11 @@ const ranges = {
   gravity: [-3000, 3000, 'px/s2'],
   spin: [-1440, 1440, 'deg/s'],
   lifeSpread: [0, 95, '%'],
+  drag: [0, 99, '%'],
+  windX: [-3000, 3000, 'px/s2'],
+  windY: [-3000, 3000, 'px/s2'],
+  speedBias: [-100, 100, '%'],
+  lodCoverage: [0, 100, '%'],
   thickness: [0.25, 128, 'px'],
   trailLength: [0, 2048, 'px'],
   bloom: [0, 128, 'px'],
@@ -196,6 +201,8 @@ const sharedFields = ['at', 'offset', 'every', 'count', 'target', 'anchor', 'spr
 const cueSettings = [...sharedFields, ...visualFields, ...audioFields];
 const extendedParticleFields = ['emitterTime', 'emitterCurve', 'particleLife', 'vortexX', 'vortexY', 'vortexVX', 'vortexVY',
   'vortexRadius', 'vortexStrength', 'surfaceAngle', 'surfaceMode', 'contactEmit', 'expireEmit', 'sparkLife',
+  'drag', 'windX', 'windY', 'speedBias', 'particleHeading', 'surfaceResponses', 'lodCoverage',
+  'particleScaleCurve', 'particleOpacityCurve', 'particleSpinCurve', 'particleColorCurve',
   'pixelSnap', 'edgeLight', 'maskChannel', 'maskMode', 'maskWith', 'maskOp', 'maskThreshold', 'flashFallback'];
 cueSettings.push(...extendedParticleFields);
 const particleSettings = ['amount', 'shape', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread',
@@ -264,10 +271,11 @@ const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', '
 const repeatable = new Set(['input', 'derive', 'require', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'root', 'phase', 'field', 'motionmark', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'segment']);
 const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'root', 'marker', 'flight']);
 const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playback', 'facing', 'flightPath', 'splitBy', 'emission', 'density',
-  'beamMode', 'chainRule', 'sweepMode', 'surfaceMode', 'maskChannel', 'maskMode', 'maskOp', 'flashFallback', 'soundMaterial', 'audioClock', 'sampleChannels',
+  'beamMode', 'chainRule', 'sweepMode', 'surfaceMode', 'particleHeading', 'maskChannel', 'maskMode', 'maskOp', 'flashFallback', 'soundMaterial', 'audioClock', 'sampleChannels',
   'echoMode', 'echoClock', 'echoFadeClock', 'echoHold', 'echoFade', 'echoSpace']);
 const colorFields = new Set(['color', 'endColor', 'tailColor', 'coreColor', 'echoTint']);
-const curveFields = new Set(['sizeCurve', 'opacityCurve', 'gainCurve', 'flightSpeedCurve', 'emitterCurve', 'stressCurve']);
+const curveFields = new Set(['sizeCurve', 'opacityCurve', 'gainCurve', 'flightSpeedCurve', 'emitterCurve', 'stressCurve',
+  'particleScaleCurve', 'particleOpacityCurve', 'particleSpinCurve', 'particleColorCurve']);
 const booleanSettings = new Set(['loop', 'sampleLoop', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow', 'flightOnly', 'orient', 'tileResponse', 'pixelSnap', 'removeDC']);
 const enumValues = {
   loop: ['true', 'false'],
@@ -280,7 +288,8 @@ const enumValues = {
   fieldPhase: ['warning', 'active', 'linger'],
   beamMode: ['blocked', 'pass'],
   sweepMode: ['once', 'return'],
-  surfaceMode: ['bounce', 'slide', 'stick'],
+  surfaceMode: ['bounce', 'slide', 'stick', 'vanish'],
+  particleHeading: ['fixed', 'outward', 'inward', 'clockwise', 'counterclockwise'],
   maskChannel: ['alpha', 'red', 'green', 'blue', 'luma'],
   maskMode: ['fill', 'invert', 'edge'],
   maskOp: ['intersect', 'union', 'subtract'],
@@ -470,6 +479,12 @@ export function variantCues(effect, name) {
 
 function parseValue(key, value, line, column, allowReference = false, fps = 60) {
   const invalid = (message) => new SpecError(line, message, column);
+  if (key === 'surfaceResponses') {
+    const entries = value.split('/').map((item) => /^([a-z][\w-]*):([a-z]+)$/i.exec(item));
+    if (entries.length > 16 || entries.some((entry) => !entry || !enumValues.surfaceMode.includes(entry[2])) ||
+      new Set(entries.map((entry) => entry[1])).size !== entries.length) throw invalid('Use distinct material:mode pairs separated by /.');
+    return Object.fromEntries(entries.map(([, name, mode]) => [name, mode]));
+  }
   if (key === 'audioDistance') {
     const pair = value.split(':');
     if (pair.length !== 2) throw invalid('audioDistance에는 30px:300px 형식으로 입력하세요.');

@@ -4,25 +4,49 @@ import { curveAt } from './parameters.mjs';
 
 const radians = Math.PI / 180;
 const sparkLifetime = 0.095;
+const spinTables = new WeakMap();
 
-function bounceParticle(vx, vy, gravity, floor, bounce, friction, time, onContact, mode) {
-  const impactSpeed = Math.sqrt(vy * vy + 2 * gravity * floor);
-  const first = (impactSpeed - vy) / gravity;
-  if (time < first) return { x: vx * time, y: vy * time + gravity * time * time / 2 };
-  let x = vx * first;
-  let remaining = time - first;
-  let speed = impactSpeed;
+function distanceAt(initial, force, time, drag) {
+  if (!drag) return initial * time + force * time ** 2 / 2;
+  const travel = -Math.expm1(-time * drag) / drag;
+  return initial * travel + force / drag * (time - travel);
+}
+
+function velocityAt(initial, force, time, drag) {
+  if (!drag) return initial + force * time;
+  const decay = Math.exp(-time * drag);
+  return initial * decay + force * (1 - decay) / drag;
+}
+
+function contactTime(initial, gravity, floor, time, drag) {
+  if (!drag) return (Math.sqrt(initial * initial + 2 * gravity * floor) - initial) / gravity;
+  if (distanceAt(initial, gravity, time, drag) < floor) return Infinity;
+  let low = 0, high = time;
+  for (let iteration = 0; iteration < 20; iteration++) {
+    const middle = (low + high) / 2;
+    if (distanceAt(initial, gravity, middle, drag) < floor) low = middle;
+    else high = middle;
+  }
+  return high;
+}
+
+function bounceParticle(vx, vy, gravity, floor, bounce, friction, time, onContact, mode, wind, drag) {
+  let x = 0, y = 0, remaining = time;
   for (let index = 0; index < 16; index++) {
+    const contact = contactTime(vy, gravity, floor - y, remaining, drag);
+    if (remaining < contact) return { x: x + distanceAt(vx, wind, remaining, drag), y: y + distanceAt(vy, gravity, remaining, drag) };
+    x += distanceAt(vx, wind, contact, drag);
+    vx = velocityAt(vx, wind, contact, drag);
+    const speed = velocityAt(vy, gravity, contact, drag);
+    remaining -= contact;
     onContact?.(remaining, x, speed + Math.abs(vx) * friction, vx, index);
+    if (mode === 'vanish') return null;
     if (mode === 'stick') return { x, y: floor };
-    if (mode === 'slide') return { x: x + vx * (1 - friction) * (1 - Math.exp(-6 * remaining)) / 6, y: floor };
-    speed *= bounce;
+    if (mode === 'slide') return { x: x + distanceAt(vx * (1 - friction), wind, remaining, drag + 6), y: floor };
     vx *= 1 - friction;
-    if (speed < 1) break;
-    const flight = 2 * speed / gravity;
-    if (remaining < flight) return { x: x + vx * remaining, y: floor - speed * remaining + gravity * remaining ** 2 / 2 };
-    x += vx * flight;
-    remaining -= flight;
+    vy = -speed * bounce;
+    if (vy > -1) break;
+    y = floor;
   }
   return { x, y: floor };
 }
@@ -56,18 +80,39 @@ function births(count, duration, curve) {
 }
 
 export function preciseParticles(event) {
-  return Boolean(event.impactSparks || event.contactEmit || event.expireEmit || event.emitterTime || event.emitterCurve || event.particleLife);
+  return Boolean(event.impactSparks || event.contactEmit || event.expireEmit || event.emitterTime || event.emitterCurve ||
+    event.particleLife || event.surfaceMode === 'vanish');
+}
+
+function spinProgress(curve, progress) {
+  let table = spinTables.get(curve);
+  const steps = 32;
+  if (!table) {
+    table = [0];
+    for (let i = 1; i <= steps; i++) {
+      const left = (i - 1) / steps, right = i / steps;
+      table.push(table.at(-1) + (curveAt(curve, left) + 4 * curveAt(curve, (left + right) / 2) + curveAt(curve, right)) / (6 * steps));
+    }
+    spinTables.set(curve, table);
+  }
+  const index = Math.min(steps - 1, Math.floor(progress * steps));
+  return table[index] + (table[index + 1] - table[index]) * (progress * steps - index);
 }
 
 export function particleStates(event, t) {
   const { size, seed, amount = 17, cone = 360, direction = 0, lifetime = 280, gravity, speedMin, speedMax, lifeSpread = 0, spin = 0,
     floor, bounce = 0, friction = 0, impactSparks = 0, endScale, endColor, endOpacity,
-    swirl = 0, swirlRate = 2.4, contactEmit = 0, expireEmit = 0 } = event;
+    swirl = 0, swirlRate = 2.4, contactEmit = 0, expireEmit = 0, speedBias = 0, windX = 0, windY = 0,
+    particleScaleCurve, particleOpacityCurve, particleSpinCurve, particleColorCurve } = event;
   const random = seededRandom(seed);
   const particles = [];
   const sparks = [];
   const emit = births(amount, event.emitterTime ?? (event.emitterCurve ? lifetime / 2 : 0), event.emitterCurve);
   const surface = (event.surfaceAngle ?? 0) * radians;
+  const drag = -Math.log1p(-(event.drag ?? 0) / 100);
+  const alongWind = windX * Math.cos(surface) + windY * Math.sin(surface);
+  const normalWind = windY * Math.cos(surface) - windX * Math.sin(surface);
+  const acceleration = (gravity ?? 0) + normalWind;
   const sparkDuration = (event.sparkLife ?? 95) / 1000;
   function rotate(point) {
     if (!surface) return point;
@@ -84,16 +129,20 @@ export function particleStates(event, t) {
     const particleLife = event.particleLife ?? lifetime - emit[index];
     const local = age / particleLife;
     const base = speedMin ?? speedMax;
-    const speed = base != null ? base + ((speedMax ?? base) - base) * variation : null;
+    const speed = base != null ? base + ((speedMax ?? base) - base) * variation ** (2 ** (-speedBias / 50)) : null;
     function position(progress, onContact) {
       const seconds = progress * particleLife / 1000;
       const radius = speed == null ? size * (0.5 + variation * 1.95) * (1 - (1 - progress) ** 2) : speed * seconds;
       const initial = speed ?? size * (0.5 + variation * 1.95) * 2000 / particleLife;
-      const point = floor != null && gravity > 0
+      const point = floor != null && acceleration > 0
         ? bounceParticle(Math.cos(angle - surface) * initial, Math.sin(angle - surface) * initial,
-          gravity, floor, bounce / 100, friction / 100, seconds, onContact, event.surfaceMode)
-        : { x: Math.cos(angle - surface) * radius, y: Math.sin(angle - surface) * radius
-          + (gravity == null ? progress ** 2 * size * 1.3 : gravity * seconds ** 2 / 2) };
+          acceleration, floor, bounce / 100, friction / 100, seconds, onContact, event.surfaceMode, alongWind, drag)
+        : drag || alongWind || normalWind
+          ? { x: distanceAt(Math.cos(angle - surface) * initial, alongWind, seconds, drag),
+            y: distanceAt(Math.sin(angle - surface) * initial, acceleration, seconds, drag) }
+          : { x: Math.cos(angle - surface) * radius, y: Math.sin(angle - surface) * radius
+            + (gravity == null ? progress ** 2 * size * 1.3 : gravity * seconds ** 2 / 2) };
+      if (!point) return point;
       if (event.vortexStrength) {
         const dx = point.x - ((event.vortexX ?? 0) + (event.vortexVX ?? 0) * seconds);
         const dy = point.y - ((event.vortexY ?? 0) + (event.vortexVY ?? 0) * seconds);
@@ -113,8 +162,8 @@ export function particleStates(event, t) {
     }
     if (local >= lifespan) {
       if (expireEmit) {
-        const { x, y } = position(lifespan);
-        emitSparks(sparks, (age - lifespan * particleLife) / 1000, x, y, 115, 0, size, expireEmit,
+        const end = position(lifespan);
+        if (end) emitSparks(sparks, (age - lifespan * particleLife) / 1000, end.x, end.y, 115, 0, size, expireEmit,
           seed ^ Math.imul(index + 1, 0x9e3779b1), sparkDuration, 'expire');
       }
       continue;
@@ -127,13 +176,18 @@ export function particleStates(event, t) {
       if (surface) for (let i = start; i < sparks.length; i++) sparks[i] = rotate(sparks[i]);
     } : undefined;
     const point = position(local, onContact);
+    if (!point) continue;
     const progress = local / lifespan;
     const length = size * (0.05 + sizeVariation * 0.18) * (1 - local);
-    const scale = endScale === undefined ? 1 : 1 + (endScale / 100 - 1) * progress;
-    particles.push({ ...point, length: length * scale, angle: angle + spin * radians * age / 1000, index,
-      ...(endScale !== undefined && { scale }),
-      ...(endColor && { color: mixColor(event.color, endColor, progress) }),
-      ...(endOpacity !== undefined && { alpha: 1 + (endOpacity / 100 - 1) * progress }),
+    const scale = (endScale === undefined ? 1 : 1 + (endScale / 100 - 1) * progress) *
+      (particleScaleCurve ? curveAt(particleScaleCurve, progress) : 1);
+    const opacity = (endOpacity === undefined ? 1 : 1 + (endOpacity / 100 - 1) * progress) *
+      (particleOpacityCurve ? curveAt(particleOpacityCurve, progress) : 1);
+    const rotation = particleSpinCurve ? lifespan * particleLife * spinProgress(particleSpinCurve, progress) : age;
+    particles.push({ ...point, length: length * scale, angle: angle + spin * radians * rotation / 1000, index,
+      ...((endScale !== undefined || particleScaleCurve) && { scale }),
+      ...(endColor && { color: mixColor(event.color, endColor, particleColorCurve ? Math.min(1, curveAt(particleColorCurve, progress)) : progress) }),
+      ...((endOpacity !== undefined || particleOpacityCurve) && { alpha: Math.min(1, opacity) }),
     });
   }
   return sparks.length ? particles.concat(sparks) : particles;

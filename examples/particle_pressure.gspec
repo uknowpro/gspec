@@ -1,0 +1,123 @@
+gspec 1
+
+pack "particle_pressure" {
+  effect "embers" {
+    timeline length=1150ms seed=674 seedScope=layer particleLimit=180 lodNear=75px lodFar=380px
+    cue name=spatter at=0ms visual=particles target=polygon outline=-44:-8,0:-20,48:-8,27:8,-22:10 count=4 every=35ms
+      amount=32 shape=square lifetime=660ms direction=0deg cone=70deg particleHeading=outward speedBias=30%
+      speedMin=28px/s speedMax=165px/s gravity=680px/s2 windX=80px/s2 drag=42% floor=24px bounce=54% friction=25%
+      surfaceMode=bounce surfaceResponses=stone:bounce/metal:stick/water:vanish contactEmit=2 sparkLife=130ms
+      thickness=2px size=30px color=#EF763A endColor=#E4AF5C coreColor=#FFF4B4 edgeLight=34% endOpacity=20%
+      particleScaleCurve=0:0.7/0.2:1/1:0.06 particleOpacityCurve=0:1/0.52:0.89/1:0
+      particleColorCurve=0:0/0.4:0.1/1:1 spin=530deg/s particleSpinCurve=0:1.7/0.65:0.7/1:0.15
+      lodCoverage=5% priority=10
+  }
+  effect "slag" {
+    timeline length=880ms seed=67 particleLimit=190
+    cue name=shed at=0ms visual=particles target=line spread=92px count=5 every=27ms amount=32 lifetime=740ms size=60px
+      color=#637A99 endColor=#BABDC8 opacity=62% endOpacity=8% direction=-85deg cone=65deg speedMin=24px/s speedMax=104px/s
+      emitterTime=250ms emitterCurve=0:0/0.21:1.65/1:0.05 particleLife=400ms gravity=260px/s2 windX=-43px/s2 drag=37%
+      expireEmit=1 sparkLife=85ms priority=-4
+  }
+  sequence "load_test" {
+    length = 1600ms
+    visualLimit = 100
+    particleLimit = 420
+    play "cast_1" {
+      at = 25ms
+      asset = embers
+    }
+    play "cast_2" {
+      at = 38ms
+      asset = slag
+    }
+    play "cast_3" {
+      at = 51ms
+      asset = slag
+    }
+    play "cast_4" {
+      at = 64ms
+      asset = embers
+    }
+    play "cast_5" {
+      at = 77ms
+      asset = slag
+    }
+    play "cast_6" {
+      at = 90ms
+      asset = slag
+    }
+    play "cast_7" {
+      at = 103ms
+      asset = embers
+    }
+    play "cast_8" {
+      at = 116ms
+      asset = slag
+    }
+    play "cast_9" {
+      at = 129ms
+      asset = slag
+    }
+    play "cast_10" {
+      at = 142ms
+      asset = embers
+    }
+    play "cast_11" {
+      at = 155ms
+      asset = slag
+    }
+    play "cast_12" {
+      at = 168ms
+      asset = slag
+    }
+    play "cast_13" {
+      at = 181ms
+      asset = embers
+    }
+    play "cast_14" {
+      at = 194ms
+      asset = slag
+    }
+    play "cast_15" {
+      at = 207ms
+      asset = slag
+    }
+    play "cast_16" {
+      at = 220ms
+      asset = embers
+    }
+    play "cast_17" {
+      at = 233ms
+      asset = slag
+    }
+    play "cast_18" {
+      at = 246ms
+      asset = slag
+    }
+    play "cast_19" {
+      at = 259ms
+      asset = embers
+    }
+    play "cast_20" {
+      at = 272ms
+      asset = slag
+    }
+    play "cast_21" {
+      at = 285ms
+      asset = slag
+    }
+    play "cast_22" {
+      at = 298ms
+      asset = embers
+    }
+    play "cast_23" {
+      at = 311ms
+      asset = slag
+    }
+    play "cast_24" {
+      at = 324ms
+      asset = slag
+    }
+  }
+}

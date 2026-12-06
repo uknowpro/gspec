@@ -420,7 +420,8 @@ function clipForeground(context, plan, layer, view, viewport) {
 }
 
 export function drawCueEffects(canvas, plan, milliseconds, {
-  transparent = false, anchors, sprites, camera, shake = true, flashStrength = 1, showZones = false, view, onlyVisual, projectView = false, profile,
+  transparent = false, anchors, sprites, camera, shake = true, flashStrength = 1, showZones = false, view, onlyVisual, projectView = false, profile, visibility,
+  countParticles,
 } = {}) {
   const context = canvas.getContext('2d');
   context.save();
@@ -438,7 +439,8 @@ export function drawCueEffects(canvas, plan, milliseconds, {
   const impact = impactAt(plan, milliseconds);
   const cullingViewport = profile && shake && !transparent
     ? { ...viewport, x: viewport.x - impact.offsetX * shake, y: viewport.y - impact.offsetY * shake } : viewport;
-  const stats = visibilityAt(plan, impact.time, camera, milliseconds, onlyVisual, { profile, viewport: cullingViewport });
+  const stats = visibility ?? visibilityAt(plan, impact.time, camera, milliseconds, onlyVisual,
+    { profile, viewport: cullingViewport, countParticles });
   const blurCap = renderBlurCap(profile);
   if (shake && !transparent && (impact.offsetX || impact.offsetY)) context.translate(impact.offsetX * shake, impact.offsetY * shake);
   const motionTime = impact.motionTime ?? impact.time;
@@ -535,7 +537,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
       direction: valueAt(event, 'direction', age, event.direction ?? 0) + (event.facingOffset ?? 0),
       bloom: valueAt(event, 'bloom', age), color: valueAt(event, 'color', age), coreColor: valueAt(event, 'coreColor', age) } : event;
     context.globalAlpha = event.curves?.opacity || event.opacityCurve ? valueAt(event, 'opacity', age)
-      : sprite || (event.visual === 'particles' && event.endOpacity !== undefined) ? event.opacity : event.opacity * (1 - t) ** 0.8;
+      : sprite || (event.visual === 'particles' && (event.endOpacity !== undefined || event.particleOpacityCurve)) ? event.opacity : event.opacity * (1 - t) ** 0.8;
     if (event.visual === 'flash') {
       const strength = context.globalAlpha;
       if (event.flashFallback === 'outline' && flashStrength < 1) {

@@ -27,9 +27,9 @@ export function outsideWorldViewport(event, viewport) {
       break;
     case 'particles': {
       const time = event.lifetime / 1000;
-      const drift = Math.abs(event.gravity ?? 0) * time * time / 2 + Math.abs(event.swirl ?? 0) * 2;
+      const drift = (Math.abs(event.gravity ?? 0) + Math.hypot(event.windX ?? 0, event.windY ?? 0)) * time * time / 2 + Math.abs(event.swirl ?? 0) * 2;
       const speed = Math.max(event.speedMin ?? 0, event.speedMax ?? 0);
-      const scale = Math.max(1, (event.endScale ?? 100) / 100);
+      const scale = Math.max(1, (event.endScale ?? 100) / 100) * (event.particleScaleCurve ? 4 : 1);
       radius = Math.max(speed * time, 4 * event.size) + drift + Math.abs(event.floor ?? 0) + 0.25 * event.size * scale
         + (event.bloom ?? 9) * 4 + (event.thickness ?? 2) * scale * 2 + 16;
       if (event.impactSparks) radius += 32;

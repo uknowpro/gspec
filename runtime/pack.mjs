@@ -150,7 +150,13 @@ function readSequence(block, assets, pools) {
   for (const play of plays.values()) visit(play, []);
   const voiceLimit = packNumber(settings.voiceLimit ?? '48', '', 1, 128, block.line);
   if (!Number.isInteger(voiceLimit)) throw new SpecError(block.line, 'Voice limit must be an integer.');
-  return { name: block.name, length, plays: sorted, voiceLimit };
+  const budgets = {};
+  for (const [key, max] of [['visualLimit', 5000], ['particleLimit', 40000]]) {
+    if (settings[key] === undefined) continue;
+    budgets[key] = packNumber(settings[key], '', 1, max, block.line);
+    if (!Number.isInteger(budgets[key])) throw new SpecError(block.line, 'Sequence render limits must be integers.');
+  }
+  return { name: block.name, length, plays: sorted, voiceLimit, ...budgets };
 }
 
 function readPool(block, assets) {

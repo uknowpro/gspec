@@ -311,12 +311,22 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
         const from = cue.target === 'nearest' ? targets[index - 1] ?? context.origin
           : point.parent ?? (cue.visual === 'tracer' ? context.origin : point);
         const eventLifetime = Math.min(lifetime * (response?.life ?? 1), loop ? length : Infinity);
+        let heading = 0;
+        if (cue.particleHeading && cue.particleHeading !== 'fixed') {
+          const center = scene.anchors?.[cue.anchor] ?? (cue.anchor === 'impact' ? scene.impact ?? scene.origin : scene.origin);
+          const dx = point.x - center.x, dy = point.y - center.y;
+          if (dx || dy) heading = Math.atan2(dy, dx) * 180 / Math.PI +
+            ({ inward: 180, clockwise: 90, counterclockwise: -90 }[cue.particleHeading] ?? 0);
+        }
+        const material = target.material ?? scene.material;
+        const surfaceMode = Object.hasOwn(cue.surfaceResponses ?? {}, material) ? cue.surfaceResponses[material] : cue.surfaceMode;
         const event = {
           ...cue,
           curves: curvesByCue.get(cue.name),
           id: `${cueIndex}:${occurrence * count + index}`, name: cue.name || null, time,
           x: point.x + offsetX, y: point.y + offsetY, entity: point.id ?? null,
-          anchorX: point.x, anchorY: point.y, follows: cue.target === 'attached' && cue.follow !== false, facingOffset: targetFacing, sourceId: context.sourceId,
+          anchorX: point.x, anchorY: point.y, follows: cue.target === 'attached' && cue.follow !== false,
+          facingOffset: targetFacing + heading, sourceId: context.sourceId, ...(surfaceMode && { surfaceMode }),
           fromX: from.x + offsetX,
           fromY: from.y + offsetY,
           visual: cue.visual, audio: cue.audio, size: cue.size, color: response?.color ?? cue.color,
@@ -471,7 +481,7 @@ export function segmentActive(event, age) {
   return !event.segments || event.segments.some(({ at, length, active }) => active && age >= at && age < at + length);
 }
 
-export function visibilityAt(plan, milliseconds, camera = plan.camera, stateTime = milliseconds, onlyVisual, { profile, viewport } = {}) {
+export function visibilityAt(plan, milliseconds, camera = plan.camera, stateTime = milliseconds, onlyVisual, { profile, viewport, countParticles } = {}) {
   const time = playheadTime(plan, milliseconds);
   const freeze = playheadTime(plan, stateTime) - time;
   const events = plan.visualEvents ?? plan.events;
@@ -497,7 +507,8 @@ export function visibilityAt(plan, milliseconds, camera = plan.camera, stateTime
   if (plan.loop && time < window) collect(time + plan.duration);
   collect(time);
   const total = result.length + culled;
-  if (!budget.particles && !budget.far && !result.some(({ event }) => event.visual === 'particles' && preciseParticles(event))
+  if (!countParticles && !budget.particles && !budget.far &&
+    !result.some(({ event }) => event.visual === 'particles' && (preciseParticles(event) || event.lodCoverage))
     && (result.length <= (budget.layers ?? result.length) || !result.some(({ event }) => event.priority))) {
     return { total, ...(culled && { culled }), visible: result.length > budget.layers ? result.slice(-budget.layers) : result };
   }
@@ -511,11 +522,14 @@ export function visibilityAt(plan, milliseconds, camera = plan.camera, stateTime
   for (const item of selected) {
     const event = item.event;
     if (event.visual !== 'particles') continue;
-    const points = preciseParticles(event) ? particleStates({ ...event, size: valueAt(event, 'size', item.age),
+    const size = valueAt(event, 'size', item.age);
+    const points = preciseParticles(event) ? particleStates({ ...event, size, color: valueAt(event, 'color', item.age),
       direction: valueAt(event, 'direction', item.age, event.direction ?? 0) + (event.facingOffset ?? 0) }, item.age / event.lifetime) : undefined;
     const amount = points?.length ?? event.amount ?? 17;
     const falloff = budget.far > budget.near ? Math.min(1, Math.max(0.2, (budget.far - item.distance) / (budget.far - budget.near))) : 1;
-    const budgeted = Math.min(remaining, Math.floor(amount * falloff));
+    const viewportArea = (viewport?.width ?? plan.width) * (viewport?.height ?? plan.height);
+    const coverage = event.lodCoverage && viewportArea > 0 ? Math.min(1, Math.max(0.15, 400 * size ** 2 / viewportArea / event.lodCoverage)) : 1;
+    const budgeted = Math.min(remaining, Math.floor(amount * Math.min(falloff, coverage)));
     remaining -= budgeted;
     particles += budgeted;
     omittedParticles += amount - budgeted;

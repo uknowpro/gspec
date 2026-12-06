@@ -100,6 +100,8 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     get('play').disabled = true;
     get('export').disabled = true;
     get('bundle').disabled = true;
+    get('measure').hidden = get('performance').hidden = true;
+    get('measure').disabled = false;
     get('compare').hidden = true;
     get('tile-field').hidden = get('channel-field').hidden = get('matte-field').hidden = get('atlas-field').hidden = true;
     get('tile').checked = false;
@@ -147,6 +149,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       get('matte-field').hidden = !image;
       get('export').disabled = !exportSelection;
       get('bundle').disabled = !exportSelection;
+      get('measure').hidden = !preview.sequence && !preview.plan?.visualEvents?.length;
       const table = get('markers');
       const markers = preview.markers.map(({ name, timeMs, step }) => [timeMs, step ? step + '.' + name : name]);
       for (const instance of preview.sequence?.instances ?? []) markers.push([instance.at, instance.step + ' → ' + instance.asset]);
@@ -237,6 +240,41 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
   }
   get('export').addEventListener('click', () => save(selected()));
   get('bundle').addEventListener('click', () => save({ type: 'bundle' }));
+  get('measure').addEventListener('click', async () => {
+    const current = generation;
+    const report = get('performance');
+    const button = get('measure');
+    if (!preview || button.disabled) return;
+    stop();
+    button.disabled = true;
+    get('play').disabled = true;
+    seek.disabled = true;
+    report.hidden = false;
+    report.value = '프레임 측정 중';
+    let peak = 0, omitted = 0, elapsed = 0, longest = 0;
+    const frames = 60;
+    try {
+      for (let frame = 0; frame < frames; frame++) {
+        if (current !== generation) return;
+        const started = performance.now();
+        const stats = paintPackPreview(canvas, preview, frame / frames * preview.duration, previewSprites, layer, { measure: true });
+        const duration = performance.now() - started;
+        elapsed += duration;
+        longest = Math.max(longest, duration);
+        peak = Math.max(peak, stats.particles ?? 0);
+        omitted = Math.max(omitted, stats.omittedParticles ?? 0);
+        if (frame % 6 === 5) await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+      if (current !== generation) return;
+      report.value = `${frames}프레임 · 평균 ${(elapsed / frames).toFixed(2)}ms · 최대 ${longest.toFixed(2)}ms · 최대 입자 ${peak} · 최대 생략 ${omitted}`;
+    } catch (error) { if (current === generation) report.value = error.message; }
+    finally {
+      if (current === generation) {
+        get('play').disabled = seek.disabled = button.disabled = false;
+        paint();
+      }
+    }
+  });
   seek.addEventListener('input', () => { stop(); paint(); });
   get('tile').addEventListener('change', () => paint());
   get('channel').addEventListener('change', () => paint());

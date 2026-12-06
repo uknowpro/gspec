@@ -8,6 +8,7 @@ export const examples = {
   prism_reef: { title: '프리즘 암초 텍스처', description: '움직이는 물빛과 회전하는 오브, 합성 텍스처의 개별 채널을 확인합니다.' },
   furnace_seal: { title: '용광로 인장과 마스크', description: '균열 무늬와 스텐실을 합성하고 발광·실루엣·노멀맵을 따로 내보냅니다.' },
   relay_tokens: { title: '중계기 토큰 아틀라스', description: 'PNG와 도형을 합성한 토큰을 부착점과 함께 아틀라스에 배치합니다.' },
+  particle_pressure: { title: '동시 파티클 부하', description: '겹치는 불티와 파편을 우선순위로 배분하고, 실제 미리보기에서 최고 입자 수와 프레임 시간을 잽니다.' },
   thunder_kit: { title: '광역 번개 팩', description: '경고·낙뢰·천둥을 각각 선택하거나 시퀀스로 재생합니다.', scene: 'range', poster: 360 },
   flame_breath_spell: { title: '파이어 브레스', description: '짧은 분사와 지속 분사, 좌우 훑기, 잔불을 비교합니다.', scene: 'range', poster: 1310 },
   nested_surge: { title: '중첩 블록 실험실', description: '타이밍·시각·오디오와 입자 설정을 여러 층으로 나눠 작성합니다.', scene: 'range', poster: 603 },

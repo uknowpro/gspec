@@ -71,6 +71,12 @@ A named `sequence` has a total `length` and named `play` blocks. Each play choos
 
 Pass `signals: [{ name: "impact", at: 420, data: { impact: { x: 155, y: 99 } } }]` to `planPackSequence` in [pack-runtime.mjs](../runtime/pack-runtime.mjs). Signal times are absolute in milliseconds. Position, normal, direction, and material data go to the spawned asset and its downstream marker-dependent plays. Set `stop = "cancel"` on a play to stop it when that signal arrives, including while waiting through its start offset. The plan exposes actual instances, marker times, and scheduling decisions.
 
+Sequence `visualLimit` and `particleLimit` apply across simultaneously active plays. Cue `priority` decides which effects keep their layers and particles when the sequence budget is full. Local cue budgets and camera falloff still apply within each play. The browser's render measurement samples 60 frames and reports call time, the highest particle count, and how many particles were skipped. [Particle Pressure](../examples/particle_pressure.gspec) exercises concurrent emissions and a shared budget.
+
+Particle emitters support line, circular area, sector, polygon, and image-mask targets. Set `emitterTime` and optional `emitterCurve` for a sustained release. `particleHeading` points emissions outward, inward, clockwise, or counterclockwise relative to their anchor. `speedBias` favors the high or low end of the speed range. Drag sets the percentage of velocity lost per second; `windX` and `windY` specify acceleration independently of gravity and vortices. `surfaceResponses` accepts pairs such as `stone:bounce/metal:stick/water:vanish`. Contact and expiration can each emit child particles.
+
+Use `particleScaleCurve`, `particleOpacityCurve`, `particleColorCurve`, and `particleSpinCurve` for independent size, alpha, color progress, and spin rate over each particle's life. `lodCoverage` is the percentage of the viewport an effect of diameter twice its authored size should occupy for full density. Smaller projections reduce the admitted count in addition to the timeline's distance-based falloff.
+
 ## Shared settings
 
 Declare `input`, `derive`, or `require` at pack level to use a setting in multiple assets. A declaration inside an asset can supply its own defaults. Inputs supplied to a sequence change every applicable asset. A pack `preset` can set shared `inputs` and apply an `override "asset"` with a different input or a variant on just that asset. An explicit per-asset override takes final precedence.

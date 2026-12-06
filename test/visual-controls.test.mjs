@@ -5,8 +5,40 @@ import { particleStates } from '../runtime/particles.mjs';
 import { sampleMask } from '../runtime/mask.mjs';
 import { planRuntime, serializeRuntime } from '../runtime/runtime.mjs';
 import { parseSpec } from '../runtime/spec.mjs';
-import { planTimeline } from '../runtime/timeline.mjs';
+import { planTimeline, visibilityAt } from '../runtime/timeline.mjs';
+import { parsePack } from '../runtime/pack.mjs';
+import { planPackSequence, sequenceVisibility } from '../runtime/pack-runtime.mjs';
 import { ribbonPoints } from '../runtime/visuals.mjs';
+
+test('particle drag, material responses, lifecycle curves, and sequence budgets are independent', async () => {
+  const source = await readFile(new URL('../examples/particle_pressure.gspec', import.meta.url), 'utf8');
+  const pack = parsePack(source);
+  const effect = pack.assets.get('embers').effect;
+  const origin = { x: 150, y: 110 };
+  const stone = planTimeline(effect, { origin, material: 'stone' });
+  const water = planTimeline(effect, { origin, material: 'water' });
+  const event = stone.events[0];
+  assert.equal(water.events[0].surfaceMode, 'vanish');
+  assert.ok(stone.events.some(({ facingOffset }) => facingOffset !== 0));
+  assert.deepEqual(event, { ...planRuntime(serializeRuntime(effect, { scene: { origin, material: 'stone' } })).events[0], line: event.line });
+  const points = particleStates(event, 0.23);
+  const unchanged = particleStates({ ...event, drag: 0, windX: 0, speedBias: 0 }, 0.23);
+  assert.ok(points[0].x !== unchanged[0].x && points[0].y !== unchanged[0].y);
+  assert.ok(points[0].alpha > 0 && points[0].alpha < 1 && points[0].color.startsWith('rgb('));
+  assert.notEqual(points[0].angle, particleStates({ ...event, particleSpinCurve: undefined }, 0.23)[0].angle);
+  assert.ok(particleStates(water.events[0], 0.80).length < particleStates(event, 0.80).length);
+  const local = visibilityAt(stone, 90, origin, 90, undefined, { viewport: { width: 360, height: 200 } });
+  const wide = visibilityAt(stone, 90, origin, 90, undefined, { viewport: { width: 2000, height: 1200 } });
+  assert.ok(wide.particles < local.particles);
+  const sequence = planPackSequence(pack, 'load_test', { scene: { origin, material: 'stone' } });
+  const frame = sequenceVisibility(sequence, 370);
+  assert.equal(sequence.instances.length, 24);
+  assert.equal(frame.particles, 420);
+  assert.ok(frame.omittedParticles > 0);
+  const only = sequenceVisibility({ ...sequence, visualLimit: 2, particleLimit: 32 }, 370);
+  assert.ok(only.groups.flatMap(({ visibility }) => visibility.visible).every(({ event }) => event.priority === 10));
+  assert.equal(only.particles, 32);
+});
 
 test('a sprite alpha mask confines the seeded burst and survives runtime export', () => {
   const source = `gspec 1

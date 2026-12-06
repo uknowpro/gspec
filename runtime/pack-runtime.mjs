@@ -2,6 +2,7 @@ import { planRuntime, runtimeMarkers, serializeRuntime } from './runtime.mjs';
 import { resolvePackAsset } from './pack.mjs';
 import { choosePackSound } from './pack-audio.mjs';
 import { eventSeed } from './game-event.mjs';
+import { impactAt, visibilityAt } from './timeline.mjs';
 
 const timedInputs = ['motionSignals', 'flightContacts', 'flightTargets'];
 
@@ -80,5 +81,47 @@ export function planPackSequence(pack, name, { scene, event, signals = [], bindi
   const markers = instances.flatMap(({ markers }) => markers).sort((a, b) => a.timeMs - b.timeMs);
   const parameterBindings = instances.flatMap((instance) => (instance.plan.parameterBindings ?? [])
     .map((binding) => ({ ...binding, asset: instance.asset, step: instance.step, startMs: instance.at })));
-  return { name, duration: sequence.length, instances, markers, trace, parameterBindings, buses: pack.buses, voiceLimit: sequence.voiceLimit };
+  return { name, duration: sequence.length, instances, markers, trace, parameterBindings, buses: pack.buses, voiceLimit: sequence.voiceLimit,
+    visualLimit: sequence.visualLimit, particleLimit: sequence.particleLimit };
+}
+
+export function sequenceVisibility(sequence, time) {
+  const groups = [];
+  const ranked = [];
+  let total = 0;
+  let omittedParticles = 0;
+  for (const instance of sequence.instances) {
+    if (time < instance.at || time >= instance.end) continue;
+    const { plan } = instance;
+    const local = time - instance.at;
+    const impact = impactAt(plan, local);
+    const stats = visibilityAt(plan, impact.time, plan.camera, local, undefined, { countParticles: true });
+    total += stats.total;
+    omittedParticles += stats.omittedParticles ?? 0;
+    const group = { instance, visibility: { visible: [], total: stats.total, particles: 0, omittedParticles: 0 } };
+    groups.push(group);
+    const order = ranked.length;
+    ranked.push(...stats.visible.map((item, index) => ({ group, item, order: order + index })));
+  }
+  ranked.sort((a, b) => (b.item.event.priority ?? 0) - (a.item.event.priority ?? 0) || b.order - a.order);
+  let remaining = sequence.particleLimit ?? Infinity;
+  let particles = 0;
+  const chosen = [];
+  for (const [index, entry] of ranked.entries()) {
+    const { item, group } = entry;
+    const { event, particlePoints } = item;
+    const count = event.visual === 'particles' ? particlePoints?.length ?? event.amount ?? 17 : 0;
+    const allowed = index >= (sequence.visualLimit ?? Infinity) ? 0 : Math.min(count, remaining);
+    group.visibility.particles += allowed;
+    group.visibility.omittedParticles += count - allowed;
+    particles += allowed;
+    omittedParticles += count - allowed;
+    remaining -= allowed;
+    if (index >= (sequence.visualLimit ?? Infinity) || count && !allowed) continue;
+    if (allowed < count) entry.item = particlePoints ? { ...item, particlePoints: particlePoints.slice(0, allowed) }
+      : { ...item, event: { ...event, amount: allowed } };
+    chosen.push(entry);
+  }
+  for (const { group, item } of chosen.sort((a, b) => a.order - b.order)) group.visibility.visible.push(item);
+  return { groups, particles, omittedParticles, total, active: chosen.length };
 }
