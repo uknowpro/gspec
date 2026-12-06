@@ -167,6 +167,11 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const motionFields = resolveMotionFields(effect, lookup, flight && new Map([[flight.landingName, flight.end]]));
   const { markerTimes } = motionFields;
   const clocks = planClocks(effect.clocks?.filter((clock) => !clock.variant || clock.variant === (variant ?? 'base')));
+  const ambience = context.ambience;
+  const ambientRate = ambience?.rate ?? 1;
+  const ambientClock = ambientRate === 1 ? undefined : planClocks([
+    { channel: 'audio', at: 0, length, rate: ambientRate * 100, pitchMode: 'keep' },
+  ]).audio;
   const motions = planMotions(motionFields, context, markerTimes, clocks.motion, spriteClips, flight);
   const decisions = [];
   const states = planMotionStates(effect.machine, effect.states, effect.transitions, context.motionSignals, length, decisions);
@@ -248,6 +253,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     if (cue.visual === 'none' && cue.audio === 'none') continue;
     if (!visibleToScene(cue)) continue;
     const random = scope === 'layer' ? seededRandom(eventSeed(seed, cue.name || String(cueIndex))) : sharedRandom;
+    const intervalSeed = cue.everyJitter ? eventSeed(seed, `interval:${cue.name || cueIndex}`) : undefined;
     const normal = context.surfaceNormal;
     const facing = cue.facing === 'surface' && normal ? Math.atan2(normal.y, normal.x) * 180 / Math.PI
       : cue.facing === 'relative' && Number.isFinite(context.direction) ? context.direction : 0;
@@ -275,9 +281,12 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
         .filter((point) => areaCue.visual === 'weather' || insideEffectArea(areaCue, scene, point));
       for (const [index, target] of targets.entries()) {
         const emission = cue.emission === 'single' ? 0 : cue.emission === 'pulse' ? Math.floor(index / (cue.burstSize ?? 4)) : index;
+        const repeat = target.hop ?? emission;
+        const jitter = intervalSeed !== undefined && repeat ? Math.min(cue.everyJitter, cue.every * 0.49) *
+          (seededRandom(eventSeed(intervalSeed, `${occurrence}:${repeat}`))() * 2 - 1) : 0;
         const response = cue.tileResponse && target.material && Object.hasOwn(scene.tileResponses ?? {}, target.material)
           ? scene.tileResponses[target.material] : undefined;
-        const time = (target.at ?? at + (target.hop ?? emission) * cue.every + (target.delay ?? 0)) + (response?.delay ?? 0);
+        const time = (target.at ?? at + repeat * cue.every + (jitter || 0) + (target.delay ?? 0)) + (response?.delay ?? 0);
         if (time < (cue.target === 'flight-branches' && cue.sync === `@${flight?.landingName}` ? span.start : at)) continue;
         if (time >= span.end) {
           if (cue.target === 'flight-branches' || cue.target === 'front' || cue.tileResponse) continue;
@@ -336,6 +345,10 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
         }
         const material = target.material ?? scene.material;
         const surfaceMode = Object.hasOwn(cue.surfaceResponses ?? {}, material) ? cue.surfaceResponses[material] : cue.surfaceMode;
+        const followsAmbience = (cue.sampleResume || cue.ambientCurve) && cue.audioClock !== 'wall';
+        const level = cue.ambientCurve ? Math.max(0, curveAt(cue.ambientCurve, (ambience?.activity ?? 50) / 100)) : 1;
+        const releaseAt = cue.sampleResume && ambience?.releaseAtMs != null ? Math.max(0,
+          clockElapsed(followsAmbience ? ambientClock ?? clocks.audio : undefined, time + (cue.delay ?? 0), ambience.releaseAtMs)) : cue.sampleReleaseAt;
         const event = {
           ...cue,
           curves: curvesByCue.get(cue.name),
@@ -351,7 +364,11 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
           ...(response?.amount !== undefined && { amount: Math.min(500, Math.round(cue.amount * response.amount)) }),
           ...(response?.speed !== undefined && cue.speedMin != null && { speedMin: cue.speedMin * response.speed }),
           ...(response?.speed !== undefined && cue.speedMax != null && { speedMax: cue.speedMax * response.speed }),
-          gain: cue.gain / 100, pitch: cue.pitch, sample, gainScale: gainScale * (placement?.gain ?? 1) * impactGain * (response?.gain ?? 1), pitchOffset,
+          gain: cue.gain / 100, pitch: cue.pitch, sample, gainScale: gainScale * (placement?.gain ?? 1) * impactGain * level * (response?.gain ?? 1), pitchOffset,
+          ...(cue.sampleResume && ambience?.elapsedMs > 0 && { sampleElapsed: ambience.elapsedMs }),
+          ...(followsAmbience && ambientClock && { ambientClock, ambientRate }),
+          ...(followsAmbience && ambience?.paused && { mute: true, ambientPaused: true }),
+          ...(releaseAt != null && { sampleReleaseAt: releaseAt }),
           ...(sampleBlend && { sampleBlend }),
           ...(placement && { placement, pan: placement.pan }),
           ...(placement?.occludedCutoff && { occludedCutoff: placement.occludedCutoff }),

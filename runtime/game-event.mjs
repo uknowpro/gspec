@@ -72,6 +72,17 @@ export function sceneFromGameEvent(event, scene = {}) {
     if (!soundRooms.includes(event.audioSpace)) throw new TypeError('Invalid game event audio space.');
     result.audioSpace = event.audioSpace;
   }
+  if (event.ambience != null) {
+    const ambience = event.ambience;
+    if (typeof ambience !== 'object' || Array.isArray(ambience)) throw new TypeError('Invalid game event ambience.');
+    const { elapsedMs = 0, activity = 50, rate = 1, paused = false, releaseAtMs } = ambience;
+    if (!Number.isFinite(elapsedMs) || elapsedMs < 0 || elapsedMs > 1e12 || !Number.isFinite(activity) || activity < 0 || activity > 100 ||
+      !Number.isFinite(rate) || rate < 0.125 || rate > 4 || typeof paused !== 'boolean' ||
+      releaseAtMs != null && (!Number.isFinite(releaseAtMs) || releaseAtMs < 0 || releaseAtMs > 120000)) {
+      throw new TypeError('Invalid game event ambience clock or activity.');
+    }
+    result.ambience = { elapsedMs, activity, rate, paused, ...(releaseAtMs != null && { releaseAtMs }) };
+  }
   for (const name of ['origin', 'impact', 'target', 'camera', 'listener']) if (event[name] != null) result[name] = eventPoint(event[name], name);
   if (event.flightContacts != null) {
     if (!Array.isArray(event.flightContacts) || event.flightContacts.length > 64) throw new TypeError('Invalid flight contacts.');

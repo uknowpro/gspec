@@ -7,6 +7,7 @@ import { planTimeline } from '../runtime/timeline.mjs';
 import { drawCueEffects, projectWorldView } from '../runtime/visuals.mjs';
 import { decodePCM16Wav, mixTimelineChannels } from '../runtime/audio.mjs';
 import { auditSound, mixedBusStats, sampleChannels, snapSampleIndex, stereoFoldReport, waveformStats } from '../runtime/audio-processing.mjs';
+import { audioLoopMetadata, inspectLoop, sampleWindow } from '../runtime/sample-loop.mjs';
 import { completionAt, editSelectedCues, formatStructuredSource, insertStatement, moveSharedMarkers, offsetAt, retimeCues, sectionNames, setFirstColor, snapPlayhead, statementNames, stepFrame, writeStatementSetting } from './editor-tools.mjs';
 import { cueFields, keyProperties, materials, readSpecCommands, variantCues } from '../runtime/spec.mjs';
 import { buildFingerprint, exportEffect, layoutFrames, zipFiles } from './export-assets.mjs';
@@ -94,7 +95,7 @@ const sampleGroups = {
   area: ['광역', ['aurora_bastion', 'faultline_watch', 'fieldcraft_lab', 'frost_spell', 'flame_breath_spell', 'storm_patterns', 'pressure_front', 'thunder_domain', 'violet_rift', 'arc_circuit', 'crowd_pulse', 'mine_resonance']],
   environment: ['환경', ['stormglass_weather', 'beacon_director', 'dusk_rainline', 'snowfall_environment', 'after_the_rain', 'load_test', 'window_hours']],
   interface: ['UI 피드백', ['soft_ui_sound', 'reward_reveal', 'puzzle_chain', 'screen_alert', 'board_feedback', 'window_hours']],
-  audio: ['효과음', ['harmonic_workbench', 'contact_studio', 'valve_gallery', 'soft_ui_sound', 'surface_audio_lab', 'mix_bridge_lab', 'element_sound_lab', 'projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
+  audio: ['효과음', ['harmonic_workbench', 'contact_studio', 'valve_gallery', 'reservoir_loop', 'soft_ui_sound', 'surface_audio_lab', 'mix_bridge_lab', 'element_sound_lab', 'projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
   motion: ['모션', ['motion_trace_lab', 'motion_route_lab', 'platform_contacts', 'relay_intercept', 'signal_relay', 'inspection_cycle', 'recovery_drill', 'landing_profile', 'counter_step', 'range_patterns']],
 };
 get('example-category').replaceChildren(new Option('전체', ''), ...Object.entries(sampleGroups).map(([key, [label]]) => new Option(label, key)));
@@ -499,6 +500,27 @@ function updateSampleTrim() {
   get('sample-set-end').disabled = Boolean(readOnly) || position <= start;
   get('sample-position-value').value = `${position}ms · ${start}–${end}ms${asset.left ? ' · Stereo' : ''}`;
   const { main } = sampleChannels(event, asset);
+  const window = sampleWindow(event, asset);
+  const form = get('sample-loop-editor');
+  form.hidden = !event.sampleLoop;
+  if (!form.hidden) {
+    const { elements } = form;
+    const fields = { start: window.loopIn, end: window.loopOut, fade: window.crossfade };
+    for (const [name, value] of Object.entries(fields)) {
+      const field = elements[name];
+      field.disabled = Boolean(readOnly);
+      if (document.activeElement !== field) field.value = String(value);
+    }
+    form.querySelector('button').disabled = Boolean(readOnly);
+    elements.start.min = window.start;
+    elements.start.max = window.end - 2;
+    elements.end.max = window.end;
+    elements.fade.max = Math.floor(window.length / 2);
+    const seam = inspectLoop(main, window.loopIn, window.loopOut, asset.rate, window.crossfade);
+    const invalid = !window.sustain && (event.sampleLoopIn != null || event.sampleLoopOut != null);
+    get('sample-loop-report').value = invalid ? '반복 지점이 WAV 범위를 벗어났습니다.' : seam
+      ? `${window.loopOut - window.loopIn - window.crossfade} 샘플 · 경계 차이 ${(100 * seam.jump).toFixed(1)}% · 에너지 차이 ${seam.energyDeltaDb.toFixed(1)} dB · 위상 ${seam.correlation.toFixed(2)}${seam.clickRisk ? ' · 클릭 발생 가능' : ''}` : '';
+  }
   const stats = waveformStats(main, Math.min(main.length, Math.floor(start * asset.rate / 1000)),
     Math.min(main.length, Math.ceil(end * asset.rate / 1000)));
   const level = stats.rms > 0 ? (20 * Math.log10(stats.rms)).toFixed(1) : '−∞';
@@ -510,9 +532,15 @@ function updateSampleTrim() {
   context.clearRect(0, 0, width, height);
   context.fillStyle = '#244039';
   context.fillRect(x(start), 0, x(end - start), height);
-  const fade = event.sampleLoop ? Math.min((end - start) / 2, event.sampleCrossfade ?? 0) : 0;
+  const fade = window.crossfade * 1000 / asset.rate;
+  const loopEnd = window.loopOut * 1000 / asset.rate;
+  const loopStart = window.loopIn * 1000 / asset.rate;
+  if (window.sustain) {
+    context.fillStyle = '#325955';
+    context.fillRect(x(loopStart), 0, x(loopEnd - loopStart), height);
+  }
   context.fillStyle = '#4c416b';
-  context.fillRect(x(end - fade), 0, x(fade), height);
+  context.fillRect(x(loopEnd - fade), 0, x(fade), height);
   context.strokeStyle = '#84ddba';
   context.beginPath();
   const channel = asset.left ?? asset.samples;
@@ -1380,6 +1408,7 @@ function showCueProperties() {
   if (cue.audio === 'step') visibleAudio.push('footwear', 'stepPhase', 'stepSpeed', 'stepWeight');
   if (['breakage', 'mechanism'].includes(cue.audio)) visibleAudio.push('contactForce');
   if (cue.audio === 'mechanism') visibleAudio.push('propAction');
+  if (cue.sampleLoop) visibleAudio.push('sampleLoopIn', 'sampleLoopOut', 'sampleLoopFade', 'sampleReleaseAt', 'sampleResume');
   if (cue.audioDistance || cue.audioSpace || cue.occlusion) visibleAudio.push('audioDistance', 'farGain', 'farCutoff', 'farWidth', 'spatialPan', 'audioSpace', 'reverbSend', 'occlusion');
   const visibleVisual = cue.visual === 'afterimage' ? [...visualFields, 'motion', 'echoMode', 'echoCount', 'echoGap', 'echoDistance', 'echoLife', 'echoTint', 'echoFade']
     : cue.visual === 'smear' ? [...visualFields, 'motion', 'smearWindow', 'smearStretch'] : visualFields;
@@ -1489,16 +1518,25 @@ function showVariantDiff() {
 }
 
 function editVariantCue(cue, key, value) {
+  editVariantCueSettings(cue, { [key]: value });
+}
+
+function editVariantCueSettings(cue, fields) {
+  const entries = Object.entries(fields);
   if (activeVariant === 'base') {
-    editCue(cue, key, value);
-    return;
+    if (cue.component) return;
+    for (const [key, value] of entries) source.value = writeStatementSetting(source.value, cue.line, key, value);
+  } else {
+    const row = effect.variants.find(({ name, cue: target }) => name === activeVariant && target === cue.name);
+    if (row) {
+      if (row.component) return;
+      for (const [key, value] of entries) source.value = writeStatementSetting(source.value, row.line, key, value);
+    } else {
+      const assignment = entries.map(([key, value]) => `${key}=${value}`).join(' ');
+      source.value = insertStatement(source.value, `variant name=${activeVariant} cue=${cue.name} ${assignment}`);
+    }
   }
-  const row = effect.variants.find(({ name, cue: target }) => name === activeVariant && target === cue.name);
-  if (row) editCue(row, key, value);
-  else {
-    source.value = insertStatement(source.value, `variant name=${activeVariant} cue=${cue.name} ${key}=${value}`);
-    source.dispatchEvent(new Event('input'));
-  }
+  source.dispatchEvent(new Event('input'));
 }
 
 function selectVariant(name, preset) {
@@ -2236,6 +2274,12 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
     }) : undefined;
     if (runtime && (runtime.spriteClips || current.timeline.markers?.length)) layout.markers = runtimeMarkers(current.timeline, runtime.spriteClips);
     if (hasAudio) layout.audio = `${layout.name}.wav`;
+    const loopMetadata = hasAudio && audioLoopMetadata(current.timeline, current.samples, sampleRate, current.audioAssets);
+    if (loopMetadata) {
+      layout.audioLoop = `${layout.name}.audio-loop.json`;
+      if (runtime) runtime.audioLoop = layout.audioLoop;
+      media.files.push({ name: layout.audioLoop, bytes: new TextEncoder().encode(JSON.stringify(loopMetadata, null, 2)) });
+    }
     const measured = layout.measure && runtime && hasAudio ? mixTimelineChannels(current.timeline, sampleRate, current.audioAssets,
       { includeStems, includeGroupStems: true }) : undefined;
     if (layout.measure && runtime && hasAudio) {
@@ -2261,12 +2305,12 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
       const { stems, groupStems } = measured ?? mixTimelineChannels(current.timeline, sampleRate, current.audioAssets, { includeStems, includeGroupStems });
       for (const [directory, tracks] of [['stems', stems], ['groups', includeGroupStems ? groupStems : null]]) {
         for (const [name, { left, right }] of tracks ?? []) media.files.push({
-          name: `audio/${directory}/${name}.wav`, bytes: new Uint8Array(encodeWav(left, sampleRate, right, wavFormat)),
+          name: `audio/${directory}/${name}.wav`, bytes: new Uint8Array(encodeWav(left, sampleRate, right, wavFormat, loopMetadata?.loop)),
         });
       }
     }
     const archive = await exportEffect(layout, draw, {
-      audio: hasAudio ? encodeWav(current.samples, sampleRate, current.rightSamples, wavFormat) : undefined,
+      audio: hasAudio ? encodeWav(current.samples, sampleRate, current.rightSamples, wavFormat, loopMetadata?.loop) : undefined,
       runtime,
       channels,
       timeline: current.timeline,
@@ -3019,19 +3063,35 @@ saveSpec.addEventListener('click', () => {
   }
 });
 saveAudio.addEventListener('click', () => {
-  const data = encodeWav(samples, sampleRate, rightSamples);
+  const loop = timeline?.loop && samples.length > 1 ? { start: 0, end: samples.length } : undefined;
+  const data = encodeWav(samples, sampleRate, rightSamples, 'pcm16', loop);
   const filename = `${outputName()}.wav`;
   if (!projectFiles.saveOutput(filename, data, 'audio/wav')) download(data, 'audio/wav', filename);
 });
 get('save-audio-recipe').addEventListener('click', () => {
   const runtime = serializeRuntime(effect, { variant: activeVariant, preset: activePreset, inputs: inputValues, scene: previewScene });
-  const recipe = { version: 1, wav: `${outputName()}.wav`, sampleRate, channels: rightSamples ? 2 : 1, runtime };
+  const loop = audioLoopMetadata(timeline, samples, sampleRate, audioAssets);
+  const recipe = { version: 1, wav: `${outputName()}.wav`, sampleRate, channels: rightSamples ? 2 : 1, runtime, ...(loop && { loop }) };
   const data = JSON.stringify(recipe, null, 2);
   const filename = `${outputName()}.sound.json`;
   if (!projectFiles.saveOutput(filename, data, 'application/json')) download(data, 'application/json', filename);
 });
 const samplePosition = get('sample-position');
 samplePosition.addEventListener('input', updateSampleTrim);
+get('sample-loop-editor').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const cue = effect?.cues[selectedCue];
+  const selected = selectedSample();
+  if (!cue || cue.component || !selected || !event.target.reportValidity()) return;
+  const window = sampleWindow(selected.event, selected.asset);
+  const { start, end, fade } = event.target.elements;
+  const inFrame = start.valueAsNumber, outFrame = end.valueAsNumber, overlap = fade.valueAsNumber;
+  if (inFrame < window.start || outFrame > window.end || outFrame <= inFrame + 1 || overlap > (outFrame - inFrame) / 2) {
+    get('sample-loop-report').value = 'WAV 내부의 두 지점과 반복 구간 절반 이하의 겹침을 지정하세요.';
+    return;
+  }
+  editVariantCueSettings(cue, { sampleLoopIn: inFrame, sampleLoopOut: outFrame, sampleLoopFade: overlap });
+});
 get('sample-waveform').addEventListener('click', (event) => {
   const bounds = event.currentTarget.getBoundingClientRect();
   if (!bounds.width) return;

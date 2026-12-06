@@ -93,21 +93,24 @@ export function synthesizeStorm(effect, strikes, sampleRate = 44100) {
   return samples;
 }
 
-export function encodeWav(samples, sampleRate, right, format = 'pcm16') {
+export function encodeWav(samples, sampleRate, right, format = 'pcm16', loop) {
   if (right && right.length !== samples.length) throw new RangeError('WAV channel lengths must match.');
+  if (loop && (!Number.isInteger(loop.start) || !Number.isInteger(loop.end) || loop.start < 0 ||
+    loop.end <= loop.start + 1 || loop.end > samples.length)) throw new RangeError('WAV loop must cover at least two sample frames within the audio.');
   const bytes = format === 'pcm16' ? 2 : format === 'pcm24' ? 3 : format === 'float32' ? 4 : 0;
   if (!bytes) throw new RangeError('Choose pcm16, pcm24, or float32.');
   const channels = right ? 2 : 1;
   const stride = channels * bytes;
   const dataSize = samples.length * stride;
   const padding = dataSize % 2;
-  const view = new DataView(new ArrayBuffer(44 + dataSize + padding));
+  const samplerSize = loop ? 68 : 0;
+  const view = new DataView(new ArrayBuffer(44 + dataSize + padding + samplerSize));
   const writeText = (offset, value) => {
     for (let index = 0; index < value.length; index++) view.setUint8(offset + index, value.charCodeAt(index));
   };
 
   writeText(0, 'RIFF');
-  view.setUint32(4, 36 + dataSize + padding, true);
+  view.setUint32(4, view.byteLength - 8, true);
   writeText(8, 'WAVE');
   writeText(12, 'fmt ');
   view.setUint32(16, 16, true);
@@ -132,6 +135,17 @@ export function encodeWav(samples, sampleRate, right, format = 'pcm16') {
         view.setUint8(offset + 2, quantized >>> 16 & 0xff);
       }
     }
+  }
+
+  if (loop) {
+    const chunk = 44 + dataSize + padding;
+    writeText(chunk, 'smpl');
+    view.setUint32(chunk + 4, samplerSize - 8, true);
+    view.setUint32(chunk + 16, Math.round(1e9 / sampleRate), true);
+    view.setUint32(chunk + 20, 60, true);
+    view.setUint32(chunk + 36, 1, true);
+    view.setUint32(chunk + 52, loop.start, true);
+    view.setUint32(chunk + 56, loop.end - 1, true);
   }
 
   return view.buffer;

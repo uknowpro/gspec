@@ -27,10 +27,14 @@ function engineEvent(cue) {
     panStrength: (cue.spatialPan ?? 0) * cue.placement.width / 100,
     lowPassHz: Math.min(cue.filter === 'lowpass' ? cue.cutoff ?? 1800 : 20000, cue.placement.occludedCutoff ?? 20000),
   } : undefined;
+  const sampleLoop = audio === 'sample' && cue.sampleLoop ? { start: cue.sampleLoopIn, end: cue.sampleLoopOut, crossfade: cue.sampleLoopFade,
+    resume: Boolean(cue.sampleResume), elapsedMs: cue.sampleElapsed ?? 0, releaseMs: cue.sampleReleaseAt ?? -1,
+    paused: Boolean(cue.ambientPaused), rate: cue.ambientRate ?? 1 } : undefined;
   return { name, timeMs: time, audioAtMs: time + (delay ?? 0), durationMs: Math.min(activeFor, (stateEnd ?? Infinity) - time),
     visual, audio, x, y, fromX, fromY, gain: gain * (gainScale ?? 1), color, size, seed, ...(flightHit && { flightHit }),
     ...(audio !== 'none' && { audioGroup: cue.audioGroup, ...(cue.sample && { sample: cue.sample }) }),
     ...(spatial && { spatial }), ...(cue.sampleBlend && { sampleBlend: cue.sampleBlend }),
+    ...(sampleLoop && { sampleLoop }),
     ...(feedback && { feedback: { ...feedback, opacity: cue.opacity, curves: cue.curves,
       space: cue.space ?? (visual === 'screen' ? 'screen' : 'world'), layer: cue.layer ?? 0 } }), ...(light && { light }) };
 }

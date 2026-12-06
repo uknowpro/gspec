@@ -13,6 +13,7 @@ public static class GSpecLivePlan
         public long seed;
         public SpatialSound spatial;
         public SampleBlend sampleBlend;
+        public SampleLoop sampleLoop;
     }
 
     [Serializable] public sealed class SpatialSound
@@ -25,6 +26,13 @@ public static class GSpecLivePlan
     {
         public string near, far;
         public float mix;
+    }
+
+    [Serializable] public sealed class SampleLoop
+    {
+        public int start, end, crossfade;
+        public float elapsedMs, releaseMs, rate;
+        public bool resume, paused;
     }
 
     [Serializable] public sealed class Marker

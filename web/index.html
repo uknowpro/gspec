@@ -556,6 +556,13 @@
             <label><input id="sample-snap-zero" type="checkbox" checked> 영점에 맞추기</label>
             <button class="button subtle compact" id="sample-set-start" type="button">시작점 지정</button>
             <button class="button subtle compact" id="sample-set-end" type="button">종료점 지정</button>
+            <form id="sample-loop-editor" class="inspector-settings" hidden>
+              <label>반복 시작 샘플 <input name="start" type="number" min="0" step="1" required></label>
+              <label>반복 끝 샘플 <input name="end" type="number" min="2" step="1" required></label>
+              <label>겹침 샘플 <input name="fade" type="number" min="0" step="1" required></label>
+              <button class="button outline compact" type="submit">반복 구간 적용</button>
+              <output id="sample-loop-report" role="status"></output>
+            </form>
           </details>
           <details id="synth-stages" class="audio-diagnostics" hidden>
             <summary>합성음의 첫 타격·본체·잔향</summary>

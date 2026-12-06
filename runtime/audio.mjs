@@ -2,9 +2,10 @@ import { seededRandom, valueAt } from './timeline.mjs';
 import { clockElapsed, wallDuration } from './clocks.mjs';
 import { stretchWithPitch } from './audio-stretch.mjs';
 import { designedLength, designedVoice } from './sound-design.mjs';
-import { sampleChannels, snapSampleIndex, voiceProcessor } from './audio-processing.mjs';
+import { sampleChannels, voiceProcessor } from './audio-processing.mjs';
 import { grainTexture } from './sound-texture.mjs';
 import { roomReflections } from './sound-space.mjs';
+import { readSample, sampleWindow } from './sample-loop.mjs';
 
 const tau = Math.PI * 2;
 const voiceLength = { impact: 0.34, thunder: 1.45, bell: 0.43, rain: 2, whoosh: 0.52 };
@@ -13,45 +14,17 @@ function oscillator(frequency, time) {
   return Math.sin(frequency * tau * time);
 }
 
-function sampleWindow(event, source) {
-  let end = event.sampleEnd == null ? source.samples.length : Math.min(source.samples.length, Math.round(event.sampleEnd * source.rate / 1000));
-  let start = Math.min(end, Math.round((event.sampleStart ?? 0) * source.rate / 1000));
-  if (event.trimSnap && end > start) {
-    const radius = Math.round(event.trimSnap * source.rate / 1000);
-    const samples = sampleChannels(event, source).main;
-    const snappedStart = start > 0 ? snapSampleIndex(samples, start, radius) : start;
-    const snappedEnd = end < samples.length ? snapSampleIndex(samples, end, radius) : end;
-    if (snappedStart < snappedEnd) {
-      start = snappedStart;
-      end = snappedEnd;
-    }
-  }
-  const length = end - start;
-  const crossfade = event.sampleLoop ? Math.min(Math.floor(length / 2), Math.round((event.sampleCrossfade ?? 0) * source.rate / 1000)) : 0;
-  return { start, end, length, crossfade };
-}
-
 function voiceSeconds(event, source, clock, start) {
   const speed = 2 ** (((event.tune ?? 0) + (event.pitchOffset ?? 0)) / 12);
-  const length = source ? sampleWindow(event, source).length : 0;
-  const sourceDuration = source ? length / source.rate / speed : designedLength(event) ?? voiceLength[event.audio] ?? 0;
+  const window = source && sampleWindow(event, source);
+  const sourceDuration = source ? window.length / source.rate / speed : designedLength(event) ?? voiceLength[event.audio] ?? 0;
   const remaining = (event.activeFor ?? event.lifetime) - (event.delay ?? 0);
   const stateTime = event.stateEnd === undefined ? Infinity : clockElapsed(clock, start, event.stateEnd);
   const maximum = Math.max(0, Math.min(remaining, stateTime) / 1000);
-  return source && event.sampleLoop && length ? maximum : Math.min(maximum, sourceDuration);
-}
-
-function sampleValue(samples, { start, end, length, crossfade }, time, loop) {
-  const position = crossfade && time >= length ? crossfade + (time - length) % (length - crossfade) : time % length;
-  const index = start + Math.floor(position);
-  const blend = position % 1;
-  const next = index + 1 < end ? samples[index + 1] : loop ? samples[start + crossfade] : 0;
-  const value = samples[index] * (1 - blend) + next * blend;
-  if (!crossfade || position < length - crossfade) return value;
-  const overlap = position - (length - crossfade);
-  const head = start + Math.floor(overlap);
-  const following = samples[head] * (1 - blend) + samples[head + 1] * blend;
-  return value + (following - value) * overlap / crossfade;
+  if (!event.sampleLoop || !window?.length) return Math.min(maximum, sourceDuration);
+  const afterRelease = window.sustain && event.sampleReleaseAt != null
+    ? event.sampleReleaseAt / 1000 + (window.end - window.loopOut) / source.rate / speed : Infinity;
+  return Math.min(maximum, afterRelease);
 }
 
 function makeVoice(event, rate, source, seconds, samples = source?.samples, subtract, textureSource) {
@@ -67,6 +40,8 @@ function makeVoice(event, rate, source, seconds, samples = source?.samples, subt
   const release = (event.release ?? 7.14) / 1000;
   const filterCoefficient = 1 - Math.exp(-tau * (event.cutoff ?? 1800) / rate);
   const window = source && sampleWindow(event, source);
+  const resumed = source && event.sampleLoop ? (event.sampleElapsed ?? 0) * source.rate * speed / 1000 : 0;
+  const releaseAt = event.sampleReleaseAt == null ? Infinity : event.sampleReleaseAt / 1000;
   const designed = !source && designedVoice(event, rate);
   const texture = grainTexture(event, textureSource, rate);
   const process = voiceProcessor(event, rate);
@@ -80,8 +55,10 @@ function makeVoice(event, rate, source, seconds, samples = source?.samples, subt
     const fade = Math.min(1, attack ? time / attack : 1, release ? (seconds - time) / release : 1);
     let value;
     if (source) {
-      value = sampleValue(samples, window, time * source.rate * speed, event.sampleLoop);
-      if (subtract) value = (value - sampleValue(subtract, window, time * source.rate * speed, event.sampleLoop)) / 2;
+      const position = time * source.rate * speed;
+      const released = Math.max(0, (time - releaseAt) * source.rate * speed);
+      value = readSample(samples, window, position, event.sampleLoop, resumed, released);
+      if (subtract) value = (value - readSample(subtract, window, position, event.sampleLoop, resumed, released)) / 2;
     } else if (designed) {
       value = designed(time, noise, pitch);
     } else {
@@ -200,7 +177,7 @@ function stemName(event) {
 }
 
 const audioGroupName = (event) => event.audioGroup ?? 'fx';
-const audioClock = (event, plan) => event.audioClock === 'wall' ? undefined : event.packAudioClock ?? plan?.clocks?.audio;
+const audioClock = (event, plan) => event.audioClock === 'wall' ? undefined : event.ambientClock ?? event.packAudioClock ?? plan?.clocks?.audio;
 
 function readVoice(voice, pitched, index, clock, elapsedSamples) {
   if (pitched) return pitched[index];
@@ -432,6 +409,7 @@ export function decodeWav(bytes) {
 
   let format;
   let data;
+  let loop;
   for (let offset = 12; offset + 8 <= view.byteLength;) {
     const length = view.getUint32(offset + 4, true);
     const start = offset + 8;
@@ -443,6 +421,9 @@ export function decodeWav(bytes) {
       };
     }
     if (text(offset) === 'data') data = { start, length };
+    if (text(offset) === 'smpl' && length >= 60 && view.getUint32(start + 28, true) > 0 && view.getUint32(start + 40, true) === 0) {
+      loop = { start: view.getUint32(start + 44, true), end: view.getUint32(start + 48, true) + 1 };
+    }
     offset = start + length + length % 2;
   }
   const depth = format?.bits / 8;
@@ -469,7 +450,8 @@ export function decodeWav(bytes) {
     }
     samples[frame] = left ? (first + right[frame]) / 2 : first;
   }
-  return { samples, rate: format.rate, ...(left && { left, right }) };
+  return { samples, rate: format.rate, ...(left && { left, right }),
+    ...(loop?.end > loop?.start + 1 && loop.end <= samples.length && { loop }) };
 }
 
 export const decodePCM16Wav = decodeWav;

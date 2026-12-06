@@ -23,6 +23,7 @@ const ranges = {
   forks: [0, 9, ''],
   at: [0, 120000, 'ms'],
   every: [0, 120000, 'ms'],
+  everyJitter: [0, 30000, 'ms'],
   length: [1, 120000, 'ms'],
   lifetime: [1, 120000, 'ms'],
   size: [1, 2048, 'px'],
@@ -90,6 +91,10 @@ const ranges = {
   ramp: [0, 60000, 'ms'],
   sampleStart: [0, 120000, 'ms'],
   sampleEnd: [1, 120000, 'ms'],
+  sampleLoopIn: [0, 23040000, ''],
+  sampleLoopOut: [2, 23040000, ''],
+  sampleLoopFade: [0, 11520000, ''],
+  sampleReleaseAt: [0, 120000, 'ms'],
   sampleCrossfade: [0, 5000, 'ms'],
   drive: [0, 100, '%'],
   attackLevel: [0, 200, '%'],
@@ -256,6 +261,7 @@ const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness'
 const audioFields = ['audio', 'audioGroup', 'gain', 'gainCurve', 'gainJitter', 'pitch', 'pitchJitter', 'sample', 'sampleSet', 'sampleStart', 'sampleEnd',
   'delay', 'thunderDistance', 'thunderSpeed', 'attack', 'release',
   'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'sampleCrossfade', 'sampleChannels', 'sampleRepeat', 'soundStage', 'drive',
+  'sampleLoopIn', 'sampleLoopOut', 'sampleLoopFade', 'sampleReleaseAt', 'sampleResume', 'ambientCurve',
   'attackLevel', 'bodyLevel', 'tailLevel', 'attackSpan', 'bodySpan', 'tailSpan', 'attackCurve', 'bodyCurve', 'tailCurve',
   'toneMix', 'noiseMix', 'toneCurve', 'noiseCurve', 'resonanceCurve', 'partials',
   'textureSample', 'textureStage', 'textureGain', 'textureGrain', 'textureTune', 'textureCurve',
@@ -264,7 +270,7 @@ const audioFields = ['audio', 'audioGroup', 'gain', 'gainCurve', 'gainJitter', '
   'trimSnap', 'removeDC', 'noiseGate', 'eqLow', 'eqHigh', 'compression', 'compressAt', 'occlusion', 'occlusionCutoff', 'audioClock',
   'mute', 'duck', 'duckGroups', 'cooldown', 'audioDistance', 'farGain', 'farCutoff', 'farSample', 'farWidth', 'spatialPan',
   'distanceGainCurve', 'distanceCutoffCurve', 'distanceWidthCurve', 'audioSpace', 'reverbSend'];
-const sharedFields = ['at', 'offset', 'every', 'count', 'target', 'anchor', 'spread', 'areaWidth', 'areaHeight', 'outline', 'lifetime', 'when', 'material', 'contact', 'minImpact', 'minStress', 'flightOnly', 'flightContact',
+const sharedFields = ['at', 'offset', 'every', 'everyJitter', 'count', 'target', 'anchor', 'spread', 'areaWidth', 'areaHeight', 'outline', 'lifetime', 'when', 'material', 'contact', 'minImpact', 'minStress', 'flightOnly', 'flightContact',
   'innerRadius', 'frontSpeed', 'areaInclude', 'areaExclude', 'areaStencil', 'stencilMode', 'clipArea', 'chainRange', 'chainRule', 'tileResponse', 'waveGroup', 'waveMerge', 'mergeWindow',
   'field', 'fieldPhase', ...beamFields, ...breathFields, 'folder',
   'density', 'emission', 'burstSize',
@@ -281,7 +287,7 @@ const particleSettings = ['amount', 'shape', 'direction', 'cone', 'speedMin', 's
   ...extendedParticleFields.filter((key) => !key.startsWith('mask') && key !== 'flashFallback')];
 const scopes = {
   cue: {
-    timing: ['at', 'sync', 'offset', 'count', 'every', 'lifetime', 'emission', 'burstSize', 'overlap', 'onState', 'onPhase',
+    timing: ['at', 'sync', 'offset', 'count', 'every', 'everyJitter', 'lifetime', 'emission', 'burstSize', 'overlap', 'onState', 'onPhase',
       'stopWithState', 'field', 'fieldPhase', 'flightOnly', 'priority'],
     placement: ['target', 'anchor', 'offsetX', 'offsetY', 'spread', 'areaWidth', 'areaHeight', 'outline', 'facing', 'follow',
       'frontSpeed', 'innerRadius', 'areaInclude', 'areaExclude', 'areaStencil', 'stencilMode', 'clipArea', 'chainRange', 'chainRule', 'waveGroup', 'waveMerge', 'mergeWindow', 'tileResponse',
@@ -296,7 +302,7 @@ const scopes = {
   audio: {
     envelope: ['attack', 'delay', 'release', 'gainCurve'],
     sample: ['sample', 'sampleSet', 'sampleStart', 'sampleEnd', 'sampleLoop', 'sampleCrossfade', 'sampleChannels', 'sampleRepeat',
-      'trimSnap', 'tune'],
+      'sampleLoopIn', 'sampleLoopOut', 'sampleLoopFade', 'sampleReleaseAt', 'sampleResume', 'trimSnap', 'tune'],
   },
 };
 scopes.override = scopes.cue;
@@ -341,7 +347,8 @@ const parameters = {
 };
 
 const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'priority', 'frame', 'layer', 'echoCount', 'impactSparks', 'burstSize', 'ribbonSamples', 'occurrence', 'fps', 'contactEmit', 'expireEmit']);
-for (const field of ['beamBounces', 'beamBranches', 'breathPulses', 'weatherCount', 'flashRepeat', 'decalLimit', 'takeCount']) integerSettings.add(field);
+for (const field of ['beamBounces', 'beamBranches', 'breathPulses', 'weatherCount', 'flashRepeat', 'decalLimit', 'takeCount',
+  'sampleLoopIn', 'sampleLoopOut', 'sampleLoopFade']) integerSettings.add(field);
 const repeatable = new Set(['input', 'derive', 'require', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'root', 'phase',
   'field', 'motionmark', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'caption', 'segment']);
 const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'root', 'marker', 'flight', 'impact']);
@@ -353,12 +360,13 @@ const colorFields = new Set(['color', 'endColor', 'tailColor', 'coreColor', 'ech
 const curveFields = new Set(['sizeCurve', 'opacityCurve', 'gainCurve', 'flightSpeedCurve', 'branchSpeedCurve', 'emitterCurve', 'stressCurve',
   'particleScaleCurve', 'particleOpacityCurve', 'particleSpinCurve', 'particleColorCurve', 'weatherDensity', 'flashRecovery',
   'attackCurve', 'bodyCurve', 'tailCurve', 'toneCurve', 'noiseCurve', 'resonanceCurve', 'textureCurve',
-  'distanceGainCurve', 'distanceCutoffCurve', 'distanceWidthCurve']);
-const booleanSettings = new Set(['loop', 'sampleLoop', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow', 'flightOnly',
+  'distanceGainCurve', 'distanceCutoffCurve', 'distanceWidthCurve', 'ambientCurve']);
+const booleanSettings = new Set(['loop', 'sampleLoop', 'sampleResume', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow', 'flightOnly',
   'orient', 'tileResponse', 'pixelSnap', 'removeDC', 'breathCollision', 'clipArea', 'weatherWorld', 'weatherSplash']);
 const enumValues = {
   loop: ['true', 'false'],
   sampleLoop: ['true', 'false'],
+  sampleResume: ['true', 'false'],
   mute: ['true', 'false'],
   filter: ['none', 'lowpass', 'highpass'],
   target: ['origin', 'line', 'area', 'annulus', 'front', 'sector', 'box', 'polygon', 'nearest', 'chain', 'attached', 'screen', 'terrain', 'impact', 'propagate', 'board-line', 'world-field', 'flight-branches', 'flight-contacts', 'mask'],
@@ -967,6 +975,13 @@ export function parseSpec(source) {
       }
       if (resolved.sampleCrossfade > 0 && (resolved.audio !== 'sample' || !resolved.sampleLoop)) {
         throw new SpecError(cue.line, 'sampleCrossfade에는 audio=sample과 sampleLoop=true가 필요합니다.');
+      }
+      if ((resolved.sampleLoopIn != null || resolved.sampleLoopOut != null || resolved.sampleLoopFade != null ||
+        resolved.sampleReleaseAt != null || resolved.sampleResume) && (resolved.audio !== 'sample' || !resolved.sampleLoop)) {
+        throw new SpecError(cue.line, 'Sample-frame loop controls require audio=sample and sampleLoop=true.');
+      }
+      if (resolved.sampleLoopIn != null && resolved.sampleLoopOut != null && resolved.sampleLoopOut <= resolved.sampleLoopIn + 1) {
+        throw new SpecError(cue.line, 'The loop must cover at least two source sample frames.');
       }
     }
     for (const cue of cues) {

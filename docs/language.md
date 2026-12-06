@@ -293,6 +293,14 @@ Group voice limits and the master limit reserve explicit priority first, then di
 
 Unity `GSpecLivePlan.ApplySpatialSound` applies the planned gain, pan, reverb send and optional low-pass filter. Godot `GSpecLivePlan.apply_spatial_sound` applies gain, distance and panning to `AudioStreamPlayer2D` and cutoff to an optional low-pass effect on a dedicated audio bus. The live event carries a near/far sample pair and blend position for hosts that schedule their own clips. Engine asset adapters can instead play the rendered WAV, which includes GSpec's room reflections. [Unity AudioSource](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/AudioSource.html), [Godot AudioStreamPlayer2D](https://docs.godotengine.org/en/stable/classes/class_audiostreamplayer2d.html)
 
+## Sustained and ambient sound
+
+Use `sampleLoop=true` with `sampleLoopIn`, `sampleLoopOut`, and `sampleLoopFade` in source sample frames. The end index is exclusive. The player renders the intro once, crossfades the loop, and plays the remaining tail after `sampleReleaseAt`. `sampleLoop` can also adopt forward loop bounds embedded in the WAV. The editor's WAV inspector lists the seam jump, energy difference and correlation, and accepts exact sample positions.
+
+Set `sampleResume=true` on sustained layers to restore the host's `event.ambience.elapsedMs` in source time across scene changes. The host can also supply normalized percent `activity`, playback `rate`, `paused`, and `releaseAtMs` on the new timeline. Use `ambientCurve` to set each layer's weight at low, medium and high activity. Ambient layers follow pause and rate when opted in. `audioClock=wall` continues independently and `stretch` holds pitch while the clock changes. Use `everyJitter` with existing `count` and `every` to vary the arrival of environmental details without changing the seeded schedule at each preview.
+
+The mix of a looping timeline contains a WAV `smpl` loop. The exported `.audio-loop.json` also records source loop positions and seam diagnostics. [Reservoir Loop](../examples/reservoir_loop.gspec) combines three sustained beds, intermittent calls and gusts, and distance-dependent pan and gain.
+
 ## Contact and screen feedback
 
 Use `visual=hitwash motion=shield` to tint the current pose. `washKind` can be `solid`, `rim`, or `sweep`. `flashRepeat` and `flashRecovery` shape each flash independently of color keyframes. `flashFallback=outline` keeps a silhouette when reducing the preview flash level. Use layer order and scene occluders to place the feedback in front of or behind world geometry.

@@ -16,6 +16,7 @@ const v3Cue = (cue) => ['force', 'fire', 'frost', 'lightning', 'breakage', 'fric
     'electricHum', 'iceCrystal', 'iceAir', 'doppler', 'scrape', 'thunderDistance', 'flashRepeat', 'flashRecovery', 'space',
     'attackSpan', 'bodySpan', 'tailSpan', 'attackLevel', 'bodyLevel', 'tailLevel', 'partials', 'textureSample',
     'distanceGainCurve', 'distanceCutoffCurve', 'distanceWidthCurve', 'farWidth', 'spatialPan', 'audioSpace', 'reverbSend',
+    'sampleLoopIn', 'sampleLoopOut', 'sampleLoopFade', 'sampleReleaseAt', 'sampleResume', 'ambientCurve', 'everyJitter',
     'trimSnap', 'removeDC', 'noiseGate', 'eqLow', 'eqHigh', 'compression', 'occlusion', 'audioClock',
     'endScale', 'endColor', 'endOpacity', 'swirl', 'opacityCurve', 'sizeCurve', 'gainCurve', ...echoFields].some((field) => cue[field] != null);
 
