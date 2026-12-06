@@ -743,11 +743,13 @@ function spriteClipMap(assets) {
 
 function maskPaths(effect) {
   const cues = effect?.cues ?? [];
-  const paths = new Set(cues.filter(({ target }) => target === 'mask').map(({ sprite }) => sprite));
+  const paths = new Set(cues.filter(({ target }) => target === 'mask').flatMap(({ sprite, maskWith }) => [sprite, maskWith].filter(Boolean)));
   const named = new Map(cues.map((cue) => [cue.name, cue]));
   for (const { cue, overrides } of effect?.variants ?? []) {
     const original = named.get(cue);
-    if ((overrides.target ?? original?.target) === 'mask') paths.add(overrides.sprite ?? original?.sprite);
+    if ((overrides.target ?? original?.target) === 'mask') {
+      for (const path of [overrides.sprite ?? original?.sprite, overrides.maskWith ?? original?.maskWith]) if (path) paths.add(path);
+    }
   }
   return paths;
 }
@@ -768,8 +770,11 @@ function spriteMaskMap(effect, assets) {
       if (frame.flipX) context.setTransform(-1, 0, 0, 1, canvas.width, 0);
       context.drawImage(images[frame.page], frame.x, frame.y, frame.width, frame.height, 0, 0, canvas.width, canvas.height);
       const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+      const channel = (index) => Array.from({ length: canvas.width * canvas.height }, (_, i) => data[i * 4 + index]);
       maskCache.set(clip, { width: canvas.width, height: canvas.height,
-        alpha: Array.from({ length: canvas.width * canvas.height }, (_, i) => data[i * 4 + 3]) });
+        alpha: channel(3), red: channel(0), green: channel(1), blue: channel(2),
+        luma: Array.from({ length: canvas.width * canvas.height }, (_, i) =>
+          Math.round(data[i * 4] * 0.2126 + data[i * 4 + 1] * 0.7152 + data[i * 4 + 2] * 0.0722)) });
     }
     masks[path] = maskCache.get(clip);
   }
@@ -1788,7 +1793,7 @@ async function describeExport() {
 function mediaReferences(effect) {
   const definitions = [...effect.cues, ...(effect.motions ?? []), ...(effect.variants ?? []).map(({ overrides }) => overrides)];
   return {
-    spritePaths: new Set(definitions.map(({ sprite }) => sprite).filter(Boolean)),
+    spritePaths: new Set(definitions.flatMap(({ sprite, maskWith }) => [sprite, maskWith]).filter(Boolean)),
     soundPaths: new Set(definitions.flatMap(({ sample, sampleSet, farSample }) => [sample, ...(sampleSet ?? []), farSample]).filter(Boolean)),
   };
 }

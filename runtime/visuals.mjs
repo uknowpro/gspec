@@ -69,11 +69,13 @@ function glow(context, { size, color }, t) {
 }
 
 function particles(context, event, t, _plan, points, blurCap) {
-  const { size, color, bloom, shape, thickness } = event;
+  const { size, color, bloom, shape, thickness, pixelSnap, edgeLight = 0 } = event;
   context.shadowBlur = Math.min(bloom ?? Math.min(9, size / 4), blurCap);
   context.shadowColor = color;
   const opacity = context.globalAlpha;
-  for (const { x, y, length, angle, index, alpha = 1, scale = 1, color: particleColor } of points ?? particleStates(event, t)) {
+  for (const { x: particleX, y: particleY, length, angle, index, alpha = 1, scale = 1, color: particleColor } of points ?? particleStates(event, t)) {
+    const x = pixelSnap ? Math.round(particleX) : particleX;
+    const y = pixelSnap ? Math.round(particleY) : particleY;
     context.globalAlpha = opacity * alpha;
     const lineWidth = (thickness ?? (index % 6 ? 0.8 : 1.5)) * scale;
     if (lineWidth <= 0) continue;
@@ -83,7 +85,13 @@ function particles(context, event, t, _plan, points, blurCap) {
       context.translate(x, y);
       context.rotate(angle);
       context.fillStyle = tint;
-      if (shape === 'square') context.fillRect(-lineWidth, -lineWidth, lineWidth * 2, lineWidth * 2);
+      if (shape === 'square') {
+        context.fillRect(-lineWidth, -lineWidth, lineWidth * 2, lineWidth * 2);
+        if (edgeLight) {
+          context.fillStyle = mixColor(tint, event.coreColor ?? white, edgeLight / 100);
+          context.fillRect(-lineWidth, -lineWidth, lineWidth * 2, Math.max(0.5, lineWidth * 0.38));
+        }
+      }
       else {
         context.beginPath();
         context.ellipse(0, 0, lineWidth, lineWidth, 0, 0, fullCircle);
@@ -94,6 +102,8 @@ function particles(context, event, t, _plan, points, blurCap) {
     }
     stroke(context, tint, lineWidth,
       [[x, y], [x - Math.cos(angle) * length, y - Math.sin(angle) * length]]);
+    if (edgeLight) stroke(context, mixColor(tint, event.coreColor ?? white, edgeLight / 100), lineWidth * 0.45,
+      [[x, y - lineWidth * 0.55], [x - Math.cos(angle) * length, y - Math.sin(angle) * length - lineWidth * 0.55]]);
   }
 }
 
@@ -502,7 +512,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     }
     const paint = painters[event.visual];
     if (!paint && !frame) continue;
-    if (event.visual === 'flash' && !flashStrength) continue;
+    if (event.visual === 'flash' && !flashStrength && event.flashFallback !== 'outline') continue;
     const t = age / event.lifetime;
     context.save();
     clipForeground(context, plan, layer, view, viewport);
@@ -516,17 +526,30 @@ export function drawCueEffects(canvas, plan, milliseconds, {
       : event.follows && event.entity != null && anchors?.[event.entity];
     const offsetX = anchor ? anchor.x - event.anchorX : 0;
     const offsetY = anchor ? anchor.y - event.anchorY : 0;
-    context.translate(event.x + offsetX, event.y + offsetY);
+    const x = event.x + offsetX;
+    const y = event.y + offsetY;
+    if (event.pixelSnap) context.imageSmoothingEnabled = false;
+    context.translate(event.pixelSnap ? Math.round(x) : x, event.pixelSnap ? Math.round(y) : y);
     context.globalCompositeOperation = blendModes[event.blend] ?? blendModes[sprite?.clip.blend] ?? (transparent ? 'source-over' : 'screen');
     const adjusted = event.curves || event.sizeCurve || event.facingOffset ? { ...event, size: valueAt(event, 'size', age),
       direction: valueAt(event, 'direction', age, event.direction ?? 0) + (event.facingOffset ?? 0),
       bloom: valueAt(event, 'bloom', age) } : event;
     context.globalAlpha = event.curves?.opacity || event.opacityCurve ? valueAt(event, 'opacity', age)
       : sprite || (event.visual === 'particles' && event.endOpacity !== undefined) ? event.opacity : event.opacity * (1 - t) ** 0.8;
-    if (event.visual === 'flash') context.globalAlpha *= flashStrength;
+    if (event.visual === 'flash') {
+      const strength = context.globalAlpha;
+      if (event.flashFallback === 'outline' && flashStrength < 1) {
+        context.save();
+        context.globalAlpha = strength * (1 - flashStrength) * 0.55 * Math.min(1, t * 6);
+        ring(context, { ...adjusted, bloom: 0 }, t, plan, undefined, 0);
+        context.restore();
+      }
+      context.globalAlpha = strength * flashStrength;
+    }
     if (sprite) drawSprite(context, sprite, adjusted, frame);
-    else paint(context, event.visual === 'beam'
-      ? { ...adjusted, x: event.x + offsetX, y: event.y + offsetY, beam: beamAt(plan, event, motionTime, anchors) }
+    else if (event.visual !== 'flash' || flashStrength) paint(context, event.visual === 'beam'
+      ? { ...adjusted, x: event.pixelSnap ? Math.round(x) : x, y: event.pixelSnap ? Math.round(y) : y,
+        beam: beamAt(plan, event, motionTime, anchors) }
       : adjusted, t, plan, particlePoints, blurCap);
     context.restore();
   }

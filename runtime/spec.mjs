@@ -115,6 +115,20 @@ const ranges = {
   warning: [0, 10000, 'ms'],
   activeFor: [1, 10000, 'ms'],
   linger: [0, 10000, 'ms'],
+  emitterTime: [1, 10000, 'ms'],
+  particleLife: [1, 10000, 'ms'],
+  vortexX: [-4096, 4096, 'px'],
+  vortexY: [-4096, 4096, 'px'],
+  vortexVX: [-6000, 6000, 'px/s'],
+  vortexVY: [-6000, 6000, 'px/s'],
+  vortexRadius: [1, 4096, 'px'],
+  vortexStrength: [-6000, 6000, 'px/s'],
+  surfaceAngle: [-180, 180, 'deg'],
+  contactEmit: [0, 32, ''],
+  expireEmit: [0, 32, ''],
+  sparkLife: [10, 1500, 'ms'],
+  edgeLight: [0, 100, '%'],
+  maskThreshold: [0, 100, '%'],
   flightRange: [1, 4096, 'px'],
   arcHeight: [-1024, 1024, 'px'],
   curveOffset: [-1024, 1024, 'px'],
@@ -159,6 +173,10 @@ const sharedFields = ['at', 'offset', 'every', 'count', 'target', 'anchor', 'spr
   'density', 'emission', 'burstSize',
   'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority', 'throughWalls', 'throughLevels', 'tileMaterial', 'speaker', 'onState', 'onPhase', 'stopWithState', 'follow'];
 const cueSettings = [...sharedFields, ...visualFields, ...audioFields];
+const extendedParticleFields = ['emitterTime', 'emitterCurve', 'particleLife', 'vortexX', 'vortexY', 'vortexVX', 'vortexVY',
+  'vortexRadius', 'vortexStrength', 'surfaceAngle', 'surfaceMode', 'contactEmit', 'expireEmit', 'sparkLife',
+  'pixelSnap', 'edgeLight', 'maskChannel', 'maskMode', 'maskWith', 'maskOp', 'maskThreshold', 'flashFallback'];
+cueSettings.push(...extendedParticleFields);
 export const materials = ['stone', 'metal', 'wood', 'dirt', 'water', 'glass'];
 
 const parameters = {
@@ -197,15 +215,15 @@ const parameters = {
   segment: ['cue', 'at', 'length', 'active'],
 };
 
-const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'priority', 'frame', 'layer', 'echoCount', 'impactSparks', 'burstSize', 'ribbonSamples', 'occurrence', 'fps']);
+const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'priority', 'frame', 'layer', 'echoCount', 'impactSparks', 'burstSize', 'ribbonSamples', 'occurrence', 'fps', 'contactEmit', 'expireEmit']);
 const repeatable = new Set(['input', 'derive', 'require', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'root', 'phase', 'field', 'motionmark', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'segment']);
 const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'root', 'marker', 'flight']);
 const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playback', 'facing', 'flightPath', 'splitBy', 'emission', 'density',
-  'beamMode', 'chainRule', 'sweepMode',
+  'beamMode', 'chainRule', 'sweepMode', 'surfaceMode', 'maskChannel', 'maskMode', 'maskOp', 'flashFallback',
   'echoMode', 'echoClock', 'echoFadeClock', 'echoHold', 'echoFade', 'echoSpace']);
 const colorFields = new Set(['color', 'endColor', 'tailColor', 'coreColor', 'echoTint']);
-const curveFields = new Set(['sizeCurve', 'opacityCurve', 'gainCurve', 'flightSpeedCurve']);
-const booleanSettings = new Set(['loop', 'sampleLoop', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow', 'flightOnly', 'orient', 'tileResponse']);
+const curveFields = new Set(['sizeCurve', 'opacityCurve', 'gainCurve', 'flightSpeedCurve', 'emitterCurve']);
+const booleanSettings = new Set(['loop', 'sampleLoop', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow', 'flightOnly', 'orient', 'tileResponse', 'pixelSnap']);
 const enumValues = {
   loop: ['true', 'false'],
   sampleLoop: ['true', 'false'],
@@ -217,6 +235,12 @@ const enumValues = {
   fieldPhase: ['warning', 'active', 'linger'],
   beamMode: ['blocked', 'pass'],
   sweepMode: ['once', 'return'],
+  surfaceMode: ['bounce', 'slide', 'stick'],
+  maskChannel: ['alpha', 'red', 'green', 'blue', 'luma'],
+  maskMode: ['fill', 'invert', 'edge'],
+  maskOp: ['intersect', 'union', 'subtract'],
+  flashFallback: ['off', 'outline'],
+  pixelSnap: ['true', 'false'],
   material: ['any', ...materials],
   tileMaterial: ['any', ...materials],
   throughWalls: ['true', 'false'],
@@ -428,7 +452,7 @@ function parseValue(key, value, line, column, allowReference = false, fps = 60) 
     }
     return Object.fromEntries(entries);
   }
-  if (key === 'sprite') {
+  if (key === 'sprite' || key === 'maskWith') {
     if (/^(sprites|sprite-samples)\/[A-Za-z][\w-]{0,63}\.sprite\.json$/.test(value)) return value;
     throw invalid('sprite에는 sprites/<이름>.sprite.json을 입력하세요.');
   }
@@ -729,6 +753,12 @@ export function parseSpec(source) {
         throw new SpecError(cue.line, 'A cue must use an existing field as its sole timing scope.');
       }
       if (resolved.fieldPhase && !resolved.field) throw new SpecError(cue.line, 'fieldPhase needs a field.');
+      if (resolved.maskWith && resolved.target !== 'mask' || resolved.maskOp && !resolved.maskWith) {
+        throw new SpecError(cue.line, 'Mask operations need target=mask and a second sprite.');
+      }
+      if (resolved.emitterTime != null && resolved.emitterTime >= resolved.lifetime) {
+        throw new SpecError(cue.line, 'Emitter time must be shorter than its cue lifetime.');
+      }
       if (resolved.innerRadius != null && (resolved.target !== 'annulus' || resolved.innerRadius >= resolved.spread)) {
         throw new SpecError(cue.line, 'An annulus needs an inner radius smaller than spread.');
       }

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { particleStates } from '../runtime/particles.mjs';
+import { sampleMask } from '../runtime/mask.mjs';
 import { planRuntime, serializeRuntime } from '../runtime/runtime.mjs';
 import { parseSpec } from '../runtime/spec.mjs';
 import { planTimeline } from '../runtime/timeline.mjs';
@@ -57,4 +58,29 @@ test('a ribbon samples the moving attachment before and after a fast frame bound
   assert.ok(next.at(-1).x > first.at(-1).x);
   assert.ok(next.every((point, i) => !i || (point.x - next[i - 1].x > 0 && point.x - next[i - 1].x < 6)));
   assert.deepEqual(ribbonPoints(plan, trail, plan.flight.end + 500), []);
+});
+
+test('emitter curves, traveling vortices, contacts, and expiration replay independently', async () => {
+  const source = await readFile(new URL('../examples/particle_foundry.gspec', import.meta.url), 'utf8');
+  const effect = parseSpec(source);
+  const plan = planTimeline(effect);
+  const event = plan.events.find(({ name }) => name === 'hot_metal');
+  const early = particleStates(event, 0.04);
+  assert.ok(early.length > 0 && early.length < 14);
+  assert.ok(particleStates(event, 0.35).some(({ kind }) => kind === 'contact'));
+  assert.ok(particleStates(event, 0.57).some(({ kind }) => kind === 'expire'));
+  assert.notDeepEqual(particleStates(event, 0.35), particleStates({ ...event, vortexVX: -100 }, 0.35));
+  assert.notDeepEqual(particleStates(event, 0.35), particleStates({ ...event, surfaceMode: 'stick' }, 0.35));
+  assert.deepEqual(particleStates(event, 0.35), particleStates(event, 0.35));
+  assert.ok(plan.events.some(({ flashFallback }) => flashFallback === 'outline'));
+});
+
+test('colored mask subtraction and contour weights exclude masked or interior pixels', () => {
+  const mask = { width: 3, height: 3, alpha: Array(9).fill(255), green: Array(9).fill(120) };
+  const other = { width: 3, height: 3, alpha: [255, 255, 255, 255, 0, 255, 255, 255, 255], green: Array(9).fill(255) };
+  const draw = (options, random = () => 0.5) => sampleMask(mask, 1, { x: 0, y: 0 }, 3, 3, 0, random, options);
+  assert.deepEqual(draw({ channel: 'green', other, operation: 'subtract' }), [{ x: 0, y: 0 }]);
+  assert.deepEqual(draw({ channel: 'blue' }), []);
+  assert.notDeepEqual(draw({ channel: 'green', mode: 'edge' }), draw({ channel: 'green' }));
+  assert.deepEqual(draw({ channel: 'green', threshold: 90 }), []);
 });

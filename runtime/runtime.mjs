@@ -7,7 +7,9 @@ import { echoFields } from './spec.mjs';
 const withoutSourceLine = ({ line, component, ...item }) => item;
 const v3Cue = (cue) => ['force', 'fire', 'frost', 'lightning'].includes(cue.audio) || ['ribbon', 'flame', 'smear', 'beam'].includes(cue.visual)
   || ['mask', 'annulus', 'front', 'chain'].includes(cue.target) || ['drive', 'soundStage', 'sampleCrossfade', 'sampleChannels', 'sampleRepeat', 'emission', 'density',
-    'tileResponse', 'areaInclude', 'areaExclude', 'waveGroup', 'breathSweep',
+    'tileResponse', 'areaInclude', 'areaExclude', 'waveGroup', 'breathSweep', 'emitterTime', 'emitterCurve', 'particleLife',
+    'vortexStrength', 'surfaceAngle', 'surfaceMode', 'contactEmit', 'expireEmit', 'maskChannel', 'maskMode', 'maskWith',
+    'pixelSnap', 'edgeLight', 'flashFallback',
     'endScale', 'endColor', 'endOpacity', 'swirl', 'opacityCurve', 'sizeCurve', 'gainCurve', ...echoFields].some((field) => cue[field] != null);
 
 export function serializeRuntime(effect, { variant, preset, inputs = {}, scene = {}, spriteClips, spriteFiles, spriteMasks, audioFiles, channels = 'both' } = {}) {

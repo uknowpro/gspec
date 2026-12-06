@@ -8,7 +8,7 @@ import { activeMotionTime, planMotionStates, plannedTransitionWindows } from './
 import { addMotionMarkers, defineMotionBlends, planMotionPhases } from './motion-details.mjs';
 import { planCamera } from './camera.mjs';
 import { sampleOutline, triangulateOutline } from './area.mjs';
-import { particleStates } from './particles.mjs';
+import { particleStates, preciseParticles } from './particles.mjs';
 import { planFlight } from './flight.mjs';
 import { sampleMask } from './mask.mjs';
 import { seededRandom } from './random.mjs';
@@ -38,8 +38,12 @@ function pointsFor(cue, count, scene, random, facing, spriteMasks, terrainIndex)
     case 'chain':
       return chainPoints(cue, scene, center, count);
     case 'mask':
+      if (cue.maskWith && !spriteMasks?.[cue.maskWith]) return [];
       return sampleMask(spriteMasks?.[cue.sprite], count, center, cue.areaWidth ?? cue.spread * 2,
-        cue.areaHeight ?? cue.spread * 2, cue.direction + facing, random);
+        cue.areaHeight ?? cue.spread * 2, cue.direction + facing, random, {
+          channel: cue.maskChannel, mode: cue.maskMode, threshold: cue.maskThreshold,
+          other: spriteMasks?.[cue.maskWith], operation: cue.maskOp,
+        });
     case 'flight-branches':
       return (scene.flight?.branches ?? []).slice(0, count);
     case 'flight-contacts':
@@ -473,7 +477,7 @@ export function visibilityAt(plan, milliseconds, camera = plan.camera, stateTime
   if (plan.loop && time < window) collect(time + plan.duration);
   collect(time);
   const total = result.length + culled;
-  if (!budget.particles && !budget.far && !result.some(({ event }) => event.impactSparks)
+  if (!budget.particles && !budget.far && !result.some(({ event }) => event.visual === 'particles' && preciseParticles(event))
     && (result.length <= (budget.layers ?? result.length) || !result.some(({ event }) => event.priority))) {
     return { total, ...(culled && { culled }), visible: result.length > budget.layers ? result.slice(-budget.layers) : result };
   }
@@ -487,7 +491,7 @@ export function visibilityAt(plan, milliseconds, camera = plan.camera, stateTime
   for (const item of selected) {
     const event = item.event;
     if (event.visual !== 'particles') continue;
-    const points = event.impactSparks ? particleStates({ ...event, size: valueAt(event, 'size', item.age),
+    const points = preciseParticles(event) ? particleStates({ ...event, size: valueAt(event, 'size', item.age),
       direction: valueAt(event, 'direction', item.age, event.direction ?? 0) + (event.facingOffset ?? 0) }, item.age / event.lifetime) : undefined;
     const amount = points?.length ?? event.amount ?? 17;
     const falloff = budget.far > budget.near ? Math.min(1, Math.max(0.2, (budget.far - item.distance) / (budget.far - budget.near))) : 1;

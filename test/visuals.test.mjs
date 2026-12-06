@@ -31,6 +31,16 @@ test('each effect primitive draws without painting a background', () => {
   }
 });
 
+test('a low-flash outline draws without a light gradient and aligns to pixels', () => {
+  const spec = parseSpec('effect fallback {\n timeline length=1000ms\n cue at=0ms visual=flash flashFallback=outline pixelSnap=true\n}');
+  const plan = planTimeline(spec, { origin: { x: 22.45, y: 42.6 } });
+  const trace = [];
+  const calls = capture(plan, true, 0, trace);
+  assert.ok(calls.includes('ellipse'));
+  assert.ok(!calls.includes('createRadialGradient'));
+  assert.deepEqual(trace.find(([name]) => name === 'translate'), ['translate', 22, 43]);
+});
+
 test('foreground masks clip only lower layers and follow their own parallax', () => {
   const source = `effect foreground {
     timeline length=1000ms
