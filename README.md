@@ -18,7 +18,7 @@ Use `go test ./...` and `node --test` to run the server and effect tests.
 
 Run `gspec serve --project /path/to/game` to edit project-relative `.gspec` files and import PNGs, sprite-gen strips, or atlas states. Archives go to `gspec-output/` by default. Use `{"output":"assets/generated"}` in `gspec.json` to change the location. [Sprite import and editing](docs/sprite-assets.md)
 
-Run `gspec export jobs.json` for incremental batch exports with an installed Chromium, Chrome, or Edge. Export visuals, WAV, or both at several resolutions. [Batch format and engine playback](docs/export.md)
+Run `gspec export jobs.json` for incremental batch exports with Chromium, Chrome, or Edge. Use `--watch` to rebuild on changes and `gspec verify archive.zip` to check an output. Export padded atlases and WAV in PCM16, PCM24, or Float32. [Batch format and engine playback](docs/export.md)
 
 ## Desktop
 
@@ -54,6 +54,7 @@ The editor includes the files in [examples/](examples/).
 - [Screen alert](examples/screen_alert.gspec) and [Board feedback](examples/board_feedback.gspec) demonstrate UI and board coordinates. [Window hours](examples/window_hours.gspec) crossfades ambient audio.
 - [Relay Intercept](examples/relay_intercept.gspec) combines a material-specific landing, a redirected pulse, and a four-node cascade with normal and slowed variants.
 - [Signal Relay](examples/signal_relay.gspec) links pose and impact timing. [Recovery Drill](examples/recovery_drill.gspec) schedules defense, recoil, failure, and success cues from motion states. [Pressure Front](examples/pressure_front.gspec) covers wide areas and camera keys. [Landing Profile](examples/landing_profile.gspec) compares surface responses.
+- [Prism Repeater](examples/prism_repeater.gspec), [Aurora Bastion](examples/aurora_bastion.gspec), [Dusk Rainline](examples/dusk_rainline.gspec), and [Soft UI Sound](examples/soft_ui_sound.gspec) cover burst effects, staged area spells, weather, and sound-only workflows.
 
 The shared editor lives in [web/](web/). The reusable JavaScript modules live in [runtime/](runtime/).
 

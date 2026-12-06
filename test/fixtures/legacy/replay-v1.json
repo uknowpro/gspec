@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "legacy_contact",
+  "timeline": { "length": 600, "loop": false, "seed": 12 },
+  "inputs": {},
+  "keyframes": [],
+  "impacts": [{ "at": 125, "hold": 25, "shake": 3 }],
+  "variants": [],
+  "cues": [{
+    "name": "hit", "at": 125, "count": 1, "every": 0, "target": "impact", "visual": "ring",
+    "audio": "impact", "color": "#B0C9FF", "size": 22, "opacity": 87, "gain": 80, "lifetime": 360
+  }],
+  "selection": { "variant": "base", "scene": { "impact": { "x": 142, "y": 82 } } }
+}

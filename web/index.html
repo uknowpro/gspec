@@ -48,6 +48,7 @@
           <div class="library-section sample-controls">
             <label>용도 <select id="example-category"></select></label>
             <label>예제 <select class="sample-picker" id="example-picker"><option value="" hidden>예제 선택</option></select></label>
+            <button class="button subtle compact" id="example-more" type="button" hidden>예제 더 보기</button>
             <button class="button subtle compact" id="example-copy" type="button" disabled>예제 복제</button>
             <button class="button subtle compact" id="template-bundle" type="button" disabled>편집 에셋 ZIP</button>
           </div>
@@ -525,6 +526,7 @@
       <label><input type="checkbox" name="trim"> 투명 여백 자르기</label>
       <label><input type="checkbox" name="stems"> 레이어별 WAV 포함</label>
       <label><input type="checkbox" name="groupStems"> 오디오 그룹별 WAV 포함</label>
+      <label><input type="checkbox" name="measure"> 픽셀과 발음 진단 포함</label>
       <output id="export-summary"></output>
       <details id="export-files"><summary>ZIP 파일 목록</summary><ul id="export-list"></ul></details>
       <output id="export-status" role="status"></output>

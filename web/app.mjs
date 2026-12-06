@@ -29,6 +29,7 @@ import { referenceVideo } from './reference-video.mjs';
 import { busMeters } from './bus-meters.mjs';
 import { alignComparisonAudio, matchComparisonAudio } from './comparison.mjs';
 import { comparePixels, markerDependencies, motionReadout, pathEditor } from './authoring.mjs';
+import { audioOnsets } from '../runtime/quality.mjs';
 
 const get = (id) => document.getElementById(id);
 const batchMode = new URLSearchParams(window.location.search).get('batch') === '1';
@@ -74,22 +75,27 @@ const builtInComponents = [
 ];
 const sampleGroups = {
   impact: ['충돌', ['ground_impact', 'projectile_lab', 'material_lab', 'counter_step', 'mine_resonance', 'load_test']],
-  projectile: ['투사체', ['guided_fireball', 'guided_fire_arrow', 'projectile_lab', 'range_patterns', 'shooter_ricochet']],
-  area: ['광역', ['frost_spell', 'flame_breath_spell', 'storm_patterns', 'pressure_front', 'thunder_domain', 'violet_rift', 'arc_circuit', 'crowd_pulse', 'mine_resonance']],
-  environment: ['환경', ['snowfall_environment', 'after_the_rain', 'load_test', 'window_hours']],
-  interface: ['UI 피드백', ['reward_reveal', 'puzzle_chain', 'screen_alert', 'board_feedback', 'window_hours']],
-  audio: ['효과음', ['element_sound_lab', 'projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
+  projectile: ['투사체', ['prism_repeater', 'flight_response_lab', 'guided_fireball', 'guided_fire_arrow', 'projectile_lab', 'range_patterns', 'shooter_ricochet']],
+  area: ['광역', ['aurora_bastion', 'fieldcraft_lab', 'frost_spell', 'flame_breath_spell', 'storm_patterns', 'pressure_front', 'thunder_domain', 'violet_rift', 'arc_circuit', 'crowd_pulse', 'mine_resonance']],
+  environment: ['환경', ['dusk_rainline', 'snowfall_environment', 'after_the_rain', 'load_test', 'window_hours']],
+  interface: ['UI 피드백', ['soft_ui_sound', 'reward_reveal', 'puzzle_chain', 'screen_alert', 'board_feedback', 'window_hours']],
+  audio: ['효과음', ['soft_ui_sound', 'surface_audio_lab', 'mix_bridge_lab', 'element_sound_lab', 'projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
   motion: ['모션', ['motion_trace_lab', 'motion_route_lab', 'platform_contacts', 'relay_intercept', 'signal_relay', 'inspection_cycle', 'recovery_drill', 'landing_profile', 'counter_step', 'range_patterns']],
 };
 get('example-category').replaceChildren(new Option('전체', ''), ...Object.entries(sampleGroups).map(([key, [label]]) => new Option(label, key)));
+const examplePageSize = 14;
+let visibleExamples = examplePageSize;
 
 function updateExamples() {
   const picker = get('example-picker');
   const group = get('example-category').value;
   const names = sampleGroups[group]?.[1] ?? Object.keys(examples);
-  picker.replaceChildren(new Option('예제 선택', ''), ...names.map((name) => new Option(examples[name].title, name)));
   const current = projectFiles.exampleName();
+  const page = names.slice(0, visibleExamples);
+  if (names.includes(current) && !page.includes(current)) page.push(current);
+  picker.replaceChildren(new Option('예제 선택', ''), ...page.map((name) => new Option(examples[name].title, name)));
   picker.value = names.includes(current) ? current : '';
+  get('example-more').hidden = visibleExamples >= names.length;
   get('example-copy').disabled = !current || !valid;
 }
 
@@ -1894,6 +1900,7 @@ function exportLayout(suffix = '') {
     name: [outputName(), channels === 'both' ? '' : channels, suffix].filter(Boolean).join('--'), width, height, duration,
     fps: Number(values.get('fps')), mode: values.get('mode'), trim: values.get('trim') === 'on',
     padding: Number(values.get('padding')), alphaThreshold: Number(values.get('alphaThreshold')), matte: values.get('matte')?.trim() || undefined,
+    measure: values.get('measure') === 'on',
     frameTimesMs: values.get('frameTimesMs')?.trim() ? values.get('frameTimesMs').trim().split(',').map((time) => time.trim() ? Number(time) : NaN) : undefined,
     pivot: { x: pivotValue('pivotX', Math.round(pivot.x / (timeline?.width ?? 360) * width)),
       y: pivotValue('pivotY', Math.round(pivot.y / (timeline?.height ?? 200) * height)) },
@@ -2046,6 +2053,9 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
     }) : undefined;
     if (runtime && (runtime.spriteClips || current.timeline.markers?.length)) layout.markers = runtimeMarkers(current.timeline, runtime.spriteClips);
     if (hasAudio) layout.audio = `${layout.name}.wav`;
+    if (layout.measure && runtime && hasAudio) {
+      runtime.audioMetrics = { onsetsMs: audioOnsets(current.samples, current.rightSamples, sampleRate), sampleRate };
+    }
     const outputPath = (file) => projectFiles.outputPath(file) ?? file;
     let fingerprint;
     let name = `${layout.name}.zip`;
@@ -2146,6 +2156,7 @@ if (batchMode) window.gspecExportJob = async (job) => {
     controls.pivotX.value = job.pivot?.x ?? '';
     controls.pivotY.value = job.pivot?.y ?? '';
     controls.trim.checked = job.trim === true;
+    controls.measure.checked = job.measure === true;
     controls.padding.value = job.padding ?? 0;
     controls.alphaThreshold.value = job.alphaThreshold ?? 0;
     controls.matte.value = job.matte ?? '';
@@ -2548,7 +2559,15 @@ reset.addEventListener('click', () => {
   source.dispatchEvent(new Event('input'));
   source.focus();
 });
-get('example-category').addEventListener('change', updateExamples);
+get('example-category').addEventListener('change', () => {
+  visibleExamples = examplePageSize;
+  updateExamples();
+});
+get('example-more').addEventListener('click', () => {
+  visibleExamples += examplePageSize;
+  updateExamples();
+  get('example-picker').focus();
+});
 get('example-picker').addEventListener('change', async (event) => {
   const name = event.target.value;
   if (!Object.hasOwn(examples, name)) return;

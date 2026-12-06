@@ -1,13 +1,14 @@
 import { motionPoint } from '../runtime/motion.mjs';
 import { activeMotionTime } from '../runtime/motion-state.mjs';
 import { impactAt } from '../runtime/timeline.mjs';
+import { frameCoverage, summarizeCoverage } from '../runtime/quality.mjs';
 
 const textureLimit = 4096;
 const maxFrames = 5000;
 const maxPixels = 128_000_000;
 const encoder = new TextEncoder();
 
-export function layoutFrames({ name, width, height, fps, duration, mode, pivot, trim = false, frameTimesMs,
+export function layoutFrames({ name, width, height, fps, duration, mode, pivot, trim = false, frameTimesMs, measure = false,
   padding = 0, alphaThreshold = 0, matte }) {
   if (![width, height, fps].every(Number.isInteger) || width < 16 || height < 16 || width > 2048
     || height > 2048 || fps < 1 || fps > 120 || !Number.isFinite(duration) || duration <= 0) {
@@ -55,7 +56,7 @@ export function layoutFrames({ name, width, height, fps, duration, mode, pivot, 
   }
   return { version: trim || mode === 'atlas' ? 2 : 1, name, fps, width, height, durationMs: Number((duration * 1000).toFixed(3)), pivot, pages, frames,
     ...(frameTimesMs && { variableFrameRate: true }), ...(mode === 'atlas' && { packing: 'atlas', padding }),
-    ...(alphaThreshold && { alphaThreshold }), ...(matte && { matte }) };
+    ...(alphaThreshold && { alphaThreshold }), ...(matte && { matte }), ...(measure && { measure: true }) };
 }
 
 export function alphaBounds(data, width, height, threshold = 0) {
@@ -216,16 +217,18 @@ async function renderPages(layout, draw, { timeline, signal, progress }, files) 
   const frameCanvas = document.createElement('canvas');
   frameCanvas.width = layout.width;
   frameCanvas.height = layout.height;
-  const pixels = (trim || layout.alphaThreshold || layout.matte) && frameCanvas.getContext('2d', { willReadFrequently: true });
-  function drawFrame(frame) {
+  const pixels = (trim || layout.alphaThreshold || layout.matte || layout.measure) && frameCanvas.getContext('2d', { willReadFrequently: true });
+  const coverage = [];
+  function drawFrame(frame, record = true) {
     signal?.throwIfAborted();
     draw(frameCanvas, frame.timeMs / 1000);
     if (!pixels) return;
-    const image = (trim || layout.alphaThreshold) && pixels.getImageData(0, 0, layout.width, layout.height);
+    const image = (trim || layout.alphaThreshold || layout.measure && record) && pixels.getImageData(0, 0, layout.width, layout.height);
     if (layout.alphaThreshold) {
       for (let i = 3; i < image.data.length; i += 4) if (image.data[i] <= layout.alphaThreshold) image.data[i] = 0;
       pixels.putImageData(image, 0, 0);
     }
+    if (record && layout.measure) coverage.push(frameCoverage(image.data));
     const bounds = trim ? alphaBounds(image.data, layout.width, layout.height) : undefined;
     if (layout.matte) {
       pixels.save();
@@ -254,13 +257,14 @@ async function renderPages(layout, draw, { timeline, signal, progress }, files) 
       const context = sheet.getContext('2d');
       context.imageSmoothingEnabled = false;
       for (const frame of page.frames) {
-        drawFrame(frame);
+        drawFrame(frame, false);
         drawPaddedFrame(context, frameCanvas, frame, layout.padding);
         progress(++completed, layout.frames.length);
         if (completed % 8 === 0) await new Promise((resolve) => setTimeout(resolve, 0));
       }
       files.push({ name: page.file, bytes: new Uint8Array(await asPNG(sheet)) });
     }
+    if (layout.measure) layout.renderMetrics = summarizeCoverage(coverage);
     return;
   }
   const sheet = document.createElement('canvas');
@@ -305,6 +309,7 @@ async function renderPages(layout, draw, { timeline, signal, progress }, files) 
     }
     files.push({ name: page.file, bytes: new Uint8Array(await asPNG(encoded)) });
   }
+  if (layout.measure) layout.renderMetrics = summarizeCoverage(coverage);
 }
 
 function drawPaddedFrame(context, source, { x, y, width, height, offsetX, offsetY }, padding) {

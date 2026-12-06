@@ -44,6 +44,21 @@ function assertWavMatches(wave, { left, right }) {
   }
 }
 
+function runFixture(executable, args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(executable, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'inherit'] });
+    let output = '';
+    child.stdout.setEncoding('utf8').on('data', (text) => { output += text; });
+    const timeout = setTimeout(() => child.kill(), 40000);
+    child.once('error', (error) => { clearTimeout(timeout); reject(error); });
+    child.once('close', (code) => {
+      clearTimeout(timeout);
+      if (code === 0) resolve(output.trim());
+      else reject(new Error(`Fixture failed with exit code ${code}\n${output}`));
+    });
+  });
+}
+
 try {
   const fixture = await readFile(resolve(desktop, '..', 'examples', 'puzzle_chain.gspec'), 'utf8');
   await writeFile(join(project, 'crlf.gspec'), fixture.replace(/\r?\n/g, '\r\n'));
@@ -214,6 +229,47 @@ effect distance_check {
   assertWavMatches(distanceFiles.get('distance_check.wav'), mixTimelineChannels(nearPlan, 44100, takes));
   assert.notDeepEqual(mixTimelineChannels(nearPlan, 44100, takes).left, mixTimelineChannels(farPlan, 44100, takes).left);
   console.log('The runtime ZIP keeps both distance takes and reproduces the baked WAV.');
+
+  const name = 'prism_repeater';
+  const content = await readFile(resolve(desktop, '..', 'examples', `${name}.gspec`));
+  const parityJob = {
+    file: `${name}.gspec`, mode: 'atlas', padding: 2, frameTimesMs: [0, 115, 330, 454, 611, 810, 1030, 1450],
+    width: 120, height: 70, wavFormat: 'pcm24', measure: true, incremental: true, explainCache: true,
+  };
+  await writeFile(join(project, parityJob.file), content);
+  const fixturePath = join(project, 'release-fixture.json');
+  await writeFile(fixturePath, JSON.stringify({ project: '.', jobs: [parityJob] }));
+  const result = JSON.parse(await runFixture(executable, ['--batch-export', fixturePath]));
+  assert.equal(result.cached, false);
+  assert.equal(result.cacheReason, 'no-verified-archive-for-fingerprint');
+  const packagePath = join(project, result.output);
+  const verification = JSON.parse(await runFixture(host, ['verify', packagePath]));
+  assert.equal(verification.frames, 8);
+  const built = storedFiles(await readFile(packagePath));
+  const frames = JSON.parse(built.get(`${name}.frames.json`));
+  const runtime = JSON.parse(built.get(`${name}.vfx.json`));
+  assert.deepEqual(frames.frames.map(({ timeMs }) => timeMs), parityJob.frameTimesMs);
+  assert.equal(frames.padding, 2);
+  assert.ok(frames.renderMetrics.nonempty > 4);
+  assert.ok(runtime.audioMetrics.onsetsMs.some((onset) => onset >= 454 && onset < 520));
+  assert.equal(built.get(`${name}.wav`).readUInt16LE(34), 24);
+  if (process.env.GSPEC_PARITY_BROWSER === '1') {
+    const portableProject = join(project, 'portable');
+    await mkdir(portableProject);
+    await writeFile(join(portableProject, parityJob.file), content);
+    const portablePlan = join(portableProject, 'jobs.json');
+    await writeFile(portablePlan, JSON.stringify({ project: '.', jobs: [parityJob] }));
+    const portableResult = JSON.parse(await runFixture(host, ['export', '--timeout', '25s', portablePlan]));
+    const files = storedFiles(await readFile(join(portableProject, portableResult.output)));
+    const portableFrames = JSON.parse(files.get(`${name}.frames.json`));
+    assert.deepEqual(portableFrames.frames.map(({ timeMs, durationMs }) => [timeMs, durationMs]),
+      frames.frames.map(({ timeMs, durationMs }) => [timeMs, durationMs]));
+    assert.ok(Math.abs(portableFrames.renderMetrics.meanCoverage - frames.renderMetrics.meanCoverage) < 0.01);
+    assert.deepEqual(files.get(`${name}.wav`), built.get(`${name}.wav`));
+    assert.deepEqual(JSON.parse(files.get(`${name}.vfx.json`)).audioMetrics, runtime.audioMetrics);
+    console.log('Portable and Electron batch exports agree on frame timing, audio onsets and the PCM24 mix.');
+  }
+  console.log('Release fixture exported and verified a padded variable-rate atlas and PCM24 audio.');
 } finally {
   if (dirname(project) !== cache || !basename(project).startsWith('desktop-smoke-')) throw new Error('Unexpected smoke project path.');
   await rm(project, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });

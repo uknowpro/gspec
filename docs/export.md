@@ -42,6 +42,8 @@ Jobs can also specify `material`, `trigger`, `event`, `variant`, `preset`, and `
 
 Run `gspec verify rendered.zip` to validate entry checksums, image dimensions, frame rectangles and timing, and required audio. The report includes the number of files and frames and, when present, the build fingerprint.
 
+Enable `measure: true` to record rendered alpha coverage in the frame manifest and detected audio onsets in the runtime payload. Coverage uses the original logical cell after the alpha threshold and before matte compositing.
+
 Set `"preset": "reinforced"` on a job for a spec that defines the named preset. An explicit job `variant` overrides the preset's variant while keeping its input settings.
 
 ## Runtime events

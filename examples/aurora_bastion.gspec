@@ -1,0 +1,24 @@
+gspec 1
+effect aurora_bastion {
+  timeline length=3800ms seed=1106 visualLimit=310 particleLimit=700
+  input name=inner default=28 min=12 max=48 unit=px
+  input name=current default=266 min=90 max=650 unit=px/s
+  input name=charge default=#A9D6FF type=color
+  preset name=aurora
+  preset name=cinder inputs=current:149,charge:#FFB17B
+  marker name=ward at=270ms
+  field name=bastion sync=@ward warning=560ms activeFor=1450ms linger=1070ms
+  cue name=boundary at=0ms field=bastion fieldPhase=warning target=annulus anchor=center
+    spread=74px innerRadius=$inner areaInclude=stage areaExclude=entrance visual=ring
+    color=$charge size=11px lifetime=360ms count=43 emission=pulse burstSize=4 every=46ms opacity=69% folder=ward
+  cue name=wave at=30ms field=bastion target=front anchor=frontpoint areaWidth=140px spread=280px frontSpeed=$current
+    areaInclude=stage areaExclude=entrance visual=glow count=210 color=$charge size=27px opacity=65% lifetime=270ms folder=wave
+  cue name=fall at=130ms field=bastion target=annulus anchor=center spread=128px innerRadius=$inner
+    areaInclude=stage areaExclude=entrance visual=particles count=46 every=18ms lifetime=670ms
+    shape=square size=7px color=$charge endColor=#7490DA endScale=18% endOpacity=15%
+    amount=7 gravity=180px/s2 speedMin=27px/s speedMax=97px/s direction=-97deg cone=217deg
+    vortexStrength=82px/s vortexRadius=48px edgeLight=62% folder=wave
+  cue name=residue at=0ms field=bastion fieldPhase=linger target=annulus anchor=center spread=91px innerRadius=$inner
+    areaInclude=stage areaExclude=entrance visual=glow color=#877FEC opacity=58%
+    count=45 every=16ms size=16px lifetime=480ms folder=residue
+}

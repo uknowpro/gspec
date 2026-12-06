@@ -39,6 +39,10 @@ export const examples = {
   particle_foundry: { title: '입자 주조 실험실', description: '방출 속도, 이동 소용돌이, 경사면의 반사와 마찰, 텍스처 가장자리 마스크를 비교합니다.', scene: 'range', poster: 772 },
   surface_audio_lab: { title: '재질·이동 효과음 실험실', description: '발걸음, 표면 마찰, 파열, 통과음, 전기와 얼음의 레이어를 들어 봅니다.', scene: 'surface', poster: 1010 },
   mix_bridge_lab: { title: '믹싱·차폐 실험실', description: '벽 너머 소리와 버스 한도, 레이어별 재생 속도를 비교합니다.', scene: 'range', poster: 720 },
+  prism_repeater: { title: '프리즘 연사', description: '빛의 연사, 유리 파편, 발사 뒤 잔광을 확인합니다.', scene: 'range', poster: 610 },
+  aurora_bastion: { title: '오로라 결계', description: '안전한 출입구를 남기고 주문의 예고, 파동과 잔류를 비교합니다.', scene: 'range', poster: 1395 },
+  dusk_rainline: { title: '황혼의 비 전선', description: '월드 좌표를 따라 구름, 빗줄기, 물결이 차례로 지나갑니다.', scene: 'weather', poster: 2050 },
+  soft_ui_sound: { title: 'UI 효과음 모음', description: '탐색, 승인, 거절, 완료 효과음을 재질과 강도를 바꿔 비교합니다.', scene: 'puzzle', poster: 610 },
   relay_intercept: { title: '중계소 펄스 전환', description: '드론이 착지해 에너지 펄스를 반사하면 중계 장치 네 곳에 차례로 신호가 켜집니다.', scene: 'relay', poster: 1775, material: 'metal' },
   inspection_cycle: { title: '점검 드론', description: '이벤트와 속도 조건에 따라 대기·접근·스캔 모션을 전환합니다.', scene: 'relay', poster: 890 },
   recovery_drill: { title: '드론 복구 훈련', description: '방어, 반동, 전력 손실, 전송 성공에 서로 다른 모션·빛·소리를 연결합니다.', scene: 'relay', poster: 732 },
@@ -99,6 +103,11 @@ export function sampleScene(effect, origin, inputs = {}) {
       tileResponses: { dirt: { delay: 40, color: '#FFB383', gain: 0.78 }, stone: { color: '#A7C1F8' },
         glass: { delay: 17, color: '#A4F5F3', gain: 1.3 }, water: { delay: 68, color: '#719AF9', life: 1.2 } },
     }),
+    ...(effect.name === 'aurora_bastion' && {
+      anchors: { center: { x: 187, y: 101 }, frontpoint: { x: 45, y: 103 } },
+      effectAreas: { stage: [{ x: 30, y: 31, width: 300, height: 144 }], entrance: [{ x: 149, y: 107, width: 63, height: 50 }] },
+    }),
+    ...(effect.name === 'dusk_rainline' && { anchors: { frontpoint: { x: 27, y: 104 } } }),
     ...(effect.name === 'flight_response_lab' && {
       flightTargets: [{ at: 420, point: { x: 212, y: 67 } }, { at: 645, point: { x: 270, y: 109 } }],
       flightRegions: [{ x: 84, y: 42, width: 54, height: 125, force: { x: 8, y: -74 } }],

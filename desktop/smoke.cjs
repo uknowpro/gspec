@@ -25,6 +25,10 @@ async function verifyEditor(window) {
         }
       };
       const select = (id, value) => {
+        if (id === 'example-picker') {
+          const more = get('example-more');
+          while (!more.hidden && ![...get(id).options].some((option) => option.value === value)) more.click();
+        }
         get(id).value = value;
         get(id).dispatchEvent(new Event('change'));
       };
@@ -206,6 +210,10 @@ async function verifyMotion(window) {
     (async () => {
       const get = (id) => document.getElementById(id);
       const select = (id, value) => {
+        if (id === 'example-picker') {
+          const more = get('example-more');
+          while (!more.hidden && ![...get(id).options].some((option) => option.value === value)) more.click();
+        }
         get(id).value = value;
         get(id).dispatchEvent(new Event('change'));
       };
@@ -216,7 +224,6 @@ async function verifyMotion(window) {
           await new Promise((resolve) => setTimeout(resolve, 35));
         }
       };
-      const picker = get('example-picker');
       const { referenceVideo } = await import('/web/reference-video.mjs');
       const referencePanel = document.querySelector('[data-reference-video]').closest('details').cloneNode(true);
       const ref = (key) => referencePanel.querySelector('[data-reference-' + key + ']');
@@ -323,8 +330,7 @@ async function verifyMotion(window) {
         || !get('variant-diff').textContent.includes('visual · 1370–2220ms · 55%')) {
         throw new Error('The scoped slowdown should differ from normal speed while displaying the shared redirect marker.');
       }
-      picker.value = 'pressure_front';
-      picker.dispatchEvent(new Event('change'));
+      select('example-picker', 'pressure_front');
       await waitFor(() => get('filename').textContent === 'pressure_front.gspec' && !get('export-assets').disabled, 'open the camera sample');
       get('compare-variant').click();
       const broadView = get('terrain').toDataURL();
@@ -349,8 +355,7 @@ async function verifyMotion(window) {
       get('timeline-position').dispatchEvent(new Event('change'));
       if (Number(get('scrub').value) !== .99) throw new Error('The playhead did not snap to the arrival marker.');
       get('timeline-marker-snap').checked = false;
-      picker.value = 'signal_relay';
-      picker.dispatchEvent(new Event('change'));
+      select('example-picker', 'signal_relay');
       await waitFor(() => get('filename').textContent === 'signal_relay.gspec' && !get('export-assets').disabled, 'open the original sample');
       const authored = get('source').value;
       get('compare-variant').click();
@@ -499,6 +504,7 @@ async function verifyMotion(window) {
         'opening a project stereo waveform');
       get('sample-position').value = 51;
       get('sample-position').dispatchEvent(new Event('input'));
+      get('sample-snap-zero').checked = false;
       get('sample-set-start').click();
       if (!get('source').value.includes('sampleStart=51ms')) throw new Error('Waveform trim did not update the spec.');
       get('save-audio-recipe').click();

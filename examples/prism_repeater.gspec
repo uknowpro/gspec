@@ -1,0 +1,23 @@
+gspec 1
+effect prism_repeater {
+  timeline length=2100ms seed=42 visualLimit=115 particleLimit=500
+  input name=interval default=72 min=30 max=150 unit=ms
+  input name=shots default=4 min=1 max=8
+  preset name=burst
+  preset name=single inputs=shots:1,interval:140
+  marker name=trigger at=330ms
+  marker name=vent sync=@trigger offset=560ms
+  cue name=priming at=100ms visual=ring color=#9EE4F6 size=22px opacity=72% lifetime=290ms folder=emitter
+  cue name=emit at=0ms sync=@trigger visual=flash flashShape=directional flashFallback=outline
+    color=#B6F2FF size=34px opacity=72% count=$shots every=$interval lifetime=122ms folder=emitter
+  cue name=trace at=0ms sync=@trigger target=impact visual=tracer count=$shots every=$interval
+    color=#89BEFF thickness=3px trailLength=76px bloom=8px size=16px lifetime=209ms folder=projectile
+  cue name=contact at=0ms sync=@trigger offset=124ms target=impact visual=ring
+    color=#E4F0FF size=16px opacity=85% count=$shots every=$interval lifetime=315ms folder=contact
+  cue name=chips at=0ms sync=@trigger offset=124ms target=impact visual=particles count=$shots every=$interval
+    soundMaterial=glass audio=breakage gain=23% color=#A3D4EB shape=square size=6px amount=17 cone=200deg
+    direction=-82deg speedMin=35px/s speedMax=150px/s gravity=460px/s2 floor=17px bounce=45%
+    contactEmit=2 edgeLight=56% lifetime=525ms folder=contact
+  cue name=venting at=0ms sync=@vent target=origin visual=glow count=6 every=32ms
+    lifetime=460ms size=15px color=#D9949F opacity=45% offsetY=-14px folder=emitter
+}

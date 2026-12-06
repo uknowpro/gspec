@@ -1,0 +1,18 @@
+gspec 1
+effect dusk_rainline {
+  timeline length=3900ms seed=531 visualLimit=245 particleLimit=760
+  input name=wind default=19 min=-42 max=48 unit=deg
+  input name=density default=144 min=35 max=195
+  preset name=shower
+  preset name=squall inputs=density:195,wind:38
+  marker name=front at=840ms
+  field name=weather at=0ms warning=610ms activeFor=2270ms linger=1020ms
+  cue name=cloud at=0ms field=weather fieldPhase=warning target=world-field
+    visual=glow layer=-4 color=#666F9C size=34px opacity=46% count=26 every=19ms lifetime=520ms folder=clouds
+  cue name=rain at=0ms field=weather target=world-field visual=rain count=$density every=9ms
+    color=#A3BAE8 size=8px opacity=55% direction=$wind lifetime=760ms folder=rain
+  cue name=front at=0ms field=weather target=front anchor=frontpoint direction=2deg spread=300px areaWidth=125px frontSpeed=155px/s
+    count=46 visual=glow color=#758DD0 size=24px opacity=57% lifetime=550ms layer=-3 folder=clouds
+  cue name=runoff at=0ms field=weather fieldPhase=linger target=world-field visual=ring count=55 every=12ms
+    color=#A9DBF7 size=10px opacity=40% lifetime=420ms folder=runoff
+}
