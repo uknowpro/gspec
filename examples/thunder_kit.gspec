@@ -1,0 +1,46 @@
+gspec 1
+
+pack "thunder_kit" {
+  effect "warning" {
+    timeline {
+      length = 360ms
+      seed   = 61
+    }
+    marker "charged" {
+      at = 240ms
+    }
+    cue "outline" {
+      timing {
+        at       = 0ms
+        lifetime = 360ms
+      }
+      placement {
+        target = "impact"
+      }
+      visual "ring" {
+        color     = "#9ACBFF"
+        size      = 50px
+        thickness = 2px
+      }
+    }
+  }
+
+  effect "strike" {
+    timeline length=610ms seed=109
+    marker name=contact at=15ms
+    cue name=arc at=0ms sync=@contact target=impact visual=bolt color=#A7DEFF size=58px lifetime=240ms
+    cue name=flash at=23ms target=impact visual=flash flashFallback=outline color=#E3F9FF size=32px lifetime=230ms
+    cue name=debris at=31ms target=impact visual=particles amount=44 shape=square color=#B9C3FF
+      size=6px speedMin=35px/s speedMax=187px/s direction=-87deg cone=162deg gravity=200px/s2 lifetime=540ms
+  }
+
+  sound "thunder" {
+    timeline length=1150ms seed=401
+    cue name=crack at=0ms audio=lightning lifetime=640ms gain=75% crackle=77% electricHum=43%
+    cue name=rumble at=65ms audio=thunder lifetime=995ms gain=60% eqHigh=-3dB
+  }
+
+  asset "residue" {
+    path = "examples/part_tail_embers.gspec"
+  }
+}
