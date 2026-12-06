@@ -43,6 +43,9 @@ Root: HKCU; Subkey: "Software\GSpec"; ValueType: string; ValueName: "InstalledVe
 [Run]
 Filename: "{app}\app-{#GSpecVersion}\GSpec.exe"; Description: "Launch GSpec"; Flags: nowait postinstall skipifsilent; Check: EditorStartupSucceeded
 
+[UninstallDelete]
+Type: files; Name: "{app}\app-{#GSpecVersion}\gspec-install-verified"
+
 [Code]
 var
   EditorReady: Boolean;
@@ -79,6 +82,8 @@ begin
   ExitCode := -1;
   EditorReady := Exec(ExpandConstant('{app}\app-{#GSpecVersion}\GSpec.exe'),
     '--gspec-verify-install "' + ExpandConstant('{tmp}\gspec-probe') + '"', '', SW_HIDE, ewWaitUntilTerminated, ExitCode) and (ExitCode = 0);
+  if EditorReady then
+    EditorReady := SaveStringToFile(ExpandConstant('{app}\app-{#GSpecVersion}\gspec-install-verified'), '{#GSpecVersion}', False);
   if not EditorReady then begin
     Log('The GSpec startup check failed: ' + IntToStr(ExitCode));
     SuppressibleMsgBox('The new GSpec editor did not pass its startup check.', mbCriticalError, MB_OK, IDOK);

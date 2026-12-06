@@ -6,6 +6,7 @@ const versionName = '(0|[1-9]\\d{0,11})\\.(0|[1-9]\\d{0,11})\\.(0|[1-9]\\d{0,11}
 const appFolder = new RegExp(`^app-(${versionName})$`);
 const setupFile = new RegExp(`^gspec-desktop-v(${versionName})-windows-x64-setup\\.exe$`);
 const manifestName = 'gspec-install-files.json';
+const verifiedName = 'gspec-install-verified';
 
 async function fileInfo(path) {
   try { return await lstat(path); }
@@ -44,6 +45,8 @@ async function removeListedFiles(folder, version) {
     if ((await fileInfo(path))?.isFile()) await unlink(path);
   }
   for (const directory of [...directories].sort((a, b) => b.length - a.length)) await removeEmptyDirectory(directory);
+  const verified = join(folder, verifiedName);
+  if ((await fileInfo(verified))?.isFile()) await unlink(verified);
   if ((await fileInfo(manifest))?.isFile()) await unlink(manifest);
   await removeEmptyDirectory(folder);
 }
@@ -55,12 +58,28 @@ async function pruneInstalledVersions(root, currentVersion) {
     .map((entry) => ({ name: entry.name, version: appFolder.exec(entry.name)?.[1] }))
     .filter(({ version }) => version && compareVersions(version, currentVersion) < 0)
     .sort((a, b) => compareVersions(b.version, a.version));
-  for (const { name, version } of installed.slice(1)) {
+  let keptPrevious = false;
+  for (const { name, version } of installed) {
     const folder = join(root, name);
     if (!(await fileInfo(folder))?.isDirectory()) continue;
-    try { await removeListedFiles(folder, version); }
+    try {
+      if (!keptPrevious && await isVerifiedVersion(folder, version)) {
+        keptPrevious = true;
+        continue;
+      }
+      await removeListedFiles(folder, version);
+    }
     catch (error) { console.warn(`GSpec ${version} cleanup: ${error.message}`); }
   }
+}
+
+async function isVerifiedVersion(folder, version) {
+  if (!(await fileInfo(join(folder, 'GSpec.exe')))?.isFile()) return false;
+  // The first Inno Setup release predates the startup check receipt.
+  if (version === '0.5.2') return true;
+  const receipt = join(folder, verifiedName);
+  const info = await fileInfo(receipt);
+  return Boolean(info?.isFile() && info.size <= 50 && await readFile(receipt, 'utf8') === version);
 }
 
 async function pruneInstallerCache(profile, currentVersion, now = Date.now()) {

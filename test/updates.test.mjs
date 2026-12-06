@@ -181,12 +181,18 @@ test('update cleanup retains a rollback version and removes only installer-owned
   await symlink(workspace, join(old, 'linked'), process.platform === 'win32' ? 'junction' : 'dir');
   const invalid = await createVersion('0.5.0', ['GSpec.exe', '../game/project.gspec']);
   const prior = await createVersion('0.5.2', ['GSpec.exe']);
-  const running = await createVersion('0.5.3', ['GSpec.exe']);
-  const future = await createVersion('0.5.4', ['GSpec.exe']);
-  await cleanup.pruneInstalledVersions(root, '0.5.3');
+  const failed = await createVersion('0.5.3', ['GSpec.exe']);
+  const running = await createVersion('0.5.4', ['GSpec.exe']);
+  const future = await createVersion('0.5.5', ['GSpec.exe']);
+  await cleanup.pruneInstalledVersions(root, '0.5.4');
   assert.deepEqual((await readdir(old)).sort(), ['linked', 'my_project.gspec']);
   assert.equal(await readFile(join(workspace, 'project.gspec'), 'utf8'), 'game work');
   for (const path of [invalid, prior, running, future]) assert.ok(await readFile(join(path, 'GSpec.exe'), 'utf8'));
+  await assert.rejects(readFile(join(failed, 'GSpec.exe')), { code: 'ENOENT' });
+  await writeFile(join(running, 'gspec-install-verified'), '0.5.4');
+  await cleanup.pruneInstalledVersions(root, '0.5.5');
+  assert.ok(await readFile(join(running, 'GSpec.exe'), 'utf8'));
+  await assert.rejects(readFile(join(prior, 'GSpec.exe')), { code: 'ENOENT' });
 
   const cache = join(root, 'updates');
   const stale = join(cache, 'gspec-update-abcdef');

@@ -63,6 +63,9 @@ try {
     if (!(Test-Path -LiteralPath $executable) -or !(Test-Path -LiteralPath $backend)) {
         throw 'The installer did not produce both the Electron app and its Go host.'
     }
+    if ((Get-Content -LiteralPath (Join-Path $appDir 'gspec-install-verified') -Raw).Trim() -ne $Version) {
+        throw 'Setup did not record the current editor as a verified version.'
+    }
     if ((& $backend --version) -ne "GSpec $Version" -or $LASTEXITCODE -ne 0) { throw 'The installed host reports the wrong version.' }
     $current = Get-ItemProperty -LiteralPath 'HKCU:\Software\GSpec'
     if ($current.InstallRoot -ne $installRoot -or $current.InstalledVersion -ne $Version) { throw 'Windows did not register the upgraded version.' }
