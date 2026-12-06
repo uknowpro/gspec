@@ -37,6 +37,7 @@ export const examples = {
   flight_response_lab: { title: '유도·도탄 실험실', description: '속도 곡선, 가속 구역, 재질별 반사와 분열탄의 개별 착탄을 비교합니다.', scene: 'range', poster: 646 },
   fieldcraft_lab: { title: '광역·광선 실험실', description: '안전 구역, 광선 차단, 이동 전선, 재질별 타일 반응과 예고·잔류 시간을 비교합니다.', scene: 'mine', poster: 1020 },
   particle_foundry: { title: '입자 주조 실험실', description: '방출 속도, 이동 소용돌이, 경사면의 반사와 마찰, 텍스처 가장자리 마스크를 비교합니다.', scene: 'range', poster: 772 },
+  surface_audio_lab: { title: '재질·이동 효과음 실험실', description: '발걸음, 표면 마찰, 파열, 통과음, 전기와 얼음의 레이어를 들어 봅니다.', scene: 'surface', poster: 1010 },
   relay_intercept: { title: '중계소 펄스 전환', description: '드론이 착지해 에너지 펄스를 반사하면 중계 장치 네 곳에 차례로 신호가 켜집니다.', scene: 'relay', poster: 1775, material: 'metal' },
   inspection_cycle: { title: '점검 드론', description: '이벤트와 속도 조건에 따라 대기·접근·스캔 모션을 전환합니다.', scene: 'relay', poster: 890 },
   recovery_drill: { title: '드론 복구 훈련', description: '방어, 반동, 전력 손실, 전송 성공에 서로 다른 모션·빛·소리를 연결합니다.', scene: 'relay', poster: 732 },

@@ -209,6 +209,10 @@ The scene can supply foreground rectangles with their own `layer` and `parallax`
 
 ## Sprite, audio, and game bindings
 
+Use `audio=step`, `friction`, `breakage`, or `flyby` for procedural foley and pass-by sounds. Select `soundMaterial` directly or use `soundMaterial=scene` for a tile or event material. Use `resonanceMix` for the pitched body, `scrape` for surface roughness, and `stressCurve` and `crackle` for evolving breakage. `impactScale` uses event speed relative to `impactReference`. `doppler` sets the flyby pitch shift in semitones on each side of the pass.
+
+Use `electricHum` and `crackle` on lightning, and `iceCrystal` and `iceAir` on frost. Side-by-side comparison offers level matching based on the RMS of audible windows. It reduces the louder preview and preserves authored levels in exports. [Surface Audio Lab](../examples/surface_audio_lab.gspec)
+
 | Controls | Examples |
 | --- | --- |
 | Sprite layer | `visual=sprite sprite=sprites/blast.sprite.json size=80px`. Use `blend=auto` to inherit the clip blend. |

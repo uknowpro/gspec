@@ -360,7 +360,10 @@
               <option value="all">전체</option><option value="afterimage">잔상</option><option value="flash">섬광</option>
               <option value="camera">카메라</option><option value="audio">효과음</option>
             </select></label>
-            <label id="compare-audio-field" hidden>들을 화면 <select id="compare-audio"><option value="left">왼쪽</option><option value="right">오른쪽</option></select></label>
+            <div id="compare-audio-field" hidden>
+              <label>들을 화면 <select id="compare-audio"><option value="left">왼쪽</option><option value="right">오른쪽</option></select></label>
+              <label><input type="checkbox" id="compare-level"> 음량 맞춤</label>
+            </div>
           </div>
           <div id="cue-properties" class="cue-properties"></div>
           <details id="advanced-fields" class="advanced-fields"><summary>고급 속성</summary><div id="cue-advanced" class="cue-properties"></div></details>

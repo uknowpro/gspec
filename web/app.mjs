@@ -26,7 +26,7 @@ import { timingCSV, timingReport } from '../runtime/timing-report.mjs';
 import { cameraAt } from '../runtime/camera.mjs';
 import { referenceVideo } from './reference-video.mjs';
 import { busMeters } from './bus-meters.mjs';
-import { alignComparisonAudio } from './comparison.mjs';
+import { alignComparisonAudio, matchComparisonAudio } from './comparison.mjs';
 
 const get = (id) => document.getElementById(id);
 const batchMode = new URLSearchParams(window.location.search).get('batch') === '1';
@@ -853,6 +853,14 @@ function auditionPosition() {
 
 function updateAudition() {
   const plan = auditionPlan();
+  if (plan && comparisonTimeline && get('compare-level').checked) {
+    const length = timeline.duration / 1000;
+    const options = { solo: soloCue, group: soloGroup };
+    const left = soloCue !== undefined || soloGroup !== undefined ? mixTimelineChannels(timeline, sampleRate, audioAssets, options) : mixStats;
+    const right = alignComparisonAudio(mixTimelineChannels(comparisonTimeline, sampleRate, audioAssets, options), comparisonOffset, length, sampleRate);
+    audition = plan === comparisonTimeline ? matchComparisonAudio(right, left, sampleRate) : matchComparisonAudio(left, right, sampleRate);
+    return;
+  }
   if (timeline && !plan) {
     audition = { left: new Float32Array(0), right: null, voices: 0, dropped: 0, peak: 0 };
   } else if (plan === comparisonTimeline && plan) {
@@ -2269,6 +2277,7 @@ get('compare-focus').addEventListener('change', (event) => {
   refreshComparisonAudition();
 });
 get('compare-audio').addEventListener('change', refreshComparisonAudition);
+get('compare-level').addEventListener('change', refreshComparisonAudition);
 get('create-variant').addEventListener('submit', (event) => {
   event.preventDefault();
   const name = new FormData(event.target).get('name');

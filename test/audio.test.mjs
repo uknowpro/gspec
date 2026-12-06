@@ -5,6 +5,7 @@ import { encodeWav } from '../runtime/effect.mjs';
 import { planRuntime, serializeRuntime } from '../runtime/runtime.mjs';
 import { parseSpec } from '../runtime/spec.mjs';
 import { planTimeline } from '../runtime/timeline.mjs';
+import { matchComparisonAudio } from '../web/comparison.mjs';
 
 test('a material audio layer chooses samples and gain and pitch variation reproducibly', () => {
   const effect = parseSpec(`effect takes {
@@ -175,4 +176,39 @@ test('voice budget caps the mix across a looping timeline seam', () => {
   assert.equal(mixed.voices, 2);
   assert.equal(mixed.dropped, 2);
   assert.ok(mixed.left.slice(0, 120).every((sample) => sample === 0));
+});
+
+test('foley and elemental controls change the rendered waveforms and follow live material and hit speed', () => {
+  const effect = parseSpec(`effect foley {
+    timeline length=1300ms seed=19
+    input name=detail default=58 min=0 max=100 unit=%
+    cue name=step at=10ms audio=step soundMaterial=scene resonanceMix=$detail impactScale=100%
+    cue name=crack at=200ms audio=breakage soundMaterial=scene crackle=$detail stressCurve=0:0.2/0.22:1.5/1:0.1 lifetime=500ms
+    cue name=scrape at=590ms audio=friction soundMaterial=scene scrape=$detail lifetime=500ms
+    cue name=pass at=300ms audio=flyby doppler=10st lifetime=800ms
+    cue name=arc at=370ms audio=lightning electricHum=$detail crackle=$detail lifetime=600ms
+    cue name=ice at=680ms audio=frost iceCrystal=$detail iceAir=70% lifetime=490ms
+  }`);
+  const payload = serializeRuntime(effect);
+  const metal = planRuntime(payload, { event: { material: 'metal', impactSpeed: 120 } });
+  const earth = planRuntime(payload, { event: { material: 'dirt', impactSpeed: 30 }, inputs: { detail: 25 } });
+  assert.equal(metal.events[0].soundMaterial, 'metal');
+  assert.equal(earth.events[0].gainScale, 0.5);
+  const left = mixTimelineChannels(metal, 12000);
+  const right = mixTimelineChannels(earth, 12000);
+  assert.ok(left.rms > 0.015 && right.rms > 0.01);
+  assert.ok(left.left.every(Number.isFinite));
+  assert.notDeepEqual(left.left, right.left);
+  const revised = { ...metal, events: metal.events.map((event) => event.audio !== 'flyby' ? event : { ...event, doppler: 0 }) };
+  assert.notDeepEqual(left.left, mixTimelineChannels(revised, 12000).left);
+});
+
+test('comparison loudness attenuates audible samples while preserving silence and the original mix', () => {
+  const louder = { left: new Float32Array([0.5, -0.5, 0, 0]), right: null, rms: 0.35 };
+  const quiet = { left: new Float32Array([0.25, -0.25, 0, 0]), right: null, rms: 0.17 };
+  assert.equal(matchComparisonAudio(quiet, louder, 25), quiet);
+  const matched = matchComparisonAudio(louder, quiet, 25);
+  assert.equal(matched.compensation, 0.5);
+  assert.deepEqual(matched.left, quiet.left);
+  assert.equal(louder.left[0], 0.5);
 });

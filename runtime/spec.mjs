@@ -129,6 +129,15 @@ const ranges = {
   sparkLife: [10, 1500, 'ms'],
   edgeLight: [0, 100, '%'],
   maskThreshold: [0, 100, '%'],
+  resonanceMix: [0, 100, '%'],
+  impactScale: [0, 100, '%'],
+  impactReference: [1, 6000, 'px/s'],
+  crackle: [0, 100, '%'],
+  electricHum: [0, 100, '%'],
+  iceCrystal: [0, 100, '%'],
+  iceAir: [0, 100, '%'],
+  doppler: [0, 24, 'st'],
+  scrape: [0, 100, '%'],
   flightRange: [1, 4096, 'px'],
   arcHeight: [-1024, 1024, 'px'],
   curveOffset: [-1024, 1024, 'px'],
@@ -166,6 +175,7 @@ const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness'
   ...echoFields, 'smearWindow', 'smearStretch', 'floor', 'bounce', 'friction', 'impactSparks', 'layer', 'parallax'];
 const audioFields = ['audio', 'audioGroup', 'gain', 'gainCurve', 'gainJitter', 'pitch', 'pitchJitter', 'sample', 'sampleSet', 'sampleStart', 'sampleEnd', 'delay', 'attack', 'release',
   'filter', 'cutoff', 'pan', 'tune', 'sampleLoop', 'sampleCrossfade', 'sampleChannels', 'sampleRepeat', 'soundStage', 'drive',
+  'soundMaterial', 'resonanceMix', 'impactScale', 'impactReference', 'stressCurve', 'crackle', 'electricHum', 'iceCrystal', 'iceAir', 'doppler', 'scrape',
   'mute', 'duck', 'duckGroups', 'cooldown', 'audioDistance', 'farGain', 'farCutoff', 'farSample'];
 const sharedFields = ['at', 'offset', 'every', 'count', 'target', 'anchor', 'spread', 'areaWidth', 'areaHeight', 'outline', 'lifetime', 'when', 'material', 'contact', 'minImpact', 'minStress', 'flightOnly', 'flightContact',
   'innerRadius', 'frontSpeed', 'areaInclude', 'areaExclude', 'chainRange', 'chainRule', 'tileResponse', 'waveGroup', 'mergeWindow',
@@ -219,10 +229,10 @@ const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', '
 const repeatable = new Set(['input', 'derive', 'require', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'root', 'phase', 'field', 'motionmark', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'segment']);
 const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'root', 'marker', 'flight']);
 const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playback', 'facing', 'flightPath', 'splitBy', 'emission', 'density',
-  'beamMode', 'chainRule', 'sweepMode', 'surfaceMode', 'maskChannel', 'maskMode', 'maskOp', 'flashFallback',
+  'beamMode', 'chainRule', 'sweepMode', 'surfaceMode', 'maskChannel', 'maskMode', 'maskOp', 'flashFallback', 'soundMaterial',
   'echoMode', 'echoClock', 'echoFadeClock', 'echoHold', 'echoFade', 'echoSpace']);
 const colorFields = new Set(['color', 'endColor', 'tailColor', 'coreColor', 'echoTint']);
-const curveFields = new Set(['sizeCurve', 'opacityCurve', 'gainCurve', 'flightSpeedCurve', 'emitterCurve']);
+const curveFields = new Set(['sizeCurve', 'opacityCurve', 'gainCurve', 'flightSpeedCurve', 'emitterCurve', 'stressCurve']);
 const booleanSettings = new Set(['loop', 'sampleLoop', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow', 'flightOnly', 'orient', 'tileResponse', 'pixelSnap']);
 const enumValues = {
   loop: ['true', 'false'],
@@ -242,6 +252,7 @@ const enumValues = {
   flashFallback: ['off', 'outline'],
   pixelSnap: ['true', 'false'],
   material: ['any', ...materials],
+  soundMaterial: ['scene', ...materials],
   tileMaterial: ['any', ...materials],
   throughWalls: ['true', 'false'],
   throughLevels: ['true', 'false'],
@@ -277,7 +288,7 @@ const enumValues = {
   requires: ['anchor'],
   density: ['even', 'center', 'edge'],
   emission: ['steady', 'single', 'pulse'],
-  audio: ['none', 'impact', 'thunder', 'bell', 'rain', 'whoosh', 'sample', 'force', 'fire', 'frost', 'lightning'],
+  audio: ['none', 'impact', 'thunder', 'bell', 'rain', 'whoosh', 'sample', 'force', 'fire', 'frost', 'lightning', 'breakage', 'friction', 'step', 'flyby'],
   soundStage: ['full', 'attack', 'body', 'tail'],
   sampleChannels: ['mono', 'stereo'],
   sampleRepeat: ['allow', 'avoid'],
