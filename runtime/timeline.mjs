@@ -1,7 +1,7 @@
 import { resolveFields, resolveMotionFields, variantCues } from './spec.mjs';
 import { eventSeed } from './game-event.mjs';
 import { resolveParameters } from './parameters.mjs';
-import { propagationPoints } from './terrain-wave.mjs';
+import { indexTerrainTiles, propagationPoints } from './terrain-wave.mjs';
 import { easings, motionPoint, planMotions } from './motion.mjs';
 import { clockElapsed, planClocks, wallDuration } from './clocks.mjs';
 import { activeMotionTime, planMotionStates, plannedTransitionWindows } from './motion-state.mjs';
@@ -11,6 +11,7 @@ import { particleStates } from './particles.mjs';
 import { planFlight } from './flight.mjs';
 import { sampleMask } from './mask.mjs';
 import { seededRandom } from './random.mjs';
+import { outsideWorldViewport, renderBudget } from './render-profile.mjs';
 
 export { seededRandom } from './random.mjs';
 
@@ -20,7 +21,7 @@ function distance(a, b) {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
-function pointsFor(cue, count, scene, random, facing, spriteMasks) {
+function pointsFor(cue, count, scene, random, facing, spriteMasks, terrainIndex) {
   const { origin, target, impact, terrain, entities, width, height } = scene;
   const center = scene.anchors?.[cue.anchor] ?? (cue.anchor === 'impact' ? impact ?? origin : origin);
   const radiusFor = () => {
@@ -40,7 +41,7 @@ function pointsFor(cue, count, scene, random, facing, spriteMasks) {
     case 'board-line':
       return (scene.boardLine ?? []).slice(0, count);
     case 'propagate':
-      return propagationPoints(scene.terrainGraph, impact ?? origin, { ...cue, count, terrainLevel: scene.terrainLevel });
+      return count ? propagationPoints(undefined, impact ?? origin, { ...cue, count, terrainLevel: scene.terrainLevel }, terrainIndex()) : [];
     case 'nearest':
       return entities.filter((entity) => entity.active !== false && distance(origin, entity) <= cue.spread)
         .sort((left, right) => distance(origin, left) - distance(origin, right) || (left.id < right.id ? -1 : Number(left.id > right.id)))
@@ -110,6 +111,8 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const listener = context.listener ?? context.camera ?? context.origin;
   const lookup = resolveParameters(effect, values, context);
   const events = [];
+  let indexedTerrain;
+  const terrainIndex = () => indexedTerrain ??= indexTerrainTiles(context.terrainGraph);
   const { length, loop, visualLimit = 500, voiceLimit = 48, particleLimit, lodNear = 0, lodFar = 0 } = effect.timeline;
   const curvesByCue = new Map();
   const segmentsByCue = new Map();
@@ -214,7 +217,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
       if (at < span.start || at >= span.end) continue;
       const scene = joint ? { ...context, anchors: { ...context.anchors,
         [joint.name]: motionPoint(attachedMotion, at, joint) } } : context;
-      const targets = pointsFor(cue, count, scene, random, facing, spriteMasks);
+      const targets = pointsFor(cue, count, scene, random, facing, spriteMasks, terrainIndex);
       for (const [index, target] of targets.entries()) {
         const emission = cue.emission === 'single' ? 0 : cue.emission === 'pulse' ? Math.floor(index / (cue.burstSize ?? 4)) : index;
         const time = target.at ?? at + (target.hop ?? emission) * cue.every;
@@ -366,12 +369,14 @@ export function segmentActive(event, age) {
   return !event.segments || event.segments.some(({ at, length, active }) => active && age >= at && age < at + length);
 }
 
-export function visibilityAt(plan, milliseconds, camera = plan.camera, stateTime = milliseconds, onlyVisual) {
+export function visibilityAt(plan, milliseconds, camera = plan.camera, stateTime = milliseconds, onlyVisual, { profile, viewport } = {}) {
   const time = playheadTime(plan, milliseconds);
   const freeze = playheadTime(plan, stateTime) - time;
   const events = plan.visualEvents ?? plan.events;
   const window = plan.visualWindow ?? plan.duration;
   const result = [];
+  const budget = renderBudget(plan, profile);
+  let culled = 0;
   function collect(at) {
     for (let index = firstAtOrAfter(events, at - window); index < events.length; index++) {
       const event = events[index];
@@ -381,31 +386,33 @@ export function visibilityAt(plan, milliseconds, camera = plan.camera, stateTime
       if (event.stateEnd !== undefined && at + freeze >= event.stateEnd) continue;
       if (event.visual !== 'none' && wallAge < (event.visualDuration ?? event.activeFor ?? event.lifetime) && segmentActive(event, wallAge)) {
         const age = clockElapsed(plan.clocks?.visual, event.time, at, plan.loop ? plan.duration : undefined);
-        if (age < (event.activeFor ?? event.lifetime)) result.push({ event, age });
+        if (age >= (event.activeFor ?? event.lifetime)) continue;
+        if (budget.cull && outsideWorldViewport(event, viewport)) culled++;
+        else result.push({ event, age });
       }
     }
   }
   if (plan.loop && time < window) collect(time + plan.duration);
   collect(time);
-  const total = result.length;
-  if (!plan.particleLimit && !plan.lodFar && !result.some(({ event }) => event.impactSparks)
-    && (total <= (plan.visualLimit ?? total) || !result.some(({ event }) => event.priority))) {
-    return { total, visible: total > plan.visualLimit ? result.slice(-plan.visualLimit) : result };
+  const total = result.length + culled;
+  if (!budget.particles && !budget.far && !result.some(({ event }) => event.impactSparks)
+    && (result.length <= (budget.layers ?? result.length) || !result.some(({ event }) => event.priority))) {
+    return { total, ...(culled && { culled }), visible: result.length > budget.layers ? result.slice(-budget.layers) : result };
   }
-  const ranked = result.map(({ event, age }, order) => ({ event, age, order, distance: camera ? distance(camera, event) : 0 }));
+  const ranked = result.map(({ event, age }, order) => ({ event, age, order, distance: budget.far && camera ? distance(camera, event) : 0 }));
   ranked.sort((a, b) => (b.event.priority ?? 0) - (a.event.priority ?? 0)
-    || (plan.lodFar ? a.distance - b.distance : 0) || b.order - a.order);
-  let remaining = plan.particleLimit ?? Infinity;
+    || (budget.far ? a.distance - b.distance : 0) || b.order - a.order);
+  let remaining = budget.particles ?? Infinity;
   let particles = 0;
   let omittedParticles = 0;
-  const selected = ranked.slice(0, plan.visualLimit);
+  const selected = ranked.slice(0, budget.layers ?? ranked.length);
   for (const item of selected) {
     const event = item.event;
     if (event.visual !== 'particles') continue;
     const points = event.impactSparks ? particleStates({ ...event, size: valueAt(event, 'size', item.age),
       direction: valueAt(event, 'direction', item.age, event.direction ?? 0) + (event.facingOffset ?? 0) }, item.age / event.lifetime) : undefined;
     const amount = points?.length ?? event.amount ?? 17;
-    const falloff = plan.lodFar > plan.lodNear ? Math.min(1, Math.max(0.2, (plan.lodFar - item.distance) / (plan.lodFar - plan.lodNear))) : 1;
+    const falloff = budget.far > budget.near ? Math.min(1, Math.max(0.2, (budget.far - item.distance) / (budget.far - budget.near))) : 1;
     const budgeted = Math.min(remaining, Math.floor(amount * falloff));
     remaining -= budgeted;
     particles += budgeted;
@@ -415,5 +422,5 @@ export function visibilityAt(plan, milliseconds, camera = plan.camera, stateTime
   }
   const visible = selected.sort((a, b) => a.order - b.order).map(({ event, age, particlePoints }) =>
     ({ event, age, ...(particlePoints && { particlePoints }) }));
-  return { total, particles, omittedParticles, visible };
+  return { total, particles, omittedParticles, visible, ...(culled && { culled }) };
 }

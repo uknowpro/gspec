@@ -1,7 +1,7 @@
 const directions = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
-export function propagationPoints(tiles, origin, { count, spread, throughWalls = false, throughLevels = false, tileMaterial = 'any', terrainLevel = 0 }) {
-  if (!Array.isArray(tiles) || !tiles.length || !count) return [];
+export function indexTerrainTiles(tiles) {
+  if (!Array.isArray(tiles) || !tiles.length) return undefined;
   if (tiles.length > 16384) throw new RangeError('A terrain wave supports up to 16,384 tiles.');
   const byId = new Map();
   const grid = new Map();
@@ -13,6 +13,14 @@ export function propagationPoints(tiles, origin, { count, spread, throughWalls =
     byId.set(tile.id, tile);
     if ([tile.col, tile.row].every(Number.isInteger)) grid.set(`${level}:${tile.col}:${tile.row}`, tile.id);
   }
+  return { byId, grid };
+}
+
+export function propagationPoints(tiles, origin, { count, spread, throughWalls = false, throughLevels = false, tileMaterial = 'any', terrainLevel = 0 }, index) {
+  if (!count) return [];
+  const graph = index ?? indexTerrainTiles(tiles);
+  if (!graph) return [];
+  const { byId, grid } = graph;
   const distance = (tile) => Math.hypot(tile.x - origin.x, tile.y - origin.y);
   let start;
   let shortest = spread;

@@ -157,6 +157,7 @@ const projectFiles = projectEditor(source, async (text) => {
   source.value = text;
   editHistory.reset(text);
   await compile(true);
+  pruneCurrentDocumentMedia();
   restoreDocumentPreferences();
 }, defaultExamplePath);
 const sprites = spriteStore(projectFiles.hasProject);
@@ -429,7 +430,7 @@ function previewCamera(plan, time = position, enabled = true) {
   return { strength, key, scale: key ? 1 + (key.scale / 100 - 1) * strength : 1 };
 }
 
-function drawPreview(canvas, plan, time = position, focus = 'all') {
+function drawPreview(canvas, plan, time = position, focus = 'all', profile = get('preview-profile').value) {
   const camera = previewCamera(plan, time, focus === 'all' || focus === 'camera');
   const outline = transparent && get('contrast-outline').checked;
   const target = camera.key || outline ? previewBuffer : canvas;
@@ -442,7 +443,7 @@ function drawPreview(canvas, plan, time = position, focus = 'all') {
   const projectView = Boolean(view && plan.worldField);
   let stats;
   if (projectView) drawPreviewBackground(target, time);
-  else stats = drawPreviewScene(target, plan, camera.strength, time, view, onlyVisual);
+  else stats = drawPreviewScene(target, plan, camera.strength, time, view, onlyVisual, profile);
   if (outline) {
     const context = canvas.getContext('2d');
     const color = get('preview-background').value === 'light' ? '#142033' : '#BBF6F0';
@@ -465,7 +466,7 @@ function drawPreview(canvas, plan, time = position, focus = 'all') {
     const x = width * ((1 - scale) / 2 - key.x / plan.width * scale * strength);
     const y = height * ((1 - scale) / 2 - key.y / plan.height * scale * strength);
     context.drawImage(target, x, y, width * scale, height * scale);
-    if (projectView) stats = drawPreviewScene(canvas, plan, strength, time, view, onlyVisual, projectView);
+    if (projectView) stats = drawPreviewScene(canvas, plan, strength, time, view, onlyVisual, profile, projectView);
     context.fillStyle = key.color;
     context.globalAlpha = key.opacity / 100 * strength;
     context.fillRect(0, 0, width, height);
@@ -491,10 +492,10 @@ function drawPreviewBackground(canvas, time) {
   context.restore();
 }
 
-function drawPreviewScene(canvas, plan, screenStrength, time, view, onlyVisual, projectView = false) {
+function drawPreviewScene(canvas, plan, screenStrength, time, view, onlyVisual, profile, projectView = false) {
   if (!transparent && !projectView) drawPreviewBackground(canvas, time);
   const stats = drawCueEffects(canvas, plan, time * 1000, { transparent, sprites: spriteAssets,
-    shake: screenStrength, flashStrength: Number(get('flash-effect-level').value) / 100, showZones: get('show-zones').checked, view, onlyVisual, projectView });
+    shake: screenStrength, flashStrength: Number(get('flash-effect-level').value) / 100, showZones: get('show-zones').checked, view, onlyVisual, projectView, profile });
   if (get('show-origin').checked) {
     const context = canvas.getContext('2d');
     const sprite = plan.events.find((event) => event.id.startsWith(`${selectedCue}:`) && event.visual === 'sprite'
@@ -561,12 +562,12 @@ function render() {
   get('audio-diagnostics').hidden = !timeline;
   if (timeline) {
     const focus = comparisonTimeline ? comparisonFocus : 'all';
-    const { active, total, particles, omittedParticles } = drawPreview(terrain, timeline, position, focus);
+    const { active, total, particles, omittedParticles, culled } = drawPreview(terrain, timeline, position, focus);
     if (comparisonTimeline) drawPreview(get('comparison-canvas'), comparisonTimeline,
       Math.max(0, Math.min(comparisonTimeline.duration / 1000, position + comparisonOffset)), focus);
     const particleMetric = particles == null ? '' : ` · 파편 ${particles}/${particles + omittedParticles}`;
     const rms = audition.rms ? `${(20 * Math.log10(audition.rms)).toFixed(1)} dBFS` : '−∞ dBFS';
-    const stats = `시각 ${active}/${total}${particleMetric} · 최대 동시 발음 ${audition.voices}/${timeline.voiceLimit} · 생략 ${audition.dropped} · 합친 반복음 ${audition.merged ?? 0} · 보정 전 피크 ${Math.round(audition.peak * 100)}% · RMS ${rms} · 초과 샘플 ${audition.clipped ?? 0}`;
+    const stats = `시각 ${active}/${total}${particleMetric}${culled ? ` · 화면 밖 ${culled}` : ''} · 최대 동시 발음 ${audition.voices}/${timeline.voiceLimit} · 생략 ${audition.dropped} · 합친 반복음 ${audition.merged ?? 0} · 보정 전 피크 ${Math.round(audition.peak * 100)}% · RMS ${rms} · 초과 샘플 ${audition.clipped ?? 0}`;
     if (metrics.value !== stats) metrics.value = stats;
     phase = timeline.loop ? '반복 타임라인' : '이펙트 타임라인';
   } else if (storm) {
@@ -599,6 +600,57 @@ function render() {
   updatePeak();
   if (get('audio-buses').open) groupMeters.update(auditionPosition());
   reference.sync(position, playing && !reverse);
+}
+
+async function measurePreview() {
+  if (!valid || !timeline) return;
+  stopPlayback();
+  const plan = timeline;
+  const end = duration;
+  const button = get('measure-preview');
+  const output = get('performance-results');
+  button.disabled = true;
+  output.value = '미리보기 프레임 측정 중';
+  const measures = [];
+  const canvas = document.createElement('canvas');
+  canvas.width = terrain.width;
+  canvas.height = terrain.height;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  const sampleCount = 36;
+  try {
+    for (const [profile, name] of [['authored', '원본'], ['balanced', '균형'], ['economy', '경량']]) {
+      const samples = [];
+      let peak = 0;
+      let culled = 0;
+      drawPreview(canvas, plan, position, 'all', profile);
+      for (let index = 0; index < sampleCount; index++) {
+        if (index % 6 === 0) {
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          if (!valid || timeline !== plan) {
+            output.value = '이펙트가 변경되어 측정을 종료했습니다.';
+            return;
+          }
+        }
+        const from = performance.now();
+        const { active, culled: excluded = 0 } = drawPreview(canvas, plan, index * end / sampleCount, 'all', profile);
+        context.getImageData(0, 0, 1, 1);
+        samples.push(performance.now() - from);
+        peak = Math.max(peak, active);
+        culled += excluded;
+      }
+      samples.sort((a, b) => a - b);
+      const p95 = samples[Math.ceil(samples.length * 0.95) - 1];
+      measures.push(`${name} p95 ${p95.toFixed(2)}ms · 레이어 최대 ${peak} · 화면 밖 ${culled}`);
+    }
+    let bytes = 0;
+    for (const { images } of spriteAssets.values()) for (const image of images) bytes += image.width * image.height * 4;
+    for (const asset of audioAssets.values()) for (const key of ['bytes', 'samples', 'left', 'right']) bytes += asset[key]?.byteLength ?? 0;
+    output.value = measures.concat(`현재 에셋 메모리 추정 ${(bytes / 1048576).toFixed(1)} MiB`).join('\n');
+  } catch (error) {
+    output.value = error.message;
+  } finally {
+    button.disabled = false;
+  }
 }
 
 function updateTimeline() {
@@ -1703,6 +1755,20 @@ function mediaReferences(effect) {
   };
 }
 
+function pruneCurrentDocumentMedia() {
+  const { spritePaths, soundPaths } = timeline && valid ? mediaReferences(effect) : { spritePaths: new Set(), soundPaths: new Set() };
+  if (loadedSprite) spritePaths.add(loadedSprite.path);
+  for (const [path, asset] of spriteAssets) {
+    if (spritePaths.has(path)) continue;
+    if (exportJob) retiredSprites.push(...asset.images);
+    else for (const bitmap of asset.images) bitmap.close();
+    spriteAssets.delete(path);
+  }
+  for (const path of audioAssets.keys()) if (!soundPaths.has(path)) audioAssets.delete(path);
+  sprites.retain(spritePaths);
+  get('performance-results').value = '';
+}
+
 async function runtimeMediaPaths({ spritePaths, soundPaths }, assets, channels) {
   const files = await Promise.all((channels === 'audio' ? [] : [...spritePaths]).map(async (path) => {
     const pages = assets.get(path)?.images ?? (await sprites.load(path)).data.images;
@@ -2310,6 +2376,11 @@ for (const id of ['position-x', 'position-y']) get(id).addEventListener('change'
   if (Number.isFinite(x) && Number.isFinite(y)) movePreview(x, y);
 });
 get('show-origin').addEventListener('change', render);
+get('preview-profile').addEventListener('change', () => {
+  render();
+  if (get('frame-review').open) updateFrameReview();
+});
+get('measure-preview').addEventListener('click', measurePreview);
 get('show-zones').addEventListener('change', render);
 get('screen-effect-level').addEventListener('input', render);
 get('flash-effect-level').addEventListener('input', render);

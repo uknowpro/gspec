@@ -5,6 +5,7 @@ import { clockElapsed } from './clocks.mjs';
 import { activeMotionTime } from './motion-state.mjs';
 import { particleStates } from './particles.mjs';
 import { mixColor } from './color.mjs';
+import { renderBlurCap } from './render-profile.mjs';
 
 export { particleStates } from './particles.mjs';
 
@@ -31,9 +32,9 @@ function light(context, color, radius, strength) {
   context.fillRect(-radius, -radius, radius * 2, radius * 2);
 }
 
-function ring(context, { size, color, bloom, thickness }, t) {
+function ring(context, { size, color, bloom, thickness }, t, _plan, _points, blurCap) {
   const radius = size * (0.24 + t * 1.55);
-  context.shadowBlur = bloom ?? 7;
+  context.shadowBlur = Math.min(bloom ?? 7, blurCap);
   context.shadowColor = color;
   context.strokeStyle = color;
   context.lineWidth = thickness ?? 0.6 + (1 - t) * 2.2;
@@ -65,9 +66,9 @@ function glow(context, { size, color }, t) {
   light(context, color, size * (0.8 + t * 0.7), Math.sin(Math.PI * t) ** 0.65);
 }
 
-function particles(context, event, t, _plan, points) {
+function particles(context, event, t, _plan, points, blurCap) {
   const { size, color, bloom, shape, thickness } = event;
-  context.shadowBlur = bloom ?? Math.min(9, size / 4);
+  context.shadowBlur = Math.min(bloom ?? Math.min(9, size / 4), blurCap);
   context.shadowColor = color;
   const opacity = context.globalAlpha;
   for (const { x, y, length, angle, index, alpha = 1, scale = 1, color: particleColor } of points ?? particleStates(event, t)) {
@@ -107,14 +108,14 @@ function trail(context, { size, color, seed, trailLength, thickness, direction }
   }
 }
 
-function tracer(context, { color, size, thickness, trailLength, bloom, fromX, fromY, x, y }, t) {
+function tracer(context, { color, size, thickness, trailLength, bloom, fromX, fromY, x, y }, t, _plan, _points, blurCap) {
   const dx = fromX - x;
   const dy = fromY - y;
   const distance = Math.hypot(dx, dy);
   if (!distance) return;
   const tail = Math.min(1, 1 - t + (trailLength ?? size) / distance);
   const head = 1 - t;
-  context.shadowBlur = bloom ?? 9;
+  context.shadowBlur = Math.min(bloom ?? 9, blurCap);
   context.shadowColor = color;
   context.lineCap = 'round';
   stroke(context, color, thickness ?? 3, [[dx * tail, dy * tail], [dx * head, dy * head]]);
@@ -122,10 +123,10 @@ function tracer(context, { color, size, thickness, trailLength, bloom, fromX, fr
   stroke(context, white, 0.75, [[dx * (tail + head) / 2, dy * (tail + head) / 2], [dx * head, dy * head]]);
 }
 
-function arc(context, { size, color, direction, trailLength, thickness, bloom }, t) {
+function arc(context, { size, color, direction, trailLength, thickness, bloom }, t, _plan, _points, blurCap) {
   const spread = (trailLength ?? size) * (0.65 + t * 0.65);
   context.rotate(-0.42 + t * 0.7 + (direction ?? 0) * radians);
-  context.shadowBlur = bloom ?? 10;
+  context.shadowBlur = Math.min(bloom ?? 10, blurCap);
   context.shadowColor = color;
   context.strokeStyle = color;
   context.lineWidth = thickness ?? Math.max(0.5, size * 0.14 * (1 - t));
@@ -139,7 +140,7 @@ function arc(context, { size, color, direction, trailLength, thickness, bloom },
   context.stroke();
 }
 
-function bolt(context, { size, color, seed, fromX, fromY, x, y }, t) {
+function bolt(context, { size, color, seed, fromX, fromY, x, y }, t, _plan, _points, blurCap) {
   const random = seededRandom(seed + Math.floor(t * 6));
   const local = fromX === x && fromY === y;
   const points = [local ? [0, -size * 2.5] : [fromX - x, fromY - y]];
@@ -148,7 +149,7 @@ function bolt(context, { size, color, seed, fromX, fromY, x, y }, t) {
     points.push([(fromX - x) * remaining + (random() - 0.5) * size * remaining, points[0][1] * remaining]);
   }
   points.push([0, 0]);
-  context.shadowBlur = 9;
+  context.shadowBlur = Math.min(9, blurCap);
   context.shadowColor = color;
   stroke(context, color, 1.2 + 2.9 * (1 - t), points);
   context.shadowBlur = 0;
@@ -346,7 +347,7 @@ function clipForeground(context, plan, layer, view, viewport) {
 }
 
 export function drawCueEffects(canvas, plan, milliseconds, {
-  transparent = false, anchors, sprites, camera, shake = true, flashStrength = 1, showZones = false, view, onlyVisual, projectView = false,
+  transparent = false, anchors, sprites, camera, shake = true, flashStrength = 1, showZones = false, view, onlyVisual, projectView = false, profile,
 } = {}) {
   const context = canvas.getContext('2d');
   context.save();
@@ -362,7 +363,10 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     camera ??= { x: view.x + plan.width / 2, y: view.y + plan.height / 2 };
   }
   const impact = impactAt(plan, milliseconds);
-  const stats = visibilityAt(plan, impact.time, camera, milliseconds, onlyVisual);
+  const cullingViewport = profile && shake && !transparent
+    ? { ...viewport, x: viewport.x - impact.offsetX * shake, y: viewport.y - impact.offsetY * shake } : viewport;
+  const stats = visibilityAt(plan, impact.time, camera, milliseconds, onlyVisual, { profile, viewport: cullingViewport });
+  const blurCap = renderBlurCap(profile);
   if (shake && !transparent && (impact.offsetX || impact.offsetY)) context.translate(impact.offsetX * shake, impact.offsetY * shake);
   const drawables = (plan.motions ?? []).map((motion) => motionDrawable(motion, impact.time, sprites)).filter(Boolean);
   for (const item of stats.visible) {
@@ -430,7 +434,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
       : sprite || (event.visual === 'particles' && event.endOpacity !== undefined) ? event.opacity : event.opacity * (1 - t) ** 0.8;
     if (event.visual === 'flash') context.globalAlpha *= flashStrength;
     if (sprite) drawSprite(context, sprite, adjusted, frame);
-    else paint(context, adjusted, t, plan, particlePoints);
+    else paint(context, adjusted, t, plan, particlePoints, blurCap);
     context.restore();
   }
   if (showZones) for (const { role, x, y, radius } of motionZonesAt(plan, impact.time, anchors)) {
@@ -447,5 +451,5 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     context.fillRect(x - 2, y - 2, 4, 4);
   }
   context.restore();
-  return { active: stats.visible.length, total: stats.total, particles: stats.particles, omittedParticles: stats.omittedParticles };
+  return { active: stats.visible.length, total: stats.total, particles: stats.particles, omittedParticles: stats.omittedParticles, culled: stats.culled };
 }

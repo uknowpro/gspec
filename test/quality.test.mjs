@@ -9,6 +9,7 @@ import { parseSpec } from '../runtime/spec.mjs';
 import { inspectSpritePixels, spriteFrameAt } from '../runtime/sprites.mjs';
 import { validateSpritePackage } from '../web/sprite-project.mjs';
 import { planTimeline, visibilityAt } from '../runtime/timeline.mjs';
+import { indexTerrainTiles, propagationPoints } from '../runtime/terrain-wave.mjs';
 
 const read = (filename) => readFile(new URL(`../${filename}`, import.meta.url), 'utf8');
 const loadEffect = async (name) => parseSpec(await read(`examples/${name}.gspec`));
@@ -124,4 +125,43 @@ test('every genre fixture produces the expected cue and stays inside declared bu
     assert.ok(mix.voices <= plan.voiceLimit);
     assert.ok(mix.left.every(Number.isFinite));
   }
+});
+
+test('economy preview culls remote world particles and keeps near cue positions and seeds', () => {
+  const effect = parseSpec(`effect wide_field {
+  timeline length=1600ms seed=748 visualLimit=600 particleLimit=18000
+  cue at=0ms count=500 target=world-field visual=particles amount=45 size=8px lifetime=1500ms
+  cue at=0ms target=screen visual=veil priority=100 color=#ABCDEF
+}`);
+  const scene = { worldBounds: { x: -1500, y: -800, width: 3000, height: 1600 } };
+  const plan = planTimeline(effect, scene);
+  const viewport = { x: 0, y: 0, width: 360, height: 200 };
+  const authored = visibilityAt(plan, 90, undefined, 90, undefined, { profile: 'authored', viewport });
+  const economy = visibilityAt(plan, 90, undefined, 90, undefined, { profile: 'economy', viewport });
+  assert.equal(authored.visible.length, 501);
+  assert.equal(economy.total, authored.total);
+  assert.ok(economy.culled > 400 && economy.particles <= 680 && economy.visible.length <= 96);
+  assert.ok(economy.visible.some(({ event }) => event.visual === 'veil'));
+  const original = new Map(plan.events.map((event) => [event.id, event]));
+  assert.ok(economy.visible.every(({ event }) => event.seed === original.get(event.id).seed && event.x === original.get(event.id).x));
+  assert.deepEqual(visibilityAt(plan, 90), authored);
+});
+
+test('indexed terrain planning preserves order and rebuilds after host tile changes', () => {
+  const terrain = Array.from({ length: 64 * 48 }, (_, i) => ({ id: String(i), col: i % 64, row: Math.floor(i / 64), x: i % 64 * 10, y: Math.floor(i / 64) * 10 }));
+  const rules = { count: 24, spread: 110 };
+  const point = { x: 0, y: 0 };
+  assert.deepEqual(propagationPoints(terrain, point, rules), propagationPoints(undefined, point, rules, indexTerrainTiles(terrain)));
+  const effect = parseSpec(`effect tiles {
+  timeline length=800ms seed=693
+  cue at=0ms target=propagate visual=ring count=24 spread=110px
+  cue at=20ms target=propagate visual=glow count=24 spread=110px
+}`);
+  const scene = { origin: point, terrainGraph: terrain };
+  const first = planTimeline(effect, scene);
+  assert.equal(first.events[0].entity, '0');
+  terrain[0].blocked = true;
+  const second = planTimeline(effect, scene);
+  assert.equal(second.events[0].entity, '1');
+  assert.ok(second.events.every(({ entity }) => entity !== '0'));
 });

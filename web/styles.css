@@ -187,6 +187,7 @@ summary { min-height: 27px; align-content: center; }
 .inspector-settings textarea { resize: vertical; color: inherit; background: #191b26; border: 1px solid var(--line); padding: 4px; }
 .inspector-settings [type="checkbox"], .timeline input, .preview-controls input { accent-color: var(--violet); }
 .effect-metrics:not([hidden]) { display: block; }
+#performance-results { white-space: pre-line; }
 .timeline-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 12px; }
 .timeline-tools .compact { min-height: 28px; min-width: 28px; padding-inline: 5px; }
 #timeline-position { width: 84px; }

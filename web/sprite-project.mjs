@@ -94,6 +94,9 @@ export function spriteStore(hasProject) {
   const cache = new Map();
   const endpoint = (path) => `/api/project/sprite?path=${encodeURIComponent(path)}`;
   return {
+    retain(paths) {
+      for (const path of cache.keys()) if (!paths.has(path)) cache.delete(path);
+    },
     async save(path, value, etag) {
       const data = validateSpritePackage(value);
       const body = JSON.stringify(data);

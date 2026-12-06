@@ -80,6 +80,8 @@ Set `event.occluders` to rectangles with `x`, `y`, `width`, `height`, and option
 
 Set `event.worldBounds` to a rectangle with `x`, `y`, `width`, and `height` for `target=world-field`. It defaults to the logical canvas. Planned field positions stay in world coordinates. Pass `projectView: true` with `view: { x, y, scale }` to `drawCueEffects` to draw a moving viewport. Baked PNGs show the fixed export viewport, and runtime JSON retains the bounds for drawing other parts of the field.
 
+Use `profile: 'balanced'` or `'economy'` with `drawCueEffects` to cap blur and render fewer layers and particles. The editor can sample all three profiles and report p95 draw time, peak layer count, and decoded media size. The selected preview profile stays local to rendering. ZIP exports use the authored settings.
+
 ## Engine import
 
 - **Unity** — Place [GSpecFramesImporter.cs](../integrations/unity/GSpecFramesImporter.cs) and [GSpecPlaybackImporter.cs](../integrations/unity/GSpecPlaybackImporter.cs) in `Assets/Editor`. Place [GSpecPlayback.cs](../integrations/unity/GSpecPlayback.cs) and the unpacked export in `Assets`. Select the `.frames.json` file and choose **Assets → GSpec → Import Playback Prefab**. Add the prefab to a scene, call `Play()`, subscribe to `MarkerReached`, and read motion and joint positions through `TryGetPoint`. The frame-manifest import remains available for projects that use Animator. Unity projects use the built-in Audio, Animation, and JSON Serialization modules. [Unity Sprite API](https://docs.unity3d.com/ScriptReference/Sprite.Create.html)

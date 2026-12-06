@@ -503,7 +503,17 @@ async function verifyMotion(window) {
       if (!get('source').value.includes('sampleStart=51ms')) throw new Error('Waveform trim did not update the spec.');
       get('save-audio-recipe').click();
       await waitFor(() => get('project-status').textContent.includes('sample_trim.sound.json'), 'saving the sound recipe');
-      return { motion: motionExport, flightImpactMs };
+      get('reset').click();
+      select('example-picker', 'crowd_pulse');
+      await waitFor(() => get('filename').textContent === 'crowd_pulse.gspec' && !get('export-assets').disabled, 'opening a dense effect');
+      get('audio-diagnostics').open = true;
+      get('measure-preview').click();
+      await waitFor(() => get('performance-results').value.includes('MiB'), 'measuring preview budgets', 20000);
+      const previewPerformance = get('performance-results').value.split('\n');
+      if (previewPerformance.length !== 4 || !previewPerformance.every((line, i) => i === 3 || line.includes('p95'))) {
+        throw new Error('The preview report did not measure the three profiles.');
+      }
+      return { motion: motionExport, flightImpactMs, previewPerformance };
     })().catch((error) => ({ error: error.stack || error.message }))
   `, true);
   if (result.error) throw new Error(result.error);

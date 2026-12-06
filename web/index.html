@@ -254,6 +254,7 @@
             <label>충돌 재질 <select id="preview-material" disabled></select></label>
             <label>게임 이벤트 <select id="preview-event" disabled></select></label>
             <label><input type="checkbox" id="show-origin"> 기준점 표시</label>
+            <label>미리보기 성능 <select id="preview-profile"><option value="authored">원본</option><option value="balanced">균형</option><option value="economy">경량</option></select></label>
             <label id="show-zones-field" hidden><input type="checkbox" id="show-zones"> 판정 영역 표시</label>
             <button class="button subtle compact" id="compare-motion" type="button" aria-pressed="false" hidden>이동·제자리 비교</button>
             <label>카메라·화면 효과 <input id="screen-effect-level" type="range" min="0" max="100" value="100"></label>
@@ -418,6 +419,8 @@
           <details id="audio-diagnostics" class="audio-diagnostics" hidden>
             <summary>렌더링 및 오디오 진단</summary>
             <output id="effect-metrics" class="effect-metrics" aria-live="off"></output>
+            <button class="button subtle compact" id="measure-preview" type="button">미리보기 성능 비교</button>
+            <output id="performance-results" class="effect-metrics" role="status"></output>
             <button class="button subtle compact" id="save-audio-recipe" type="button" disabled>사운드 레시피 JSON 저장</button>
             <button class="button subtle compact" id="save-timing" type="button" hidden>타이밍 CSV 저장</button>
           </details>
