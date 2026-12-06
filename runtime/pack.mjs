@@ -18,6 +18,11 @@ export function readPackBlocks(source) {
   if (!root || root[1] !== 'pack') throw new SpecError(header?.number ?? 1, 'Expected pack "name" {.');
   const footer = rows.pop();
   if (footer?.text.trim() !== '}') throw new SpecError(footer?.number ?? header.number, 'Close the pack with }.');
+  const blocks = namedBlocks(rows);
+  return { name: root[2] ?? root[3], line: header.number, end: footer.number, blocks };
+}
+
+function namedBlocks(rows) {
   const blocks = [];
   for (let index = 0; index < rows.length;) {
     const start = rows[index++];
@@ -35,7 +40,7 @@ export function readPackBlocks(source) {
     blocks.push({ type: part[1], name: part[2] ?? part[3], line: start.number, end: rows[index - 1].number, body });
     if (blocks.length > 256) throw new SpecError(start.number, 'A pack can contain up to 256 blocks.');
   }
-  return { name: root[2] ?? root[3], line: header.number, end: footer.number, blocks };
+  return blocks;
 }
 
 export function packSettings(rows, allowed) {
@@ -48,6 +53,62 @@ export function packSettings(rows, allowed) {
     fields[key] = quoted ?? plain;
   }
   return fields;
+}
+
+export function packTime(value, line, minimum = 0, maximum = 120000) {
+  const match = /^(-?\d+(?:\.\d+)?)(ms|s)$/.exec(value ?? '');
+  const milliseconds = match ? Number(match[1]) * (match[2] === 's' ? 1000 : 1) : NaN;
+  if (!Number.isFinite(milliseconds) || milliseconds < minimum || milliseconds > maximum) {
+    throw new SpecError(line, 'Use a time from ' + minimum + 'ms to ' + maximum + 'ms.');
+  }
+  return milliseconds;
+}
+
+function readSequence(block, assets) {
+  const first = block.body.findIndex(({ text }) => headerPattern.test(text.trim()));
+  if (first < 0) throw new SpecError(block.line, 'A sequence needs at least one play block.');
+  const settings = packSettings(block.body.slice(0, first), ['length']);
+  const length = packTime(settings.length, block.line, 1);
+  const plays = new Map();
+  for (const play of namedBlocks(block.body.slice(first))) {
+    const { name, line } = play;
+    if (play.type !== 'play' || plays.has(name) || plays.size >= 64) throw new SpecError(line, 'Use up to 64 uniquely named play blocks.');
+    const fields = packSettings(play.body, ['asset', 'at', 'after', 'on', 'offset', 'stop', 'material']);
+    const { asset, at, after, on, stop, material } = fields;
+    if (!assets.get(asset)?.effect.timeline) throw new SpecError(line, 'Play needs a known cue-based asset.');
+    if ([at, after, on].filter((value) => value !== undefined).length !== 1) {
+      throw new SpecError(line, 'Choose one start rule: at, after, or on.');
+    }
+    const link = after && /^([a-z][\w-]*)\.([a-z][\w-]*)$/i.exec(after);
+    if (after && !link || [on, stop, material].some((value) => value !== undefined && !/^[a-z][\w-]*$/i.test(value))) {
+      throw new SpecError(line, 'Use step.marker for after and named events for on and stop.');
+    }
+    plays.set(name, {
+      name, asset, line, offset: packTime(fields.offset ?? '0ms', line, -120000),
+      ...(at !== undefined && { at: packTime(at, line, 0, length - 0.001) }),
+      ...(link && { after: { step: link[1], marker: link[2] } }), ...(on && { on }), ...(stop && { stop }), ...(material && { material }),
+    });
+  }
+  const visited = new Set();
+  const sorted = [];
+  function visit(play, chain) {
+    if (visited.has(play.name)) return;
+    if (chain.includes(play.name)) throw new SpecError(play.line, 'Sequence dependencies form a cycle.');
+    if (play.after) {
+      const parent = plays.get(play.after.step);
+      if (!parent) throw new SpecError(play.line, 'Unknown sequence step: ' + play.after.step + '.');
+      visit(parent, [...chain, play.name]);
+      const effect = assets.get(parent.asset).effect;
+      if (![...(effect.markers ?? []), ...(effect.motionMarks ?? [])].some(({ name }) => name === play.after.marker) &&
+          !effect.cues.some(({ visual }) => visual === 'sprite') && !effect.variants?.some(({ overrides }) => overrides.visual === 'sprite')) {
+        throw new SpecError(play.line, 'Unknown marker on step ' + parent.name + ': ' + play.after.marker + '.');
+      }
+    }
+    sorted.push(play);
+    visited.add(play.name);
+  }
+  for (const play of plays.values()) visit(play, []);
+  return { name: block.name, length, plays: sorted };
 }
 
 function declarations(source, blocks) {
@@ -93,10 +154,14 @@ export function parsePack(source, read = () => undefined) {
       throw error;
     }
   }
+  const sequences = new Map();
   for (const block of blocks) {
-    if (!assetTypes.has(block.type)) throw new SpecError(block.line, 'Unknown pack block: ' + block.type + '.');
+    if (assetTypes.has(block.type)) continue;
+    if (block.type !== 'sequence') throw new SpecError(block.line, 'Unknown pack block: ' + block.type + '.');
+    if (sequences.has(block.name) || assets.has(block.name)) throw new SpecError(block.line, 'Duplicate pack name: ' + block.name + '.');
+    sequences.set(block.name, readSequence(block, assets));
   }
-  return { kind: 'pack', version: 1, name, assets };
+  return { kind: 'pack', version: 1, name, assets, sequences };
 }
 
 export function packDependencies(source, read = () => undefined) {

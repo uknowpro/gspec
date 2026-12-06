@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { compileDocument, isPack, packAsset, packDependencies, parsePack } from '../runtime/pack.mjs';
 import { planTimeline } from '../runtime/timeline.mjs';
+import { planPackSequence } from '../runtime/pack-runtime.mjs';
 
 const sample = await readFile(new URL('../examples/thunder_kit.gspec', import.meta.url), 'utf8');
 const residue = await readFile(new URL('../examples/part_tail_embers.gspec', import.meta.url), 'utf8');
@@ -32,4 +33,24 @@ test('pack validation reports source locations and rejects invalid links and nam
   assert.throws(() => parsePack(sample.replace('audio=lightning lifetime', 'visual=glow audio=lightning lifetime'), read), /sound asset/);
   const invalid = sample.replace('size      = 50px', 'size      = nope');
   assert.throws(() => parsePack(invalid, read), (error) => error.line === invalid.split('\n').findIndex((row) => row.includes('nope')) + 1);
+});
+
+test('play steps start together or follow named markers and stop with live events', () => {
+  const pack = parsePack(sample, read);
+  const scene = { origin: { x: 20, y: 60 }, impact: { x: 60, y: 90 } };
+  const plan = planPackSequence(pack, 'storm', { scene, signals: [
+    { name: 'impact', at: 420, data: { impact: { x: 155, y: 99 }, direction: 31, material: 'stone' } },
+    { name: 'cancel', at: 450 },
+  ] });
+  assert.deepEqual(plan.instances.map(({ asset, at, end }) => [asset, at, end]), [
+    ['warning', 0, 360], ['strike', 290, 450], ['thunder', 330, 450], ['residue', 420, 450],
+  ]);
+  assert.deepEqual(plan.markers.map(({ name, timeMs }) => [name, timeMs]), [['charged', 240], ['contact', 305]]);
+  assert.equal(plan.trace.find(({ step }) => step === 'rumble').status, 'stopped');
+  const stoppedEarly = planPackSequence(pack, 'storm', { scene, signals: [{ name: 'cancel', at: 200 }] });
+  assert.deepEqual(stoppedEarly.instances.map(({ asset }) => asset), ['warning']);
+  const stoppedBeforeOffset = planPackSequence(pack, 'storm', { scene, signals: [{ name: 'cancel', at: 256 }] });
+  assert.deepEqual(stoppedBeforeOffset.instances.map(({ asset }) => asset), ['warning']);
+  assert.throws(() => parsePack(sample.replace('after  = warning.charged', 'after  = rumble.contact'), read), /cycle/);
+  assert.throws(() => parsePack(sample.replace('warning.charged', 'warning.missing'), read), /Unknown marker/);
 });

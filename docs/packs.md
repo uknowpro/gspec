@@ -11,3 +11,9 @@ A `pack "name"` document defines several separately playable assets in one file.
 Use distinct asset names inside a pack. Each asset retains its own local cues and duration. The shared runtime can resolve an asset through `compileDocument` and `packAsset` in [pack.mjs](../runtime/pack.mjs).
 
 [Thunder Kit example](../examples/thunder_kit.gspec)
+
+## Sequence playback
+
+A named `sequence` has a total `length` and named `play` blocks. Each play chooses an `asset` and one start rule. Use `at = 120ms` for an absolute time, `after = warning.charged` to follow a mark on a named play, or `on = "impact"` to start once per matching game signal. Use `offset` for a delay and `material` to restrict when the play runs.
+
+Pass `signals: [{ name: "impact", at: 420, data: { impact: { x: 155, y: 99 } } }]` to `planPackSequence` in [pack-runtime.mjs](../runtime/pack-runtime.mjs). Signal times are absolute in milliseconds. Position, normal, direction, and material data go to the spawned asset and its downstream marker-dependent plays. Set `stop = "cancel"` on a play to stop it when that signal arrives, including while waiting through its start offset. The plan exposes actual instances, marker times, and scheduling decisions.

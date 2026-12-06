@@ -43,4 +43,31 @@ pack "thunder_kit" {
   asset "residue" {
     path = "examples/part_tail_embers.gspec"
   }
+
+  sequence "storm" {
+    length = 1.8s
+
+    play "warning" {
+      asset = "warning"
+      at    = 0ms
+      stop  = "cancel"
+    }
+    play "strike" {
+      asset  = "strike"
+      after  = warning.charged
+      offset = 50ms
+      stop   = "cancel"
+    }
+    play "rumble" {
+      asset  = "thunder"
+      after  = strike.contact
+      offset = 25ms
+      stop   = "cancel"
+    }
+    play "scorch" {
+      asset = "residue"
+      on    = "impact"
+      stop  = "cancel"
+    }
+  }
 }
