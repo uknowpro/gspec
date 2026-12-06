@@ -7,8 +7,14 @@ import { drawCueEffects } from '../runtime/visuals.mjs';
 import { motionSpriteDefinitions } from '../runtime/actor-rig.mjs';
 import { paintUISkin } from './ui-skin-preview.mjs';
 import { materialSupport, paintSpriteMaterial } from '../runtime/sprite-material.mjs';
+import { paintTerrainPreview, prepareTerrainPreview } from './tileset-preview.mjs';
 
 export function buildPackPreview(pack, selection, settings, { scene, sprites, audio, masks, preparePayload, images }) {
+  if (selection.type === 'tileset') {
+    const tileset = pack.tilesets.get(selection.name);
+    if (!tileset) throw new RangeError('Unknown terrain tileset.');
+    return prepareTerrainPreview(tileset, images);
+  }
   if (selection.type === 'material') {
     const material = pack.materials.get(selection.name);
     if (!material) throw new RangeError('Unknown sprite material.');
@@ -49,6 +55,10 @@ export function buildPackPreview(pack, selection, settings, { scene, sprites, au
 }
 
 export function paintPackPreview(canvas, preview, time, sprites, layer, view = {}) {
+  if (preview.tileset) {
+    paintTerrainPreview(canvas, preview, time, view);
+    return;
+  }
   if (preview.material) {
     const product = paintSpriteMaterial(preview.material, preview.images.raster, { time, dissolve: view.dissolve, background: view.background });
     layer.width = product.width;

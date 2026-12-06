@@ -2,6 +2,7 @@ import { cueFields } from './spec.mjs';
 import { sourceRows } from './spec-structure.mjs';
 import { uiWidgetFields } from './ui-skin.mjs';
 import { spriteMaterialFields } from './sprite-material.mjs';
+import { tileFields, tilesetFields, tilesetLayoutFields } from './tileset.mjs';
 
 const geometry = ['shape', 'x', 'y', 'width', 'height', 'radius', 'fill', 'texture', 'points'];
 const transform = ['offsetX', 'offsetY', 'rotate', 'opacity', 'blend', 'flipX', 'flipY', 'alignX', 'alignY', 'snap'];
@@ -64,10 +65,13 @@ export function packFieldHint(source, caret) {
   if (type === 'motion') return 'timeline · motion · motionclip · cel · clipmark · pose · root · joint';
   if (type === 'ui') return 'button · panel · gauge · icon';
   if (type === 'material') return spriteMaterialFields.join(' · ');
+  if (type === 'tileset') return [...tilesetFields, 'tile', 'layout'].join(' · ');
+  if (type === 'tile' && stack.at(-2) === 'tileset') return tileFields.join(' · ');
+  if (type === 'layout' && stack.at(-2) === 'tileset') return tilesetLayoutFields.join(' · ');
   if (stack.at(-2) === 'ui' && Object.hasOwn(uiWidgetFields, type)) return uiWidgetFields[type].join(' · ');
   if (['cue', 'visual', 'audio'].includes(type)) return cueFields(type === 'cue' ? undefined : type)
     .filter(({ key }) => !stack.includes('sound') || !['sprite', 'visual'].includes(key))
     .map(({ key, unit }) => unit ? `${key} (${unit})` : key).join(' · ');
-  if (type === 'pack') return 'asset · effect · motion · sound · texture · sprite · mask · palette · atlas · material · ui · input · pool · sequence · preset · export';
+  if (type === 'pack') return 'asset · effect · motion · sound · texture · sprite · mask · palette · atlas · material · tileset · ui · input · pool · sequence · preset · export';
   return '';
 }

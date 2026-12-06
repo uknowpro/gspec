@@ -5,6 +5,8 @@ import { formatInputValue } from '../runtime/parameters.mjs';
 import { buildSpriteAtlas } from './pack-atlas.mjs';
 import { activeCaptions } from '../runtime/director.mjs';
 import { skinResources, uiButtonStates } from '../runtime/ui-skin.mjs';
+import { pickTerrainTile } from '../runtime/tileset.mjs';
+import { terrainBounds } from './tileset-preview.mjs';
 
 const rate = 44100;
 
@@ -32,7 +34,8 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     paintPackPreview(canvas, preview, time, previewSprites, layer, { tile: get('tile').checked, channel: get('channel').value, matte: get('matte').value,
       ...(preview.skin && { uiWidget: get('ui-widget').value, uiState: get('ui-state').value, uiWidth: get('ui-width').valueAsNumber,
         uiHeight: get('ui-height').valueAsNumber, uiScale: Number(get('ui-scale').value), uiProgress: get('ui-progress').valueAsNumber }),
-      ...(preview.material && { dissolve: get('material-dissolve').valueAsNumber, background: get('material-background').checked }) });
+      ...(preview.material && { dissolve: get('material-dissolve').valueAsNumber, background: get('material-background').checked }),
+      ...(preview.tileset && { terrainView: get('terrain-view').value, terrainCollision: get('terrain-collision').checked }) });
     const image = preview.image?.metadata;
     const progress = preview.duration ? Math.round(time) + ' / ' + preview.duration + ' ms' : '';
     get('time').value = [image && image.width + ' × ' + image.height + ' px', progress].filter(Boolean).join(' · ');
@@ -78,7 +81,8 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       ? [{ name: 'impact', at: 360, data: { impact: scene.impact, material: 'glass', impactSpeed: 180 } }] : []);
     return { scene, event: parsed.event, signals, inputs: parsed.inputs, preset: preset.value || undefined,
       ...(preview?.material && { materialTimeMs: seek.valueAsNumber, materialDissolve: get('material-dissolve').valueAsNumber,
-        materialBackground: get('material-background').checked }) };
+        materialBackground: get('material-background').checked }),
+      ...(preview?.tileset && { terrainLayouts: { [preview.tileset.name]: preview.grids } }) };
   }
 
   function showChoices(current) {
@@ -95,6 +99,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       ['팔레트', 'asset', [...pack.assets.values()].filter(({ kind }) => kind === 'palette')],
       ['게임 UI', 'skin', [...(pack.skins?.values() ?? [])]],
       ['2D 재질', 'material', [...(pack.materials?.values() ?? [])]],
+      ['지형 타일셋', 'tileset', [...pack.tilesets.values()]],
       ['아틀라스', 'atlas', [...pack.atlases.values()]],
       ['시퀀스', 'sequence', [...pack.sequences.values()]],
     ]) {
@@ -122,6 +127,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     get('tile-field').hidden = get('channel-field').hidden = get('matte-field').hidden = get('atlas-field').hidden = true;
     get('ui-controls').hidden = true;
     get('material-controls').hidden = true;
+    get('terrain-controls').hidden = true;
     get('tile').checked = false;
     get('channel').value = '';
     if (!name) {
@@ -177,6 +183,14 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
         get('material-support').value = preview.support.background
           ? '배경 왜곡 · Unity URP Opaque Texture · Godot Screen Texture' : '색상·알파 · Unity URP · Godot';
       }
+      if (preview.tileset) {
+        get('terrain-controls').hidden = false;
+        get('terrain-view').replaceChildren(...Object.keys(preview.grids)
+          .map((name) => new Option(name === 'side' ? '횡스크롤' : '탑다운', name)));
+        get('terrain-brush').replaceChildren(new Option('확인', ''), new Option('지우기', '.'),
+          ...Object.keys(preview.tileset.tiles).map((name) => new Option(name, name)));
+        get('terrain-info').value = '';
+      }
       const image = preview.image?.metadata;
       get('tile-field').hidden = !(image?.repeatX || image?.repeatY);
       get('channel-field').hidden = !image?.channels;
@@ -212,6 +226,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       showComparison();
       status.value = results.some(({ status }) => status === 'rejected') ? '일부 미디어 파일을 열지 못했습니다.'
         : preview.atlas ? name + ' · ' + preview.atlas.manifest.frames.length + '개 셀 · ' + preview.atlas.pages.length + '페이지'
+          : preview.tileset ? name + ' · ' + Object.keys(preview.tileset.tiles).length + '개 타일 · ' + preview.tileset.size + 'px'
           : preview.image ? name + ' · PNG' : name + ' · ' + preview.duration + 'ms';
       paint();
     } catch (error) {
@@ -337,6 +352,31 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
   get('ui-widget').addEventListener('change', selectWidget);
   for (const key of ['ui-state', 'ui-width', 'ui-height', 'ui-scale', 'ui-progress']) get(key).addEventListener('input', () => paint());
   for (const key of ['material-dissolve', 'material-background']) get(key).addEventListener('input', () => paint());
+  get('terrain-view').addEventListener('change', () => { get('terrain-info').value = ''; paint(); });
+  get('terrain-collision').addEventListener('input', () => paint());
+  get('terrain-reset').addEventListener('click', () => {
+    if (!preview?.tileset) return;
+    const view = get('terrain-view').value;
+    preview.grids[view] = preview.tileset.layouts[view].map((row) => [...row]);
+    get('terrain-info').value = '';
+    paint();
+  });
+  canvas.addEventListener('click', (event) => {
+    if (!preview?.tileset) return;
+    const grid = preview.grids[get('terrain-view').value];
+    const rect = canvas.getBoundingClientRect();
+    const { left, top, cell } = terrainBounds(canvas, grid);
+    const x = Math.floor(((event.clientX - rect.left) * canvas.width / rect.width - left) / cell);
+    const y = Math.floor(((event.clientY - rect.top) * canvas.height / rect.height - top) / cell);
+    if (grid[y]?.[x] === undefined) return;
+    const brush = get('terrain-brush').value;
+    if (brush) grid[y][x] = brush === '.' ? null : brush;
+    const item = pickTerrainTile(preview.tileset, grid, x, y);
+    get('terrain-info').value = item
+      ? `${x}, ${y} · ${item.tile.name} · ${item.tile.material} · ${item.tile.sound ?? ''} · 연결 ${item.mask} · 변형 ${item.variant}`
+      : `${x}, ${y} · 빈 타일`;
+    paint();
+  });
   get('play').addEventListener('click', async () => {
     if (playing) { stop(); return; }
     if (!preview?.duration) return;
@@ -382,7 +422,8 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       pack = document;
       element.hidden = false;
       showChoices(nextSelection ?? (picker.value || (pack.skins?.size ? 'skin:' + pack.skins.keys().next().value
-        : pack.materials?.size ? 'material:' + pack.materials.keys().next().value : pack.sequences.size ? 'sequence:' + pack.sequences.keys().next().value : '')));
+        : pack.materials?.size ? 'material:' + pack.materials.keys().next().value : pack.tilesets.size ? 'tileset:' + pack.tilesets.keys().next().value
+          : pack.sequences.size ? 'sequence:' + pack.sequences.keys().next().value : '')));
       nextSelection = undefined;
       const previous = preset.value;
       preset.replaceChildren(new Option('기본', ''), ...[...pack.presets.keys()].map((name) => new Option(name, name)));

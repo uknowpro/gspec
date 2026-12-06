@@ -44,6 +44,12 @@ export function packBrowserImages(pack, settings, sources) {
   }
   return {
     image,
+    png(path) {
+      const source = sources.get(path);
+      if (source instanceof Error) throw source;
+      if (!source) throw new RangeError('Missing pack PNG: ' + path);
+      return source;
+    },
     raster(name, time) {
       const { metadata, pixels } = image(name, time);
       return { width: metadata.width, height: metadata.height, pixels };

@@ -1,0 +1,86 @@
+gspec 1
+
+pack "bastion_tiles" {
+  tileset "spillway" {
+    size = 20
+    padding = 2
+    seed = 49485
+    tile "moss" {
+      pattern = stone
+      connect = bank
+      base = #233C35
+      accent = #83A67D
+      edge = #A4BE77
+      decor = "crack,stone,grass,snow"
+      chance = 45
+      material = moss
+      sound = footstep_grass
+      collision = solid
+    }
+    tile "wall" {
+      pattern = grid
+      connect = bank
+      base = #4B3C59
+      accent = #AC879E
+      edge = #CAAA84
+      material = stone
+      sound = footstep_stone
+      collision = wall
+    }
+    tile "fall" {
+      pattern = water
+      connect = water
+      base = #103757
+      accent = #419EB7
+      edge = #7FD8D7
+      frames = 6
+      fps = 10
+      material = water
+      sound = splash
+    }
+    tile "vent" {
+      pattern = lava
+      base = #71263D
+      accent = #FF9853
+      edge = #FFD27E
+      frames = 6
+      fps = 9
+      material = lava
+      sound = lava_bubble
+    }
+    tile "live" {
+      pattern = current
+      base = #302E67
+      accent = #B290FF
+      edge = #E5CBFF
+      frames = 5
+      fps = 12
+      material = metal
+      sound = electrical_contact
+    }
+    tile "grate" {
+      pattern = grid
+      base = #365361
+      accent = #89BED1
+      collision = platform
+      polygon = "0,0;20,0;20,4;0,4"
+      material = metal
+      sound = footstep_metal
+    }
+    tile "inlay" {
+      sheet = "sprite-samples/relay_core.png"
+      source = "14,14"
+      margin = 4
+      spacing = 2
+      index = 2
+      material = ceramic
+      sound = footstep_stone
+    }
+    layout "topdown" {
+      rows = ". moss moss moss wall wall wall moss moss moss . / moss moss moss wall wall wall wall moss inlay moss moss / moss moss moss fall fall fall wall moss inlay moss moss / moss moss fall fall moss fall fall moss grate moss moss / moss moss fall fall fall fall fall moss live moss moss / moss moss fall fall fall vent fall moss live moss moss / . moss moss moss moss moss moss moss moss moss ."
+    }
+    layout "side" {
+      rows = ". . . . . . . . . . . / . . . . . . . . . . . / . . grate grate . . . grate grate grate . / . . . . . inlay . . . . . / moss moss moss . . . . . moss moss moss / wall wall moss fall fall vent live fall moss wall wall / wall wall wall moss moss moss moss moss wall wall wall"
+    }
+  }
+}

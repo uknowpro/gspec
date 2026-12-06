@@ -9,6 +9,7 @@ import { buildSpriteAtlas, spriteAtlasFiles } from './pack-atlas.mjs';
 import { directorExport } from '../runtime/director.mjs';
 import { progressMask, skinResources } from '../runtime/ui-skin.mjs';
 import { materialResources, materialSupport, paintSpriteMaterial } from '../runtime/sprite-material.mjs';
+import { terrainAtlas, tileResources } from '../runtime/tileset.mjs';
 
 const encoder = new TextEncoder();
 const rate = 44100;
@@ -67,15 +68,19 @@ export async function preparePackExport(pack, selection, settings, resources, op
   const material = selection.type === 'material' ? pack.materials.get(selection.name) : undefined;
   if (selection.type === 'material' && !material) throw new RangeError('Unknown material: ' + selection.name);
   const materials = material ? [material] : selection.type === 'bundle' ? [...(pack.materials?.values() ?? [])] : [];
+  const tileset = selection.type === 'tileset' ? pack.tilesets.get(selection.name) : undefined;
+  if (selection.type === 'tileset' && !tileset) throw new RangeError('Unknown tileset: ' + selection.name);
+  const tilesets = tileset ? [tileset] : selection.type === 'bundle' ? [...pack.tilesets.values()] : [];
   const group = selection.type === 'asset' ? [pack.assets.get(selection.name)] : selection.type === 'atlas' ? []
     : selected ? [...selected.images, ...selected.timed].map((name) => pack.assets.get(name))
-      : material ? [...materialResources(material)].map((name) => pack.assets.get(name)) : [...pack.assets.values()];
+      : material ? [...materialResources(material)].map((name) => pack.assets.get(name))
+        : tileset ? [...tileResources(tileset).images].map((name) => pack.assets.get(name)) : [...pack.assets.values()];
   if (group.some((asset) => !asset)) throw new RangeError('Unknown asset: ' + selection.name);
   const timed = group.filter(({ effect }) => effect?.timeline);
   const staticAssets = selection.type === 'sequence' ? [] : group.filter(({ image }) => image);
   const atlases = selection.type === 'atlas' ? [pack.atlases.get(selection.name)] : selection.type === 'bundle' ? [...pack.atlases.values()] : [];
   if (atlases.some((atlas) => !atlas)) throw new RangeError('Unknown sprite atlas: ' + selection.name);
-  if (!timed.length && !staticAssets.length && !atlases.length) throw new RangeError('Export a cue-based asset, texture, sprite, mask, or atlas.');
+  if (!timed.length && !staticAssets.length && !atlases.length && !tilesets.length) throw new RangeError('Export a cue-based asset, texture, sprite, mask, atlas, or tileset.');
   const images = packBrowserImages(pack, { ...settings, texture }, await loadPackImages(pack));
   const imageFiles = new Map();
   const staticFiles = [];
@@ -170,13 +175,25 @@ export async function preparePackExport(pack, selection, settings, resources, op
     staticInventory.push({ type: 'material', name: item.name, files: [file, baked] });
     materialFiles[item.name] = file;
   }
+  const tilesetFiles = {};
+  for (const tileset of tilesets) {
+    const layouts = settings.terrainLayouts && Object.hasOwn(settings.terrainLayouts, tileset.name) ? settings.terrainLayouts[tileset.name] : tileset.layouts;
+    const spec = { ...tileset, layouts };
+    const { width, height, pixels, metadata } = terrainAtlas(spec, (name, png) => png ? images.png(name) : images.raster(name));
+    const file = spec.name + '.tileset.json';
+    staticFiles.push({ name: metadata.image, bytes: await rgbaPNG(width, height, pixels) },
+      { name: file, bytes: encoder.encode(JSON.stringify(metadata, null, 2)) });
+    staticInventory.push({ type: 'tileset', name: spec.name, files: [file, metadata.image] });
+    tilesetFiles[spec.name] = file;
+  }
   resources = { ...resources, images, sprites: images.sprites(packMedia(timed).sprites, resources.sprites) };
   const media = await mediaIndex(timed, resources, scene, imageFiles);
   const payloads = new Map(timed.map((asset) => [asset.name, media.payload(asset)]));
-  const scope = ['asset', 'atlas', 'skin', 'material'].includes(selection.type)
+  const scope = ['asset', 'atlas', 'skin', 'material', 'tileset'].includes(selection.type)
     ? { ...pack, assets: new Map(group.map((asset) => [asset.name, asset])), sequences: new Map(), pools: new Map() } : pack;
   const manifest = { ...serializeRuntimePack(scope, ({ name }) => payloads.get(name)), ...(staticAssets.length && { images: descriptors }),
-    ...(skins.length && { skins: uiFiles }), ...(materials.length && { materials: materialFiles }) };
+    ...(skins.length && { skins: uiFiles }), ...(materials.length && { materials: materialFiles }),
+    ...(tilesets.length && { tilesets: tilesetFiles }) };
   const fingerprint = incremental || texture !== undefined ? await buildFingerprint({ manifest, selection, settings, width, height, fps, wavFormat, stems, texture, bakeCamera,
     renderer: options.renderer }, [...media.files, ...staticFiles]) : undefined;
   const filename = name + (fingerprint ? '--' + fingerprint.slice(0, 20) : '') + '.zip';
@@ -188,7 +205,7 @@ export async function preparePackExport(pack, selection, settings, resources, op
       ...timed.map(({ name }) => ({ type: 'asset', name })),
       ...[...pack.sequences.keys()].map((name) => ({ type: 'sequence', name })),
     ] : selection.type === 'skin' ? timed.map(({ name }) => ({ type: 'asset', name }))
-      : staticAssets.length || atlases.length ? [] : [selection];
+      : staticAssets.length || atlases.length || tilesets.length ? [] : [selection];
     for (const item of selections) {
       const preview = buildPackPreview(pack, item, settings, { ...resources, scene, preparePayload: ({ name }) => payloads.get(name) });
       const asset = item.type === 'asset' ? pack.assets.get(item.name) : undefined;

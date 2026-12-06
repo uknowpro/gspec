@@ -343,6 +343,16 @@ Use `material` inside a pack to shade a sprite. Set `outlineWidth`, `outlineFeat
 
 The pack preview scrubs material time, varies dissolve, and toggles the baked backdrop. A material archive contains the source textures, a `.material.json` descriptor, and a PNG at the chosen time. Batch with `"shaderMaterial":"hot_glass"` and `"materialTimeMs":400`. The descriptor lists the shader features and how to supply the background. [Ion Materials](../examples/ion_materials.gspec) includes a palette outline, a luminous dissolve, and heat refraction.
 
+### Terrain tilesets
+
+`tileset` defines square tiles with a common `size`, atlas `padding`, and variation `seed`. A `tile` can use grid, stone, noise, water, lava, or current patterns. Set `base`, `accent`, and `edge` colors, then choose `frames` and `fps` for motion. Tiles sharing `connect` join through a 47-mask terrain rule. The mask uses north, east, south, west, northeast, southeast, southwest, and northwest bits in that order. A diagonal applies when both adjacent cardinal neighbors connect. `decor` accepts crack, stone, grass, and snow. `chance` weights their seeded placement.
+
+Set a pack image or project PNG as `sheet` to extract tiles with separate `source` width and height, `margin`, `spacing`, optional `columns`, and a zero-based starting `index`. Animation frames follow in row-major order, with connected artwork following the descriptor's `masks` order. Each tile can carry a `material` tag, contact `sound` key, and `collision` of solid, wall, platform, or pass. For a custom convex `polygon`, specify pixel pairs from the top-left corner separated by semicolons.
+
+[Bastion Tiles](../examples/bastion_tiles.gspec) includes water, lava, electrical flooring, a one-way grate, and an imported inlay. Toggle the top-down and side layouts, inspect a cell's contact data, or paint a layout and include the edits in the export. Batch with `"tileset":"spillway"` to export one tileset.
+
+The padded `.tiles.png` atlas and `.tileset.json` descriptor contain the frames, masks, example layouts, and contact metadata. In Unity, select the descriptor and use **Assets → GSpec → Create Tilemap Tiles**. Add a Tilemap Collider 2D for solid and wall sprites. For one-way platforms, supply a fresh platform parent to `GSpecTilesetImporter.Paint` or call `GSpecTerrainTile.AddOneWayPlatform` when spawning a platform. In Godot, load the descriptor with `GSpecTileset.load_file` and use its TileSet directly or call `paint_layout` to reproduce the seeded preview. [Unity TileBase](https://docs.unity3d.com/ScriptReference/Tilemaps.TileBase.html) · [Godot TileSetAtlasSource](https://docs.godotengine.org/en/4.6/classes/class_tilesetatlassource.html)
+
 Copy the Unity material shader and importer into a URP project or the Godot shader and loader into a Godot project. Unity refraction uses a Universal Renderer with Opaque Texture enabled. Godot refraction reads the screen texture. Use the same `.material.json` to set textures and parameters in both engines. [Unity URP shader structure](https://docs.unity3d.com/6000.0/Documentation/Manual/urp/writing-shaders-urp-basic-unlit-structure.html), [Godot screen-reading shaders](https://docs.godotengine.org/en/stable/tutorials/shaders/screen-reading_shaders.html)
 
 ## Contact and screen feedback
