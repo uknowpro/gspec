@@ -1,29 +1,208 @@
 gspec 1
-effect aurora_bastion {
-  timeline length=3800ms seed=1106 visualLimit=310 particleLimit=700
-  input name=inner default=28 min=12 max=48 unit=px
-  input name=current default=266 min=90 max=650 unit=px/s
-  input name=charge default=#A9D6FF type=color
-  input name=silent type=boolean default=false label="Mute sound" group=Audio
-  preset name=aurora
-  preset name=cinder inputs=current:149,charge:#FFB17B
-  marker name=ward at=270ms
-  field name=bastion sync=@ward warning=560ms activeFor=1450ms linger=1070ms
-  cue name=boundary at=0ms field=bastion fieldPhase=warning target=annulus anchor=center
-    spread=74px innerRadius=$inner areaInclude=stage areaExclude=entrance visual=ring
-    color=$charge size=11px lifetime=360ms count=43 emission=pulse burstSize=4 every=46ms opacity=69% folder=ward
-  cue name=wave at=30ms field=bastion target=front anchor=frontpoint areaWidth=140px spread=280px frontSpeed=$current
-    areaInclude=stage areaExclude=entrance visual=glow count=210 color=$charge size=27px opacity=65% lifetime=270ms folder=wave
-  cue name=fall at=130ms field=bastion target=annulus anchor=center spread=128px innerRadius=$inner
-    areaInclude=stage areaExclude=entrance visual=particles count=46 every=18ms lifetime=670ms
-    shape=square size=7px color=$charge endColor=#7490DA endScale=18% endOpacity=15%
-    amount=7 gravity=180px/s2 speedMin=27px/s speedMax=97px/s direction=-97deg cone=217deg
-    vortexStrength=82px/s vortexRadius=48px edgeLight=62% folder=wave
-  cue name=residue at=0ms field=bastion fieldPhase=linger target=annulus anchor=center spread=91px innerRadius=$inner
-    areaInclude=stage areaExclude=entrance visual=glow color=#877FEC opacity=58%
-    count=45 every=16ms size=16px lifetime=480ms folder=residue
-  cue name=ward_note at=0ms field=bastion fieldPhase=warning audio=bell pitch=294Hz gain=26%
-    attack=25ms release=150ms lifetime=510ms mute=$silent
-  cue name=wave_sound at=30ms field=bastion audio=frost soundStage=body pitch=204Hz gain=35%
-    iceAir=63% attack=75ms release=300ms lifetime=1120ms mute=$silent
+
+effect "aurora_bastion" {
+  timeline {
+    length        = 3800ms
+    seed          = 1106
+    visualLimit   = 310
+    particleLimit = 700
+  }
+
+  input "inner" {
+    default = 28
+    min     = 12
+    max     = 48
+    unit    = px
+  }
+
+  input "current" {
+    default = 266
+    min     = 90
+    max     = 650
+    unit    = px/s
+  }
+
+  input "charge" {
+    default = #A9D6FF
+    type    = color
+  }
+
+  input "silent" {
+    type    = boolean
+    default = false
+    label   = "Mute sound"
+    group   = Audio
+  }
+
+  preset "aurora" {
+  }
+
+  preset "cinder" {
+    inputs = current:149,charge:#FFB17B
+  }
+
+  marker "ward" {
+    at = 270ms
+  }
+
+  field "bastion" {
+    sync      = marker.ward
+    warning   = 560ms
+    activeFor = 1450ms
+    linger    = 1070ms
+  }
+
+  cue "boundary" {
+    folder = ward
+    timing {
+      at         = 0ms
+      field      = bastion
+      fieldPhase = warning
+      lifetime   = 360ms
+      count      = 43
+      emission   = pulse
+      burstSize  = 4
+      every      = 46ms
+    }
+    placement {
+      target      = annulus
+      anchor      = center
+      spread      = 74px
+      innerRadius = input.inner
+      areaInclude = stage
+      areaExclude = entrance
+    }
+    visual "ring" {
+      color   = input.charge
+      size    = 11px
+      opacity = 69%
+    }
+  }
+
+  cue "wave" {
+    folder = wave
+    timing {
+      at       = 30ms
+      field    = bastion
+      count    = 210
+      lifetime = 270ms
+    }
+    placement {
+      target      = front
+      anchor      = frontpoint
+      areaWidth   = 140px
+      spread      = 280px
+      frontSpeed  = input.current
+      areaInclude = stage
+      areaExclude = entrance
+    }
+    visual "glow" {
+      color   = input.charge
+      size    = 27px
+      opacity = 65%
+    }
+  }
+
+  cue "fall" {
+    folder = wave
+    timing {
+      at       = 130ms
+      field    = bastion
+      count    = 46
+      every    = 18ms
+      lifetime = 670ms
+    }
+    placement {
+      target      = annulus
+      anchor      = center
+      spread      = 128px
+      innerRadius = input.inner
+      areaInclude = stage
+      areaExclude = entrance
+    }
+    visual "particles" {
+      size  = 7px
+      color = input.charge
+
+      particles {
+        shape          = square
+        endColor       = #7490DA
+        endScale       = 18%
+        endOpacity     = 15%
+        amount         = 7
+        gravity        = 180px/s2
+        speedMin       = 27px/s
+        speedMax       = 97px/s
+        direction      = -97deg
+        cone           = 217deg
+        vortexStrength = 82px/s
+        vortexRadius   = 48px
+        edgeLight      = 62%
+      }
+    }
+  }
+
+  cue "residue" {
+    folder = residue
+    timing {
+      at         = 0ms
+      field      = bastion
+      fieldPhase = linger
+      count      = 45
+      every      = 16ms
+      lifetime   = 480ms
+    }
+    placement {
+      target      = annulus
+      anchor      = center
+      spread      = 91px
+      innerRadius = input.inner
+      areaInclude = stage
+      areaExclude = entrance
+    }
+    visual "glow" {
+      color   = #877FEC
+      opacity = 58%
+      size    = 16px
+    }
+  }
+
+  cue "ward_note" {
+    timing {
+      at         = 0ms
+      field      = bastion
+      fieldPhase = warning
+      lifetime   = 510ms
+    }
+    audio "bell" {
+      pitch = 294Hz
+      gain  = 26%
+      mute  = input.silent
+
+      envelope {
+        attack  = 25ms
+        release = 150ms
+      }
+    }
+  }
+
+  cue "wave_sound" {
+    timing {
+      at       = 30ms
+      field    = bastion
+      lifetime = 1120ms
+    }
+    audio "frost" {
+      soundStage = body
+      pitch      = 204Hz
+      gain       = 35%
+      iceAir     = 63%
+      mute       = input.silent
+
+      envelope {
+        attack  = 75ms
+        release = 300ms
+      }
+    }
+  }
 }

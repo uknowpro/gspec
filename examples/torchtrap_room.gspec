@@ -50,53 +50,290 @@ pack "torchtrap_room" {
   }
 
   effect "torch" {
-    timeline length=3100ms seed=32
-    cue name=halo at=0ms visual=light lightRole=foreground size=103px color=#FF9D53 opacity=49%
-      lifetime=3070ms layer=-2
-    cue name=wick at=0ms count=18 every=166ms visual=glow offsetY=-14px size=14px
-      coreColor=#FFECBD color=#FF8246 opacity=88% lifetime=375ms blend=screen
-    cue name=embers at=0ms count=12 every=250ms visual=particles offsetY=-16px amount=5 size=4px
-      direction=-92deg cone=68deg speedMax=35px/s color=#F8B873 lifetime=515ms
-    cue name=firebed at=0ms audio=fire gain=18% lifetime=2960ms
+    timeline {
+      length = 3100ms
+      seed   = 32
+    }
+
+    cue "halo" {
+      timing {
+        at       = 0ms
+        lifetime = 3070ms
+      }
+      visual "light" {
+        lightRole = foreground
+        size      = 103px
+        color     = #FF9D53
+        opacity   = 49%
+        layer     = -2
+      }
+    }
+
+    cue "wick" {
+      timing {
+        at       = 0ms
+        count    = 18
+        every    = 166ms
+        lifetime = 375ms
+      }
+      placement {
+        offsetY = -14px
+      }
+      visual "glow" {
+        size      = 14px
+        coreColor = #FFECBD
+        color     = #FF8246
+        opacity   = 88%
+        blend     = screen
+      }
+    }
+
+    cue "embers" {
+      timing {
+        at       = 0ms
+        count    = 12
+        every    = 250ms
+        lifetime = 515ms
+      }
+      placement {
+        offsetY = -16px
+      }
+      visual "particles" {
+        size  = 4px
+        color = #F8B873
+
+        particles {
+          amount    = 5
+          direction = -92deg
+          cone      = 68deg
+          speedMax  = 35px/s
+        }
+      }
+    }
+
+    cue "firebed" {
+      timing {
+        at       = 0ms
+        lifetime = 2960ms
+      }
+      audio "fire" {
+        gain = 18%
+      }
+    }
   }
 
   effect "spike" {
-    timeline length=810ms seed=98
-    marker name=strike at=255ms
-    cue name=priming at=0ms visual=ring size=24px thickness=2px opacity=75% color=#F3A577 lifetime=250ms
-      audio=mechanism gain=16%
-    cue name=spikes at=0ms sync=@strike visual=sprite sprite=sprite-samples/ice-spire.sprite.json
-      size=32px lifetime=330ms color=#E6CCD5
-    cue name=debris at=0ms sync=@strike visual=particles shape=square amount=15 pixelSnap=true
-      direction=-90deg gravity=290px/s2 size=4px speedMax=102px/s color=#FCE0BB lifetime=460ms
-      audio=impact soundMaterial=metal gain=58%
+    timeline {
+      length = 810ms
+      seed   = 98
+    }
+
+    marker "strike" {
+      at = 255ms
+    }
+
+    cue "priming" {
+      timing {
+        at       = 0ms
+        lifetime = 250ms
+      }
+      visual "ring" {
+        size      = 24px
+        thickness = 2px
+        opacity   = 75%
+        color     = #F3A577
+      }
+      audio "mechanism" {
+        gain = 16%
+      }
+    }
+
+    cue "spikes" {
+      timing {
+        at       = 0ms
+        sync     = marker.strike
+        lifetime = 330ms
+      }
+      visual "sprite" {
+        sprite = sprite-samples/ice-spire.sprite.json
+        size   = 32px
+        color  = #E6CCD5
+      }
+    }
+
+    cue "debris" {
+      timing {
+        at       = 0ms
+        sync     = marker.strike
+        lifetime = 460ms
+      }
+      visual "particles" {
+        size  = 4px
+        color = #FCE0BB
+
+        particles {
+          shape     = square
+          amount    = 15
+          pixelSnap = true
+          direction = -90deg
+          gravity   = 290px/s2
+          speedMax  = 102px/s
+        }
+      }
+      audio "impact" {
+        soundMaterial = metal
+        gain          = 58%
+      }
+    }
   }
 
   effect "coin" {
-    timeline length=740ms seed=53
-    cue name=coin at=0ms visual=glow coreColor=#FFF8CA color=#FFC755 size=20px lifetime=680ms
-    cue name=pickup at=45ms visual=letters text="+1" glyphMotion=rise color=#FFF2A7 offsetY=-8px
-      size=13px lifetime=600ms audio=bell pitch=710Hz gain=60%
+    timeline {
+      length = 740ms
+      seed   = 53
+    }
+
+    cue "coin" {
+      timing {
+        at       = 0ms
+        lifetime = 680ms
+      }
+      visual "glow" {
+        coreColor = #FFF8CA
+        color     = #FFC755
+        size      = 20px
+      }
+    }
+
+    cue "pickup" {
+      timing {
+        at       = 45ms
+        lifetime = 600ms
+      }
+      placement {
+        offsetY = -8px
+      }
+      visual "letters" {
+        text        = "+1"
+        glyphMotion = rise
+        color       = #FFF2A7
+        size        = 13px
+      }
+      audio "bell" {
+        pitch = 710Hz
+        gain  = 60%
+      }
+    }
   }
 
   effect "footfall" {
-    timeline length=390ms seed=82
-    cue name=stone at=0ms material=stone visual=particles size=4px amount=9 color=#B1A4A4 audio=impact
-      soundMaterial=stone gain=38% lifetime=320ms
-    cue name=wet at=0ms material=water visual=ring size=28px thickness=1px color=#86D3EF
-      audio=step soundMaterial=water gain=42% lifetime=350ms
-    cue name=iron at=0ms material=metal visual=particles size=3px amount=14 color=#FFDDA3
-      audio=impact soundMaterial=metal gain=34% lifetime=270ms
+    timeline {
+      length = 390ms
+      seed   = 82
+    }
+
+    cue "stone" {
+      material = stone
+      timing {
+        at       = 0ms
+        lifetime = 320ms
+      }
+      visual "particles" {
+        size  = 4px
+        color = #B1A4A4
+
+        particles {
+          amount = 9
+        }
+      }
+      audio "impact" {
+        soundMaterial = stone
+        gain          = 38%
+      }
+    }
+
+    cue "wet" {
+      material = water
+      timing {
+        at       = 0ms
+        lifetime = 350ms
+      }
+      visual "ring" {
+        size      = 28px
+        thickness = 1px
+        color     = #86D3EF
+      }
+      audio "step" {
+        soundMaterial = water
+        gain          = 42%
+      }
+    }
+
+    cue "iron" {
+      material = metal
+      timing {
+        at       = 0ms
+        lifetime = 270ms
+      }
+      visual "particles" {
+        size  = 3px
+        color = #FFDDA3
+
+        particles {
+          amount = 14
+        }
+      }
+      audio "impact" {
+        soundMaterial = metal
+        gain          = 34%
+      }
+    }
   }
 
   effect "scout" {
-    timeline length=3100ms seed=214
-    motion name=scout size=35px sprite=sprite-samples/survey-walker.sprite.json playback=loop
-    pose motion=scout at=0ms x=0px
-    pose motion=scout at=860ms x=30px y=-18px ease=smooth
-    pose motion=scout at=1430ms x=61px y=-33px ease=smooth
-    pose motion=scout at=2070ms x=114px y=-33px ease=smooth
-    pose motion=scout at=2700ms x=150px y=-64px ease=smooth
+    timeline {
+      length = 3100ms
+      seed   = 214
+    }
+
+    motion "scout" {
+      size     = 35px
+      sprite   = sprite-samples/survey-walker.sprite.json
+      playback = loop
+
+      pose {
+        at = 0ms
+        x  = 0px
+      }
+
+      pose {
+        at   = 860ms
+        x    = 30px
+        y    = -18px
+        ease = smooth
+      }
+
+      pose {
+        at   = 1430ms
+        x    = 61px
+        y    = -33px
+        ease = smooth
+      }
+
+      pose {
+        at   = 2070ms
+        x    = 114px
+        y    = -33px
+        ease = smooth
+      }
+
+      pose {
+        at   = 2700ms
+        x    = 150px
+        y    = -64px
+        ease = smooth
+      }
+    }
   }
 
   sequence "vault_patrol" {

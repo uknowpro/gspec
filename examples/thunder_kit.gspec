@@ -23,19 +23,21 @@ pack "thunder_kit" {
       length = 360ms
       seed   = 61
     }
+
     marker "charged" {
       at = 240ms
     }
+
     cue "outline" {
       timing {
         at       = 0ms
         lifetime = 360ms
       }
       placement {
-        target = "impact"
+        target = impact
       }
       visual "ring" {
-        color     = "#9ACBFF"
+        color     = #9ACBFF
         size      = derived.radius
         thickness = 2px
       }
@@ -43,26 +45,146 @@ pack "thunder_kit" {
   }
 
   effect "strike" {
-    timeline length=610ms seed=109
-    marker name=contact at=15ms
-    cue name=arc at=0ms sync=@contact target=impact visual=bolt color=#A7DEFF size=58px lifetime=240ms
-    cue name=flash at=23ms target=impact visual=flash flashFallback=outline color=#E3F9FF size=32px opacity=$intensity lifetime=230ms
-    cue name=debris at=31ms target=impact visual=particles amount=44 shape=square color=#B9C3FF
-      size=6px speedMin=35px/s speedMax=187px/s direction=-87deg cone=162deg gravity=200px/s2 lifetime=540ms
-    variant name=crystal cue=arc color=#E2ABFF
+    timeline {
+      length = 610ms
+      seed   = 109
+    }
+
+    marker "contact" {
+      at = 15ms
+    }
+
+    cue "arc" {
+      timing {
+        at       = 0ms
+        sync     = marker.contact
+        lifetime = 240ms
+      }
+      placement {
+        target = impact
+      }
+      visual "bolt" {
+        color = #A7DEFF
+        size  = 58px
+      }
+    }
+
+    cue "flash" {
+      timing {
+        at       = 23ms
+        lifetime = 230ms
+      }
+      placement {
+        target = impact
+      }
+      visual "flash" {
+        flashFallback = outline
+        color         = #E3F9FF
+        size          = 32px
+        opacity       = input.intensity
+      }
+    }
+
+    cue "debris" {
+      timing {
+        at       = 31ms
+        lifetime = 540ms
+      }
+      placement {
+        target = impact
+      }
+      visual "particles" {
+        color = #B9C3FF
+        size  = 6px
+
+        particles {
+          amount    = 44
+          shape     = square
+          speedMin  = 35px/s
+          speedMax  = 187px/s
+          direction = -87deg
+          cone      = 162deg
+          gravity   = 200px/s2
+        }
+      }
+    }
+
+    variant "crystal" {
+      cue "arc" {
+        visual {
+          color = #E2ABFF
+        }
+      }
+    }
   }
 
   sound "thunder" {
-    timeline length=1150ms seed=401
-    input name=intensity default=75 min=10 max=100 unit=%
-    cue name=crack at=0ms audio=lightning lifetime=640ms gain=$intensity crackle=77% electricHum=43%
-    cue name=rumble at=65ms audio=thunder lifetime=995ms gain=60% eqHigh=-3dB
+    timeline {
+      length = 1150ms
+      seed   = 401
+    }
+
+    input "intensity" {
+      default = 75
+      min     = 10
+      max     = 100
+      unit    = %
+    }
+
+    cue "crack" {
+      timing {
+        at       = 0ms
+        lifetime = 640ms
+      }
+      audio "lightning" {
+        gain        = input.intensity
+        crackle     = 77%
+        electricHum = 43%
+      }
+    }
+
+    cue "rumble" {
+      timing {
+        at       = 65ms
+        lifetime = 995ms
+      }
+      audio "thunder" {
+        gain   = 60%
+        eqHigh = -3dB
+      }
+    }
   }
 
   sound "thunder_glass" {
-    timeline length=750ms seed=842
-    cue name=chime at=0ms audio=frost soundMaterial=glass iceCrystal=88% pitch=640Hz lifetime=570ms gain=$intensity
-    cue name=crack at=75ms audio=lightning lifetime=520ms electricHum=35% crackle=81% gain=58%
+    timeline {
+      length = 750ms
+      seed   = 842
+    }
+
+    cue "chime" {
+      timing {
+        at       = 0ms
+        lifetime = 570ms
+      }
+      audio "frost" {
+        soundMaterial = glass
+        iceCrystal    = 88%
+        pitch         = 640Hz
+        gain          = input.intensity
+      }
+    }
+
+    cue "crack" {
+      timing {
+        at       = 75ms
+        lifetime = 520ms
+      }
+      audio "lightning" {
+        electricHum = 35%
+        crackle     = 81%
+        gain        = 58%
+      }
+    }
   }
 
   pool "impacts" {

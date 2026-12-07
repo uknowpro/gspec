@@ -1,27 +1,205 @@
 gspec 1
-effect faultline_watch {
-  timeline length=3950ms seed=112977 visualLimit=260 particleLimit=960
-  field name=relay startSignal=raise stopSignal=clear offset=45ms warning=300ms activeFor=1120ms linger=610ms
-    damageArea=hazard visualArea=glare
-  cue name=edges at=0ms field=relay fieldPhase=warning target=sector anchor=breach direction=14deg cone=84deg
-    spread=226px count=70 every=10ms emission=pulse burstSize=5 areaExclude=shelter clipArea=true
-    visual=ring size=8px color=#90D3EF opacity=57% lifetime=220ms
-  cue name=front at=0ms field=relay fieldPhase=active target=front anchor=breach
-    direction=10deg spread=230px areaWidth=110px areaExclude=shelter clipArea=true frontSpeed=350px/s
-    visual=glow count=130 color=#9EA5FF size=21px opacity=84% lifetime=280ms
-  cue name=flare at=65ms field=relay fieldPhase=active target=line spread=163px count=29 every=11ms
-    areaExclude=shelter clipArea=true visual=particles size=24px lifetime=350ms amount=6 color=#86E3FF
-    direction=-90deg gravity=-80px/s2 speedMin=32px/s speedMax=130px/s
-  cue name=crack_a at=45ms field=relay fieldPhase=active target=propagate spread=226px every=51ms
-    throughLevels=true tileResponse=true waveGroup=fracture waveMerge=blend mergeWindow=110ms
-    areaExclude=shelter clipArea=true visual=ring audio=impact count=48 color=#AEB6E8 size=19px opacity=64% gain=15% lifetime=310ms
-  cue name=crack_b at=110ms field=relay fieldPhase=active target=propagate spread=226px every=51ms
-    throughLevels=true tileResponse=true waveGroup=fracture waveMerge=blend mergeWindow=110ms
-    areaExclude=shelter clipArea=true visual=ring count=48 color=#CB91FC size=24px opacity=75% lifetime=380ms
-  cue name=dust at=0ms field=relay fieldPhase=linger target=box anchor=breach direction=14deg areaWidth=243px areaHeight=106px
-    count=73 emission=pulse burstSize=4 every=23ms areaExclude=shelter clipArea=true
-    visual=particles size=8px amount=3 shape=dot gravity=-68px/s2 windX=29px/s2 endOpacity=7% lifetime=358ms color=#90A9D8
-  marker name=first_signal at=110ms
-  marker name=clear_signal at=1070ms
-  marker name=second_signal at=1730ms
+
+effect "faultline_watch" {
+  timeline {
+    length        = 3950ms
+    seed          = 112977
+    visualLimit   = 260
+    particleLimit = 960
+  }
+
+  field "relay" {
+    startSignal = raise
+    stopSignal  = clear
+    offset      = 45ms
+    warning     = 300ms
+    activeFor   = 1120ms
+    linger      = 610ms
+    damageArea  = hazard
+    visualArea  = glare
+  }
+
+  cue "edges" {
+    timing {
+      at         = 0ms
+      field      = relay
+      fieldPhase = warning
+      count      = 70
+      every      = 10ms
+      emission   = pulse
+      burstSize  = 5
+      lifetime   = 220ms
+    }
+    placement {
+      target      = sector
+      anchor      = breach
+      spread      = 226px
+      areaExclude = shelter
+      clipArea    = true
+    }
+    visual "ring" {
+      direction = 14deg
+      cone      = 84deg
+      size      = 8px
+      color     = #90D3EF
+      opacity   = 57%
+    }
+  }
+
+  cue "front" {
+    timing {
+      at         = 0ms
+      field      = relay
+      fieldPhase = active
+      count      = 130
+      lifetime   = 280ms
+    }
+    placement {
+      target      = front
+      anchor      = breach
+      spread      = 230px
+      areaWidth   = 110px
+      areaExclude = shelter
+      clipArea    = true
+      frontSpeed  = 350px/s
+    }
+    visual "glow" {
+      direction = 10deg
+      color     = #9EA5FF
+      size      = 21px
+      opacity   = 84%
+    }
+  }
+
+  cue "flare" {
+    timing {
+      at         = 65ms
+      field      = relay
+      fieldPhase = active
+      count      = 29
+      every      = 11ms
+      lifetime   = 350ms
+    }
+    placement {
+      target      = line
+      spread      = 163px
+      areaExclude = shelter
+      clipArea    = true
+    }
+    visual "particles" {
+      size  = 24px
+      color = #86E3FF
+
+      particles {
+        amount    = 6
+        direction = -90deg
+        gravity   = -80px/s2
+        speedMin  = 32px/s
+        speedMax  = 130px/s
+      }
+    }
+  }
+
+  cue "crack_a" {
+    timing {
+      at         = 45ms
+      field      = relay
+      fieldPhase = active
+      every      = 51ms
+      count      = 48
+      lifetime   = 310ms
+    }
+    placement {
+      target        = propagate
+      spread        = 226px
+      throughLevels = true
+      tileResponse  = true
+      waveGroup     = fracture
+      waveMerge     = blend
+      mergeWindow   = 110ms
+      areaExclude   = shelter
+      clipArea      = true
+    }
+    visual "ring" {
+      color   = #AEB6E8
+      size    = 19px
+      opacity = 64%
+    }
+    audio "impact" {
+      gain = 15%
+    }
+  }
+
+  cue "crack_b" {
+    timing {
+      at         = 110ms
+      field      = relay
+      fieldPhase = active
+      every      = 51ms
+      count      = 48
+      lifetime   = 380ms
+    }
+    placement {
+      target        = propagate
+      spread        = 226px
+      throughLevels = true
+      tileResponse  = true
+      waveGroup     = fracture
+      waveMerge     = blend
+      mergeWindow   = 110ms
+      areaExclude   = shelter
+      clipArea      = true
+    }
+    visual "ring" {
+      color   = #CB91FC
+      size    = 24px
+      opacity = 75%
+    }
+  }
+
+  cue "dust" {
+    timing {
+      at         = 0ms
+      field      = relay
+      fieldPhase = linger
+      count      = 73
+      emission   = pulse
+      burstSize  = 4
+      every      = 23ms
+      lifetime   = 358ms
+    }
+    placement {
+      target      = box
+      anchor      = breach
+      areaWidth   = 243px
+      areaHeight  = 106px
+      areaExclude = shelter
+      clipArea    = true
+    }
+    visual "particles" {
+      size  = 8px
+      color = #90A9D8
+
+      particles {
+        direction  = 14deg
+        amount     = 3
+        shape      = dot
+        gravity    = -68px/s2
+        windX      = 29px/s2
+        endOpacity = 7%
+      }
+    }
+  }
+
+  marker "first_signal" {
+    at = 110ms
+  }
+
+  marker "clear_signal" {
+    at = 1070ms
+  }
+
+  marker "second_signal" {
+    at = 1730ms
+  }
 }

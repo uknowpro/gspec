@@ -50,28 +50,23 @@ effect "burst" {
 }
 ```
 
-`input.power` and `derived.radius` reference values, and `marker.hit` references a timeline marker. They resolve the same way as `$power`, `$radius`, and `@hit`. Use `visual { … }` and `audio { … }` inside a variant to override settings while keeping the selected visual or sound type. A `variant "dusk"` can contain several named `cue` blocks. A motion can own `pose`, `root`, `joint`, `phase`, `zone`, `motionmark`, and `flight` blocks. Cues can own `key "opacity"` and `segment` blocks. Use a `use "alias"` block for a reusable component. For supported list fields, use a single-line list such as `choices = ["calm", "storm"]`.
+`input.power` and `derived.radius` reference values. `marker.hit` references a timeline marker. A `variant "dusk"` can contain several named `cue` blocks. Use `visual { … }` and `audio { … }` inside an override to keep the existing visual or sound type. A motion can own `pose`, `root`, `joint`, `phase`, `zone`, `motionmark`, and `flight` blocks. Put `key "opacity"` and `segment` inside their cue.
 
-The editor can align block assignments and write inspector changes back to the original scope. The same file can mix blocks with compact commands. Existing source files, presets, and runtime JSON use the same planner. [Nested Surge](../examples/nested_surge.gspec) · [Terraform block syntax](https://developer.hashicorp.com/terraform/language/syntax/configuration)
+`actor` can own directional views, equipment, and outfits. `machine` can own states and transitions, `motionclip` can own cels and clip markers, and `music` can own patterns. Use a `use "alias"` block for a reusable component. For supported list fields, use a single-line list such as `choices = ["calm", "storm"]`.
 
-## Compact commands
+The built-in examples and editor-generated declarations use blocks. The code toolbar's block formatting action also expands compact source and aligns its assignments. [Nested Surge](../examples/nested_surge.gspec) · [Expedition Wardrobe](../examples/expedition_wardrobe.gspec)
 
-Settings in a compact command may continue on lines that begin with an assignment.
+See the [generated block schema](block-schema.md) for the available settings and child blocks. You can format a selection of complete effect declarations or enable formatting on save.
 
-The existing `pulse`, `sound`, `cinematic`, and `storm` commands keep their original behavior. A cue-based effect declares a timeline and one or more cues.
+Arrays and maps accept multiple lines and a trailing comma. Use arrays for choices and per-axis vector bounds, and maps for preset inputs or outfit slots. Triple-quoted text preserves line breaks and strips shared indentation. Escape quotes and backslashes inside regular strings.
 
-```text
-gspec 1
-effect puzzle_chain {
-  input name=combo default=5 min=1 max=12
-  timeline length=1700ms seed=27 loop=false
-  cue name=step at=80ms every=115ms count=$combo
-    target=line visual=ring audio=bell color=#83F6D2
-    size=15px lifetime=320ms opacity=90% spread=110px
-}
-```
+Set `type = integer` or `step = 0.25` for discrete inputs. A vector may use bounds such as `min = [-20, 0]` and `max = [20, 100]`. Frame quantities in formulas and input bindings use the timeline FPS.
 
-| Command | Settings |
+## Block reference
+
+A cue-based effect declares a timeline and one or more cues. See [Puzzle Chain](../examples/puzzle_chain.gspec) for a repeated visual and sound driven by an input.
+
+| Block | Settings |
 | --- | --- |
 | `input` | Named editor control. Numeric inputs use `default`, `min`, `max`, and an optional `unit`. Additional types are `choice`, `boolean`, `color`, and `range`. |
 | `derive` | Named number calculated with `+`, `-`, `*`, `/`, and parentheses. Declare the result `unit` for a physical quantity. |
@@ -79,7 +74,7 @@ effect puzzle_chain {
 | `cue` | `at`, optional repeat `count` and `every`, target, visual, audio, and appearance. |
 | `key` | Named `cue`, `property`, cue-relative `at`, `value`, and optional `ease`. |
 | `impact` | Timeline `at`, optional visual `hold` in ms, target `motion`, and preview `shake` in px. |
-| `variant` | `name`, named `cue`, and the settings to override. Use another row with the same name for another cue. |
+| `variant` | A name and one or more nested `cue` blocks containing the settings to override. |
 | `preset` | A `name`, optional `variant`, and optional comma-separated `inputs` as `name:value` pairs. |
 | `marker` | A unique `name` and timeline `at`. Cues and impacts can use `sync=@name`. |
 | `motion` | A named motion layer with an optional `sprite` path, `target`, `anchor`, `size`, `color`, `layer`, `flip`, and `playback`. |
@@ -108,16 +103,75 @@ Load a local PNG, JPEG, or WebP behind the preview and open the frame comparison
 The same references can drive motion settings, poses, and marker times. A marker driven by a parameter shows its resolved time in the editor. Set `label`, `description`, and `group` to organize the controls. For example:
 
 ```gspec
-input name=distance default=180 min=50 max=280 unit=px label="Distance" group="Flight"
-input name=speed default=300 min=150 max=600 unit=px/s group="Flight"
-input name=sparks type=range default=40:140 min=0 max=320 unit=px/s group="Impact"
-input name=palette type=color default=#FF8A42
-input name=particle type=choice default=dot choices=dot,streak
-input name=silent type=boolean default=false
-derive name=arrival unit=ms value=200ms+$distance/$speed
-marker name=hit at=$arrival
-cue at=0ms sync=@hit visual=particles audio=impact
-  color=$palette shape=$particle mute=$silent speedMin=$sparks.min speedMax=$sparks.max
+input "distance" {
+  default = 180
+  min     = 50
+  max     = 280
+  unit    = px
+  label   = "Distance"
+  group   = "Flight"
+}
+
+input "speed" {
+  default = 300
+  min     = 150
+  max     = 600
+  unit    = px/s
+  group   = "Flight"
+}
+
+input "sparks" {
+  type    = range
+  default = 40:140
+  min     = 0
+  max     = 320
+  unit    = px/s
+  group   = "Impact"
+}
+
+input "palette" {
+  type    = color
+  default = #FF8A42
+}
+
+input "particle" {
+  type    = choice
+  default = dot
+  choices = dot,streak
+}
+
+input "silent" {
+  type    = boolean
+  default = false
+}
+
+derive "arrival" {
+  unit  = ms
+  value = 200ms+$distance/$speed
+}
+
+marker "hit" {
+  at = derived.arrival
+}
+
+cue {
+  timing {
+    at   = 0ms
+    sync = marker.hit
+  }
+  visual "particles" {
+    color = input.palette
+
+    particles {
+      shape    = input.particle
+      speedMin = input.sparks.min
+      speedMax = input.sparks.max
+    }
+  }
+  audio "impact" {
+    mute = input.silent
+  }
+}
 ```
 
 Use quotes for labels and formulas containing spaces. For a range, use `.min` and `.max` to reference individual bounds. Use an explicit unit on values inside a formula. A legacy unitless input still binds directly to the target field in its native unit.
@@ -151,11 +205,18 @@ Save a named combination with `preset name=reinforced variant=steel inputs=stren
 A component is a complete cue-based `.gspec` with `template phase=cast|flight|impact|tail`. Add comma-separated `tags` for its use cases. Components can use numeric or typed inputs, formulas, keys, and segments. A component's cue times are relative to its invocation and use its caller's marker.
 
 ```gspec
-use path=components/flare.gspec as=blast sync=@land
-use path=examples/part_impact_chime.gspec as=chime sync=@land
+use "blast" {
+  path = "components/flare.gspec"
+  sync = marker.land
+}
+
+use "chime" {
+  path = "examples/part_impact_chime.gspec"
+  sync = marker.land
+}
 ```
 
-Set a unique alias for each use. Its inputs and cues receive that alias as a prefix. Set `anchor=tip` on a flight component to attach its origin cues to that moving joint. Impact and tail components bind their origin cues at the impact position. Skip the chime or use a different audio component for a silent or alternate mix.
+Set a unique alias for each use. Its inputs and cues receive that alias as a prefix. Set `anchor = tip` on a flight component to attach its origin cues to that moving joint. A template can list `exportMarkers` and `compatibleAnchors` as arrays. The editor shows the component's inputs and exported markers and filters the caller's anchor choices.
 
 Components can use other components and publish relative markers. If `burst` publishes `tail`, a caller can bind to `@burst_tail`. Nested aliases use both prefixes. A component can declare `template phase=flight requires=anchor`; supply `anchor` when attaching it. Pass `inputs=level:45` on a `use` line to choose instance defaults. The editor can copy selected cues with their linked declarations or save them as a reusable component. Editable project ZIPs include `gspec-lock.json`, and the Components panel can compare the lock against the local files. [Component Lab](../examples/component_lab.gspec)
 
@@ -168,26 +229,95 @@ Open **Components** in the editor to connect built-in or project components to a
 A `flight` takes an origin motion and two authored marker names. The planner updates `land` to the actual landing time and drives `target=impact` from the same landing point. Flight motions use generated poses rather than authored `pose` rows. [Guided Fireball](../examples/guided_fireball.gspec)
 
 ```gspec
-flight motion=orb launch=@cast land=@land flightPath=arc flightSpeed=360px/s
-  flightRange=180px arcHeight=46px
-cue at=0ms sync=@land target=impact visual=flash audio=impact
+flight {
+  motion      = orb
+  launch      = marker.cast
+  land        = marker.land
+  flightPath  = arc
+  flightSpeed = 360px/s
+  flightRange = 180px
+  arcHeight   = 46px
+}
+
+cue {
+  timing {
+    at   = 0ms
+    sync = marker.land
+  }
+  placement {
+    target = impact
+  }
+  visual "flash" {
+  }
+  audio "impact" {
+  }
+}
 ```
 
 Choose `straight`, `arc`, `curve`, `homing`, or `spiral` for `flightPath`. Travel speed follows the length of the path. `flightRange` bounds the straight-line displacement from the origin for an uninterrupted flight. An arc lifts up by `arcHeight`. A curve uses two Bézier control points with offsets along and across the flight direction. `curveOffset` supplies opposite transverse offsets when explicit controls are omitted. A spiral varies by `spiralRadius` and `spiralTurns`. Set `orient=false` to keep the authored sprite orientation.
 
 For split shots, list existing motion names in `branches`, set `splitBy=distance|time|contact`, and set `splitDistance` or launch-relative `splitTime` when applicable. Set `branchAngle` for separation and `branchRange`, `branchSpeed`, or `branchSpeedCurve` to tune the child shots independently. Use `target=flight-branches` and set `count` to the number of branch effects. Add `flightOnly=true` to flight trails or looping flight audio to cut them off at landing.
 
-```text
+```gspec
 gspec 1
-effect relay_contact {
-  timeline length=1200ms
-  marker name=contact at=640ms
-  motion name=probe target=impact size=24px
-  pose motion=probe at=0ms x=-85px y=12px angle=-20deg scale=85%
-  pose motion=probe sync=@contact x=0px y=0px ease=out
-  pose motion=probe sync=@contact offset=220ms x=-18px y=12px ease=smooth
-  cue name=flash at=640ms sync=@contact target=impact visual=flash audio=bell
-  impact at=640ms sync=@contact hold=40ms shake=2px
+
+effect "relay_contact" {
+  timeline {
+    length = 1200ms
+  }
+
+  marker "contact" {
+    at = 640ms
+  }
+
+  motion "probe" {
+    target = impact
+    size   = 24px
+
+    pose {
+      at    = 0ms
+      x     = -85px
+      y     = 12px
+      angle = -20deg
+      scale = 85%
+    }
+
+    pose {
+      sync = marker.contact
+      x    = 0px
+      y    = 0px
+      ease = out
+    }
+
+    pose {
+      sync   = marker.contact
+      offset = 220ms
+      x      = -18px
+      y      = 12px
+      ease   = smooth
+    }
+  }
+
+  cue "flash" {
+    timing {
+      at   = 640ms
+      sync = marker.contact
+    }
+    placement {
+      target = impact
+    }
+    visual "flash" {
+    }
+    audio "bell" {
+    }
+  }
+
+  impact {
+    at    = 640ms
+    sync  = marker.contact
+    hold  = 40ms
+    shake = 2px
+  }
 }
 ```
 

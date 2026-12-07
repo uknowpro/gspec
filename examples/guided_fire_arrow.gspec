@@ -1,41 +1,297 @@
 gspec 1
-effect guided_fire_arrow {
-  timeline length=2600ms seed=5093 visualLimit=126 particleLimit=660
-  input name=arrow_speed default=620 min=200 max=1060 unit=px/s group=Flight
-  input name=route type=choice default=straight choices=straight,arc
-  input name=spread_time default=1700 min=35 max=2000 unit=ms
-  input name=preview_contact type=choice default=clear choices=clear,pierce,bounce
-  input name=sparks default=34 min=10 max=120
-  input name=heat type=color default=#FFAE4F
-  input name=silent type=boolean default=false label="Mute sound" group=Audio
-  marker name=cast at=310ms
-  marker name=hit at=900ms
-  motion name=arrow sprite=sprite-samples/ember-arrow.sprite.json size=52px
-  motion name=left sprite=sprite-samples/ember-arrow.sprite.json size=42px
-  motion name=right sprite=sprite-samples/ember-arrow.sprite.json size=42px
-  flight motion=arrow launch=@cast land=@hit flightSpeed=$arrow_speed flightPath=$route
-    flightRange=240px arcHeight=66px branches=left,right splitBy=time splitTime=$spread_time branchAngle=12deg
-  joint name=tail motion=arrow x=-19px y=0px
-  joint name=left_tail motion=left x=-17px y=0px
-  joint name=right_tail motion=right x=-17px y=0px
-  cue name=draw at=0ms sync=@cast offset=-235ms target=origin visual=glow size=17px color=$heat opacity=79% lifetime=390ms
-  cue name=wake at=0ms sync=@cast target=attached anchor=tail visual=ribbon
-    color=$heat tailColor=#A84628 trailWidth=6px tailWidth=0px ribbonTime=150ms opacity=86% lifetime=1800ms blend=screen
-  cue name=left_trace at=0ms sync=@cast flightOnly=true target=attached anchor=left_tail follow=false
-    visual=glow color=$heat size=8px opacity=81% lifetime=222ms count=71 every=22ms blend=screen
-  cue name=right_trace at=0ms sync=@cast flightOnly=true target=attached anchor=right_tail follow=false
-    visual=glow color=$heat size=8px opacity=81% lifetime=222ms count=71 every=22ms blend=screen
-  cue name=contact at=0ms target=flight-contacts flightContact=pierce count=8 visual=flash
-    flashShape=directional size=11px color=$heat lifetime=300ms
-  cue name=hit at=0ms sync=@hit target=impact visual=particles color=$heat amount=$sparks
-    direction=-84deg cone=162deg speedMin=35px/s speedMax=160px/s gravity=185px/s2 size=26px lifetime=710ms
-  cue name=release_string at=0ms sync=@cast audio=step soundMaterial=wood contactForce=67% pitch=341Hz
-    gain=40% release=75ms lifetime=165ms mute=$silent
-  cue name=tip_flare at=0ms sync=@hit target=impact audio=fire soundStage=attack drive=66% gain=48%
-    pitch=187Hz lifetime=235ms mute=$silent
-  cue name=side_hits at=0ms sync=@hit target=flight-branches count=2 visual=flash size=12px color=$heat lifetime=300ms
-  preset name=single
-  preset name=volley inputs=spread_time:40,sparks:50
-  preset name=piercing inputs=preview_contact:pierce,arrow_speed:550
-  preset name=lob inputs=route:arc,arrow_speed:380
+
+effect "guided_fire_arrow" {
+  timeline {
+    length        = 2600ms
+    seed          = 5093
+    visualLimit   = 126
+    particleLimit = 660
+  }
+
+  input "arrow_speed" {
+    default = 620
+    min     = 200
+    max     = 1060
+    unit    = px/s
+    group   = Flight
+  }
+
+  input "route" {
+    type    = choice
+    default = straight
+    choices = straight,arc
+  }
+
+  input "spread_time" {
+    default = 1700
+    min     = 35
+    max     = 2000
+    unit    = ms
+  }
+
+  input "preview_contact" {
+    type    = choice
+    default = clear
+    choices = clear,pierce,bounce
+  }
+
+  input "sparks" {
+    default = 34
+    min     = 10
+    max     = 120
+  }
+
+  input "heat" {
+    type    = color
+    default = #FFAE4F
+  }
+
+  input "silent" {
+    type    = boolean
+    default = false
+    label   = "Mute sound"
+    group   = Audio
+  }
+
+  marker "cast" {
+    at = 310ms
+  }
+
+  marker "hit" {
+    at = 900ms
+  }
+
+  motion "arrow" {
+    sprite = sprite-samples/ember-arrow.sprite.json
+    size   = 52px
+
+    flight {
+      launch      = marker.cast
+      land        = marker.hit
+      flightSpeed = input.arrow_speed
+      flightPath  = input.route
+      flightRange = 240px
+      arcHeight   = 66px
+      branches    = left,right
+      splitBy     = time
+      splitTime   = input.spread_time
+      branchAngle = 12deg
+    }
+
+    joint "tail" {
+      x = -19px
+      y = 0px
+    }
+  }
+
+  motion "left" {
+    sprite = sprite-samples/ember-arrow.sprite.json
+    size   = 42px
+
+    joint "left_tail" {
+      x = -17px
+      y = 0px
+    }
+  }
+
+  motion "right" {
+    sprite = sprite-samples/ember-arrow.sprite.json
+    size   = 42px
+
+    joint "right_tail" {
+      x = -17px
+      y = 0px
+    }
+  }
+
+  cue "draw" {
+    timing {
+      at       = 0ms
+      sync     = marker.cast
+      offset   = -235ms
+      lifetime = 390ms
+    }
+    placement {
+      target = origin
+    }
+    visual "glow" {
+      size    = 17px
+      color   = input.heat
+      opacity = 79%
+    }
+  }
+
+  cue "wake" {
+    timing {
+      at       = 0ms
+      sync     = marker.cast
+      lifetime = 1800ms
+    }
+    placement {
+      target = attached
+      anchor = tail
+    }
+    visual "ribbon" {
+      color      = input.heat
+      tailColor  = #A84628
+      trailWidth = 6px
+      tailWidth  = 0px
+      ribbonTime = 150ms
+      opacity    = 86%
+      blend      = screen
+    }
+  }
+
+  cue "left_trace" {
+    timing {
+      at         = 0ms
+      sync       = marker.cast
+      flightOnly = true
+      lifetime   = 222ms
+      count      = 71
+      every      = 22ms
+    }
+    placement {
+      target = attached
+      anchor = left_tail
+      follow = false
+    }
+    visual "glow" {
+      color   = input.heat
+      size    = 8px
+      opacity = 81%
+      blend   = screen
+    }
+  }
+
+  cue "right_trace" {
+    timing {
+      at         = 0ms
+      sync       = marker.cast
+      flightOnly = true
+      lifetime   = 222ms
+      count      = 71
+      every      = 22ms
+    }
+    placement {
+      target = attached
+      anchor = right_tail
+      follow = false
+    }
+    visual "glow" {
+      color   = input.heat
+      size    = 8px
+      opacity = 81%
+      blend   = screen
+    }
+  }
+
+  cue "contact" {
+    timing {
+      at       = 0ms
+      count    = 8
+      lifetime = 300ms
+    }
+    placement {
+      target        = flight-contacts
+      flightContact = pierce
+    }
+    visual "flash" {
+      flashShape = directional
+      size       = 11px
+      color      = input.heat
+    }
+  }
+
+  cue "hit" {
+    timing {
+      at       = 0ms
+      sync     = marker.hit
+      lifetime = 710ms
+    }
+    placement {
+      target = impact
+    }
+    visual "particles" {
+      color = input.heat
+      size  = 26px
+
+      particles {
+        amount    = input.sparks
+        direction = -84deg
+        cone      = 162deg
+        speedMin  = 35px/s
+        speedMax  = 160px/s
+        gravity   = 185px/s2
+      }
+    }
+  }
+
+  cue "release_string" {
+    timing {
+      at       = 0ms
+      sync     = marker.cast
+      lifetime = 165ms
+    }
+    audio "step" {
+      soundMaterial = wood
+      contactForce  = 67%
+      pitch         = 341Hz
+      gain          = 40%
+      mute          = input.silent
+
+      envelope {
+        release = 75ms
+      }
+    }
+  }
+
+  cue "tip_flare" {
+    timing {
+      at       = 0ms
+      sync     = marker.hit
+      lifetime = 235ms
+    }
+    placement {
+      target = impact
+    }
+    audio "fire" {
+      soundStage = attack
+      drive      = 66%
+      gain       = 48%
+      pitch      = 187Hz
+      mute       = input.silent
+    }
+  }
+
+  cue "side_hits" {
+    timing {
+      at       = 0ms
+      sync     = marker.hit
+      count    = 2
+      lifetime = 300ms
+    }
+    placement {
+      target = flight-branches
+    }
+    visual "flash" {
+      size  = 12px
+      color = input.heat
+    }
+  }
+
+  preset "single" {
+  }
+
+  preset "volley" {
+    inputs = spread_time:40,sparks:50
+  }
+
+  preset "piercing" {
+    inputs = preview_contact:pierce,arrow_speed:550
+  }
+
+  preset "lob" {
+    inputs = route:arc,arrow_speed:380
+  }
 }

@@ -1,8 +1,54 @@
-import { readSpecCommands } from '../runtime/spec.mjs';
+import { effectBlockFields, effectSections, effectStatements, readSpecCommands, specScopes } from '../runtime/spec.mjs';
+import { authoredStatement, formatEffectBlocks } from '../runtime/spec-authoring.mjs';
+import { formatPackBlocks } from '../runtime/pack.mjs';
 import { sourceRows } from '../runtime/spec-structure.mjs';
 
-export const statementNames = ['gspec', 'effect', 'pulse', 'sound', 'cinematic', 'storm', 'timeline', 'input', 'derive', 'require', 'template', 'use', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'root', 'phase', 'field', 'motionmark', 'flight', 'joint', 'zone', 'clock', 'bus', 'machine', 'state', 'transition', 'camera', 'segment'];
-export const sectionNames = ['timing', 'placement', 'visual', 'audio', 'particles', 'mask', 'envelope', 'sample'];
+export const statementNames = ['gspec', 'pack', 'effect', ...effectStatements];
+export const sectionNames = effectSections;
+
+export function sourceContext(text, cursor) {
+  const stack = [];
+  const current = text.slice(0, cursor).split('\n').length;
+  for (const { number, endLine, text: code } of sourceRows(text)) {
+    if (number >= current) break;
+    if (endLine >= current) return [];
+    if (code.trim() === '}') stack.pop();
+    else {
+      const heading = /^\s*([a-z]\w*)\b[^={]*\{\s*$/i.exec(code);
+      if (heading) stack.push(heading[1]);
+    }
+  }
+  return stack;
+}
+
+export function formatEffectSelection(source, start, end) {
+  const from = source.lastIndexOf('\n', Math.max(0, start - 1)) + 1;
+  const next = source.indexOf('\n', Math.max(start, end - 1));
+  const to = next < 0 ? source.length : next + 1;
+  const newline = source.includes('\r\n') ? '\r\n' : '\n';
+  const stack = sourceContext(source, from);
+  const owner = stack.at(-1);
+  const selection = source.slice(from, to);
+  let block;
+  if (owner === 'pack') {
+    const wrapped = 'pack "selection" {' + newline + selection.trimEnd() + newline + '}';
+    block = formatPackBlocks(wrapped).split(/\r?\n/).slice(1, -1).join(newline);
+  } else if (['effect', 'sound', 'motion'].includes(owner) && stack.length === (stack[0] === 'pack' ? 2 : 1)) {
+    const wrapped = 'effect "selection" {' + newline + selection.trimEnd() + newline + '}';
+    block = formatEffectBlocks(wrapped).split(/\r?\n/).slice(3, -2).map((line) =>
+      line && stack.length > 1 ? '  ' + line : line).join(newline);
+  } else {
+    const statements = sourceRows(selection);
+    if (!owner || !statements.length || statements.some(({ text, endLine }) => endLine || !/^\s*\w+\s*=/.test(text))) {
+      throw new RangeError('완전한 블록 또는 같은 구역의 속성 줄을 선택하세요.');
+    }
+    const keys = statements.map(({ text }) => /^\s*(\w+)\s*=/.exec(text)[1]);
+    const width = Math.max(...keys.map((key) => key.length));
+    block = selection.trimEnd().split(/\r?\n/).map((line) => line.replace(/^(\s*)(\w+)\s*=\s*/,
+      (_, before, key) => before + key.padEnd(width) + ' = ')).join(newline);
+  }
+  return source.slice(0, from) + block + newline + source.slice(to);
+}
 
 export function offsetAt(text, line, column) {
   const lines = text.split('\n');
@@ -12,12 +58,18 @@ export function offsetAt(text, line, column) {
 }
 
 export function completionAt(text, cursor) {
-  const word = /[a-z]*$/i.exec(text.slice(0, cursor))[0];
+  const word = /[a-z][\w]*$/i.exec(text.slice(0, cursor))?.[0] ?? '';
   const start = cursor - word.length;
   const lineStart = text.lastIndexOf('\n', start - 1) + 1;
   if (!word || text.slice(lineStart, start).trim()) return null;
-  const option = [...statementNames, ...sectionNames].find((name) => name !== word && name.startsWith(word));
-  return option ? { start, end: cursor, value: `${option} ` } : null;
+  const stack = sourceContext(text, cursor);
+  const owner = stack.at(-1);
+  const context = owner && owner !== 'effect' && owner !== 'pack' ? effectBlockFields(owner, stack.at(-2)) : undefined;
+  const children = context?.children ?? statementNames;
+  const option = children.find((name) => name !== word && name.startsWith(word));
+  if (option) return { start, end: cursor, value: option + ' ' };
+  const field = context?.keys.find((key) => key.startsWith(word));
+  return field ? { start, end: cursor, value: field + ' = ' } : null;
 }
 
 export function indentSource(text, start, end, outdent) {
@@ -52,13 +104,19 @@ export function writeStatementSetting(source, line, key, value) {
     if (assignment) {
       if (!assignment.source) return source;
       const index = assignment.line - 1;
-      const { start: from, end, quoted } = assignment.source;
-      const next = quoted && !value.startsWith('"') ? '"' + value + '"' : value;
-      lines[index] = lines[index].slice(0, from) + next + lines[index].slice(end);
+      const { start: from, end, endLine = index + 1, quoted } = assignment.source;
+      const next = quoted && !value.startsWith('"') ? JSON.stringify(value) : value;
+      lines.splice(index, endLine - index, lines[index].slice(0, from) + next + lines[endLine - 1].slice(end));
     } else {
-      const location = command.block.sections.findLast(({ keys }) => keys.includes(key))?.line ?? command.line;
+      const section = command.block.sections.findLast(({ keys }) => keys.includes(key));
+      const group = !section && ['cue', 'variant'].includes(command.name)
+        && Object.entries(specScopes.cue).find(([, keys]) => keys.includes(key))?.[0];
+      const location = section?.line ?? command.line;
       const indentation = /^\s*/.exec(lines[location - 1])[0];
-      lines.splice(location, 0, indentation + '  ' + key + ' = ' + value + (source.includes('\r\n') ? '\r' : ''));
+      const ending = source.includes('\r\n') ? '\r' : '';
+      if (group) lines.splice(location, 0, indentation + '  ' + group + ' {' + ending,
+        indentation + '    ' + key + ' = ' + value + ending, indentation + '  }' + ending);
+      else lines.splice(location, 0, indentation + '  ' + key + ' = ' + value + ending);
     }
     return lines.join('\n');
   }
@@ -84,36 +142,29 @@ export function insertStatement(source, statement) {
   const close = [...source.matchAll(/^[ \t]*}[ \t]*(?:\/\/[^\r\n]*)?(?=\r?$)/gm)].at(-1);
   if (!close || /[\r\n{}]/.test(statement)) return source;
   const newline = source.includes('\r\n') ? '\r\n' : '\n';
-  return source.slice(0, close.index) + '  ' + statement + newline + source.slice(close.index);
-}
-
-export function formatStructuredSource(source) {
-  const { commands } = readSpecCommands(source);
-  if (!commands.some(({ block }) => block)) return source;
-  const lines = source.split(/\r?\n/);
-  const rows = new Map(sourceRows(source).map(({ number, text }) => [number, text.trim()]));
-  const groups = [];
-  let depth = 0;
-  let pending = [];
-  for (let index = 0; index < lines.length; index++) {
-    const statement = rows.get(index + 1);
-    const text = lines[index].trim();
-    const assignment = statement && depth > 1 && /^(\w+)\s*=\s*(.+)$/.exec(text);
-    if (assignment) {
-      pending.push({ index, depth, key: assignment[1], value: assignment[2] });
-      continue;
+  const entry = readSpecCommands('effect "new_block" {\n' + statement + '\n}').commands[0];
+  const insertBefore = (offset, rows) => source.slice(0, offset) + newline + rows.join(newline) + newline + source.slice(offset);
+  if (['key', 'segment'].includes(entry.name)) {
+    const owner = entry.assignments.find(({ word }) => word.startsWith('cue='));
+    const cue = owner && readSpecCommands(source).commands.find((command) => command.name === 'cue' && command.block
+      && command.assignments.some(({ word }) => word === 'name=' + owner.word.slice(4)));
+    if (cue) {
+      const body = entry.name + ' ' + entry.assignments.filter((item) => item !== owner).map(({ word }) => word).join(' ');
+      const offset = offsetAt(source, cue.block.end, 1);
+      return insertBefore(offset, authoredStatement(body, 2));
     }
-    if (pending.length) groups.push(pending);
-    pending = [];
-    if (statement === '}') depth--;
-    if (text && (depth > 1 || statement === '}' || statement?.endsWith('{'))) lines[index] = '  '.repeat(depth) + text;
-    if (statement?.endsWith('{')) depth++;
   }
-  for (const group of groups) {
-    const width = Math.max(...group.map(({ key }) => key.length));
-    for (const { index, depth, key, value } of group) lines[index] = '  '.repeat(depth) + key.padEnd(width) + ' = ' + value;
+  if (entry.name === 'variant') {
+    const name = entry.assignments.find(({ word }) => word.startsWith('name=')).word;
+    const variant = readSpecCommands(source).commands.find((command) => command.name === 'variant' && command.block?.variant
+      && command.assignments.some(({ word }) => word === name));
+    if (variant) return insertBefore(offsetAt(source, variant.block.variant.end, 1), authoredStatement(statement, 1).slice(1, -1));
   }
-  return lines.join(source.includes('\r\n') ? '\r\n' : '\n');
+  if (entry.name === 'outfit') {
+    const actor = readSpecCommands(source).commands.find((command) => command.name === 'actor' && command.block);
+    if (actor) return insertBefore(offsetAt(source, actor.block.end, 1), authoredStatement(statement, 2));
+  }
+  return insertBefore(close.index, authoredStatement(statement, 1));
 }
 
 export function editSelectedCues(text, rows, field, amount, { relative = false } = {}) {
@@ -145,7 +196,7 @@ export function moveSharedMarkers(text, effect, cues, delta) {
   return editSelectedCues(text, rows, { key: 'at', unit: 'ms', min: 0, max: effect.timeline.length - 0.001 }, delta, { relative: true });
 }
 
-export function retimeCues(text, rows, factor, origin, duration) {
+export function retimeCues(text, rows, factor, origin, duration, { markers = [] } = {}) {
   if (!rows.length || !Number.isFinite(origin) || !Number.isFinite(factor) || factor < 0.1 || factor > 10) {
     throw new RangeError('Choose authored cues and a scale from 0.1 to 10.');
   }
@@ -153,7 +204,8 @@ export function retimeCues(text, rows, factor, origin, duration) {
     if (!Number.isFinite(number)) throw new RangeError('Edit linked inputs before retiming.');
     text = writeStatementSetting(text, row.line, field, `${Number(number.toFixed(6))}ms`);
   };
-  for (const row of [...rows].sort((a, b) => b.line - a.line)) {
+  const shared = new Set(markers.map(({ name }) => '@' + name));
+  for (const row of [...rows, ...markers].sort((a, b) => b.line - a.line)) {
     if (row.component || row.field || row.onState || row.onPhase) throw new RangeError('Select cues on the main timeline.');
     if (row.sync) write(row, 'offset', (row.offset ?? 0) * factor);
     else {
@@ -161,6 +213,7 @@ export function retimeCues(text, rows, factor, origin, duration) {
       if (at < 0 || at >= duration) throw new RangeError('Retimed cue falls outside the timeline.');
       write(row, 'at', at);
     }
+    if (shared.has('@' + row.name) && row.lifetime == null) continue;
     write(row, 'lifetime', row.lifetime * factor);
     if (row.every) write(row, 'every', row.every * factor);
     if (row.delay) write(row, 'delay', row.delay * factor);
@@ -173,16 +226,16 @@ export function stepFrame(seconds, direction, duration, fps = 60) {
   return Math.min(duration, Math.max(0, frame / fps));
 }
 
-export function snapPlayhead(seconds, duration, { frame = false, markerTimes = [] } = {}) {
+export function snapPlayhead(seconds, duration, { frame = false, fps = 60, markerTimes = [], audioTimes = [], tolerance = 0.02 } = {}) {
   let nearest;
-  let distance = 0.02;
-  for (const time of markerTimes) {
+  let distance = tolerance;
+  for (const time of [...markerTimes, ...audioTimes]) {
     const difference = Math.abs(time - seconds);
     if (difference < distance) {
       nearest = time;
       distance = difference;
     }
   }
-  const position = nearest ?? (frame ? Math.round(seconds * 60) / 60 : seconds);
+  const position = nearest ?? (frame ? Math.round(seconds * fps) / fps : seconds);
   return Math.min(duration, Math.max(0, position));
 }

@@ -49,19 +49,77 @@ pack survey_fixtures {
     }
   }
   motion vane_check {
-    timeline length=860ms loop=true seed=8523
-    motion name=spindle sprite=pack-sprites/signal_vane.sprite.json size=51px
-    motionclip motion=spindle clipPlayback=pingpong
-    cel frame=1 exposure=120ms
-    cel frame=1 exposure=140ms
-    cel frame=1 exposure=150ms
-    cel frame=1 exposure=160ms
-    pose motion=spindle at=0ms angle=-38deg
-    pose motion=spindle at=260ms angle=52deg ease=smooth
-    pose motion=spindle at=410ms angle=42deg
-    pose motion=spindle at=710ms angle=-52deg ease=smooth
-    pose motion=spindle at=860ms angle=-38deg ease=smooth
-    joint name=signal motion=spindle anchor=indicator
-    clipmark name=open cel=3 offset=18ms
+    timeline {
+      length = 860ms
+      loop   = true
+      seed   = 8523
+    }
+
+    motion "spindle" {
+      sprite = pack-sprites/signal_vane.sprite.json
+      size   = 51px
+
+      pose {
+        at    = 0ms
+        angle = -38deg
+      }
+
+      pose {
+        at    = 260ms
+        angle = 52deg
+        ease  = smooth
+      }
+
+      pose {
+        at    = 410ms
+        angle = 42deg
+      }
+
+      pose {
+        at    = 710ms
+        angle = -52deg
+        ease  = smooth
+      }
+
+      pose {
+        at    = 860ms
+        angle = -38deg
+        ease  = smooth
+      }
+
+      joint "signal" {
+        anchor = indicator
+      }
+    }
+
+    motionclip {
+      motion       = spindle
+      clipPlayback = pingpong
+
+      cel {
+        frame    = 1
+        exposure = 120ms
+      }
+
+      cel {
+        frame    = 1
+        exposure = 140ms
+      }
+
+      cel {
+        frame    = 1
+        exposure = 150ms
+      }
+
+      cel {
+        frame    = 1
+        exposure = 160ms
+      }
+
+      clipmark "open" {
+        cel    = 3
+        offset = 18ms
+      }
+    }
   }
 }

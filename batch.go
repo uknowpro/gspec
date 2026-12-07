@@ -35,6 +35,8 @@ type batchResult struct {
 	Error       string          `json:"error,omitempty"`
 	Out         []batchResult   `json:"out,omitempty"`
 	Metrics     json.RawMessage `json:"metrics,omitempty"`
+	Inspection  json.RawMessage `json:"inspection,omitempty"`
+	Formatted   *string         `json:"formatted,omitempty"`
 }
 
 func readBatchPlan(name string) (string, []batchJob, error) {
@@ -124,7 +126,7 @@ func batchHandler(jobs []batchJob, token string, reports chan<- batchResult) htt
 				Index  int         `json:"index"`
 				Result batchResult `json:"result"`
 			}
-			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32768)).Decode(&report); err != nil {
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 6*maxSourceSize+32768)).Decode(&report); err != nil {
 				http.Error(w, "Invalid batch result", http.StatusBadRequest)
 				return
 			}
@@ -153,6 +155,7 @@ func runBatch(args []string, output, diagnostics io.Writer) error {
 	reportFile := flags.String("report", "", "write each completed job to a new JSONL report")
 	retry := flags.String("retry", "", "run only failed jobs from a matching JSONL report")
 	progress := flags.Bool("progress", false, "show batch progress on standard error")
+	dryRun := flags.Bool("dry-run", false, "check project file paths and print resolved jobs without exporting")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -161,6 +164,12 @@ func runBatch(args []string, output, diagnostics io.Writer) error {
 	}
 	if flags.NArg() != 1 || *timeout <= 0 {
 		return errors.New("usage: gspec export [--browser executable] jobs.json")
+	}
+	if *dryRun {
+		if *watch || *retry != "" || *reportFile != "" {
+			return errors.New("dry-run cannot be combined with watch, retry or report")
+		}
+		return previewBatch(flags.Arg(0), output)
 	}
 	if *watch && (*reportFile != "" || *retry != "") {
 		return errors.New("report and retry apply to a single export run")
@@ -204,6 +213,36 @@ func executeBatchReport(parent context.Context, plan, browserFlag string, timeou
 			return nil
 		}
 	}
+	return executeBatchJobs(parent, projectPath, jobs, digest, browserFlag, timeout, output, diagnostics)
+}
+
+func previewBatch(plan string, output io.Writer) error {
+	projectPath, jobs, err := readBatchPlan(plan)
+	if err != nil {
+		return err
+	}
+	project, err := openProject(projectPath)
+	if err != nil {
+		return err
+	}
+	defer project.root.Close()
+	encoder := json.NewEncoder(output)
+	for _, job := range jobs {
+		info, err := project.root.Stat(job.file)
+		if err != nil || !info.Mode().IsRegular() || info.Size() > maxSourceSize {
+			return fmt.Errorf("job %d: unavailable source %q", job.index, job.file)
+		}
+		if err := encoder.Encode(struct {
+			Job      int             `json:"job"`
+			Settings json.RawMessage `json:"settings"`
+		}{job.index, job.data}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func executeBatchJobs(parent context.Context, projectPath string, jobs []batchJob, digest, browserFlag string, timeout time.Duration, output, diagnostics io.Writer) error {
 	project, err := openProject(projectPath)
 	if err != nil {
 		return err
@@ -239,8 +278,9 @@ func executeBatchReport(parent context.Context, plan, browserFlag string, timeou
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	url := "http://" + listener.Addr().String() + "/?batch=1&key=" + token
-	command := exec.CommandContext(ctx, browser, "--headless=new", "--disable-background-networking", "--disable-component-update",
+	command := exec.CommandContext(ctx, browser, "--headless=new", "--disable-gpu", "--disable-background-networking", "--disable-component-update",
 		"--disable-extensions", "--disable-sync", "--no-first-run", "--no-default-browser-check", "--user-data-dir="+profile, url)
+	command.Stderr = diagnostics
 	if err := command.Start(); err != nil {
 		return fmt.Errorf("start batch browser: %w", err)
 	}

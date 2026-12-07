@@ -1,60 +1,350 @@
-// Soft snow, curling powder clouds, and two wind swells over a snowy pass.
 gspec 1
-effect snowfall_environment {
-  timeline length=5200ms seed=8129 visualLimit=32 voiceLimit=8
-  input name=wind_volume default=22 min=0 max=38 unit=% label="Wind volume" group=Audio
-  marker name=front at=1180ms
-  marker name=second_gust at=2730ms
-  cue name=passing_wind at=0ms sync=@front audio=whoosh audioGroup=ambience pitch=137Hz filter=lowpass cutoff=950Hz
-    gain=$wind_volume attack=300ms release=480ms lifetime=1360ms
-  cue name=second_wind at=0ms sync=@second_gust audio=whoosh audioGroup=ambience pitch=98Hz filter=lowpass cutoff=1230Hz
-    gain=$wind_volume attack=450ms release=560ms lifetime=1820ms
+// Soft snow, curling powder clouds, and two wind swells over a snowy pass.
 
-  cue name=low_cloud at=0ms target=screen visual=sprite sprite=sprite-samples/drifting-powder.sprite.json
-    size=360px layer=-5 opacity=0% lifetime=5200ms
-  key cue=low_cloud property=opacity at=650ms value=18% ease=smooth
-  key cue=low_cloud property=opacity at=1610ms value=89% ease=smooth
-  key cue=low_cloud property=opacity at=2230ms value=55% ease=smooth
-  key cue=low_cloud property=opacity at=3080ms value=94% ease=smooth
-  key cue=low_cloud property=opacity at=4720ms value=27% ease=smooth
-  key cue=low_cloud property=opacity at=5190ms value=0% ease=smooth
+effect "snowfall_environment" {
+  timeline {
+    length      = 5200ms
+    seed        = 8129
+    visualLimit = 32
+    voiceLimit  = 8
+  }
 
-  cue name=drifting_flakes at=0ms target=screen visual=sprite sprite=sprite-samples/drifting-flakes.sprite.json
-    size=360px layer=1 opacity=0% lifetime=5200ms
-  key cue=drifting_flakes property=opacity at=450ms value=62% ease=out
-  key cue=drifting_flakes property=opacity at=1480ms value=95% ease=smooth
-  key cue=drifting_flakes property=opacity at=3360ms value=98% ease=smooth
-  key cue=drifting_flakes property=opacity at=4780ms value=51% ease=smooth
-  key cue=drifting_flakes property=opacity at=5190ms value=0% ease=smooth
+  input "wind_volume" {
+    default = 22
+    min     = 0
+    max     = 38
+    unit    = %
+    label   = "Wind volume"
+    group   = Audio
+  }
 
-  cue name=gust_flakes at=0ms target=screen visual=sprite sprite=sprite-samples/gust-flakes.sprite.json
-    size=360px layer=3 opacity=0% lifetime=5200ms
-  key cue=gust_flakes property=opacity at=750ms value=10% ease=smooth
-  key cue=gust_flakes property=opacity at=1600ms value=88% ease=smooth
-  key cue=gust_flakes property=opacity at=2180ms value=63% ease=smooth
-  key cue=gust_flakes property=opacity at=3050ms value=96% ease=smooth
-  key cue=gust_flakes property=opacity at=4320ms value=37% ease=smooth
-  key cue=gust_flakes property=opacity at=5200ms value=0% ease=smooth
+  marker "front" {
+    at = 1180ms
+  }
 
-  cue name=visibility_drop at=0ms target=screen visual=veil color=#D5E4ED layer=-6
-    opacity=0% lifetime=5200ms
-  key cue=visibility_drop property=opacity at=680ms value=3% ease=smooth
-  key cue=visibility_drop property=opacity at=1500ms value=22% ease=smooth
-  key cue=visibility_drop property=opacity at=2260ms value=15% ease=smooth
-  key cue=visibility_drop property=opacity at=3020ms value=27% ease=smooth
-  key cue=visibility_drop property=opacity at=4500ms value=9% ease=smooth
-  key cue=visibility_drop property=opacity at=5200ms value=0% ease=smooth
-  cue name=ground_powder at=820ms target=world-field count=92 every=41ms visual=particles shape=dot
-    layer=2 amount=5 color=#BDDFEF endColor=#E5F5FF endOpacity=0% endScale=45% direction=8deg cone=28deg
-    speedMin=51px/s speedMax=107px/s swirl=15px swirlRate=2.3Hz gravity=-21px/s2
-    thickness=0.63px bloom=0px size=7px opacity=57% lifetime=820ms
+  marker "second_gust" {
+    at = 2730ms
+  }
 
-  variant name=snowfall cue=low_cloud lifetime=1ms
-  variant name=snowfall cue=gust_flakes lifetime=1ms
-  variant name=snowfall cue=visibility_drop lifetime=1ms
-  variant name=snowfall cue=ground_powder opacity=0%
-  variant name=gusts cue=visibility_drop lifetime=1ms
-  preset name=gentle_snow variant=snowfall inputs=wind_volume:10
-  preset name=drifting_gusts variant=gusts
-  preset name=whiteout
+  cue "passing_wind" {
+    timing {
+      at       = 0ms
+      sync     = marker.front
+      lifetime = 1360ms
+    }
+    audio "whoosh" {
+      audioGroup = ambience
+      pitch      = 137Hz
+      filter     = lowpass
+      cutoff     = 950Hz
+      gain       = input.wind_volume
+
+      envelope {
+        attack  = 300ms
+        release = 480ms
+      }
+    }
+  }
+
+  cue "second_wind" {
+    timing {
+      at       = 0ms
+      sync     = marker.second_gust
+      lifetime = 1820ms
+    }
+    audio "whoosh" {
+      audioGroup = ambience
+      pitch      = 98Hz
+      filter     = lowpass
+      cutoff     = 1230Hz
+      gain       = input.wind_volume
+
+      envelope {
+        attack  = 450ms
+        release = 560ms
+      }
+    }
+  }
+
+  cue "low_cloud" {
+    timing {
+      at       = 0ms
+      lifetime = 5200ms
+    }
+    placement {
+      target = screen
+    }
+    visual "sprite" {
+      sprite  = sprite-samples/drifting-powder.sprite.json
+      size    = 360px
+      layer   = -5
+      opacity = 0%
+    }
+
+    key "opacity" {
+      at    = 650ms
+      value = 18%
+      ease  = smooth
+    }
+
+    key "opacity" {
+      at    = 1610ms
+      value = 89%
+      ease  = smooth
+    }
+
+    key "opacity" {
+      at    = 2230ms
+      value = 55%
+      ease  = smooth
+    }
+
+    key "opacity" {
+      at    = 3080ms
+      value = 94%
+      ease  = smooth
+    }
+
+    key "opacity" {
+      at    = 4720ms
+      value = 27%
+      ease  = smooth
+    }
+
+    key "opacity" {
+      at    = 5190ms
+      value = 0%
+      ease  = smooth
+    }
+  }
+
+  cue "drifting_flakes" {
+    timing {
+      at       = 0ms
+      lifetime = 5200ms
+    }
+    placement {
+      target = screen
+    }
+    visual "sprite" {
+      sprite  = sprite-samples/drifting-flakes.sprite.json
+      size    = 360px
+      layer   = 1
+      opacity = 0%
+    }
+
+    key "opacity" {
+      at    = 450ms
+      value = 62%
+      ease  = out
+    }
+
+    key "opacity" {
+      at    = 1480ms
+      value = 95%
+      ease  = smooth
+    }
+
+    key "opacity" {
+      at    = 3360ms
+      value = 98%
+      ease  = smooth
+    }
+
+    key "opacity" {
+      at    = 4780ms
+      value = 51%
+      ease  = smooth
+    }
+
+    key "opacity" {
+      at    = 5190ms
+      value = 0%
+      ease  = smooth
+    }
+  }
+
+  cue "gust_flakes" {
+    timing {
+      at       = 0ms
+      lifetime = 5200ms
+    }
+    placement {
+      target = screen
+    }
+    visual "sprite" {
+      sprite  = sprite-samples/gust-flakes.sprite.json
+      size    = 360px
+      layer   = 3
+      opacity = 0%
+    }
+
+    key "opacity" {
+      at    = 750ms
+      value = 10%
+      ease  = smooth
+    }
+
+    key "opacity" {
+      at    = 1600ms
+      value = 88%
+      ease  = smooth
+    }
+
+    key "opacity" {
+      at    = 2180ms
+      value = 63%
+      ease  = smooth
+    }
+
+    key "opacity" {
+      at    = 3050ms
+      value = 96%
+      ease  = smooth
+    }
+
+    key "opacity" {
+      at    = 4320ms
+      value = 37%
+      ease  = smooth
+    }
+
+    key "opacity" {
+      at    = 5200ms
+      value = 0%
+      ease  = smooth
+    }
+  }
+
+  cue "visibility_drop" {
+    timing {
+      at       = 0ms
+      lifetime = 5200ms
+    }
+    placement {
+      target = screen
+    }
+    visual "veil" {
+      color   = #D5E4ED
+      layer   = -6
+      opacity = 0%
+    }
+
+    key "opacity" {
+      at    = 680ms
+      value = 3%
+      ease  = smooth
+    }
+
+    key "opacity" {
+      at    = 1500ms
+      value = 22%
+      ease  = smooth
+    }
+
+    key "opacity" {
+      at    = 2260ms
+      value = 15%
+      ease  = smooth
+    }
+
+    key "opacity" {
+      at    = 3020ms
+      value = 27%
+      ease  = smooth
+    }
+
+    key "opacity" {
+      at    = 4500ms
+      value = 9%
+      ease  = smooth
+    }
+
+    key "opacity" {
+      at    = 5200ms
+      value = 0%
+      ease  = smooth
+    }
+  }
+
+  cue "ground_powder" {
+    timing {
+      at       = 820ms
+      count    = 92
+      every    = 41ms
+      lifetime = 820ms
+    }
+    placement {
+      target = world-field
+    }
+    visual "particles" {
+      layer     = 2
+      color     = #BDDFEF
+      thickness = 0.63px
+      bloom     = 0px
+      size      = 7px
+      opacity   = 57%
+
+      particles {
+        shape      = dot
+        amount     = 5
+        endColor   = #E5F5FF
+        endOpacity = 0%
+        endScale   = 45%
+        direction  = 8deg
+        cone       = 28deg
+        speedMin   = 51px/s
+        speedMax   = 107px/s
+        swirl      = 15px
+        swirlRate  = 2.3Hz
+        gravity    = -21px/s2
+      }
+    }
+  }
+
+  variant "snowfall" {
+    cue "low_cloud" {
+      timing {
+        lifetime = 1ms
+      }
+    }
+
+    cue "gust_flakes" {
+      timing {
+        lifetime = 1ms
+      }
+    }
+
+    cue "visibility_drop" {
+      timing {
+        lifetime = 1ms
+      }
+    }
+
+    cue "ground_powder" {
+      visual {
+        opacity = 0%
+      }
+    }
+  }
+
+  variant "gusts" {
+    cue "visibility_drop" {
+      timing {
+        lifetime = 1ms
+      }
+    }
+  }
+
+  preset "gentle_snow" {
+    variant = snowfall
+    inputs  = wind_volume:10
+  }
+
+  preset "drifting_gusts" {
+    variant = gusts
+  }
+
+  preset "whiteout" {
+  }
 }

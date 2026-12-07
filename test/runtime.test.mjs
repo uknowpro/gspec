@@ -54,10 +54,10 @@ test('equipment presets carry their variant and inputs through portable runtime 
   assert.deepEqual(fragments({ preset: 'training', event: { strength: 50 } }), [18, '#F5AF69', 37, 81]);
   assert.deepEqual(fragments({ preset: 'training', inputs: { strength: 27 }, variant: 'ember' }), [27, '#F77A43', 37, 81]);
   assert.throws(() => planRuntime(payload, { preset: 'unknown' }), /Unknown GSpec preset/);
-  assert.throws(() => parseSpec(text.replace('variant=steel inputs=', 'variant=missing inputs=')), /프리셋의 변형/);
-  assert.throws(() => parseSpec(text.replace('inputs=strength:64', 'inputs=other:64')), /프리셋의 입력/);
-  assert.throws(() => parseSpec(text.replace('inputs=strength:64', 'inputs=strength:81,strength:20')), /한 번만 입력/);
-  assert.throws(() => parseSpec(text.replace('inputs=strength:64', 'inputs=strength:90')), /6–84 범위/);
+  assert.throws(() => parseSpec(text.replace(/(variant\s*=\s*)steel/, '$1missing')), /프리셋의 변형/);
+  assert.throws(() => parseSpec(text.replace(/(inputs\s*=\s*)strength:64/, '$1other:64')), /프리셋의 입력/);
+  assert.throws(() => parseSpec(text.replace(/(inputs\s*=\s*)strength:64/, '$1strength:81,strength:20')), /한 번만 입력/);
+  assert.throws(() => parseSpec(text.replace(/(inputs\s*=\s*)strength:64/, '$1strength:90')), /6–84 범위/);
 });
 
 test('game event input binds source identity, a named anchor, and a relative direction', () => {

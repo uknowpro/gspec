@@ -10,13 +10,13 @@ effect "nested_surge" {
     default = 62
     min     = 15
     max     = 100
-    unit    = "%"
+    unit    = %
     label   = "Surge intensity"
   }
 
   derive "radius" {
-    unit  = "px"
-    value = map(input.power, 15%, 100%, 18px, 60px)
+    unit  = px
+    value = "map($power, 15%, 100%, 18px, 60px)"
   }
 
   marker "strike" {
@@ -25,7 +25,7 @@ effect "nested_surge" {
 
   motion "core" {
     size  = 8px
-    color = "#E8F8FF"
+    color = #E8F8FF
     layer = 1
 
     pose {
@@ -36,7 +36,7 @@ effect "nested_surge" {
     pose {
       sync = marker.strike
       y    = 0px
-      ease = "in"
+      ease = in
     }
 
     joint "ember" {
@@ -56,34 +56,31 @@ effect "nested_surge" {
       sync     = marker.strike
       lifetime = 720ms
     }
-
     placement {
-      target = "attached"
-      anchor = "ember"
+      target = attached
+      anchor = ember
       follow = false
     }
-
     visual "particles" {
-      color    = "#88D6FF"
-      size     = derived.radius
-      opacity  = 95%
-      endColor = "#FFD29A"
+      color   = #88D6FF
+      size    = derived.radius
+      opacity = 95%
 
       particles {
-        amount   = 52
-        speedMin = 48px/s
-        speedMax = 182px/s
-        gravity  = 240px/s2
-        cone     = 147deg
+        endColor  = #FFD29A
+        amount    = 52
+        speedMin  = 48px/s
+        speedMax  = 182px/s
+        gravity   = 240px/s2
+        cone      = 147deg
         direction = -91deg
         edgeLight = 55%
       }
     }
-
     audio "force" {
-      audioGroup  = "fx"
-      soundMaterial = "glass"
-      gain = input.power
+      audioGroup    = fx
+      soundMaterial = glass
+      gain          = input.power
 
       envelope {
         attack  = 7ms
@@ -98,9 +95,8 @@ effect "nested_surge" {
       sync     = marker.strike
       lifetime = 500ms
     }
-
     visual "ring" {
-      color     = "#BDE8FF"
+      color     = #BDE8FF
       size      = derived.radius
       thickness = 2px
       opacity   = 78%
@@ -109,29 +105,27 @@ effect "nested_surge" {
     key "opacity" {
       at    = 270ms
       value = 24%
-      ease  = "out"
+      ease  = out
     }
   }
 
   variant "dusk" {
     cue "surge" {
       visual {
-        color = "#E5A5FF"
-        particles {
-          amount = 31
-        }
+        color  = #E5A5FF
+        amount = 31
       }
     }
 
     cue "ring" {
       visual {
-        color = "#FFE7AC"
+        color = #FFE7AC
       }
     }
   }
 
   preset "dusk" {
-    variant = "dusk"
-    inputs  = "power:81"
+    variant = dusk
+    inputs  = power:81
   }
 }

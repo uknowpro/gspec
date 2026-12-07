@@ -2,22 +2,108 @@ gspec 1
 
 pack "particle_pressure" {
   effect "embers" {
-    timeline length=1150ms seed=674 seedScope=layer particleLimit=180 lodNear=75px lodFar=380px
-    cue name=spatter at=0ms visual=particles target=polygon outline=-44:-8,0:-20,48:-8,27:8,-22:10 count=4 every=35ms
-      amount=32 shape=square lifetime=660ms direction=0deg cone=70deg particleHeading=outward speedBias=30%
-      speedMin=28px/s speedMax=165px/s gravity=680px/s2 windX=80px/s2 drag=42% floor=24px bounce=54% friction=25%
-      surfaceMode=bounce surfaceResponses=stone:bounce/metal:stick/water:vanish contactEmit=2 sparkLife=130ms
-      thickness=2px size=30px color=#EF763A endColor=#E4AF5C coreColor=#FFF4B4 edgeLight=34% endOpacity=20%
-      particleScaleCurve=0:0.7/0.2:1/1:0.06 particleOpacityCurve=0:1/0.52:0.89/1:0
-      particleColorCurve=0:0/0.4:0.1/1:1 spin=530deg/s particleSpinCurve=0:1.7/0.65:0.7/1:0.15
-      lodCoverage=5% priority=10
+    timeline {
+      length        = 1150ms
+      seed          = 674
+      seedScope     = layer
+      particleLimit = 180
+      lodNear       = 75px
+      lodFar        = 380px
+    }
+
+    cue "spatter" {
+      timing {
+        at       = 0ms
+        count    = 4
+        every    = 35ms
+        lifetime = 660ms
+        priority = 10
+      }
+      placement {
+        target  = polygon
+        outline = -44:-8,0:-20,48:-8,27:8,-22:10
+      }
+      visual "particles" {
+        thickness = 2px
+        size      = 30px
+        color     = #EF763A
+        coreColor = #FFF4B4
+
+        particles {
+          amount               = 32
+          shape                = square
+          direction            = 0deg
+          cone                 = 70deg
+          particleHeading      = outward
+          speedBias            = 30%
+          speedMin             = 28px/s
+          speedMax             = 165px/s
+          gravity              = 680px/s2
+          windX                = 80px/s2
+          drag                 = 42%
+          floor                = 24px
+          bounce               = 54%
+          friction             = 25%
+          surfaceMode          = bounce
+          surfaceResponses     = stone:bounce/metal:stick/water:vanish
+          contactEmit          = 2
+          sparkLife            = 130ms
+          endColor             = #E4AF5C
+          edgeLight            = 34%
+          endOpacity           = 20%
+          particleScaleCurve   = 0:0.7/0.2:1/1:0.06
+          particleOpacityCurve = 0:1/0.52:0.89/1:0
+          particleColorCurve   = 0:0/0.4:0.1/1:1
+          spin                 = 530deg/s
+          particleSpinCurve    = 0:1.7/0.65:0.7/1:0.15
+          lodCoverage          = 5%
+        }
+      }
+    }
   }
   effect "slag" {
-    timeline length=880ms seed=67 particleLimit=190
-    cue name=shed at=0ms visual=particles target=line spread=92px count=5 every=27ms amount=32 lifetime=740ms size=60px
-      color=#637A99 endColor=#BABDC8 opacity=62% endOpacity=8% direction=-85deg cone=65deg speedMin=24px/s speedMax=104px/s
-      emitterTime=250ms emitterCurve=0:0/0.21:1.65/1:0.05 particleLife=400ms gravity=260px/s2 windX=-43px/s2 drag=37%
-      expireEmit=1 sparkLife=85ms priority=-4
+    timeline {
+      length        = 880ms
+      seed          = 67
+      particleLimit = 190
+    }
+
+    cue "shed" {
+      timing {
+        at       = 0ms
+        count    = 5
+        every    = 27ms
+        lifetime = 740ms
+        priority = -4
+      }
+      placement {
+        target = line
+        spread = 92px
+      }
+      visual "particles" {
+        size    = 60px
+        color   = #637A99
+        opacity = 62%
+
+        particles {
+          amount       = 32
+          endColor     = #BABDC8
+          endOpacity   = 8%
+          direction    = -85deg
+          cone         = 65deg
+          speedMin     = 24px/s
+          speedMax     = 104px/s
+          emitterTime  = 250ms
+          emitterCurve = 0:0/0.21:1.65/1:0.05
+          particleLife = 400ms
+          gravity      = 260px/s2
+          windX        = -43px/s2
+          drag         = 37%
+          expireEmit   = 1
+          sparkLife    = 85ms
+        }
+      }
+    }
   }
   sequence "load_test" {
     length = 1600ms

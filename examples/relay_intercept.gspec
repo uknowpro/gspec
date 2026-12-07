@@ -1,105 +1,894 @@
-// A maintenance drone lands, redirects a test pulse, and brings four relay nodes online.
 gspec 1
-effect relay_intercept {
-  input name=charge default=66 min=15 max=100
-  timeline length=4400ms seed=807 visualLimit=84 voiceLimit=16 particleLimit=320
-  bus audioGroup=ambience gain=64%
-  marker name=brake at=535ms
-  marker name=touchdown at=800ms
-  marker name=redirect at=1710ms
-  marker name=receiver at=2220ms
-  marker name=cascade at=2380ms
-  marker name=settle at=3470ms
-  camera at=0ms x=-8px scale=103%
-  camera sync=@touchdown x=12px y=4px scale=108% color=#ACD8F1 opacity=6% ease=smooth
-  camera sync=@redirect x=24px y=-9px scale=117% color=#D2C1EE opacity=9% ease=smooth
-  camera sync=@cascade x=2px scale=103% color=#B2FFDF opacity=5% ease=out
-  camera sync=@settle ease=smooth
-  clock variant=slow channel=motion at=1370ms length=850ms rate=44% ramp=130ms
-  clock variant=slow channel=visual at=1370ms length=850ms rate=55% ramp=130ms
-  clock variant=slow channel=camera at=1370ms length=850ms rate=54% ramp=130ms
-  clock variant=slow channel=audio at=1370ms length=850ms rate=70% ramp=130ms pitchMode=keep
-  motion name=drone target=origin size=31px color=#8DE9D2
-  pose motion=drone at=0ms x=-232px y=19px angle=14deg scale=91%
-  pose motion=drone sync=@brake x=-107px y=34px angle=22deg ease=in
-  pose motion=drone sync=@touchdown x=-82px y=81px angle=-7deg scale=86% ease=out
-  pose motion=drone sync=@touchdown offset=220ms x=-78px y=77px angle=-2deg scale=100% ease=smooth
-  pose motion=drone sync=@redirect offset=-160ms x=-79px y=80px angle=-11deg scale=97% ease=in
-  pose motion=drone sync=@redirect x=-78px y=81px angle=0deg scale=100% ease=out
-  pose motion=drone sync=@redirect offset=140ms x=-90px y=79px angle=-13deg scale=92% ease=out
-  pose motion=drone sync=@redirect offset=330ms x=-80px y=78px angle=-2deg scale=100% ease=smooth
-  pose motion=drone sync=@settle x=-78px y=81px angle=0deg ease=smooth
-  joint name=skid motion=drone x=-12px y=4px
-  joint name=shield motion=drone x=17px y=-20px
-  zone name=redirect_sensor motion=drone x=17px y=-20px radius=14px sync=@redirect lifetime=90ms role=sensor
-  motion name=pulse target=impact size=2px layer=4 color=#DAF9EF
-  pose motion=pulse at=0ms x=176px y=-78px
-  pose motion=pulse at=960ms x=109px y=-54px ease=out
-  pose motion=pulse sync=@redirect x=0px y=0px ease=in
-  pose motion=pulse sync=@receiver x=61px y=-61px ease=out
-  pose motion=pulse sync=@receiver offset=45ms x=61px y=-61px scale=1%
-  joint name=pulse_core motion=pulse
-  cue name=station_hum at=0ms audio=rain audioGroup=ambience gain=23% filter=lowpass cutoff=260Hz lifetime=2000ms
-  cue name=drone_approach at=110ms visual=afterimage motion=drone echoCount=6 echoGap=32ms opacity=51% lifetime=690ms
-  cue name=braking at=535ms sync=@brake target=attached anchor=skid visual=trail audio=whoosh color=#91E6D7 size=11px
-    trailLength=39px thickness=1.4px gain=39% pan=-24% lifetime=320ms blend=add
-  cue name=ground_wave at=800ms sync=@touchdown target=attached anchor=pad visual=ring color=#AADCCB size=31px
-    thickness=1.1px opacity=71% lifetime=420ms
-  cue name=metal_debris at=800ms sync=@touchdown material=metal target=attached anchor=pad visual=particles audio=bell
-    color=#FFCC87 size=6px amount=28 direction=-89deg cone=154deg speedMin=40px/s speedMax=139px/s gravity=360px/s2
-    floor=8px bounce=52% friction=22% impactSparks=4 shape=streak pitch=680Hz gain=51% pan=-9% lifetime=420ms blend=add
-  cue name=glass_debris at=800ms sync=@touchdown material=glass target=attached anchor=pad visual=particles audio=bell
-    color=#AAE8FF size=4px amount=34 direction=-90deg cone=124deg speedMin=50px/s speedMax=185px/s gravity=270px/s2
-    floor=8px bounce=43% friction=19% impactSparks=6 shape=square pitch=1480Hz gain=47% pan=-6% lifetime=490ms blend=add
-  cue name=water_splash at=800ms sync=@touchdown material=water target=attached anchor=pad visual=particles audio=whoosh
-    color=#4899F0 size=11px amount=42 direction=-90deg cone=169deg speedMin=23px/s speedMax=116px/s gravity=105px/s2
-    floor=8px bounce=8% friction=60% shape=dot filter=lowpass cutoff=830Hz gain=54% pan=-5% lifetime=600ms blend=add
-  cue name=water_pool at=800ms sync=@touchdown material=water target=attached anchor=pad visual=light color=#8DF8F4
-    size=37px opacity=30% bloom=52px lifetime=590ms
-  cue name=inbound_wake at=960ms target=attached anchor=pulse_core visual=trail color=#FFAA85 size=10px direction=153deg
-    trailLength=35px thickness=1.6px lifetime=750ms opacity=93% blend=add
-  cue name=inbound_core at=960ms target=attached anchor=pulse_core visual=glow color=#FFD5A8 size=17px lifetime=750ms blend=add
-  segment cue=inbound_wake at=0ms length=750ms
-  segment cue=inbound_core at=0ms length=750ms
-  cue name=inbound_whine at=1260ms audio=whoosh audioGroup=fx gain=36% pan=49% filter=highpass cutoff=1270Hz lifetime=410ms
-  cue name=shield_buildup at=1510ms target=attached anchor=shield visual=arc direction=-52deg color=#ACE7F0
-    opacity=79% size=19px trailLength=29px thickness=2px lifetime=360ms blend=add
-  impact at=1710ms sync=@redirect hold=36ms motion=pulse shake=3px
-  cue name=redirect_flash at=1710ms sync=@redirect target=attached anchor=shield visual=flash color=#E2FAFF
-    flashShape=directional facing=relative direction=-47deg size=35px lifetime=185ms blend=add priority=15
-  cue name=redirect_snap at=1710ms sync=@redirect audio=impact gain=73% pan=14% filter=lowpass cutoff=2610Hz
-    lifetime=155ms duck=48% priority=14
-  cue name=redirect_chime at=1710ms sync=@redirect audio=bell pitch=940Hz gain=53% pan=19% delay=26ms lifetime=340ms
-  cue name=redirect_halo at=1710ms sync=@redirect target=attached anchor=shield visual=ring color=#9FE7FB size=41px lifetime=390ms blend=add
-  cue name=rebound_wake at=1710ms sync=@redirect target=attached anchor=pulse_core visual=trail color=#7AFFDB size=12px
-    direction=-47deg trailLength=51px thickness=1.9px opacity=93% lifetime=510ms blend=add
-  cue name=rebound_core at=1710ms sync=@redirect target=attached anchor=pulse_core visual=glow color=#9CFFEE size=19px lifetime=510ms blend=add
-  segment cue=rebound_wake at=0ms length=510ms
-  segment cue=rebound_core at=0ms length=510ms
-  cue name=receiver_ping at=2220ms sync=@receiver target=origin visual=flash audio=bell color=#BEFFE3
-    pitch=1240Hz gain=51% pan=46% size=25px lifetime=280ms blend=add
-  cue name=chain at=2380ms sync=@cascade target=nearest count=4 every=142ms spread=318px visual=bolt color=#8AF9D9
-    size=20px opacity=86% lifetime=255ms blend=add
-  cue name=node_ping at=2380ms sync=@cascade target=nearest count=4 every=142ms spread=318px visual=ring audio=bell color=#BAFFDA
-    size=22px pitch=720Hz pitchJitter=1.7st gain=42% lifetime=490ms blend=add
-  cue name=field_light at=2380ms sync=@cascade target=box anchor=bank areaWidth=272px areaHeight=111px count=24
-    every=16ms visual=light size=33px color=#3ACCB4 opacity=16% bloom=44px layer=-4 parallax=90% lifetime=780ms blend=add
-  cue name=field_sparks at=2380ms sync=@cascade target=nearest count=4 every=142ms spread=318px visual=particles size=3px
-    amount=17 direction=-82deg cone=160deg speedMin=21px/s speedMax=85px/s gravity=-6px/s2 color=#7FFFE6 lifeSpread=49%
-    lifetime=720ms blend=add
-  cue name=settled at=3470ms sync=@settle target=nearest count=4 every=100ms spread=318px visual=glow
-    size=23px color=#7CFFE0 opacity=42% lifetime=585ms blend=add
-  key cue=redirect_halo property=size at=360ms value=84px ease=out
-  key cue=field_light property=opacity at=710ms value=0% ease=smooth
-  key cue=settled property=opacity at=550ms value=0% ease=smooth
-  variant name=slow cue=redirect_halo
-  variant name=calibrated cue=redirect_halo opacity=$charge
-  variant name=calibrated cue=redirect_snap gain=$charge
-  variant name=calibrated cue=node_ping gain=$charge
-  variant name=guarded cue=redirect_flash size=24px opacity=44%
-  variant name=guarded cue=redirect_halo size=24px opacity=57%
-  variant name=guarded cue=redirect_snap gain=42% cutoff=1350Hz
-  preset name=quiet_kit variant=calibrated inputs=charge:35
-  preset name=power_kit variant=calibrated inputs=charge:88
-  preset name=shield_kit variant=guarded
+// A maintenance drone lands, redirects a test pulse, and brings four relay nodes online.
+
+effect "relay_intercept" {
+  input "charge" {
+    default = 66
+    min     = 15
+    max     = 100
+  }
+
+  timeline {
+    length        = 4400ms
+    seed          = 807
+    visualLimit   = 84
+    voiceLimit    = 16
+    particleLimit = 320
+  }
+
+  bus "ambience" {
+    gain = 64%
+  }
+
+  marker "brake" {
+    at = 535ms
+  }
+
+  marker "touchdown" {
+    at = 800ms
+  }
+
+  marker "redirect" {
+    at = 1710ms
+  }
+
+  marker "receiver" {
+    at = 2220ms
+  }
+
+  marker "cascade" {
+    at = 2380ms
+  }
+
+  marker "settle" {
+    at = 3470ms
+  }
+
+  camera {
+    at    = 0ms
+    x     = -8px
+    scale = 103%
+  }
+
+  camera {
+    sync    = marker.touchdown
+    x       = 12px
+    y       = 4px
+    scale   = 108%
+    color   = #ACD8F1
+    opacity = 6%
+    ease    = smooth
+  }
+
+  camera {
+    sync    = marker.redirect
+    x       = 24px
+    y       = -9px
+    scale   = 117%
+    color   = #D2C1EE
+    opacity = 9%
+    ease    = smooth
+  }
+
+  camera {
+    sync    = marker.cascade
+    x       = 2px
+    scale   = 103%
+    color   = #B2FFDF
+    opacity = 5%
+    ease    = out
+  }
+
+  camera {
+    sync = marker.settle
+    ease = smooth
+  }
+
+  clock "motion" {
+    variant = slow
+    at      = 1370ms
+    length  = 850ms
+    rate    = 44%
+    ramp    = 130ms
+  }
+
+  clock "visual" {
+    variant = slow
+    at      = 1370ms
+    length  = 850ms
+    rate    = 55%
+    ramp    = 130ms
+  }
+
+  clock "camera" {
+    variant = slow
+    at      = 1370ms
+    length  = 850ms
+    rate    = 54%
+    ramp    = 130ms
+  }
+
+  clock "audio" {
+    variant   = slow
+    at        = 1370ms
+    length    = 850ms
+    rate      = 70%
+    ramp      = 130ms
+    pitchMode = keep
+  }
+
+  motion "drone" {
+    target = origin
+    size   = 31px
+    color  = #8DE9D2
+
+    pose {
+      at    = 0ms
+      x     = -232px
+      y     = 19px
+      angle = 14deg
+      scale = 91%
+    }
+
+    pose {
+      sync  = marker.brake
+      x     = -107px
+      y     = 34px
+      angle = 22deg
+      ease  = in
+    }
+
+    pose {
+      sync  = marker.touchdown
+      x     = -82px
+      y     = 81px
+      angle = -7deg
+      scale = 86%
+      ease  = out
+    }
+
+    pose {
+      sync   = marker.touchdown
+      offset = 220ms
+      x      = -78px
+      y      = 77px
+      angle  = -2deg
+      scale  = 100%
+      ease   = smooth
+    }
+
+    pose {
+      sync   = marker.redirect
+      offset = -160ms
+      x      = -79px
+      y      = 80px
+      angle  = -11deg
+      scale  = 97%
+      ease   = in
+    }
+
+    pose {
+      sync  = marker.redirect
+      x     = -78px
+      y     = 81px
+      angle = 0deg
+      scale = 100%
+      ease  = out
+    }
+
+    pose {
+      sync   = marker.redirect
+      offset = 140ms
+      x      = -90px
+      y      = 79px
+      angle  = -13deg
+      scale  = 92%
+      ease   = out
+    }
+
+    pose {
+      sync   = marker.redirect
+      offset = 330ms
+      x      = -80px
+      y      = 78px
+      angle  = -2deg
+      scale  = 100%
+      ease   = smooth
+    }
+
+    pose {
+      sync  = marker.settle
+      x     = -78px
+      y     = 81px
+      angle = 0deg
+      ease  = smooth
+    }
+
+    joint "skid" {
+      x = -12px
+      y = 4px
+    }
+
+    joint "shield" {
+      x = 17px
+      y = -20px
+    }
+
+    zone "redirect_sensor" {
+      x        = 17px
+      y        = -20px
+      radius   = 14px
+      sync     = marker.redirect
+      lifetime = 90ms
+      role     = sensor
+    }
+  }
+
+  motion "pulse" {
+    target = impact
+    size   = 2px
+    layer  = 4
+    color  = #DAF9EF
+
+    pose {
+      at = 0ms
+      x  = 176px
+      y  = -78px
+    }
+
+    pose {
+      at   = 960ms
+      x    = 109px
+      y    = -54px
+      ease = out
+    }
+
+    pose {
+      sync = marker.redirect
+      x    = 0px
+      y    = 0px
+      ease = in
+    }
+
+    pose {
+      sync = marker.receiver
+      x    = 61px
+      y    = -61px
+      ease = out
+    }
+
+    pose {
+      sync   = marker.receiver
+      offset = 45ms
+      x      = 61px
+      y      = -61px
+      scale  = 1%
+    }
+
+    joint "pulse_core" {
+    }
+  }
+
+  cue "station_hum" {
+    timing {
+      at       = 0ms
+      lifetime = 2000ms
+    }
+    audio "rain" {
+      audioGroup = ambience
+      gain       = 23%
+      filter     = lowpass
+      cutoff     = 260Hz
+    }
+  }
+
+  cue "drone_approach" {
+    timing {
+      at       = 110ms
+      lifetime = 690ms
+    }
+    visual "afterimage" {
+      motion    = drone
+      echoCount = 6
+      echoGap   = 32ms
+      opacity   = 51%
+    }
+  }
+
+  cue "braking" {
+    timing {
+      at       = 535ms
+      sync     = marker.brake
+      lifetime = 320ms
+    }
+    placement {
+      target = attached
+      anchor = skid
+    }
+    visual "trail" {
+      color       = #91E6D7
+      size        = 11px
+      trailLength = 39px
+      thickness   = 1.4px
+      blend       = add
+    }
+    audio "whoosh" {
+      gain = 39%
+      pan  = -24%
+    }
+  }
+
+  cue "ground_wave" {
+    timing {
+      at       = 800ms
+      sync     = marker.touchdown
+      lifetime = 420ms
+    }
+    placement {
+      target = attached
+      anchor = pad
+    }
+    visual "ring" {
+      color     = #AADCCB
+      size      = 31px
+      thickness = 1.1px
+      opacity   = 71%
+    }
+  }
+
+  cue "metal_debris" {
+    material = metal
+    timing {
+      at       = 800ms
+      sync     = marker.touchdown
+      lifetime = 420ms
+    }
+    placement {
+      target = attached
+      anchor = pad
+    }
+    visual "particles" {
+      color = #FFCC87
+      size  = 6px
+      blend = add
+
+      particles {
+        amount       = 28
+        direction    = -89deg
+        cone         = 154deg
+        speedMin     = 40px/s
+        speedMax     = 139px/s
+        gravity      = 360px/s2
+        floor        = 8px
+        bounce       = 52%
+        friction     = 22%
+        impactSparks = 4
+        shape        = streak
+      }
+    }
+    audio "bell" {
+      pitch = 680Hz
+      gain  = 51%
+      pan   = -9%
+    }
+  }
+
+  cue "glass_debris" {
+    material = glass
+    timing {
+      at       = 800ms
+      sync     = marker.touchdown
+      lifetime = 490ms
+    }
+    placement {
+      target = attached
+      anchor = pad
+    }
+    visual "particles" {
+      color = #AAE8FF
+      size  = 4px
+      blend = add
+
+      particles {
+        amount       = 34
+        direction    = -90deg
+        cone         = 124deg
+        speedMin     = 50px/s
+        speedMax     = 185px/s
+        gravity      = 270px/s2
+        floor        = 8px
+        bounce       = 43%
+        friction     = 19%
+        impactSparks = 6
+        shape        = square
+      }
+    }
+    audio "bell" {
+      pitch = 1480Hz
+      gain  = 47%
+      pan   = -6%
+    }
+  }
+
+  cue "water_splash" {
+    material = water
+    timing {
+      at       = 800ms
+      sync     = marker.touchdown
+      lifetime = 600ms
+    }
+    placement {
+      target = attached
+      anchor = pad
+    }
+    visual "particles" {
+      color = #4899F0
+      size  = 11px
+      blend = add
+
+      particles {
+        amount    = 42
+        direction = -90deg
+        cone      = 169deg
+        speedMin  = 23px/s
+        speedMax  = 116px/s
+        gravity   = 105px/s2
+        floor     = 8px
+        bounce    = 8%
+        friction  = 60%
+        shape     = dot
+      }
+    }
+    audio "whoosh" {
+      filter = lowpass
+      cutoff = 830Hz
+      gain   = 54%
+      pan    = -5%
+    }
+  }
+
+  cue "water_pool" {
+    material = water
+    timing {
+      at       = 800ms
+      sync     = marker.touchdown
+      lifetime = 590ms
+    }
+    placement {
+      target = attached
+      anchor = pad
+    }
+    visual "light" {
+      color   = #8DF8F4
+      size    = 37px
+      opacity = 30%
+      bloom   = 52px
+    }
+  }
+
+  cue "inbound_wake" {
+    timing {
+      at       = 960ms
+      lifetime = 750ms
+    }
+    placement {
+      target = attached
+      anchor = pulse_core
+    }
+    visual "trail" {
+      color       = #FFAA85
+      size        = 10px
+      direction   = 153deg
+      trailLength = 35px
+      thickness   = 1.6px
+      opacity     = 93%
+      blend       = add
+    }
+
+    segment {
+      at     = 0ms
+      length = 750ms
+    }
+  }
+
+  cue "inbound_core" {
+    timing {
+      at       = 960ms
+      lifetime = 750ms
+    }
+    placement {
+      target = attached
+      anchor = pulse_core
+    }
+    visual "glow" {
+      color = #FFD5A8
+      size  = 17px
+      blend = add
+    }
+
+    segment {
+      at     = 0ms
+      length = 750ms
+    }
+  }
+
+  cue "inbound_whine" {
+    timing {
+      at       = 1260ms
+      lifetime = 410ms
+    }
+    audio "whoosh" {
+      audioGroup = fx
+      gain       = 36%
+      pan        = 49%
+      filter     = highpass
+      cutoff     = 1270Hz
+    }
+  }
+
+  cue "shield_buildup" {
+    timing {
+      at       = 1510ms
+      lifetime = 360ms
+    }
+    placement {
+      target = attached
+      anchor = shield
+    }
+    visual "arc" {
+      direction   = -52deg
+      color       = #ACE7F0
+      opacity     = 79%
+      size        = 19px
+      trailLength = 29px
+      thickness   = 2px
+      blend       = add
+    }
+  }
+
+  impact {
+    at     = 1710ms
+    sync   = marker.redirect
+    hold   = 36ms
+    motion = pulse
+    shake  = 3px
+  }
+
+  cue "redirect_flash" {
+    timing {
+      at       = 1710ms
+      sync     = marker.redirect
+      lifetime = 185ms
+      priority = 15
+    }
+    placement {
+      target = attached
+      anchor = shield
+      facing = relative
+    }
+    visual "flash" {
+      color      = #E2FAFF
+      flashShape = directional
+      direction  = -47deg
+      size       = 35px
+      blend      = add
+    }
+  }
+
+  cue "redirect_snap" {
+    timing {
+      at       = 1710ms
+      sync     = marker.redirect
+      lifetime = 155ms
+      priority = 14
+    }
+    audio "impact" {
+      gain   = 73%
+      pan    = 14%
+      filter = lowpass
+      cutoff = 2610Hz
+      duck   = 48%
+    }
+  }
+
+  cue "redirect_chime" {
+    timing {
+      at       = 1710ms
+      sync     = marker.redirect
+      lifetime = 340ms
+    }
+    audio "bell" {
+      pitch = 940Hz
+      gain  = 53%
+      pan   = 19%
+
+      envelope {
+        delay = 26ms
+      }
+    }
+  }
+
+  cue "redirect_halo" {
+    timing {
+      at       = 1710ms
+      sync     = marker.redirect
+      lifetime = 390ms
+    }
+    placement {
+      target = attached
+      anchor = shield
+    }
+    visual "ring" {
+      color = #9FE7FB
+      size  = 41px
+      blend = add
+    }
+
+    key "size" {
+      at    = 360ms
+      value = 84px
+      ease  = out
+    }
+  }
+
+  cue "rebound_wake" {
+    timing {
+      at       = 1710ms
+      sync     = marker.redirect
+      lifetime = 510ms
+    }
+    placement {
+      target = attached
+      anchor = pulse_core
+    }
+    visual "trail" {
+      color       = #7AFFDB
+      size        = 12px
+      direction   = -47deg
+      trailLength = 51px
+      thickness   = 1.9px
+      opacity     = 93%
+      blend       = add
+    }
+
+    segment {
+      at     = 0ms
+      length = 510ms
+    }
+  }
+
+  cue "rebound_core" {
+    timing {
+      at       = 1710ms
+      sync     = marker.redirect
+      lifetime = 510ms
+    }
+    placement {
+      target = attached
+      anchor = pulse_core
+    }
+    visual "glow" {
+      color = #9CFFEE
+      size  = 19px
+      blend = add
+    }
+
+    segment {
+      at     = 0ms
+      length = 510ms
+    }
+  }
+
+  cue "receiver_ping" {
+    timing {
+      at       = 2220ms
+      sync     = marker.receiver
+      lifetime = 280ms
+    }
+    placement {
+      target = origin
+    }
+    visual "flash" {
+      color = #BEFFE3
+      size  = 25px
+      blend = add
+    }
+    audio "bell" {
+      pitch = 1240Hz
+      gain  = 51%
+      pan   = 46%
+    }
+  }
+
+  cue "chain" {
+    timing {
+      at       = 2380ms
+      sync     = marker.cascade
+      count    = 4
+      every    = 142ms
+      lifetime = 255ms
+    }
+    placement {
+      target = nearest
+      spread = 318px
+    }
+    visual "bolt" {
+      color   = #8AF9D9
+      size    = 20px
+      opacity = 86%
+      blend   = add
+    }
+  }
+
+  cue "node_ping" {
+    timing {
+      at       = 2380ms
+      sync     = marker.cascade
+      count    = 4
+      every    = 142ms
+      lifetime = 490ms
+    }
+    placement {
+      target = nearest
+      spread = 318px
+    }
+    visual "ring" {
+      color = #BAFFDA
+      size  = 22px
+      blend = add
+    }
+    audio "bell" {
+      pitch       = 720Hz
+      pitchJitter = 1.7st
+      gain        = 42%
+    }
+  }
+
+  cue "field_light" {
+    timing {
+      at       = 2380ms
+      sync     = marker.cascade
+      count    = 24
+      every    = 16ms
+      lifetime = 780ms
+    }
+    placement {
+      target     = box
+      anchor     = bank
+      areaWidth  = 272px
+      areaHeight = 111px
+    }
+    visual "light" {
+      size     = 33px
+      color    = #3ACCB4
+      opacity  = 16%
+      bloom    = 44px
+      layer    = -4
+      parallax = 90%
+      blend    = add
+    }
+
+    key "opacity" {
+      at    = 710ms
+      value = 0%
+      ease  = smooth
+    }
+  }
+
+  cue "field_sparks" {
+    timing {
+      at       = 2380ms
+      sync     = marker.cascade
+      count    = 4
+      every    = 142ms
+      lifetime = 720ms
+    }
+    placement {
+      target = nearest
+      spread = 318px
+    }
+    visual "particles" {
+      size  = 3px
+      color = #7FFFE6
+      blend = add
+
+      particles {
+        amount     = 17
+        direction  = -82deg
+        cone       = 160deg
+        speedMin   = 21px/s
+        speedMax   = 85px/s
+        gravity    = -6px/s2
+        lifeSpread = 49%
+      }
+    }
+  }
+
+  cue "settled" {
+    timing {
+      at       = 3470ms
+      sync     = marker.settle
+      count    = 4
+      every    = 100ms
+      lifetime = 585ms
+    }
+    placement {
+      target = nearest
+      spread = 318px
+    }
+    visual "glow" {
+      size    = 23px
+      color   = #7CFFE0
+      opacity = 42%
+      blend   = add
+    }
+
+    key "opacity" {
+      at    = 550ms
+      value = 0%
+      ease  = smooth
+    }
+  }
+
+  variant "slow" {
+    cue "redirect_halo" {
+    }
+  }
+
+  variant "calibrated" {
+    cue "redirect_halo" {
+      visual {
+        opacity = input.charge
+      }
+    }
+
+    cue "redirect_snap" {
+      audio {
+        gain = input.charge
+      }
+    }
+
+    cue "node_ping" {
+      audio {
+        gain = input.charge
+      }
+    }
+  }
+
+  variant "guarded" {
+    cue "redirect_flash" {
+      visual {
+        size    = 24px
+        opacity = 44%
+      }
+    }
+
+    cue "redirect_halo" {
+      visual {
+        size    = 24px
+        opacity = 57%
+      }
+    }
+
+    cue "redirect_snap" {
+      audio {
+        gain   = 42%
+        cutoff = 1350Hz
+      }
+    }
+  }
+
+  preset "quiet_kit" {
+    variant = calibrated
+    inputs  = charge:35
+  }
+
+  preset "power_kit" {
+    variant = calibrated
+    inputs  = charge:88
+  }
+
+  preset "shield_kit" {
+    variant = guarded
+  }
 }

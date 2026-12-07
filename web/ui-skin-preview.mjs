@@ -1,4 +1,4 @@
-import { progressMask, slices } from '../runtime/ui-skin.mjs';
+import { progressMask, slices, widgetLabel } from '../runtime/ui-skin.mjs';
 
 export function paintUISkin(canvas, widget, images, scratch, options) {
   const context = canvas.getContext('2d');
@@ -56,5 +56,23 @@ export function paintUISkin(canvas, widget, images, scratch, options) {
     painter.imageSmoothingEnabled = false;
     painter.drawImage(images.image(widget.fill).canvas, 0, 0, gauge.width, gauge.height);
     context.drawImage(scratch, gauge.x, gauge.y);
+  }
+  const text = widgetLabel(widget, options.uiLocale);
+  if (text) {
+    const available = Math.max(1, w - 16 * scale);
+    let size = Math.min(h * 0.4, 16 * scale);
+    context.save();
+    context.font = `${size}px system-ui`;
+    size = Math.min(size, size * available / Math.max(1, context.measureText(text).width));
+    context.font = `${size}px system-ui`;
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.direction = /^(ar|fa|he|ur)(-|$)/.test(options.uiLocale) ? 'rtl' : 'ltr';
+    context.lineWidth = 2;
+    context.strokeStyle = '#101E2A';
+    context.fillStyle = '#FFFFFF';
+    context.strokeText(text, x + w / 2, y + h / 2, available);
+    context.fillText(text, x + w / 2, y + h / 2, available);
+    context.restore();
   }
 }

@@ -1,22 +1,181 @@
 gspec 1
-effect window_hours {
-  input name=timeOfDay default=69 min=0 max=100
-  timeline length=2450ms seed=928 voiceLimit=10 visualLimit=32
-  cue name=daylight at=0ms visual=veil target=screen color=#EBC68E opacity=24% lifetime=2100ms
-  cue name=window_rain at=0ms audio=rain audioGroup=ambience gain=57% filter=lowpass cutoff=1850Hz lifetime=2000ms
-  cue name=night_air at=780ms audio=rain audioGroup=ambience gain=0% filter=lowpass cutoff=660Hz lifetime=1650ms pan=24%
-  cue name=night at=780ms when=change target=screen visual=veil color=#243156 opacity=$timeOfDay lifetime=1660ms
-  cue name=left_focus at=260ms when=dialogue speaker=left target=attached anchor=left visual=glow color=#F8D8A1 size=61px opacity=52% lifetime=550ms
-  cue name=right_focus at=630ms when=dialogue speaker=right target=attached anchor=right visual=glow color=#A7CDEF size=60px opacity=49% lifetime=540ms
-  cue name=confirm at=700ms when=dialogue audio=bell audioGroup=ui pitch=622Hz gain=28% duck=27% lifetime=200ms
-  key cue=window_rain property=gain at=765ms value=57%
-  key cue=window_rain property=gain at=1485ms value=0% ease=smooth
-  key cue=night_air property=gain at=0ms value=0%
-  key cue=night_air property=gain at=720ms value=46% ease=smooth
-  key cue=daylight property=opacity at=1780ms value=0% ease=out
-  key cue=night property=opacity at=0ms value=0%
-  key cue=night property=opacity at=735ms value=62% ease=smooth
-  variant name=quiet cue=window_rain gain=25%
-  variant name=quiet cue=night_air cutoff=430Hz
-  variant name=quiet cue=confirm gain=12%
+
+effect "window_hours" {
+  input "timeOfDay" {
+    default = 69
+    min     = 0
+    max     = 100
+  }
+
+  timeline {
+    length      = 2450ms
+    seed        = 928
+    voiceLimit  = 10
+    visualLimit = 32
+  }
+
+  cue "daylight" {
+    timing {
+      at       = 0ms
+      lifetime = 2100ms
+    }
+    placement {
+      target = screen
+    }
+    visual "veil" {
+      color   = #EBC68E
+      opacity = 24%
+    }
+
+    key "opacity" {
+      at    = 1780ms
+      value = 0%
+      ease  = out
+    }
+  }
+
+  cue "window_rain" {
+    timing {
+      at       = 0ms
+      lifetime = 2000ms
+    }
+    audio "rain" {
+      audioGroup = ambience
+      gain       = 57%
+      filter     = lowpass
+      cutoff     = 1850Hz
+    }
+
+    key "gain" {
+      at    = 765ms
+      value = 57%
+    }
+
+    key "gain" {
+      at    = 1485ms
+      value = 0%
+      ease  = smooth
+    }
+  }
+
+  cue "night_air" {
+    timing {
+      at       = 780ms
+      lifetime = 1650ms
+    }
+    audio "rain" {
+      audioGroup = ambience
+      gain       = 0%
+      filter     = lowpass
+      cutoff     = 660Hz
+      pan        = 24%
+    }
+
+    key "gain" {
+      at    = 0ms
+      value = 0%
+    }
+
+    key "gain" {
+      at    = 720ms
+      value = 46%
+      ease  = smooth
+    }
+  }
+
+  cue "night" {
+    when = change
+    timing {
+      at       = 780ms
+      lifetime = 1660ms
+    }
+    placement {
+      target = screen
+    }
+    visual "veil" {
+      color   = #243156
+      opacity = input.timeOfDay
+    }
+
+    key "opacity" {
+      at    = 0ms
+      value = 0%
+    }
+
+    key "opacity" {
+      at    = 735ms
+      value = 62%
+      ease  = smooth
+    }
+  }
+
+  cue "left_focus" {
+    when    = dialogue
+    speaker = left
+    timing {
+      at       = 260ms
+      lifetime = 550ms
+    }
+    placement {
+      target = attached
+      anchor = left
+    }
+    visual "glow" {
+      color   = #F8D8A1
+      size    = 61px
+      opacity = 52%
+    }
+  }
+
+  cue "right_focus" {
+    when    = dialogue
+    speaker = right
+    timing {
+      at       = 630ms
+      lifetime = 540ms
+    }
+    placement {
+      target = attached
+      anchor = right
+    }
+    visual "glow" {
+      color   = #A7CDEF
+      size    = 60px
+      opacity = 49%
+    }
+  }
+
+  cue "confirm" {
+    when = dialogue
+    timing {
+      at       = 700ms
+      lifetime = 200ms
+    }
+    audio "bell" {
+      audioGroup = ui
+      pitch      = 622Hz
+      gain       = 28%
+      duck       = 27%
+    }
+  }
+
+  variant "quiet" {
+    cue "window_rain" {
+      audio {
+        gain = 25%
+      }
+    }
+
+    cue "night_air" {
+      audio {
+        cutoff = 430Hz
+      }
+    }
+
+    cue "confirm" {
+      audio {
+        gain = 12%
+      }
+    }
+  }
 }

@@ -1,51 +1,357 @@
 gspec 1
-effect beacon_director {
-  timeline length=3680ms seed=52648 cancelSignal=abort skipSignal=skip visualLimit=120
-  input name=take type=choice default=complete choices=complete,cancel,skip group=Director
-  marker name=warning at=450ms
-  marker name=ignition at=1180ms
-  marker name=lock at=2250ms
-  marker name=reset at=3350ms
-  camera at=0ms cameraGroup=framing x=0px y=0px scale=100% angle=0deg weight=100%
-  camera sync=@warning cameraGroup=framing x=-25px y=-4px scale=124% angle=-7deg weight=100% ease=smooth
-  camera sync=@ignition cameraGroup=framing x=18px y=-9px scale=130% angle=5deg weight=100% ease=smooth
-  camera sync=@lock cameraGroup=framing x=22px y=-8px scale=118% angle=3deg weight=100% ease=out
-  camera sync=@reset cameraGroup=framing x=0px y=0px scale=100% angle=0deg weight=100% ease=smooth
-  camera sync=@warning cameraGroup=alert x=0px y=0px opacity=0% angle=0deg weight=0%
-  camera sync=@ignition cameraGroup=alert x=-8px y=3px angle=-14deg scale=137%
-    color=#FFBE90 opacity=36% weight=52% ease=out
-  camera sync=@lock cameraGroup=alert x=6px y=-2px angle=6deg scale=108%
-    color=#A7CDFD opacity=18% weight=30% ease=smooth
-  camera sync=@reset cameraGroup=alert x=0px y=0px angle=0deg weight=0% opacity=0%
 
-  caption sync=@warning speaker=Relay duration=680ms text="Heading lock released."
-  caption sync=@ignition speaker=Relay duration=780ms text="Lantern online."
-  caption sync=@lock speaker=Relay duration=870ms text="Safe crossing confirmed."
-  clock channel=camera at=1180ms length=540ms rate=57% ramp=120ms
-  clock channel=visual at=1180ms length=400ms rate=70% ramp=60ms
-  clock channel=audio at=1180ms length=360ms rate=89% ramp=60ms pitchMode=keep
-  motion name=lamp size=20px color=#BBCBF0 target=attached anchor=console layer=2
-  pose motion=lamp at=0ms x=0px y=12px
-  pose motion=lamp at=450ms x=15px y=7px ease=out
-  pose motion=lamp at=1180ms x=82px y=-12px ease=smooth
-  pose motion=lamp at=2250ms x=143px y=12px ease=in
-  pose motion=lamp at=3300ms x=158px y=-7px ease=out
-  joint name=lens motion=lamp x=9px y=-2px
-  impact at=0ms sync=@ignition freeze=motion hold=70ms shake=4px shakeAngle=36deg shakeRate=21Hz shakeDecay=355ms
-  cue name=standby at=0ms sync=@warning target=attached anchor=lens visual=ring audio=bell
-    color=#D5ACF2 size=16px lifetime=650ms opacity=80% gain=38%
-  cue name=back_light at=0ms sync=@ignition target=attached anchor=console visual=light lightRole=background
-    color=#9BCBFF lightIntensity=30% size=107px opacity=70% lifetime=1800ms
-  key cue=back_light property=lightIntensity at=280ms value=118% ease=out
-  key cue=back_light property=lightIntensity at=1610ms value=0% ease=smooth
-  cue name=searchlight at=0ms sync=@ignition target=attached anchor=lens visual=light lightRole=foreground
-    lightAngle=51deg lightIntensity=24% direction=30deg color=#FFDA96 size=88px opacity=89% lifetime=1740ms blend=screen
-  key cue=searchlight property=lightIntensity at=85ms value=126% ease=out
-  key cue=searchlight property=direction at=830ms value=-31deg ease=smooth
-  key cue=searchlight property=lightIntensity at=1620ms value=0% ease=smooth
-  cue name=relay_ping at=0ms sync=@lock target=attached anchor=lens visual=ring audio=bell
-    size=38px opacity=84% color=#A5EEF1 lifetime=410ms gain=65%
-  preset name=normal
-  preset name=cancel_take inputs=take:cancel
-  preset name=skip_take inputs=take:skip
+effect "beacon_director" {
+  timeline {
+    length       = 3680ms
+    seed         = 52648
+    cancelSignal = abort
+    skipSignal   = skip
+    visualLimit  = 120
+  }
+
+  input "take" {
+    type    = choice
+    default = complete
+    choices = complete,cancel,skip
+    group   = Director
+  }
+
+  marker "warning" {
+    at = 450ms
+  }
+
+  marker "ignition" {
+    at = 1180ms
+  }
+
+  marker "lock" {
+    at = 2250ms
+  }
+
+  marker "reset" {
+    at = 3350ms
+  }
+
+  camera {
+    at          = 0ms
+    cameraGroup = framing
+    x           = 0px
+    y           = 0px
+    scale       = 100%
+    angle       = 0deg
+    weight      = 100%
+  }
+
+  camera {
+    sync        = marker.warning
+    cameraGroup = framing
+    x           = -25px
+    y           = -4px
+    scale       = 124%
+    angle       = -7deg
+    weight      = 100%
+    ease        = smooth
+  }
+
+  camera {
+    sync        = marker.ignition
+    cameraGroup = framing
+    x           = 18px
+    y           = -9px
+    scale       = 130%
+    angle       = 5deg
+    weight      = 100%
+    ease        = smooth
+  }
+
+  camera {
+    sync        = marker.lock
+    cameraGroup = framing
+    x           = 22px
+    y           = -8px
+    scale       = 118%
+    angle       = 3deg
+    weight      = 100%
+    ease        = out
+  }
+
+  camera {
+    sync        = marker.reset
+    cameraGroup = framing
+    x           = 0px
+    y           = 0px
+    scale       = 100%
+    angle       = 0deg
+    weight      = 100%
+    ease        = smooth
+  }
+
+  camera {
+    sync        = marker.warning
+    cameraGroup = alert
+    x           = 0px
+    y           = 0px
+    opacity     = 0%
+    angle       = 0deg
+    weight      = 0%
+  }
+
+  camera {
+    sync        = marker.ignition
+    cameraGroup = alert
+    x           = -8px
+    y           = 3px
+    angle       = -14deg
+    scale       = 137%
+    color       = #FFBE90
+    opacity     = 36%
+    weight      = 52%
+    ease        = out
+  }
+
+  camera {
+    sync        = marker.lock
+    cameraGroup = alert
+    x           = 6px
+    y           = -2px
+    angle       = 6deg
+    scale       = 108%
+    color       = #A7CDFD
+    opacity     = 18%
+    weight      = 30%
+    ease        = smooth
+  }
+
+  camera {
+    sync        = marker.reset
+    cameraGroup = alert
+    x           = 0px
+    y           = 0px
+    angle       = 0deg
+    weight      = 0%
+    opacity     = 0%
+  }
+
+  caption {
+    sync     = marker.warning
+    speaker  = Relay
+    duration = 680ms
+    text     = "Heading lock released."
+  }
+
+  caption {
+    sync     = marker.ignition
+    speaker  = Relay
+    duration = 780ms
+    text     = "Lantern online."
+  }
+
+  caption {
+    sync     = marker.lock
+    speaker  = Relay
+    duration = 870ms
+    text     = "Safe crossing confirmed."
+  }
+
+  clock "camera" {
+    at     = 1180ms
+    length = 540ms
+    rate   = 57%
+    ramp   = 120ms
+  }
+
+  clock "visual" {
+    at     = 1180ms
+    length = 400ms
+    rate   = 70%
+    ramp   = 60ms
+  }
+
+  clock "audio" {
+    at        = 1180ms
+    length    = 360ms
+    rate      = 89%
+    ramp      = 60ms
+    pitchMode = keep
+  }
+
+  motion "lamp" {
+    size   = 20px
+    color  = #BBCBF0
+    target = attached
+    anchor = console
+    layer  = 2
+
+    pose {
+      at = 0ms
+      x  = 0px
+      y  = 12px
+    }
+
+    pose {
+      at   = 450ms
+      x    = 15px
+      y    = 7px
+      ease = out
+    }
+
+    pose {
+      at   = 1180ms
+      x    = 82px
+      y    = -12px
+      ease = smooth
+    }
+
+    pose {
+      at   = 2250ms
+      x    = 143px
+      y    = 12px
+      ease = in
+    }
+
+    pose {
+      at   = 3300ms
+      x    = 158px
+      y    = -7px
+      ease = out
+    }
+
+    joint "lens" {
+      x = 9px
+      y = -2px
+    }
+  }
+
+  impact {
+    at         = 0ms
+    sync       = marker.ignition
+    freeze     = motion
+    hold       = 70ms
+    shake      = 4px
+    shakeAngle = 36deg
+    shakeRate  = 21Hz
+    shakeDecay = 355ms
+  }
+
+  cue "standby" {
+    timing {
+      at       = 0ms
+      sync     = marker.warning
+      lifetime = 650ms
+    }
+    placement {
+      target = attached
+      anchor = lens
+    }
+    visual "ring" {
+      color   = #D5ACF2
+      size    = 16px
+      opacity = 80%
+    }
+    audio "bell" {
+      gain = 38%
+    }
+  }
+
+  cue "back_light" {
+    timing {
+      at       = 0ms
+      sync     = marker.ignition
+      lifetime = 1800ms
+    }
+    placement {
+      target = attached
+      anchor = console
+    }
+    visual "light" {
+      lightRole      = background
+      color          = #9BCBFF
+      lightIntensity = 30%
+      size           = 107px
+      opacity        = 70%
+    }
+
+    key "lightIntensity" {
+      at    = 280ms
+      value = 118%
+      ease  = out
+    }
+
+    key "lightIntensity" {
+      at    = 1610ms
+      value = 0%
+      ease  = smooth
+    }
+  }
+
+  cue "searchlight" {
+    timing {
+      at       = 0ms
+      sync     = marker.ignition
+      lifetime = 1740ms
+    }
+    placement {
+      target = attached
+      anchor = lens
+    }
+    visual "light" {
+      lightRole      = foreground
+      lightAngle     = 51deg
+      lightIntensity = 24%
+      direction      = 30deg
+      color          = #FFDA96
+      size           = 88px
+      opacity        = 89%
+      blend          = screen
+    }
+
+    key "lightIntensity" {
+      at    = 85ms
+      value = 126%
+      ease  = out
+    }
+
+    key "direction" {
+      at    = 830ms
+      value = -31deg
+      ease  = smooth
+    }
+
+    key "lightIntensity" {
+      at    = 1620ms
+      value = 0%
+      ease  = smooth
+    }
+  }
+
+  cue "relay_ping" {
+    timing {
+      at       = 0ms
+      sync     = marker.lock
+      lifetime = 410ms
+    }
+    placement {
+      target = attached
+      anchor = lens
+    }
+    visual "ring" {
+      size    = 38px
+      opacity = 84%
+      color   = #A5EEF1
+    }
+    audio "bell" {
+      gain = 65%
+    }
+  }
+
+  preset "normal" {
+  }
+
+  preset "cancel_take" {
+    inputs = take:cancel
+  }
+
+  preset "skip_take" {
+    inputs = take:skip
+  }
 }

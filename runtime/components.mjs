@@ -1,6 +1,7 @@
-import { parseSpec, readSpecCommands, resolveFields, resolveMarkerTimes, SpecError } from './spec.mjs';
+import { effectBlockFields, parseSpec, readSpecCommands, resolveFields, resolveMarkerTimes, SpecError } from './spec.mjs';
 import { resolveParameters } from './parameters.mjs';
 import { motionSpriteDefinitions } from './actor-rig.mjs';
+import { formatEffectBlocks } from './spec-authoring.mjs';
 
 const identifier = /^[a-z][\w-]*$/i;
 const pathPattern = /^(?:[a-z\d][\w.-]*\/)*[a-z\d][\w.-]*\.gspec$/i;
@@ -18,7 +19,7 @@ export function componentImports(source) {
     const settings = new Map();
     for (const { word, line: row, column } of assignments) {
       const pair = /^([a-z]+)=([^\s=]+)$/i.exec(word);
-      if (!pair || !['path', 'as', 'sync', 'anchor', 'inputs'].includes(pair[1]) || settings.has(pair[1])) {
+      if (!pair || !effectBlockFields('use').keys.includes(pair[1]) || settings.has(pair[1])) {
         throw new SpecError(row, 'use에는 path, as, sync와 선택적 anchor, inputs를 지정하세요.', column);
       }
       settings.set(pair[1], pair[2]);
@@ -53,6 +54,32 @@ function fieldsOf(assignments = []) {
   return fields;
 }
 
+export function componentContract(source) {
+  const { commands } = readSpecCommands(source);
+  return contractFor(commands);
+}
+
+function contractFor(commands) {
+  const row = commands.find(({ name }) => name === 'template');
+  const template = fieldsOf(row?.assignments);
+  if (template.requires && template.requires !== 'anchor') throw new SpecError(row.line, 'A component can require an anchor.');
+  const declared = (type) => commands.filter(({ name }) => name === type)
+    .map(({ assignments }) => fieldsOf(assignments).name);
+  const names = (key) => {
+    const values = template[key]?.split(',') ?? [];
+    if (values.length > 64 || new Set(values).size !== values.length || values.some((value) => !identifier.test(value))) {
+      throw new SpecError(row?.line ?? 1, 'Use distinct names for ' + key + '.');
+    }
+    return values;
+  };
+  const markers = declared('marker');
+  const exports = template.exportMarkers ? names('exportMarkers') : markers;
+  const missing = exports.filter((name) => !markers.includes(name));
+  if (missing.length) throw new SpecError(row.line, 'Unknown exported component markers: ' + missing.join(', ') + '.');
+  return { phase: template.phase, inputs: declared('input'), markers: exports, anchors: names('compatibleAnchors'),
+    needsAnchor: template.requires === 'anchor' };
+}
+
 function localTime(value, fps) {
   const match = /^(-?\d+(?:\.\d+)?)f$/.exec(value);
   return match ? `${Number((Number(match[1]) * 1000 / fps).toFixed(9))}ms` : value;
@@ -63,20 +90,23 @@ function componentRows(source, part, loadCached, chain, counter) {
   if (++counter.count > maximumParts) throw new Error('구성요소는 최대 64개까지 연결할 수 있습니다.');
   const { commands } = readSpecCommands(source);
   const nested = componentImports(source);
-  const template = fieldsOf(commands.find(({ name }) => name === 'template')?.assignments);
+  const contract = contractFor(commands);
   const timeline = fieldsOf(commands.find(({ name }) => name === 'timeline')?.assignments);
-  const phase = template.phase;
+  const { phase } = contract;
   if (!phases.has(phase) || !timeline.length || !nested.length && !commands.some(({ name }) => name === 'cue')) {
     throw new Error('구성요소는 template phase, timeline과 cue 또는 중첩 use가 필요합니다.');
   }
-  if (template.requires && (template.requires !== 'anchor' || !part.anchor)) throw new Error('구성요소를 연결할 때 anchor를 지정하세요.');
+  if (contract.needsAnchor && !part.anchor) throw new Error('구성요소를 연결할 때 anchor를 지정하세요.');
+  if (part.anchor && contract.anchors.length && !contract.anchors.includes(part.anchor)) {
+    throw new Error('Compatible component anchors: ' + contract.anchors.join(', ') + '.');
+  }
   if (commands.some(({ name }) => !reusableCommands.has(name) && !['timeline', 'template', 'use'].includes(name))) {
     throw new Error('구성요소에 적용할 수 없는 명령입니다.');
   }
   const fps = Number(timeline.fps ?? 60);
   if (!Number.isInteger(fps) || fps < 1 || fps > 240) throw new Error('구성요소 FPS는 1–240 사이여야 합니다.');
   const rename = (name) => part.alias + '_' + name;
-  const localInputs = new Set(commands.filter(({ name }) => name === 'input').map(({ assignments }) => fieldsOf(assignments).name));
+  const localInputs = new Set(contract.inputs);
   const localParameters = new Set([...localInputs, ...commands.filter(({ name }) => name === 'derive').map(({ assignments }) => fieldsOf(assignments).name)]);
   for (const name of Object.keys(part.inputs ?? {})) if (!localInputs.has(name)) throw new Error(`구성요소 입력을 찾을 수 없습니다: ${name}`);
   const bind = (value) => value.replace(/\$([a-z][\w]*(?:-[\w]+)*)/gi,
@@ -225,7 +255,7 @@ export function isolateCues(source, names) {
   const text = ['gspec 1', `effect ${name}_selection {`, ...kept.map(({ name: command, assignments }) =>
     `  ${command} ${assignments.map(({ word }) => word).join(' ')}`), '}', ''].join('\n');
   parseSpec(text);
-  return text;
+  return formatEffectBlocks(text);
 }
 
 export function extractComponent(source, names, phase) {
@@ -257,7 +287,7 @@ export function extractComponent(source, names, phase) {
     });
   const text = ['gspec 1', `effect ${name} {`, `  template phase=${phase}`, ...lines, '}', ''].join('\n');
   parseSpec(text);
-  return text;
+  return formatEffectBlocks(text);
 }
 
 async function stashComponentSources(source, readComponent) {

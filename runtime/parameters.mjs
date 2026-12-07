@@ -4,12 +4,12 @@ export const reference = /^\$([a-z][\w-]*)(?:\.([a-z][\w-]*))?$/i;
 export const colorValue = /^#[\da-f]{6}$/i;
 const identifier = /^[a-z][\w-]*$/i;
 const number = /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i;
-export const inputTypes = ['number', 'choice', 'boolean', 'color', 'range', 'vector', 'palette', 'curve'];
+export const inputTypes = ['number', 'integer', 'choice', 'boolean', 'color', 'range', 'vector', 'palette', 'curve'];
 
 const scalar = [0, 0, 0, 0, 0];
 const units = new Map([
   ['', [1, scalar]], ['%', [0.01, scalar]],
-  ['ms', [0.001, [0, 1, 0, 0, 0]]], ['s', [1, [0, 1, 0, 0, 0]]], ['Hz', [1, [0, -1, 0, 0, 0]]],
+  ['ms', [0.001, [0, 1, 0, 0, 0]]], ['s', [1, [0, 1, 0, 0, 0]]], ['f', [1, [0, 1, 0, 0, 0]]], ['Hz', [1, [0, -1, 0, 0, 0]]],
   ['px', [1, [1, 0, 0, 0, 0]]], ['px/s', [1, [1, -1, 0, 0, 0]]], ['px/s2', [1, [1, -2, 0, 0, 0]]],
   ['tiles', [1, [0, 0, 1, 0, 0]]], ['tiles/s', [1, [0, -1, 1, 0, 0]]],
   ['deg', [1, [0, 0, 0, 1, 0]]], ['deg/s', [1, [0, -1, 0, 1, 0]]], ['st', [1, [0, 0, 0, 0, 1]]],
@@ -36,24 +36,33 @@ export function readInputValue(input, raw, strict = true) {
   }
   if (type === 'color') {
     if (typeof raw === 'string' && colorValue.test(raw)) return raw;
+    if (typeof raw === 'string' && /^#[\da-f]{3}$/i.test(raw)) return '#' + [...raw.slice(1)].map((letter) => letter.repeat(2)).join('');
     throw new RangeError('Expected a #RRGGBB color.');
   }
   if (type === 'choice') {
     if (input.choices.includes(raw)) return raw;
     throw new RangeError(`Choose one of ${input.choices.join(', ')}.`);
   }
-  const numeric = (value) => {
+  const numeric = (value, min = input.min, max = input.max) => {
     const parsed = readNumber(value);
-    if (!Number.isFinite(parsed) || (strict && (parsed < input.min || parsed > input.max))) {
-      throw new RangeError(`Expected a number in ${input.min}–${input.max}.`);
+    const step = input.step ?? (type === 'integer' ? 1 : undefined);
+    if (!Number.isFinite(parsed) || (strict && (parsed < min || parsed > max))) {
+      throw new RangeError(`Expected a number in ${min}–${max}, received ${value}.`);
     }
-    return Math.max(input.min, Math.min(input.max, parsed));
+    const clamped = Math.max(min, Math.min(max, parsed));
+    if (!step) return clamped;
+    const index = Math.min(Math.round((clamped - min) / step), Math.floor((max - min) / step + 1e-10));
+    const snapped = Number((min + index * step).toPrecision(14));
+    if (strict && Math.abs(snapped - parsed) > Math.max(1, Math.abs(parsed)) * 1e-10) {
+      throw new RangeError(`Expected increments of ${step} from ${min}, received ${value}.`);
+    }
+    return Math.min(max, snapped);
   };
   if (type === 'range' || type === 'vector') {
     const pair = typeof raw === 'string' ? raw.split(':') : raw;
     if (!Array.isArray(pair) || pair.length !== 2) throw new RangeError(type === 'range' ? 'Expected min:max.' : 'Expected x:y.');
-    const low = numeric(pair[0]);
-    const high = numeric(pair[1]);
+    const low = numeric(pair[0], input.axisMin?.[0], input.axisMax?.[0]);
+    const high = numeric(pair[1], input.axisMin?.[1], input.axisMax?.[1]);
     if (type === 'range' && low > high) throw new RangeError('The lower bound must be no greater than the upper bound.');
     return [low, high];
   }
@@ -85,12 +94,24 @@ export function curveAt(points, progress) {
   return Math.max(0, Math.min(4, a + t * (m0 + t * (3 * step - 2 * m0 - m1 + t * (m0 + m1 - 2 * step)))));
 }
 
-export function declareInput({ type = 'number', default: raw, min, max, unit, choices, label, description, group, visibleWhen }) {
-  const numeric = ['number', 'range', 'vector'].includes(type);
-  const low = readNumber(min);
-  const high = readNumber(max);
+export function declareInput({ type = 'number', default: raw, min, max, step, unit, choices, label, description, group, visibleWhen }) {
+  const numeric = ['number', 'integer', 'range', 'vector'].includes(type);
+  const axes = (value) => typeof value === 'string' && value.includes(':') ? value.split(':').map(readNumber) : [readNumber(value), readNumber(value)];
+  const axisMin = type === 'vector' ? axes(min) : undefined;
+  const axisMax = type === 'vector' ? axes(max) : undefined;
+  if (axisMin && (axisMin.length !== 2 || axisMax.length !== 2 ||
+      axisMin.some((value, index) => !Number.isFinite(value) || !Number.isFinite(axisMax[index]) || value > axisMax[index]))) {
+    throw new RangeError('Expected ordered two-axis vector bounds.');
+  }
+  const low = axisMin ? Math.min(...axisMin) : readNumber(min);
+  const high = axisMax ? Math.max(...axisMax) : readNumber(max);
   if (numeric && (!Number.isFinite(low) || !Number.isFinite(high) || low > high)) throw new RangeError('Expected ordered min and max bounds.');
-  if (!numeric && (unit || min !== undefined || max !== undefined)) throw new RangeError('Only numeric, range and vector inputs use a unit or bounds.');
+  if (!numeric && (unit || min !== undefined || max !== undefined || step !== undefined)) throw new RangeError('Only numeric, range and vector inputs use a unit or bounds.');
+  const increment = step === undefined ? undefined : readNumber(step);
+  if (step !== undefined && (!Number.isFinite(increment) || increment <= 0 || (type === 'integer' && !Number.isInteger(increment)))) {
+    throw new RangeError('Expected a positive step that matches the input type.');
+  }
+  if (type === 'integer' && (!Number.isInteger(low) || !Number.isInteger(high))) throw new RangeError('Integer inputs need integer bounds.');
   if (choices && type !== 'choice') throw new RangeError('Only choice inputs use choices.');
   const options = choices?.split(',');
   if (type === 'choice' && (!options || options.length > 24 || options.some((item) => !identifier.test(item)) || new Set(options).size !== options.length)) {
@@ -99,6 +120,8 @@ export function declareInput({ type = 'number', default: raw, min, max, unit, ch
   const visibility = visibleWhen && /^([a-z][\w-]*):([\w-]+)$/i.exec(visibleWhen);
   if (visibleWhen && !visibility) throw new RangeError('visibleWhen expects input:value.');
   const input = { ...(numeric && { min: low, max: high }), ...(type !== 'number' && { type }), ...(unit && { unit }),
+    ...(increment !== undefined && { step: increment }),
+    ...(axisMin && (axisMin[0] !== axisMin[1] || axisMax[0] !== axisMax[1]) && { axisMin, axisMax }),
     ...(visibility && { visibleWhen: { name: visibility[1], value: visibility[2] } }),
     ...(options && { choices: options }), ...(label && { label }), ...(description && { description }), ...(group && { group }) };
   return { ...input, default: readInputValue(input, raw) };
@@ -108,24 +131,24 @@ const unitNames = inputUnits.map((unit) => unit.replace(/[.*+?^${}()|[\]\\]/g, '
 const formulaToken = new RegExp(`\\s*(?:\\$([a-z][\\w]*(?:-[\\w]+)*)(?:\\.([a-z][\\w-]*))?|(\\d+(?:\\.\\d+)?)(` + unitNames + `)?|([()+*/-]))`, 'iy');
 const sameDimension = (a, b) => a.every((part, i) => part === b[i]);
 
-function quantity(value, unit) {
+function quantity(value, unit, fps) {
   const [factor, dimension] = units.get(unit ?? '');
-  return { value: value * factor, dimension };
+  return { value: value * (unit === 'f' ? 1 / fps : factor), dimension };
 }
 
-function convert(value, unit) {
+function convert(value, unit, fps) {
   const [factor, dimension] = units.get(unit ?? '');
   if (!sameDimension(value.dimension, dimension)) throw new RangeError(`Incompatible units for ${unit || 'unitless value'}.`);
-  const result = value.value / factor;
+  const result = value.value / (unit === 'f' ? 1 / fps : factor);
   if (!Number.isFinite(result)) throw new RangeError('A formula must produce a finite value.');
   return Number(result.toPrecision(14));
 }
 
-function calculate(source, lookup) {
+function calculate(source, lookup, fps) {
   if (typeof source !== 'string' || source.length > 320) throw new RangeError('Expected a formula with at most 320 characters.');
   const mapping = /^map\(([^,()]+),([^,()]+),([^,()]+),([^,()]+),([^,()]+)\)$/.exec(source.trim());
   if (mapping) {
-    const [input, low, high, first, last] = mapping.slice(1).map((part) => calculate(part, lookup));
+    const [input, low, high, first, last] = mapping.slice(1).map((part) => calculate(part, lookup, fps));
     if (!sameDimension(input.dimension, low.dimension) || !sameDimension(input.dimension, high.dimension) ||
         !sameDimension(first.dimension, last.dimension) || !(high.value > low.value)) throw new RangeError('map expects ascending input bounds and compatible units.');
     const t = Math.max(0, Math.min(1, (input.value - low.value) / (high.value - low.value)));
@@ -144,7 +167,7 @@ function calculate(source, lookup) {
   function operand() {
     const token = tokens[next++];
     if (token?.[1]) return lookup(token[1], token[2]);
-    if (token?.[3]) return quantity(Number(token[3]), token[4]);
+    if (token?.[3]) return quantity(Number(token[3]), token[4], fps);
     if (token?.[5] === '-') {
       const term = operand();
       return { ...term, value: -term.value };
@@ -181,11 +204,12 @@ function calculate(source, lookup) {
 }
 
 export function resolveParameters(effect, values = {}, scene = {}) {
+  const fps = effect.timeline?.fps ?? 60;
   const authored = new Map(Object.entries(effect.inputs ?? {}));
   const derived = new Map((effect.derived ?? []).map((entry) => [entry.name, entry]));
   const resolved = new Map();
   const origin = new Map();
-  const visiting = new Set();
+  const visiting = [];
   for (const [name, input] of authored) {
     const live = gameParameters.includes(name) && Number.isFinite(scene[name]) ? scene[name] : input.default;
     const fallback = input.type && input.type !== 'number' ? input.default : live;
@@ -202,16 +226,16 @@ export function resolveParameters(effect, values = {}, scene = {}) {
     if (edge && !['range', 'vector', 'palette'].includes(input.type)) throw new RangeError(`$${name} has no component .${edge}.`);
     if (!edge && input.type === 'range') throw new RangeError(`Select $${name}.min or $${name}.max.`);
     if (!resolved.has(name)) {
-      if (visiting.has(name)) throw new RangeError(`Circular formula at $${name}.`);
-      visiting.add(name);
+      if (visiting.includes(name)) throw new RangeError('Circular formula: ' + [...visiting.slice(visiting.indexOf(name)), name].join(' → ') + '.');
+      visiting.push(name);
       const result = calculate(input.value, (key, bound) => {
         const parameter = lookup(key, bound);
         if (typeof parameter.value !== 'number') throw new RangeError(`$${key} is not numeric.`);
-        return quantity(parameter.value, parameter.unit);
-      });
-      resolved.set(name, convert(result, input.unit));
+        return quantity(parameter.value, parameter.unit, fps);
+      }, fps);
+      resolved.set(name, convert(result, input.unit, fps));
       origin.set(name, 'formula');
-      visiting.delete(name);
+      visiting.pop();
     }
     const value = resolved.get(name);
     let selected = value;
@@ -222,15 +246,18 @@ export function resolveParameters(effect, values = {}, scene = {}) {
       else if (input.type === 'palette' && Object.hasOwn(value, edge)) selected = value[edge];
       else throw new RangeError(`Unknown component $${name}.${edge}.`);
     }
-    return { value: selected, unit: input.unit, choices: input.choices, type: edge ? undefined : input.type };
+    return { value: selected, unit: input.unit, choices: input.choices, type: edge ? undefined : input.type, fps };
   }
   for (const name of derived.keys()) lookup(name);
   for (const { name, left, op, right } of effect.constraints ?? []) {
-    const a = calculate(left, (key, edge) => { const part = lookup(key, edge); return quantity(part.value, part.unit); });
-    const b = calculate(right, (key, edge) => { const part = lookup(key, edge); return quantity(part.value, part.unit); });
+    const variable = (key, edge) => { const part = lookup(key, edge); return quantity(part.value, part.unit, fps); };
+    const a = calculate(left, variable, fps);
+    const b = calculate(right, variable, fps);
     if (!sameDimension(a.dimension, b.dimension)) throw new RangeError(`Incompatible units in constraint ${name}.`);
     const passed = { lt: a.value < b.value, lte: a.value <= b.value, eq: a.value === b.value, gte: a.value >= b.value, gt: a.value > b.value }[op];
-    if (!Number.isFinite(a.value) || !Number.isFinite(b.value) || !passed) throw new RangeError(`Constraint ${name} failed: ${left} ${op} ${right}.`);
+    if (!Number.isFinite(a.value) || !Number.isFinite(b.value) || !passed) {
+      throw new RangeError(`Constraint ${name} failed: ${left} ${op} ${right} (resolved ${a.value} ${op} ${b.value}).`);
+    }
   }
   lookup.trace = () => Object.fromEntries([...resolved].map(([name, value]) => [name, { value, from: origin.get(name),
     ...(derived.has(name) && { formula: derived.get(name).value }) }]));
@@ -238,7 +265,8 @@ export function resolveParameters(effect, values = {}, scene = {}) {
 }
 
 export function convertParameter(parameter, unit) {
-  return parameter.unit ? convert(quantity(parameter.value, parameter.unit), unit) : parameter.value;
+  const fps = parameter.fps ?? 60;
+  return parameter.unit ? convert(quantity(parameter.value, parameter.unit, fps), unit, fps) : parameter.value;
 }
 
 export function formatInputValue(value) {

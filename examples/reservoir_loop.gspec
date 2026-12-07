@@ -1,34 +1,251 @@
 gspec 1
-effect reservoir_loop {
-  timeline length=13800ms loop=true seed=573101 voiceLimit=12
-  input name=activity default=49 min=0 max=100 unit=%
-  input name=listener_distance default=78 min=20 max=240 unit=px
-  input name=rate default=100 min=25 max=150 unit=%
-  input name=release default=11200 min=1800 max=13000 unit=ms
-  bus audioGroup=ambience gain=89% ceiling=76% voiceLimit=8
-  cue name=kiln at=0ms target=attached anchor=vent audio=sample sample=examples/media/kiln_air.wav sampleChannels=stereo
-    sampleLoop=true sampleLoopIn=3200 sampleLoopOut=17600 sampleLoopFade=204 sampleResume=true sampleReleaseAt=$release
-    ambientCurve=0:1/0.5:0.71/1:0.26 audioClock=stretch lifetime=13100ms gain=90% attack=32ms release=42ms
-    audioGroup=ambience audioDistance=38px:242px farGain=39% spatialPan=24% farWidth=61%
-  cue name=pump at=0ms target=attached anchor=pump audio=sample sample=examples/media/reservoir_rotor.wav sampleChannels=stereo
-    sampleLoop=true sampleLoopFade=248 sampleResume=true sampleReleaseAt=$release
-    ambientCurve=0:0.12/0.48:0.99/1:0.39 audioClock=stretch lifetime=13100ms gain=91% attack=46ms release=52ms
-    audioGroup=ambience audioDistance=35px:264px farGain=48% spatialPan=26% farWidth=68%
-  cue name=relay at=60ms target=attached anchor=relay audio=sample sample=examples/media/lichen_relay.wav sampleChannels=stereo
-    sampleLoop=true sampleLoopFade=180 sampleResume=true sampleReleaseAt=$release
-    ambientCurve=0:0/0.52:0.21/1:1 audioClock=stretch lifetime=13000ms gain=84% attack=70ms release=70ms
-    audioGroup=ambience audioDistance=24px:240px farGain=31% spatialPan=27% farWidth=64%
-  cue name=bird at=1380ms audio=bell pitch=1733Hz attack=6ms release=57ms lifetime=155ms count=4 every=2700ms everyJitter=860ms
-    gain=24% pitchJitter=3st pan=19% gainJitter=16% audioGroup=ambience audioClock=wall
-  key cue=bird property=pitch at=68ms value=2135Hz ease=out
-  key cue=bird property=pitch at=140ms value=1420Hz ease=in
-  cue name=scrub at=970ms audio=friction soundMaterial=leaves scrape=76% count=4 every=2860ms everyJitter=847ms
-    lifetime=540ms gain=49% gainJitter=27% ambientCurve=0:0.73/1:0.29 pan=-17% audioGroup=ambience
-  cue name=wind at=2510ms audio=fire drive=26% noiseMix=23% count=3 every=3500ms everyJitter=1270ms
-    lifetime=1540ms tailSpan=1490ms attack=140ms release=210ms gain=31% gainJitter=32% ambientCurve=0:0.44/1:1 pan=12% audioGroup=ambience
-  preset name=low inputs=activity:13
-  preset name=working inputs=activity:53
-  preset name=charged inputs=activity:92
-  preset name=below_bridge inputs=activity:54,listener_distance:174
-  preset name=slow_walk inputs=activity:51,rate:58,release:7400
+
+effect "reservoir_loop" {
+  timeline {
+    length     = 13800ms
+    loop       = true
+    seed       = 573101
+    voiceLimit = 12
+  }
+
+  input "activity" {
+    default = 49
+    min     = 0
+    max     = 100
+    unit    = %
+  }
+
+  input "listener_distance" {
+    default = 78
+    min     = 20
+    max     = 240
+    unit    = px
+  }
+
+  input "rate" {
+    default = 100
+    min     = 25
+    max     = 150
+    unit    = %
+  }
+
+  input "release" {
+    default = 11200
+    min     = 1800
+    max     = 13000
+    unit    = ms
+  }
+
+  bus "ambience" {
+    gain       = 89%
+    ceiling    = 76%
+    voiceLimit = 8
+  }
+
+  cue "kiln" {
+    timing {
+      at       = 0ms
+      lifetime = 13100ms
+    }
+    placement {
+      target = attached
+      anchor = vent
+    }
+    audio "sample" {
+      ambientCurve  = 0:1/0.5:0.71/1:0.26
+      audioClock    = stretch
+      gain          = 90%
+      audioGroup    = ambience
+      audioDistance = 38px:242px
+      farGain       = 39%
+      spatialPan    = 24%
+      farWidth      = 61%
+
+      envelope {
+        attack  = 32ms
+        release = 42ms
+      }
+
+      sample {
+        sample          = examples/media/kiln_air.wav
+        sampleChannels  = stereo
+        sampleLoop      = true
+        sampleLoopIn    = 3200
+        sampleLoopOut   = 17600
+        sampleLoopFade  = 204
+        sampleResume    = true
+        sampleReleaseAt = input.release
+      }
+    }
+  }
+
+  cue "pump" {
+    timing {
+      at       = 0ms
+      lifetime = 13100ms
+    }
+    placement {
+      target = attached
+      anchor = pump
+    }
+    audio "sample" {
+      ambientCurve  = 0:0.12/0.48:0.99/1:0.39
+      audioClock    = stretch
+      gain          = 91%
+      audioGroup    = ambience
+      audioDistance = 35px:264px
+      farGain       = 48%
+      spatialPan    = 26%
+      farWidth      = 68%
+
+      envelope {
+        attack  = 46ms
+        release = 52ms
+      }
+
+      sample {
+        sample          = examples/media/reservoir_rotor.wav
+        sampleChannels  = stereo
+        sampleLoop      = true
+        sampleLoopFade  = 248
+        sampleResume    = true
+        sampleReleaseAt = input.release
+      }
+    }
+  }
+
+  cue "relay" {
+    timing {
+      at       = 60ms
+      lifetime = 13000ms
+    }
+    placement {
+      target = attached
+      anchor = relay
+    }
+    audio "sample" {
+      ambientCurve  = 0:0/0.52:0.21/1:1
+      audioClock    = stretch
+      gain          = 84%
+      audioGroup    = ambience
+      audioDistance = 24px:240px
+      farGain       = 31%
+      spatialPan    = 27%
+      farWidth      = 64%
+
+      envelope {
+        attack  = 70ms
+        release = 70ms
+      }
+
+      sample {
+        sample          = examples/media/lichen_relay.wav
+        sampleChannels  = stereo
+        sampleLoop      = true
+        sampleLoopFade  = 180
+        sampleResume    = true
+        sampleReleaseAt = input.release
+      }
+    }
+  }
+
+  cue "bird" {
+    timing {
+      at          = 1380ms
+      lifetime    = 155ms
+      count       = 4
+      every       = 2700ms
+      everyJitter = 860ms
+    }
+    audio "bell" {
+      pitch       = 1733Hz
+      gain        = 24%
+      pitchJitter = 3st
+      pan         = 19%
+      gainJitter  = 16%
+      audioGroup  = ambience
+      audioClock  = wall
+
+      envelope {
+        attack  = 6ms
+        release = 57ms
+      }
+    }
+
+    key "pitch" {
+      at    = 68ms
+      value = 2135Hz
+      ease  = out
+    }
+
+    key "pitch" {
+      at    = 140ms
+      value = 1420Hz
+      ease  = in
+    }
+  }
+
+  cue "scrub" {
+    timing {
+      at          = 970ms
+      count       = 4
+      every       = 2860ms
+      everyJitter = 847ms
+      lifetime    = 540ms
+    }
+    audio "friction" {
+      soundMaterial = leaves
+      scrape        = 76%
+      gain          = 49%
+      gainJitter    = 27%
+      ambientCurve  = 0:0.73/1:0.29
+      pan           = -17%
+      audioGroup    = ambience
+    }
+  }
+
+  cue "wind" {
+    timing {
+      at          = 2510ms
+      count       = 3
+      every       = 3500ms
+      everyJitter = 1270ms
+      lifetime    = 1540ms
+    }
+    audio "fire" {
+      drive        = 26%
+      noiseMix     = 23%
+      tailSpan     = 1490ms
+      gain         = 31%
+      gainJitter   = 32%
+      ambientCurve = 0:0.44/1:1
+      pan          = 12%
+      audioGroup   = ambience
+
+      envelope {
+        attack  = 140ms
+        release = 210ms
+      }
+    }
+  }
+
+  preset "low" {
+    inputs = activity:13
+  }
+
+  preset "working" {
+    inputs = activity:53
+  }
+
+  preset "charged" {
+    inputs = activity:92
+  }
+
+  preset "below_bridge" {
+    inputs = activity:54,listener_distance:174
+  }
+
+  preset "slow_walk" {
+    inputs = activity:51,rate:58,release:7400
+  }
 }

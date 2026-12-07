@@ -44,9 +44,19 @@
         <div class="library-content">
         <div id="project-controls" class="project-controls" hidden>
           <label for="project-files">프로젝트</label>
+          <input id="project-search" type="search" aria-label="프로젝트 파일 검색" placeholder="파일 경로 검색">
           <select id="project-files"></select>
+          <div id="project-tabs" class="project-tabs" aria-label="열린 프로젝트 파일" hidden></div>
           <button id="project-save-as" class="button subtle compact" type="button">복사본 저장</button>
           <output id="project-status" role="status"></output>
+          <details id="project-source-conflict" hidden>
+            <summary>외부 변경 확인</summary>
+            <div class="project-source-versions">
+              <div>편집 중인 코드<pre data-local-source></pre></div>
+              <div>디스크의 코드<pre data-disk-source></pre></div>
+            </div>
+            <button id="project-reload-file" class="button subtle compact" type="button">디스크 내용 다시 열기</button>
+          </details>
           <details id="unity-inspector" hidden>
             <summary>Unity 소스 인벤토리</summary>
             <button type="button" class="button subtle compact" data-unity-scan>Assets 검색</button>
@@ -80,6 +90,8 @@
             <label>FPS <input name="fps" type="number" min="1" max="120" value="24" required></label>
             <label>시트 열 <input name="columns" type="number" min="1" max="64" value="1" required></label>
             <label>시트 행 <input name="rows" type="number" min="1" max="64" value="1" required></label>
+            <label><input name="autoSlice" type="checkbox"> 투명 여백으로 자동 분할</label>
+            <label>최소 여백 (px) <input name="gutter" type="number" min="1" max="64" value="2"></label>
             <label hidden>아틀라스 상태 <select name="state"></select></label>
             <label><input name="replace" type="checkbox"> 같은 이름의 원본 교체</label>
             <button class="button outline compact" type="submit">가져오기</button>
@@ -181,12 +193,20 @@
           <h2 id="source-title"><span class="code-icon" aria-hidden="true">&lt;/&gt;</span> 코드</h2>
           <div class="header-actions">
             <button class="button subtle compact" id="source-find" type="button" aria-expanded="false" aria-controls="source-search">찾기</button>
+            <button class="button subtle compact" id="source-outline-toggle" type="button" aria-expanded="false" aria-controls="source-outline">구조</button>
             <button class="button subtle compact" id="source-focus" type="button" aria-pressed="false">코드 집중</button>
             <button class="button subtle compact" id="undo-source" type="button" disabled>되돌리기</button>
             <button class="button subtle compact" id="redo-source" type="button" disabled>다시 실행</button>
-            <button class="button subtle compact" id="format-source" type="button" hidden>블록 정렬</button>
-            <button class="button subtle compact" id="add-pack-version" type="button" hidden><code>gspec 1</code> 헤더 추가</button>
-            <button class="button subtle compact" id="save-expanded-source" type="button" hidden>확장 코드 저장</button>
+            <details class="source-tools" id="source-tools">
+              <summary>코드 도구</summary>
+              <div>
+                <button class="button subtle compact" id="format-source" type="button" hidden>블록 문법으로 정리</button>
+                <button class="button subtle compact" id="format-selected-source" type="button" disabled>선택한 블록 정리</button>
+                <label><input id="format-on-save" type="checkbox"> 저장 시 정리</label>
+                <button class="button subtle compact" id="add-pack-version" type="button" hidden><code>gspec 1</code> 헤더 추가</button>
+                <button class="button subtle compact" id="save-expanded-source" type="button" hidden>확장 코드 저장</button>
+              </div>
+            </details>
             <button class="button subtle compact" id="reset" type="button">원본 복원</button>
           </div>
         </header>
@@ -202,8 +222,22 @@
           <pre class="gutter" id="gutter" aria-hidden="true"></pre>
           <div class="editor-content">
             <pre class="highlight" id="highlight" aria-hidden="true"></pre>
-            <textarea id="source" aria-label="GSpec 소스 코드" aria-describedby="compile-status" title="Tab 들여쓰기 · Shift+Tab 내어쓰기 · Esc 편집 영역 나가기" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" disabled></textarea>
+            <textarea id="source" aria-label="GSpec 소스 코드" aria-describedby="compile-status" title="Tab 들여쓰기 · Shift+Tab 내어쓰기 · Ctrl+Shift+L 블록 선택 · Ctrl+Shift+D 블록 복제 · Alt+↑/↓ 블록 이동" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" disabled></textarea>
           </div>
+          <pre id="source-folded-preview" class="source-folded-preview" aria-label="접힌 소스 코드 · Enter 키로 편집" tabindex="0" hidden></pre>
+          <section id="source-outline" class="source-outline" aria-label="코드 탐색" hidden>
+            <div>
+              <button class="button subtle compact" id="source-definition" type="button">정의로 이동</button>
+              <button class="button subtle compact" id="source-usages" type="button">사용처</button>
+              <button class="button subtle compact" id="source-unfold" type="button">모두 펼치기</button>
+            </div>
+            <form id="source-rename-symbol" class="source-outline-actions">
+              <input name="name" aria-label="새 식별자" placeholder="새 이름" pattern="[A-Za-z][A-Za-z0-9_\-]*" required>
+              <button class="button subtle compact" type="submit">이름 바꾸기</button>
+            </form>
+            <output id="source-symbol-status" role="status"></output>
+            <ul id="source-outline-list"></ul>
+          </section>
         </div>
         <output class="source-position" id="source-position" aria-label="커서 위치">1행 1열</output>
       </section>
@@ -254,6 +288,8 @@
           <div class="inspector-settings" data-pack-ui-controls hidden>
             <label>UI 항목 <select data-pack-ui-widget></select></label>
             <label data-pack-ui-state-field>상태 <select data-pack-ui-state></select></label>
+            <label data-pack-ui-locale-field hidden>언어 <select data-pack-ui-locale></select></label>
+            <button class="button subtle compact" type="button" data-pack-ui-test hidden>입력 테스트</button>
             <label data-pack-ui-width-field>너비 (px) <input data-pack-ui-width type="range" min="32" max="650" value="212"></label>
             <label data-pack-ui-height-field>높이 (px) <input data-pack-ui-height type="range" min="20" max="350" value="94"></label>
             <label>화면 배율 <select data-pack-ui-scale><option value="1">1×</option><option value="2">2×</option><option value="3">3×</option></select></label>
@@ -267,6 +303,7 @@
           <div class="inspector-settings" data-pack-terrain-controls hidden>
             <label>배치 <select data-pack-terrain-view></select></label>
             <label>그리기 <select data-pack-terrain-brush></select></label>
+            <label><input data-pack-terrain-region type="checkbox"> 두 모서리로 영역 채우기</label>
             <label><input data-pack-terrain-collision type="checkbox"> 충돌 영역 표시</label>
             <button class="button compact" type="button" data-pack-terrain-reset>배치 초기화</button>
             <output data-pack-terrain-info aria-live="polite"></output>
@@ -461,6 +498,14 @@
             <button class="button subtle compact" type="submit">이벤트 적용</button>
             <output id="game-event-status" role="status"></output>
           </form>
+          <form id="replay-scenes" class="inspector-settings">
+            <label>리플레이 <select name="scene"></select></label>
+            <label>저장 이름 <input name="label" maxlength="40" placeholder="금속 충돌"></label>
+            <button class="button subtle compact" name="save" type="submit">현재 입력 저장</button>
+            <button class="button subtle compact" name="play" type="submit">불러오기</button>
+            <button class="button subtle compact" name="remove" type="submit">삭제</button>
+            <output></output>
+          </form>
         </details>
         <details class="effect-inspector" id="component-editor" hidden>
           <summary>구성요소</summary>
@@ -469,6 +514,7 @@
             <label>구성요소 <select id="component-picker" name="component" required></select></label>
             <label>발동 마커 <select id="component-marker" name="marker" required></select></label>
             <label>부착점 <select id="component-anchor" name="anchor"></select></label>
+            <output id="component-contract"></output>
             <label>입력값 <input name="values" placeholder="level:55"></label>
             <button class="button outline compact" type="submit">연결</button>
             <output id="component-status" role="status"></output>
@@ -598,6 +644,7 @@
           </form>
           <form id="retime-cues" class="timeline-tools">
             <label>시간 배율 <input name="factor" type="number" min="0.1" max="10" step="any" value="1" required></label>
+            <label><input name="markers" type="checkbox"> 연결된 공유 마커 포함</label>
             <button class="button outline compact" type="submit">재생 위치 기준으로 조절</button>
           </form>
           <div id="cue-segments" class="cue-properties"></div>
@@ -629,6 +676,22 @@
             </div>
           </div>
           <div id="cue-properties" class="cue-properties"></div>
+          <details id="cue-authoring" class="advanced-fields">
+            <summary>파라미터와 배치</summary>
+            <form id="edit-cue-binding" class="inspector-settings">
+              <label>속성 <select name="field"></select></label>
+              <label>파라미터 <select name="parameter"></select></label>
+              <button class="button subtle compact" name="bind" type="submit">연결</button>
+              <button class="button subtle compact" name="defaults" type="submit">기본값 적용</button>
+              <button class="button subtle compact" name="freeze" type="submit">현재 값으로 고정</button>
+            </form>
+            <form id="edit-cue-placement" class="inspector-settings">
+              <label>미리보기 클릭 <select name="mode"><option value="scene">장면 충돌 위치</option><option value="offset">큐 위치</option><option value="direction">큐 방향</option></select></label>
+              <label>부착점 <select name="anchor"></select></label>
+              <button class="button subtle compact" name="attach" type="submit">부착점 적용</button>
+            </form>
+            <output id="cue-authoring-status" role="status"></output>
+          </details>
           <label id="apply-cue-selection-field" hidden><input id="apply-cue-selection" type="checkbox"> 선택한 레이어에 함께 적용</label>
           <details id="advanced-fields" class="advanced-fields"><summary>고급 속성</summary><div id="cue-advanced" class="cue-properties"></div></details>
           <details id="variant-create-panel" class="advanced-fields" hidden>
@@ -643,6 +706,13 @@
           <details id="variant-differences" class="advanced-fields" open hidden><summary>변형에서 달라진 값</summary><ul id="variant-diff"></ul></details>
           <details id="keyframe-fields" class="advanced-fields"><summary>키프레임</summary>
           <div id="keyframes" class="cue-properties"></div>
+          <form id="edit-keyframes" class="inspector-settings" hidden>
+            <label>시간 이동 (ms) <input type="number" name="shift" step="any" value="0"></label>
+            <label>수치 변화 <input type="number" name="delta" step="any" value="0"></label>
+            <label>보간 <select name="ease"><option value="">유지</option><option>linear</option><option>in</option><option>out</option><option>smooth</option><option>step</option></select></label>
+            <button class="button subtle compact" type="submit">선택한 키 적용</button>
+            <output role="status"></output>
+          </form>
           <form id="add-keyframe" class="inspector-settings" hidden>
             <label>키프레임 <select id="key-property" name="property"></select></label>
             <label>시간 (ms) <input type="number" name="time" min="0" required value="100"></label>
@@ -658,6 +728,7 @@
           <div class="inspector-settings">
             <label>프리셋 적용 <select id="preset-picker"></select></label>
             <button class="button subtle compact" id="preset-jobs" type="button">프리셋 일괄 작업 저장</button>
+            <output id="preset-values"></output>
           </div>
           <form id="create-preset" class="inspector-settings">
             <label>프리셋 이름 <input name="name" pattern="[A-Za-z][A-Za-z0-9_\-]*" required></label>
@@ -678,6 +749,7 @@
               <label>확대 <select id="timeline-zoom"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
               <label><input id="timeline-snap" type="checkbox"> 프레임 스냅</label>
               <label><input id="timeline-marker-snap" type="checkbox"> 마커 스냅</label>
+              <label><input id="timeline-audio-snap" type="checkbox"> 파형 피크 스냅</label>
             </div>
           </div>
           <div class="timeline-scroll" id="timeline-scroll" tabindex="0" aria-label="타임라인 트랙">
@@ -697,12 +769,18 @@
             <summary>프레임 비교</summary>
             <button class="button subtle compact" id="refresh-frame-review" type="button">현재 위치 주변 프레임</button>
             <label><input id="compare-backgrounds" type="checkbox"> 현재 프레임 배경 비교</label>
+            <label>화면 비율 <select id="frame-review-shape"><option value="144:80">가로</option><option value="96:96">정사각형</option><option value="80:144">세로</option></select></label>
+            <label><input id="frame-review-low-flash" type="checkbox"> 섬광 억제</label>
+            <button class="button subtle compact" id="compare-export-frame" type="button">현재 프레임과 출력 검사</button>
+            <output id="preview-export-check" role="status"></output>
             <div id="frame-review-list" class="frame-review-list"></div>
             <div id="background-review-list" class="frame-review-list" hidden></div>
           </details>
           <details id="audio-diagnostics" class="audio-diagnostics" hidden>
             <summary>렌더링 및 오디오 진단</summary>
             <output id="effect-metrics" class="effect-metrics" aria-live="off"></output>
+            <label><input type="checkbox" id="show-audio-onsets"> 파형에 어택과 공유 마커 표시</label>
+            <output id="audio-onset-report" class="effect-metrics" aria-live="off"></output>
             <button class="button subtle compact" id="measure-preview" type="button">미리보기 성능 비교</button>
             <output id="performance-results" class="effect-metrics" role="status"></output>
             <button class="button subtle compact" id="save-audio-recipe" type="button" disabled>사운드 레시피 JSON 저장</button>

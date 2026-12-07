@@ -18,7 +18,7 @@ Use `go test ./...` and `node --test` to run the server and effect tests.
 
 Run `gspec serve --project /path/to/game` to edit project-relative `.gspec` files and import PNGs, sprite-gen strips, or atlas states. Archives go to `gspec-output/` by default. Use `{"output":"assets/generated"}` in `gspec.json` to change the location. [Sprite import and editing](docs/sprite-assets.md)
 
-Run `gspec export jobs.json` for incremental batch exports with Chromium, Chrome, or Edge. Use `--watch` to rebuild on changes and `gspec verify archive.zip` to check an output. Export padded atlases and WAV in PCM16, PCM24, or Float32. [Batch format and engine playback](docs/export.md)
+Run `gspec fmt`, `gspec lint`, and `gspec inspect` on project sources. Use `gspec export jobs.json` for incremental builds, `gspec export --dry-run jobs.json` to review resolved settings, and `gspec verify archive.zip` to verify a build. [Authoring workflow](docs/workbench.md) · [Batch format and engine playback](docs/export.md)
 
 ## Desktop
 
@@ -36,7 +36,9 @@ Windows desktop checks for stable updates at startup, at most once per day. **He
 
 ## Format
 
-| Command | Purpose |
+Use named blocks with one setting per line. The editor writes nested blocks when you add layers, variants, keyframes, or components. [Language reference](docs/language.md#nested-blocks)
+
+| Block | Purpose |
 | --- | --- |
 | `timeline`, `input`, `cue` | Schedule reusable visual and audio layers with typed controls. |
 | `flight`, `derive`, `use` | Plan projectile paths, derive values, and compose reusable components. |

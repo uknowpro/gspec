@@ -1,9 +1,53 @@
 gspec 1
-effect part_tail_embers {
-  template phase=tail tags=잔불,장판,visual
-  timeline length=1500ms seed=210
-  input name=sparks default=12 min=0 max=48
-  cue name=afterglow at=0ms visual=glow size=34px color=#F06F25 opacity=46% lifetime=1210ms
-  cue name=embers at=180ms every=177ms count=5 visual=particles shape=dot amount=$sparks
-    speedMin=15px/s speedMax=57px/s color=#FFA448 lifetime=590ms direction=-90deg cone=120deg gravity=-28px/s2
+
+effect "part_tail_embers" {
+  template {
+    phase = tail
+    tags  = 잔불,장판,visual
+  }
+
+  timeline {
+    length = 1500ms
+    seed   = 210
+  }
+
+  input "sparks" {
+    default = 12
+    min     = 0
+    max     = 48
+  }
+
+  cue "afterglow" {
+    timing {
+      at       = 0ms
+      lifetime = 1210ms
+    }
+    visual "glow" {
+      size    = 34px
+      color   = #F06F25
+      opacity = 46%
+    }
+  }
+
+  cue "embers" {
+    timing {
+      at       = 180ms
+      every    = 177ms
+      count    = 5
+      lifetime = 590ms
+    }
+    visual "particles" {
+      color = #FFA448
+
+      particles {
+        shape     = dot
+        amount    = input.sparks
+        speedMin  = 15px/s
+        speedMax  = 57px/s
+        direction = -90deg
+        cone      = 120deg
+        gravity   = -28px/s2
+      }
+    }
+  }
 }

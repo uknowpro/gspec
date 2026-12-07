@@ -1,25 +1,245 @@
-// One contact point for glass, wood, water, and stone.
 gspec 1
-effect material_lab {
-  input name=strength default=28 min=3 max=70
-  timeline length=1550ms seed=7729
-  cue name=drop at=110ms target=impact visual=glow color=#F9E2B9 size=33px lifetime=215ms opacity=58%
-  cue name=contact at=240ms when=hit target=impact visual=flash color=#FFE9CE size=21px lifetime=220ms
-  cue name=splinters at=244ms when=hit material=wood target=impact visual=particles audio=impact color=#BB864E
-    lifetime=530ms size=27px amount=$strength direction=-85deg cone=125deg gravity=410px/s2 shape=streak gain=54% filter=lowpass cutoff=600Hz
-  cue name=shards at=244ms when=hit material=glass target=impact visual=particles audio=bell color=#ABF4FF
-    lifetime=600ms size=24px amount=$strength direction=-85deg cone=155deg speedMin=40px/s speedMax=150px/s gravity=360px/s2
-    shape=square gain=58% pitch=1460Hz release=45ms filter=highpass cutoff=680Hz
-  cue name=splash at=244ms when=hit material=water target=impact visual=particles audio=rain color=#5087E7
-    lifetime=620ms size=19px amount=$strength direction=-90deg cone=92deg speedMin=30px/s speedMax=184px/s gravity=520px/s2
-    shape=dot gain=76% attack=12ms filter=lowpass cutoff=1430Hz
-  cue name=ripple at=250ms when=hit material=water target=impact visual=ring color=#79E4ED lifetime=630ms size=35px
-  cue name=debris at=244ms when=hit material=stone target=impact visual=particles audio=impact color=#E2B58E
-    lifetime=480ms size=25px amount=$strength direction=-87deg cone=138deg shape=square gain=76% filter=lowpass cutoff=820Hz
-  cue name=dust at=270ms when=hit material=stone target=impact visual=glow color=#A87667 lifetime=500ms size=38px opacity=62%
-  key cue=contact property=opacity at=100ms value=38% ease=out
-  key cue=ripple property=size at=500ms value=62px ease=out
-  variant name=soft cue=splash gain=42% speedMax=95px/s
-  variant name=soft cue=shards gain=31% pitch=850Hz
-  variant name=soft cue=debris gain=46% opacity=58%
+// One contact point for glass, wood, water, and stone.
+
+effect "material_lab" {
+  input "strength" {
+    default = 28
+    min     = 3
+    max     = 70
+  }
+
+  timeline {
+    length = 1550ms
+    seed   = 7729
+  }
+
+  cue "drop" {
+    timing {
+      at       = 110ms
+      lifetime = 215ms
+    }
+    placement {
+      target = impact
+    }
+    visual "glow" {
+      color   = #F9E2B9
+      size    = 33px
+      opacity = 58%
+    }
+  }
+
+  cue "contact" {
+    when = hit
+    timing {
+      at       = 240ms
+      lifetime = 220ms
+    }
+    placement {
+      target = impact
+    }
+    visual "flash" {
+      color = #FFE9CE
+      size  = 21px
+    }
+
+    key "opacity" {
+      at    = 100ms
+      value = 38%
+      ease  = out
+    }
+  }
+
+  cue "splinters" {
+    when     = hit
+    material = wood
+    timing {
+      at       = 244ms
+      lifetime = 530ms
+    }
+    placement {
+      target = impact
+    }
+    visual "particles" {
+      color = #BB864E
+      size  = 27px
+
+      particles {
+        amount    = input.strength
+        direction = -85deg
+        cone      = 125deg
+        gravity   = 410px/s2
+        shape     = streak
+      }
+    }
+    audio "impact" {
+      gain   = 54%
+      filter = lowpass
+      cutoff = 600Hz
+    }
+  }
+
+  cue "shards" {
+    when     = hit
+    material = glass
+    timing {
+      at       = 244ms
+      lifetime = 600ms
+    }
+    placement {
+      target = impact
+    }
+    visual "particles" {
+      color = #ABF4FF
+      size  = 24px
+
+      particles {
+        amount    = input.strength
+        direction = -85deg
+        cone      = 155deg
+        speedMin  = 40px/s
+        speedMax  = 150px/s
+        gravity   = 360px/s2
+        shape     = square
+      }
+    }
+    audio "bell" {
+      gain   = 58%
+      pitch  = 1460Hz
+      filter = highpass
+      cutoff = 680Hz
+
+      envelope {
+        release = 45ms
+      }
+    }
+  }
+
+  cue "splash" {
+    when     = hit
+    material = water
+    timing {
+      at       = 244ms
+      lifetime = 620ms
+    }
+    placement {
+      target = impact
+    }
+    visual "particles" {
+      color = #5087E7
+      size  = 19px
+
+      particles {
+        amount    = input.strength
+        direction = -90deg
+        cone      = 92deg
+        speedMin  = 30px/s
+        speedMax  = 184px/s
+        gravity   = 520px/s2
+        shape     = dot
+      }
+    }
+    audio "rain" {
+      gain   = 76%
+      filter = lowpass
+      cutoff = 1430Hz
+
+      envelope {
+        attack = 12ms
+      }
+    }
+  }
+
+  cue "ripple" {
+    when     = hit
+    material = water
+    timing {
+      at       = 250ms
+      lifetime = 630ms
+    }
+    placement {
+      target = impact
+    }
+    visual "ring" {
+      color = #79E4ED
+      size  = 35px
+    }
+
+    key "size" {
+      at    = 500ms
+      value = 62px
+      ease  = out
+    }
+  }
+
+  cue "debris" {
+    when     = hit
+    material = stone
+    timing {
+      at       = 244ms
+      lifetime = 480ms
+    }
+    placement {
+      target = impact
+    }
+    visual "particles" {
+      color = #E2B58E
+      size  = 25px
+
+      particles {
+        amount    = input.strength
+        direction = -87deg
+        cone      = 138deg
+        shape     = square
+      }
+    }
+    audio "impact" {
+      gain   = 76%
+      filter = lowpass
+      cutoff = 820Hz
+    }
+  }
+
+  cue "dust" {
+    when     = hit
+    material = stone
+    timing {
+      at       = 270ms
+      lifetime = 500ms
+    }
+    placement {
+      target = impact
+    }
+    visual "glow" {
+      color   = #A87667
+      size    = 38px
+      opacity = 62%
+    }
+  }
+
+  variant "soft" {
+    cue "splash" {
+      visual {
+        speedMax = 95px/s
+      }
+      audio {
+        gain = 42%
+      }
+    }
+
+    cue "shards" {
+      audio {
+        gain  = 31%
+        pitch = 850Hz
+      }
+    }
+
+    cue "debris" {
+      visual {
+        opacity = 58%
+      }
+      audio {
+        gain = 46%
+      }
+    }
+  }
 }

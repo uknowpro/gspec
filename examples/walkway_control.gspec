@@ -83,30 +83,138 @@ pack "walkway_control" {
     repeatY = true
   }
   motion "sentry_check" {
-    timeline length=780ms seed=786
-    motion name=chassis sprite=pack-sprites/sentry.sprite.json size=62px
-    motionclip motion=chassis clipPlayback=hold
-    cel frame=1 exposure=120ms
-    cel frame=1 exposure=145ms
-    cel frame=1 exposure=190ms
-    cel frame=1 exposure=240ms
-    pose motion=chassis at=0ms angle=-14deg
-    pose motion=chassis at=120ms angle=-6deg
-    pose motion=chassis at=265ms angle=10deg
-    pose motion=chassis at=455ms angle=2deg
-    pose motion=chassis at=695ms angle=-9deg
-    clipmark name=scan cel=3
+    timeline {
+      length = 780ms
+      seed   = 786
+    }
+
+    motion "chassis" {
+      sprite = pack-sprites/sentry.sprite.json
+      size   = 62px
+
+      pose {
+        at    = 0ms
+        angle = -14deg
+      }
+
+      pose {
+        at    = 120ms
+        angle = -6deg
+      }
+
+      pose {
+        at    = 265ms
+        angle = 10deg
+      }
+
+      pose {
+        at    = 455ms
+        angle = 2deg
+      }
+
+      pose {
+        at    = 695ms
+        angle = -9deg
+      }
+    }
+
+    motionclip {
+      motion       = chassis
+      clipPlayback = hold
+
+      cel {
+        frame    = 1
+        exposure = 120ms
+      }
+
+      cel {
+        frame    = 1
+        exposure = 145ms
+      }
+
+      cel {
+        frame    = 1
+        exposure = 190ms
+      }
+
+      cel {
+        frame    = 1
+        exposure = 240ms
+      }
+
+      clipmark "scan" {
+        cel = 3
+      }
+    }
   }
   effect "range_spark" {
-    timeline length=460ms seed=842
-    cue name=signal at=16ms visual=ring target=origin color=#5AEDC6 size=23px lifetime=360ms
-    cue name=spread at=40ms visual=particles target=origin color=#D2FFE2 amount=10
-      speedMin=16px/s speedMax=62px/s lifetime=310ms
+    timeline {
+      length = 460ms
+      seed   = 842
+    }
+
+    cue "signal" {
+      timing {
+        at       = 16ms
+        lifetime = 360ms
+      }
+      placement {
+        target = origin
+      }
+      visual "ring" {
+        color = #5AEDC6
+        size  = 23px
+      }
+    }
+
+    cue "spread" {
+      timing {
+        at       = 40ms
+        lifetime = 310ms
+      }
+      placement {
+        target = origin
+      }
+      visual "particles" {
+        color = #D2FFE2
+
+        particles {
+          amount   = 10
+          speedMin = 16px/s
+          speedMax = 62px/s
+        }
+      }
+    }
   }
   sound "relay_click" {
-    timeline length=440ms seed=164
-    cue name=detent at=0ms audio=mechanism soundMaterial=metal propAction=close pitch=189Hz lifetime=340ms gain=58%
-    cue name=confirmation at=105ms audio=bell pitch=694Hz lifetime=260ms gain=23%
+    timeline {
+      length = 440ms
+      seed   = 164
+    }
+
+    cue "detent" {
+      timing {
+        at       = 0ms
+        lifetime = 340ms
+      }
+      audio "mechanism" {
+        soundMaterial = metal
+        propAction    = close
+        pitch         = 189Hz
+        gain          = 58%
+      }
+    }
+
+    cue "confirmation" {
+      timing {
+        at       = 105ms
+        lifetime = 260ms
+      }
+      audio "bell" {
+        pitch = 694Hz
+        gain  = 23%
+      }
+    }
   }
   gamekit "walkway" {
     width = 400px

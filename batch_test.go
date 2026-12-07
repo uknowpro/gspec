@@ -3,7 +3,9 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,6 +13,52 @@ import (
 	"strings"
 	"testing"
 )
+
+func TestDryRunResolvesProfilesWithoutPublishing(t *testing.T) {
+	directory := t.TempDir()
+	plan := filepath.Join(directory, "jobs.json")
+	if err := os.WriteFile(plan, []byte(`{"project":".","profiles":{"tiny":{"width":64}},"jobs":[{"file":"pulse.gspec","profile":"tiny"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(directory, "pulse.gspec"), []byte("effect"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var output bytes.Buffer
+	if err := runBatch([]string{"--dry-run", plan}, &output, &output); err != nil || !strings.Contains(output.String(), `"width":64`) {
+		t.Fatalf("dry run = %s (%v)", output.String(), err)
+	}
+	if _, err := os.Stat(filepath.Join(directory, "gspec-output")); !os.IsNotExist(err) {
+		t.Fatalf("dry run created output: %v", err)
+	}
+}
+
+func TestArchiveChecksumsDetectRepackedContent(t *testing.T) {
+	for _, content := range []string{"valid", "other"} {
+		var buffer bytes.Buffer
+		zipper := zip.NewWriter(&buffer)
+		manifest := fmt.Sprintf(`{"version":1,"contents":[{"name":"source.gspec","size":5,"sha256":"%x"}]}`, sha256.Sum256([]byte("valid")))
+		for name, text := range map[string]string{"source.gspec": content, "gspec-contents.json": manifest} {
+			file, err := zipper.Create(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := file.Write([]byte(text)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := zipper.Close(); err != nil {
+			t.Fatal(err)
+		}
+		archive, err := zip.NewReader(bytes.NewReader(buffer.Bytes()), int64(buffer.Len()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		report, err := checkArchive(archive, false)
+		if content == "valid" && (err != nil || !report.Checksums) || content != "valid" && (err == nil || !strings.Contains(err.Error(), "checksum mismatch")) {
+			t.Fatalf("check %q = %+v (%v)", content, report, err)
+		}
+	}
+}
 
 func TestWatchDetectsSourceAndIgnoresOutputs(t *testing.T) {
 	directory := t.TempDir()

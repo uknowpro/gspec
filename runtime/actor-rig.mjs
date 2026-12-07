@@ -25,13 +25,22 @@ export function actorWardrobe(effect, scene) {
   const equipment = Object.assign(Object.create(null), requested);
   const blocked = new Set();
   const hidden = new Set();
+  const blockers = new Map();
+  const occluders = new Map();
   for (const item of selected) {
     if (blocked.has(item.slot)) continue;
-    for (const slot of item.blocks ?? []) blocked.add(slot);
+    for (const slot of item.blocks ?? []) {
+      blocked.add(slot);
+      if (!blockers.has(slot)) blockers.set(slot, item.name);
+    }
   }
   for (const slot of blocked) delete equipment[slot];
-  for (const item of selected) if (!blocked.has(item.slot)) for (const slot of item.hides ?? []) hidden.add(slot);
-  return { outfit: outfit?.name, equipment, hidden, blocked, swatches: { ...outfit?.swatches, ...scene.swatches } };
+  for (const item of selected) if (!blocked.has(item.slot)) for (const slot of item.hides ?? []) {
+    hidden.add(slot);
+    if (!occluders.has(slot)) occluders.set(slot, item.name);
+  }
+  return { outfit: outfit?.name, equipment, hidden, blocked, blockers: Object.fromEntries(blockers), occluders: Object.fromEntries(occluders),
+    swatches: { ...outfit?.swatches, ...scene.swatches } };
 }
 
 export function actorCoverage(directions, views = [], motions = []) {

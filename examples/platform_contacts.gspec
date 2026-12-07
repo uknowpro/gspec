@@ -1,25 +1,191 @@
 gspec 1
-effect platform_contacts {
-  timeline length=2750ms seed=2821 visualLimit=100 particleLimit=350
-  input name=weight default=32 min=8 max=75
-  input name=dirt type=color default=#CEB391
-  input name=silent type=boolean default=false label="Mute sound" group=Audio
-  cue name=touchdown at=370ms when=land target=impact visual=particles shape=dot amount=$weight
-    direction=-90deg cone=180deg color=$dirt size=29px speedMin=24px/s speedMax=110px/s gravity=270px/s2 floor=13px bounce=37% lifetime=580ms
-  cue name=wall at=835ms when=wall target=impact facing=surface visual=flash flashShape=directional
-    color=#FFD8C2 size=17px opacity=75% lifetime=310ms
-  cue name=slide at=1220ms when=slide target=terrain visual=trail count=5 every=40ms spread=66px
-    color=$dirt size=13px trailLength=37px direction=0deg opacity=77% lifetime=460ms
-  cue name=double_jump at=1860ms when=jump target=attached anchor=actor offsetY=11px visual=arc
-    color=#A7FCFF size=27px direction=180deg trailLength=39px thickness=2px lifetime=465ms
-  cue name=heel at=370ms when=land target=impact audio=step soundMaterial=dirt
-    contactForce=74% gain=48% lifetime=240ms mute=$silent
-  cue name=wall_tap at=835ms when=wall target=impact audio=step soundMaterial=stone
-    contactForce=49% gain=30% lifetime=168ms mute=$silent
-  cue name=slide_grit at=1220ms when=slide target=terrain audio=whoosh pitch=118Hz
-    filter=lowpass cutoff=820Hz gain=25% lifetime=265ms mute=$silent
-  cue name=double_air at=1860ms when=jump target=attached anchor=actor audio=whoosh pitch=327Hz
-    gain=34% lifetime=236ms mute=$silent
-  preset name=light_feet inputs=weight:13
-  preset name=heavy_feet inputs=weight:59,dirt:#E0AC87
+
+effect "platform_contacts" {
+  timeline {
+    length        = 2750ms
+    seed          = 2821
+    visualLimit   = 100
+    particleLimit = 350
+  }
+
+  input "weight" {
+    default = 32
+    min     = 8
+    max     = 75
+  }
+
+  input "dirt" {
+    type    = color
+    default = #CEB391
+  }
+
+  input "silent" {
+    type    = boolean
+    default = false
+    label   = "Mute sound"
+    group   = Audio
+  }
+
+  cue "touchdown" {
+    when = land
+    timing {
+      at       = 370ms
+      lifetime = 580ms
+    }
+    placement {
+      target = impact
+    }
+    visual "particles" {
+      color = input.dirt
+      size  = 29px
+
+      particles {
+        shape     = dot
+        amount    = input.weight
+        direction = -90deg
+        cone      = 180deg
+        speedMin  = 24px/s
+        speedMax  = 110px/s
+        gravity   = 270px/s2
+        floor     = 13px
+        bounce    = 37%
+      }
+    }
+  }
+
+  cue "wall" {
+    when = wall
+    timing {
+      at       = 835ms
+      lifetime = 310ms
+    }
+    placement {
+      target = impact
+      facing = surface
+    }
+    visual "flash" {
+      flashShape = directional
+      color      = #FFD8C2
+      size       = 17px
+      opacity    = 75%
+    }
+  }
+
+  cue "slide" {
+    when = slide
+    timing {
+      at       = 1220ms
+      count    = 5
+      every    = 40ms
+      lifetime = 460ms
+    }
+    placement {
+      target = terrain
+      spread = 66px
+    }
+    visual "trail" {
+      color       = input.dirt
+      size        = 13px
+      trailLength = 37px
+      direction   = 0deg
+      opacity     = 77%
+    }
+  }
+
+  cue "double_jump" {
+    when = jump
+    timing {
+      at       = 1860ms
+      lifetime = 465ms
+    }
+    placement {
+      target  = attached
+      anchor  = actor
+      offsetY = 11px
+    }
+    visual "arc" {
+      color       = #A7FCFF
+      size        = 27px
+      direction   = 180deg
+      trailLength = 39px
+      thickness   = 2px
+    }
+  }
+
+  cue "heel" {
+    when = land
+    timing {
+      at       = 370ms
+      lifetime = 240ms
+    }
+    placement {
+      target = impact
+    }
+    audio "step" {
+      soundMaterial = dirt
+      contactForce  = 74%
+      gain          = 48%
+      mute          = input.silent
+    }
+  }
+
+  cue "wall_tap" {
+    when = wall
+    timing {
+      at       = 835ms
+      lifetime = 168ms
+    }
+    placement {
+      target = impact
+    }
+    audio "step" {
+      soundMaterial = stone
+      contactForce  = 49%
+      gain          = 30%
+      mute          = input.silent
+    }
+  }
+
+  cue "slide_grit" {
+    when = slide
+    timing {
+      at       = 1220ms
+      lifetime = 265ms
+    }
+    placement {
+      target = terrain
+    }
+    audio "whoosh" {
+      pitch  = 118Hz
+      filter = lowpass
+      cutoff = 820Hz
+      gain   = 25%
+      mute   = input.silent
+    }
+  }
+
+  cue "double_air" {
+    when = jump
+    timing {
+      at       = 1860ms
+      lifetime = 236ms
+    }
+    placement {
+      target = attached
+      anchor = actor
+    }
+    audio "whoosh" {
+      pitch = 327Hz
+      gain  = 34%
+      mute  = input.silent
+    }
+  }
+
+  preset "light_feet" {
+    inputs = weight:13
+  }
+
+  preset "heavy_feet" {
+    inputs = weight:59,dirt:#E0AC87
+  }
 }

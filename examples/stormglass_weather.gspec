@@ -1,42 +1,272 @@
 gspec 1
-effect stormglass_weather {
-  timeline length=5200ms loop=true seed=64018 visualLimit=180 particleLimit=960 flashLimit=75%
-  input name=weather type=choice default=snow choices=snow,rain,dust,leaves,embers,fog group=Weather
-  input name=motion type=curve default=0:0.7/0.16:1.1/0.56:1.85/0.84:1.28/1:0.7 group=Weather
-  input name=wind default=-123 min=-360 max=360 unit=px/s group=Weather
-  input name=population default=242 min=40 max=420 group=Weather
-  input name=distance default=230 min=0 max=2400 unit=px group=Thunder
-  input name=lightning default=0 min=0 max=1 group=Thunder
-  input name=ground_snow default=63 min=0 max=100 unit=% group=Weather
-  marker name=backflash at=1360ms
-  marker name=front at=2400ms
 
-  cue name=drift at=0ms target=screen visual=weather lifetime=5200ms weatherKind=$weather weatherCount=$population
-    weatherWorld=true weatherWind=$wind weatherDensity=$motion weatherVariation=36% weatherAccumulation=$ground_snow
-    weatherSplash=true areaExclude=shelter color=#DBEAFF coreColor=#F2FAFF opacity=89%
-  cue name=low_mist at=0ms target=screen visual=weather lifetime=5200ms weatherKind=fog weatherCount=13
-    weatherLength=68px weatherWind=-29px/s weatherFogHeight=46% weatherDensity=$motion
-    weatherWorld=true areaExclude=shelter clipArea=true color=#A3B8E8 opacity=69%
-  cue name=ice_front at=0ms sync=@front target=front visual=ring anchor=gust direction=13deg spread=260px
-    frontSpeed=220px/s areaWidth=100px count=58 color=#8FB9F8 size=24px opacity=38% lifetime=420ms areaExclude=shelter clipArea=true
-  cue name=light at=0ms sync=@backflash target=screen visual=flash color=#BED3FD opacity=65% size=220px lifetime=300ms
-    flashFallback=outline count=$lightning layer=-3
-  cue name=thunder at=0ms sync=@backflash target=screen audio=lightning gain=64% lifetime=1180ms
-    thunderDistance=$distance thunderSpeed=343px/s count=$lightning
+effect "stormglass_weather" {
+  timeline {
+    length        = 5200ms
+    loop          = true
+    seed          = 64018
+    visualLimit   = 180
+    particleLimit = 960
+    flashLimit    = 75%
+  }
 
-  variant name=rain cue=drift color=#83B2D7 coreColor=#C9E4F8 weatherLength=23px
-  variant name=rain cue=low_mist color=#8092B3 opacity=42%
-  variant name=rain cue=ice_front opacity=0%
-  variant name=windblown cue=drift color=#D1AC7B coreColor=#F3D59A
-  variant name=windblown cue=low_mist color=#827060 opacity=33%
-  variant name=windblown cue=ice_front opacity=0%
-  variant name=embers cue=drift color=#F28850 coreColor=#FFE2A6
-  variant name=embers cue=low_mist color=#AF7865 opacity=30%
-  variant name=embers cue=ice_front opacity=0%
-  preset name=blizzard
-  preset name=storm_rain variant=rain inputs=weather:rain,wind:-42,population:265,lightning:1,ground_snow:0
-  preset name=drifting_leaves variant=windblown inputs=weather:leaves,wind:119,population:110,ground_snow:0
-  preset name=dust_gust variant=windblown inputs=weather:dust,wind:174,population:196,ground_snow:22
-  preset name=updraft variant=embers inputs=weather:embers,wind:61,population:161,ground_snow:0
-  preset name=low_fog inputs=weather:fog,wind:-32,population:44,ground_snow:0
+  input "weather" {
+    type    = choice
+    default = snow
+    choices = snow,rain,dust,leaves,embers,fog
+    group   = Weather
+  }
+
+  input "motion" {
+    type    = curve
+    default = 0:0.7/0.16:1.1/0.56:1.85/0.84:1.28/1:0.7
+    group   = Weather
+  }
+
+  input "wind" {
+    default = -123
+    min     = -360
+    max     = 360
+    unit    = px/s
+    group   = Weather
+  }
+
+  input "population" {
+    default = 242
+    min     = 40
+    max     = 420
+    group   = Weather
+  }
+
+  input "distance" {
+    default = 230
+    min     = 0
+    max     = 2400
+    unit    = px
+    group   = Thunder
+  }
+
+  input "lightning" {
+    default = 0
+    min     = 0
+    max     = 1
+    group   = Thunder
+  }
+
+  input "ground_snow" {
+    default = 63
+    min     = 0
+    max     = 100
+    unit    = %
+    group   = Weather
+  }
+
+  marker "backflash" {
+    at = 1360ms
+  }
+
+  marker "front" {
+    at = 2400ms
+  }
+
+  cue "drift" {
+    timing {
+      at       = 0ms
+      lifetime = 5200ms
+    }
+    placement {
+      target      = screen
+      areaExclude = shelter
+    }
+    visual "weather" {
+      weatherKind         = input.weather
+      weatherCount        = input.population
+      weatherWorld        = true
+      weatherWind         = input.wind
+      weatherDensity      = input.motion
+      weatherVariation    = 36%
+      weatherAccumulation = input.ground_snow
+      weatherSplash       = true
+      color               = #DBEAFF
+      coreColor           = #F2FAFF
+      opacity             = 89%
+    }
+  }
+
+  cue "low_mist" {
+    timing {
+      at       = 0ms
+      lifetime = 5200ms
+    }
+    placement {
+      target      = screen
+      areaExclude = shelter
+      clipArea    = true
+    }
+    visual "weather" {
+      weatherKind      = fog
+      weatherCount     = 13
+      weatherLength    = 68px
+      weatherWind      = -29px/s
+      weatherFogHeight = 46%
+      weatherDensity   = input.motion
+      weatherWorld     = true
+      color            = #A3B8E8
+      opacity          = 69%
+    }
+  }
+
+  cue "ice_front" {
+    timing {
+      at       = 0ms
+      sync     = marker.front
+      count    = 58
+      lifetime = 420ms
+    }
+    placement {
+      target      = front
+      anchor      = gust
+      spread      = 260px
+      frontSpeed  = 220px/s
+      areaWidth   = 100px
+      areaExclude = shelter
+      clipArea    = true
+    }
+    visual "ring" {
+      direction = 13deg
+      color     = #8FB9F8
+      size      = 24px
+      opacity   = 38%
+    }
+  }
+
+  cue "light" {
+    timing {
+      at       = 0ms
+      sync     = marker.backflash
+      lifetime = 300ms
+      count    = input.lightning
+    }
+    placement {
+      target = screen
+    }
+    visual "flash" {
+      color         = #BED3FD
+      opacity       = 65%
+      size          = 220px
+      flashFallback = outline
+      layer         = -3
+    }
+  }
+
+  cue "thunder" {
+    timing {
+      at       = 0ms
+      sync     = marker.backflash
+      lifetime = 1180ms
+      count    = input.lightning
+    }
+    placement {
+      target = screen
+    }
+    audio "lightning" {
+      gain            = 64%
+      thunderDistance = input.distance
+      thunderSpeed    = 343px/s
+    }
+  }
+
+  variant "rain" {
+    cue "drift" {
+      visual {
+        color         = #83B2D7
+        coreColor     = #C9E4F8
+        weatherLength = 23px
+      }
+    }
+
+    cue "low_mist" {
+      visual {
+        color   = #8092B3
+        opacity = 42%
+      }
+    }
+
+    cue "ice_front" {
+      visual {
+        opacity = 0%
+      }
+    }
+  }
+
+  variant "windblown" {
+    cue "drift" {
+      visual {
+        color     = #D1AC7B
+        coreColor = #F3D59A
+      }
+    }
+
+    cue "low_mist" {
+      visual {
+        color   = #827060
+        opacity = 33%
+      }
+    }
+
+    cue "ice_front" {
+      visual {
+        opacity = 0%
+      }
+    }
+  }
+
+  variant "embers" {
+    cue "drift" {
+      visual {
+        color     = #F28850
+        coreColor = #FFE2A6
+      }
+    }
+
+    cue "low_mist" {
+      visual {
+        color   = #AF7865
+        opacity = 30%
+      }
+    }
+
+    cue "ice_front" {
+      visual {
+        opacity = 0%
+      }
+    }
+  }
+
+  preset "blizzard" {
+  }
+
+  preset "storm_rain" {
+    variant = rain
+    inputs  = weather:rain,wind:-42,population:265,lightning:1,ground_snow:0
+  }
+
+  preset "drifting_leaves" {
+    variant = windblown
+    inputs  = weather:leaves,wind:119,population:110,ground_snow:0
+  }
+
+  preset "dust_gust" {
+    variant = windblown
+    inputs  = weather:dust,wind:174,population:196,ground_snow:22
+  }
+
+  preset "updraft" {
+    variant = embers
+    inputs  = weather:embers,wind:61,population:161,ground_snow:0
+  }
+
+  preset "low_fog" {
+    inputs = weather:fog,wind:-32,population:44,ground_snow:0
+  }
 }

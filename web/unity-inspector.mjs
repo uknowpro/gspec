@@ -19,6 +19,7 @@ export function spriteFromUnity(asset, inventory, name) {
     }));
   });
   let ordered = frames.map((frame) => ({ ...frame, duration: 1000 / 24 }));
+  const markers = [];
   if (usesAnimation) {
     const finalStep = 1000 / (asset.sampleRate > 0 ? asset.sampleRate : 60);
     ordered = keys.map((current, index) => {
@@ -30,8 +31,17 @@ export function spriteFromUnity(asset, inventory, name) {
       if (duration < 1) throw new RangeError('클립 키 시간이 겹치거나 GSpec의 최소 표시 시간보다 짧습니다.');
       return { ...found, id: 'unity-key-' + index, duration: Number(duration.toFixed(6)) };
     });
+    const starts = [];
+    let length = 0;
+    for (const frame of ordered) { starts.push(length); length += frame.duration; }
+    for (const { name, atMs } of asset.events ?? []) {
+      if (!/^[a-z][\w-]{0,63}$/i.test(name) || !Number.isFinite(atMs) || atMs < 0 || atMs >= length) continue;
+      const frame = starts.findLastIndex((start) => start <= atMs);
+      markers.push({ name, frame, offset: atMs - starts[frame] });
+    }
   }
-  return { clip: { version: 1, name, pages, frames: ordered, ...(usesAnimation && { playback: asset.loop ? 'loop' : 'hold' }) }, textures };
+  return { clip: { version: 1, name, pages, frames: ordered, ...(markers.length && { markers }),
+    ...(usesAnimation && { playback: asset.loop ? 'loop' : 'hold' }) }, textures };
 }
 
 export function unityInspector(element, { canInspect, saveSprite, downloadDraft, openSprite }) {

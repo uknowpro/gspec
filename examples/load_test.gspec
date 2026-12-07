@@ -1,23 +1,202 @@
 gspec 1
-effect load_test {
-  input name=impactSpeed default=240 min=10 max=600
-  timeline length=2350ms seed=640 visualLimit=34 voiceLimit=8
-  cue name=touch at=250ms when=contact contact=impact target=impact facing=surface visual=particles audio=impact
-    direction=0deg cone=92deg color=#D9B495 size=17px speedMax=$impactSpeed amount=17 lifetime=360ms gain=32% cutoff=850Hz filter=lowpass
-  cue name=bounce at=300ms when=contact contact=bounce every=122ms count=3 target=impact visual=ring audio=bell
-    color=#9BE3DC size=19px lifetime=280ms pitch=420Hz pitchJitter=1.5st gain=29%
-  cue name=drag at=305ms when=contact contact=slide target=impact visual=trail audio=whoosh
-    direction=12deg color=#FCBA7E trailLength=52px size=15px lifetime=500ms gain=36% cutoff=810Hz filter=lowpass
-  cue name=stress at=515ms when=load minStress=70% target=attached anchor=joint visual=ring audio=bell
-    color=#FFB660 size=18px lifetime=515ms pitch=240Hz gain=34%
-  cue name=crack at=1040ms when=collapse contact=break minStress=90% minImpact=80px/s target=attached anchor=joint visual=sprite
-    sprite=sprite-samples/ember-burst.sprite.json size=56px lifetime=500ms layer=1
-  cue name=timber at=1066ms sync=crack.motion_peak when=collapse contact=break minStress=90% minImpact=80px/s target=attached anchor=joint
-    visual=particles audio=impact color=#C7875B shape=square size=36px direction=-95deg cone=152deg amount=31
-    gravity=360px/s2 speedMin=35px/s speedMax=166px/s lifetime=640ms gain=71% priority=35
-  impact at=1066ms sync=crack.motion_peak shake=3.5px
-  key cue=stress property=pitch at=400ms value=490Hz ease=in
-  key cue=stress property=opacity at=450ms value=25% ease=out
-  variant name=metal_joint cue=timber color=#89C1D2 shape=streak audio=bell pitch=930Hz
-  variant name=metal_joint cue=crack sprite=sprite-samples/steel-burst.sprite.json
+
+effect "load_test" {
+  input "impactSpeed" {
+    default = 240
+    min     = 10
+    max     = 600
+  }
+
+  timeline {
+    length      = 2350ms
+    seed        = 640
+    visualLimit = 34
+    voiceLimit  = 8
+  }
+
+  cue "touch" {
+    when    = contact
+    contact = impact
+    timing {
+      at       = 250ms
+      lifetime = 360ms
+    }
+    placement {
+      target = impact
+      facing = surface
+    }
+    visual "particles" {
+      color = #D9B495
+      size  = 17px
+
+      particles {
+        direction = 0deg
+        cone      = 92deg
+        speedMax  = input.impactSpeed
+        amount    = 17
+      }
+    }
+    audio "impact" {
+      gain   = 32%
+      cutoff = 850Hz
+      filter = lowpass
+    }
+  }
+
+  cue "bounce" {
+    when    = contact
+    contact = bounce
+    timing {
+      at       = 300ms
+      every    = 122ms
+      count    = 3
+      lifetime = 280ms
+    }
+    placement {
+      target = impact
+    }
+    visual "ring" {
+      color = #9BE3DC
+      size  = 19px
+    }
+    audio "bell" {
+      pitch       = 420Hz
+      pitchJitter = 1.5st
+      gain        = 29%
+    }
+  }
+
+  cue "drag" {
+    when    = contact
+    contact = slide
+    timing {
+      at       = 305ms
+      lifetime = 500ms
+    }
+    placement {
+      target = impact
+    }
+    visual "trail" {
+      direction   = 12deg
+      color       = #FCBA7E
+      trailLength = 52px
+      size        = 15px
+    }
+    audio "whoosh" {
+      gain   = 36%
+      cutoff = 810Hz
+      filter = lowpass
+    }
+  }
+
+  cue "stress" {
+    when      = load
+    minStress = 70%
+    timing {
+      at       = 515ms
+      lifetime = 515ms
+    }
+    placement {
+      target = attached
+      anchor = joint
+    }
+    visual "ring" {
+      color = #FFB660
+      size  = 18px
+    }
+    audio "bell" {
+      pitch = 240Hz
+      gain  = 34%
+    }
+
+    key "pitch" {
+      at    = 400ms
+      value = 490Hz
+      ease  = in
+    }
+
+    key "opacity" {
+      at    = 450ms
+      value = 25%
+      ease  = out
+    }
+  }
+
+  cue "crack" {
+    when      = collapse
+    contact   = break
+    minStress = 90%
+    minImpact = 80px/s
+    timing {
+      at       = 1040ms
+      lifetime = 500ms
+    }
+    placement {
+      target = attached
+      anchor = joint
+    }
+    visual "sprite" {
+      sprite = sprite-samples/ember-burst.sprite.json
+      size   = 56px
+      layer  = 1
+    }
+  }
+
+  cue "timber" {
+    when      = collapse
+    contact   = break
+    minStress = 90%
+    minImpact = 80px/s
+    timing {
+      at       = 1066ms
+      sync     = crack.motion_peak
+      lifetime = 640ms
+      priority = 35
+    }
+    placement {
+      target = attached
+      anchor = joint
+    }
+    visual "particles" {
+      color = #C7875B
+      size  = 36px
+
+      particles {
+        shape     = square
+        direction = -95deg
+        cone      = 152deg
+        amount    = 31
+        gravity   = 360px/s2
+        speedMin  = 35px/s
+        speedMax  = 166px/s
+      }
+    }
+    audio "impact" {
+      gain = 71%
+    }
+  }
+
+  impact {
+    at    = 1066ms
+    sync  = crack.motion_peak
+    shake = 3.5px
+  }
+
+  variant "metal_joint" {
+    cue "timber" {
+      visual {
+        color = #89C1D2
+        shape = streak
+      }
+      audio "bell" {
+        pitch = 930Hz
+      }
+    }
+
+    cue "crack" {
+      visual {
+        sprite = sprite-samples/steel-burst.sprite.json
+      }
+    }
+  }
 }

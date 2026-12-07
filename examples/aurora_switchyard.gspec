@@ -2,14 +2,57 @@ gspec 1
 
 pack "aurora_switchyard" {
   sound "turbine_hum" {
-    timeline length=1020ms seed=931
-    cue name=motor at=0ms audio=friction pitch=72Hz toneMix=44% attack=90ms bodySpan=600ms tailSpan=240ms
-      gain=57% cutoff=830Hz filter=lowpass lifetime=980ms
+    timeline {
+      length = 1020ms
+      seed   = 931
+    }
+
+    cue "motor" {
+      timing {
+        at       = 0ms
+        lifetime = 980ms
+      }
+      audio "friction" {
+        pitch    = 72Hz
+        toneMix  = 44%
+        bodySpan = 600ms
+        tailSpan = 240ms
+        gain     = 57%
+        cutoff   = 830Hz
+        filter   = lowpass
+
+        envelope {
+          attack = 90ms
+        }
+      }
+    }
   }
   effect "signal_spark" {
-    timeline length=480ms seed=243
-    cue name=relay at=50ms target=origin visual=particles color=#FFE5A1 amount=10 speedMin=20px/s speedMax=47px/s gravity=-30px/s2
-      size=1.5px lifetime=350ms
+    timeline {
+      length = 480ms
+      seed   = 243
+    }
+
+    cue "relay" {
+      timing {
+        at       = 50ms
+        lifetime = 350ms
+      }
+      placement {
+        target = origin
+      }
+      visual "particles" {
+        color = #FFE5A1
+        size  = 1.5px
+
+        particles {
+          amount   = 10
+          speedMin = 20px/s
+          speedMax = 47px/s
+          gravity  = -30px/s2
+        }
+      }
+    }
   }
   mask "steel_vanes" {
     width = 48

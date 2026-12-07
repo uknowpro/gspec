@@ -199,7 +199,7 @@ function veil(context, { color, x, y }, _time, plan) {
 }
 
 function flame(context, event, t, plan) {
-  if (event.breathProfile || event.breathCollision || event.breathCone || event.sweepMode === 'pulse') {
+  if (event.breathProfile || event.breathCollision || event.breathCone || event.breathDensity !== undefined || event.sweepMode === 'pulse') {
     const axis = breathAxis(event, t, { x: event.x, y: event.y }, plan.beamScene?.beamObstacles);
     if (axis.end > 0.002) paintBreath(context, event, t, axis);
     if (axis.contact) contactLight(context, axis.contact, event, Math.max(3, axis.width * 0.18));
@@ -262,7 +262,7 @@ function paintBreath(context, event, t, axis) {
   }
   quad(context, edges[0].concat(edges[1].reverse()));
   const opacity = context.globalAlpha;
-  const count = cloud ? 22 : frost ? 28 : 20;
+  const count = Math.round((cloud ? 22 : frost ? 28 : 20) * (event.breathDensity ?? 100) / 100);
   for (let i = 0; i < count; i++) {
     const u = (pass() + t * (cloud ? 0.82 : 2.4)) % 1;
     const spread = pass() - 0.5, variant = pass();
@@ -907,7 +907,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     else if (event.visual !== 'flash' || flashStrength) paint(context, event.visual === 'beam' || event.visual === 'flame'
       ? { ...adjusted, x: event.pixelSnap ? Math.round(x) : x, y: event.pixelSnap ? Math.round(y) : y,
         ...(event.visual === 'beam' && { beam: beamAt(plan, adjusted, motionTime, anchors) }) }
-      : adjusted, t, plan, particlePoints, blurCap);
+      : adjusted, t, plan, particlePoints, profile === 'balanced' && event.visual === 'particles' ? 0 : blurCap);
     context.restore();
   }
   if (showZones) for (const { role, x, y, radius } of motionZonesAt(plan, motionTime, anchors)) {

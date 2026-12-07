@@ -14,12 +14,13 @@ import { motionSpriteDefinitions } from '../runtime/actor-rig.mjs';
 import { scorePreview } from './score-preview.mjs';
 import { actorPreview } from './actor-preview.mjs';
 import { encodeVorbis, vorbisEncoder } from './audio-vorbis.mjs';
-import { completionAt, editSelectedCues, formatStructuredSource, indentSource, insertStatement, moveSharedMarkers, offsetAt, retimeCues, sectionNames, setFirstColor, snapPlayhead, statementNames, stepFrame, writeStatementSetting } from './editor-tools.mjs';
-import { cueFields, keyProperties, materials, readSpecCommands, variantCues } from '../runtime/spec.mjs';
-import { buildFingerprint, exportEffect, layoutFrames, motionExport, renderBufferBytes, zipFiles } from './export-assets.mjs';
+import { completionAt, editSelectedCues, formatEffectSelection, indentSource, insertStatement, moveSharedMarkers, offsetAt, retimeCues, sectionNames, setFirstColor, snapPlayhead, sourceContext, statementNames, stepFrame, writeStatementSetting } from './editor-tools.mjs';
+import { formatEffectBlocks } from '../runtime/spec-authoring.mjs';
+import { cueFields, effectBlockFields, effectField, keyProperties, materials, readSpecCommands, resolveFields, variantCues } from '../runtime/spec.mjs';
+import { buildFingerprint, effectFiles, exportEffect, layoutFrames, motionExport, renderBufferBytes, zipFiles } from './export-assets.mjs';
 import { namedPreset, runtimeMarkers, serializeRuntime } from '../runtime/runtime.mjs';
-import { formatInputValue, readInputValue, reference as parameterReference } from '../runtime/parameters.mjs';
-import { componentImports, expandedSource, extractComponent, inspectDependencyLock, isolateCues, missingComponentPaths, parseComposedSpec, projectBundleFiles } from '../runtime/components.mjs';
+import { formatInputValue, readInputValue, reference as parameterReference, resolveParameters } from '../runtime/parameters.mjs';
+import { componentContract, componentImports, expandedSource, extractComponent, inspectDependencyLock, isolateCues, missingComponentPaths, parseComposedSpec, projectBundleFiles } from '../runtime/components.mjs';
 import { drawSampleScene, examples, sampleScene } from './samples.mjs';
 import { decodeSpritePages, importSpriteFiles, readPng, replaceSpriteSource, spritePath, spriteStore } from './sprite-project.mjs';
 import { spriteGenStates } from './sprite-gen.mjs';
@@ -30,15 +31,17 @@ import { cueKind, cueName, drawLayerTracks, setCueSelection } from './editor-tim
 import { editorPreferences, readPreference, writePreference } from './editor-preferences.mjs';
 import { drawImportPreview } from './sprite-import-preview.mjs';
 import { sourceHistory } from './source-history.mjs';
+import { effectSymbols, foldedSource, renameComponentMarkerReferences, renameEffectSymbol, sourceBlockEdit, sourceOutline, symbolAt } from './source-navigation.mjs';
 import { timingCSV, timingReport } from '../runtime/timing-report.mjs';
 import { cameraAt } from '../runtime/camera.mjs';
 import { referenceVideo } from './reference-video.mjs';
 import { busMeters } from './bus-meters.mjs';
 import { alignComparisonAudio, matchComparisonAudio } from './comparison.mjs';
-import { comparePixels, markerDependencies, motionReadout, pathEditor } from './authoring.mjs';
-import { audioOnsets } from '../runtime/quality.mjs';
-import { isPackDocument, packDependencies, parsePack, renamePackAsset, renamePackImports } from '../runtime/pack.mjs';
+import { comparePixels, markerDependencies, motionReadout, pathEditor, placementSettings, unprojectPreviewPoint } from './authoring.mjs';
+import { audioOnsets, audioPeaks } from '../runtime/quality.mjs';
+import { formatPackBlocks, isPackDocument, packDependencies, parsePack, renamePackAsset, renamePackImports } from '../runtime/pack.mjs';
 import { formatPackSource, packFieldHint, packVersionPreview } from '../runtime/pack-authoring.mjs';
+import { catalogItems } from '../runtime/pack-catalog.mjs';
 import { packEditor } from './pack-editor.mjs';
 import { packMedia } from './pack-preview.mjs';
 import { preparePackExport } from './pack-export.mjs';
@@ -57,7 +60,8 @@ const batchMode = new URLSearchParams(window.location.search).get('batch') === '
 let finishBatchStartup;
 const batchStartup = batchMode ? new Promise((resolve) => { finishBatchStartup = resolve; }) : undefined;
 const source = get('source');
-const editHistory = sourceHistory();
+let editHistory = sourceHistory();
+const tabHistories = new Map();
 const terrain = get('terrain');
 const closedTrackFolders = new Set();
 const pathPanel = get('authoring-path');
@@ -90,11 +94,10 @@ const actorDetails = actorPreview(get('actor-preview'), {
       return entries.length ? [field + '=' + entries.map(([key, value]) => key + ':' + value).join(',')] : [];
     });
     const text = insertStatement(source.value, ['outfit name=' + name, ...settings].join(' '));
-    editorSpec(text);
+    const updated = editorSpec(text);
     source.value = text;
     source.dispatchEvent(new Event('input'));
-    jumpToCode(text.split('\n').findIndex((line) => ['outfit name=' + name, 'outfit name=' + name + ' '].some((prefix, index) =>
-      index ? line.trimStart().startsWith(prefix) : line.trim() === prefix)) + 1);
+    jumpToCode(updated.outfits.find((outfit) => outfit.name === name).line);
   },
   edit(line, settings) {
     if (!valid) return;
@@ -200,6 +203,8 @@ let samples;
 let rightSamples;
 let mixStats;
 const waveformPeaks = new WeakMap();
+const snapPeaks = new WeakMap();
+const onsetCache = new WeakMap();
 let soloCue;
 let soloGroup;
 let auditionFolder = '';
@@ -253,10 +258,11 @@ let preferenceTimer;
 const componentSources = new Map();
 const hasComponents = (text) => /^\s*use\s/m.test(text);
 const editorSpec = (text) => hasComponents(text) ? parseComposedSpec(text, (path) => componentSources.get(path)) : parseSpec(text);
-const projectFiles = projectEditor(source, async (text) => {
+const projectFiles = projectEditor(source, async (text, { path, preserveHistory } = {}) => {
   componentSources.clear();
   source.value = text;
-  editHistory.reset(text);
+  editHistory = preserveHistory ? tabHistories.get(path) ?? sourceHistory(text) : sourceHistory(text);
+  if (path) tabHistories.set(path, editHistory);
   await compile(true);
   pruneCurrentDocumentMedia();
   restoreDocumentPreferences();
@@ -339,19 +345,14 @@ async function savePackExport(pack, selection, settings, loaded = {}, options = 
     ]);
     const failure = results.find(({ status }) => status === 'rejected');
     if (failure) throw failure.reason;
-    let renderer;
-    if (options.incremental || options.texture !== undefined) {
-      const response = await fetch('/api/renderer');
-      if (!response.ok) throw new Error('Could not identify the renderer.');
-      renderer = await response.text();
-    }
+    const identity = await buildIdentity();
     const defaults = pack.assetMetadata.get(selection.name);
     const provenance = buildTrace(source.value, options.buildSource ?? projectFiles.documentKey(), pack,
       (path) => componentSources.get(path), { ...settings, preset: settings.preset ?? defaults?.preset },
       { profile: options.profile, options: { selection, width: options.width ?? defaults?.width, height: options.height ?? defaults?.height,
         fps: options.fps ?? defaults?.fps, format: options.textureFormat, wavFormat: options.wavFormat } });
     const { filename, fingerprint, render, metrics } = await preparePackExport(pack, selection, settings,
-      { sprites: selectedSprites, audio: selectedAudio, masks: spriteMaskMap }, { ...options, renderer, provenance, readSourceMedia });
+      { sprites: selectedSprites, audio: selectedAudio, masks: spriteMaskMap }, { ...options, ...identity, provenance, readSourceMedia });
     const path = projectFiles.outputPath(filename) ?? filename;
     if (fingerprint && await projectFiles.hasBuild(filename, fingerprint)) return { output: path, cached: true,
       ...(options.explainCache && { cacheReason: 'verified-fingerprint' }) };
@@ -368,6 +369,12 @@ async function savePackExport(pack, selection, settings, loaded = {}, options = 
   } finally {
     for (const sprite of transient) for (const image of sprite.images) image.close();
   }
+}
+
+async function buildIdentity(signal) {
+  const response = await fetch('/api/renderer', { signal });
+  if (!response.ok) throw new Error('Could not identify the renderer.');
+  return { renderer: await response.text(), applicationVersion: response.headers.get('X-GSpec-Version') ?? undefined };
 }
 const toolForm = get('sprite-tool-form');
 toolForm.addEventListener('submit', async (event) => {
@@ -432,7 +439,7 @@ let importPreviewVersion = 0;
 
 async function updateImportPreview() {
   const version = ++importPreviewVersion;
-  const { files, fps, state, columns, rows } = spriteImportForm.elements;
+  const { files, fps, state, columns, rows, autoSlice, gutter } = spriteImportForm.elements;
   const panel = get('sprite-import-preview');
   const info = get('sprite-import-info');
   const canvas = get('import-frames');
@@ -443,7 +450,7 @@ async function updateImportPreview() {
   const isCurrent = () => version === importPreviewVersion;
   try {
     const data = await importSpriteFiles([...files.files], { name: 'preview', fps: Number(fps.value), state: state.value || undefined,
-      columns: columns.valueAsNumber, rows: rows.valueAsNumber });
+      columns: columns.valueAsNumber, rows: rows.valueAsNumber, autoSlice: autoSlice.checked, gutter: gutter.valueAsNumber });
     if (!isCurrent()) return;
     const preview = await drawImportPreview(canvas, data, isCurrent);
     if (!isCurrent()) return;
@@ -473,7 +480,7 @@ spriteImportForm.elements.files.addEventListener('change', async (event) => {
   }
   if (version === importPreviewVersion) updateImportPreview();
 });
-for (const key of ['fps', 'state', 'columns', 'rows']) {
+for (const key of ['fps', 'state', 'columns', 'rows', 'autoSlice', 'gutter']) {
   spriteImportForm.elements[key].addEventListener('change', updateImportPreview);
 }
 
@@ -488,7 +495,8 @@ get('sprite-import').addEventListener('submit', async (event) => {
     const name = form.elements.name.value.trim();
     const path = spritePath(name);
     const incoming = await importSpriteFiles([...form.elements.files.files], { name, fps: Number(form.elements.fps.value), state: form.elements.state.value,
-      columns: form.elements.columns.valueAsNumber, rows: form.elements.rows.valueAsNumber });
+      columns: form.elements.columns.valueAsNumber, rows: form.elements.rows.valueAsNumber,
+      autoSlice: form.elements.autoSlice.checked, gutter: form.elements.gutter.valueAsNumber });
     const before = form.elements.replace.checked ? await sprites.load(path, { refresh: projectFiles.hasProject() }) : undefined;
     const { data, lost, added } = before ? replaceSpriteSource(before.data, incoming) : { data: incoming, lost: 0, added: 0 };
     const asset = await decodeSpritePages(data);
@@ -534,10 +542,19 @@ function setStatus(state, message) {
 function updatePackHelp() {
   const active = isPackDocument(source.value);
   const hint = get('pack-field-hint');
-  hint.textContent = active ? packFieldHint(source.value, source.selectionStart) : '';
+  const stack = active ? [] : sourceContext(source.value, source.selectionStart);
+  const { keys, children } = effectBlockFields(stack.at(-1), stack.at(-2));
+  const fields = keys.map((name) => {
+    const { unit, min, max, defaultValue } = effectField(name, stack.at(-1));
+    const parts = [unit, min !== undefined ? min + '–' + max : '', defaultValue != null ? '기본 ' + defaultValue : ''].filter(Boolean);
+    return parts.length ? name + ' (' + parts.join(', ') + ')' : name;
+  });
+  hint.textContent = active ? packFieldHint(source.value, source.selectionStart) : [...children, ...fields].join(' · ');
   hint.hidden = !hint.textContent;
+  get('format-selected-source').disabled = !valid || source.selectionStart === source.selectionEnd;
   const before = source.value.slice(0, source.selectionDirection === 'backward' ? source.selectionStart : source.selectionEnd);
   get('source-position').value = (before.split('\n').length) + '행 ' + (before.length - before.lastIndexOf('\n')) + '열';
+  if (!get('source-outline').hidden) updateOutlineSymbol();
 }
 
 function syncScroll() {
@@ -577,6 +594,8 @@ function drawWaveform() {
   const { width, height } = waveform;
   context.clearRect(0, 0, width, height);
   const { left, right } = audition ?? {};
+  const report = get('audio-onset-report');
+  report.value = '';
   if (!left?.length || !duration) return;
 
   const columns = Math.max(1, Math.min(width, Math.round(width * left.length / sampleRate / duration)));
@@ -597,7 +616,28 @@ function drawWaveform() {
   }
 
   context.stroke();
+  if (get('show-audio-onsets').checked) {
+    if (!onsetCache.has(left)) onsetCache.set(left, { onsets: audioOnsets(left, right, sampleRate), left: auditSound(left, sampleRate),
+      ...(right && { right: auditSound(right, sampleRate) }) });
+    const { onsets, left: metrics, right: stereo } = onsetCache.get(left);
+    for (const [times, color, from, to] of [[markerSnapTimes, '#DCC4FF', height / 2, height],
+      [onsets.map((time) => time / 1000), '#FFD793', 0, height / 2]]) {
+      context.strokeStyle = color;
+      context.beginPath();
+      for (const time of times) {
+        const x = Math.floor(time * width / duration) + 0.5;
+        context.moveTo(x, from);
+        context.lineTo(x, to);
+      }
+      context.stroke();
+    }
+    const display = (value) => value > 0 ? (20 * Math.log10(value)).toFixed(1) + ' dBFS' : '−∞ dBFS';
+    report.value = `어택 ${onsets.length}개${onsets.length ? ` · 첫 어택 ${onsets[0]}ms` : ''} · 피크 ${display(Math.max(metrics.peak, stereo?.peak ?? 0))}` +
+      ` · RMS ${display(Math.max(metrics.rms, stereo?.rms ?? 0))}${metrics.sharpStart || stereo?.sharpStart ? ' · 급격한 시작' : ''}`;
+  }
 }
+
+get('show-audio-onsets').addEventListener('change', drawWaveform);
 
 function selectedSample() {
   const event = timeline?.events.find(({ id, audio }) => id.split(':')[0] === String(selectedCue) && audio === 'sample');
@@ -700,7 +740,8 @@ function previewCamera(plan, time = position, enabled = true) {
   return { strength, key, scale: key ? 1 + (key.scale / 100 - 1) * strength : 1 };
 }
 
-function drawPreview(canvas, plan, time = position, focus = 'all', profile = get('preview-profile').value) {
+function drawPreview(canvas, plan, time = position, focus = 'all', profile = get('preview-profile').value,
+  flash = Number(get('flash-effect-level').value) / 100) {
   const camera = previewCamera(plan, time, focus === 'all' || focus === 'camera');
   const outline = transparent && get('contrast-outline').checked;
   const target = camera.key || outline ? previewBuffer : canvas;
@@ -714,7 +755,7 @@ function drawPreview(canvas, plan, time = position, focus = 'all', profile = get
   const projectView = Boolean(view && plan.worldField);
   let stats;
   if (projectView) drawPreviewBackground(target, time);
-  else stats = drawPreviewScene(target, plan, camera.strength, time, view, onlyVisual, profile);
+  else stats = drawPreviewScene(target, plan, camera.strength, time, view, onlyVisual, profile, false, flash);
   if (outline) {
     const context = canvas.getContext('2d');
     const color = get('preview-background').value === 'light' ? '#142033' : '#BBF6F0';
@@ -744,7 +785,7 @@ function drawPreview(canvas, plan, time = position, focus = 'all', profile = get
     }
     context.drawImage(target, x, y, width * scale, height * scale);
     context.restore();
-    if (projectView) stats = drawPreviewScene(canvas, plan, strength, time, view, onlyVisual, profile, projectView);
+    if (projectView) stats = drawPreviewScene(canvas, plan, strength, time, view, onlyVisual, profile, projectView, flash);
     context.fillStyle = key.color;
     context.globalAlpha = key.opacity / 100 * strength;
     context.fillRect(0, 0, width, height);
@@ -770,10 +811,10 @@ function drawPreviewBackground(canvas, time) {
   context.restore();
 }
 
-function drawPreviewScene(canvas, plan, screenStrength, time, view, onlyVisual, profile, projectView = false) {
+function drawPreviewScene(canvas, plan, screenStrength, time, view, onlyVisual, profile, projectView, flash) {
   if (!transparent && !projectView) drawPreviewBackground(canvas, time);
   const stats = drawCueEffects(canvas, plan, time * 1000, { transparent, sprites: spriteAssets,
-    shake: screenStrength, flashStrength: Number(get('flash-effect-level').value) / 100, showZones: get('show-zones').checked,
+    shake: screenStrength, flashStrength: flash, showZones: get('show-zones').checked,
     showAreas: get('show-areas').checked, view, onlyVisual, projectView, profile });
   if (get('show-origin').checked) {
     const context = canvas.getContext('2d');
@@ -845,7 +886,7 @@ function render() {
     const { active, total, particles, omittedParticles, culled, precipitation } =
       drawPreview(terrain, timeline, position, focus, weatherComparison ? 'authored' : undefined);
     const companion = comparisonTimeline && drawPreview(get('comparison-canvas'), comparisonTimeline,
-      Math.max(0, Math.min(comparisonTimeline.duration / 1000, position + comparisonOffset)), focus, weatherComparison ? 'economy' : undefined);
+      Math.max(0, Math.min(comparisonTimeline.duration / 1000, comparisonTime(position))), focus, weatherComparison ? 'economy' : undefined);
     flightDetails.paint(position * 1000, spriteAssets);
     scoreDetails.paint(position * 1000);
     actorDetails.paint(position * 1000);
@@ -977,6 +1018,7 @@ function updateTimeline() {
   get('cue-markers').replaceChildren(...marks);
   markerSnapTimes = drawLayerTracks({ tracks: get('layer-tracks'), markers: get('marker-track'), cues: effect ? variantCues(effect, activeVariant) : [],
     timeline, duration, selection: cueSelection, sprites: spriteClipMap(spriteAssets), audioAssets, onCue: selectCue, seek: seekTime,
+    onCueEdit: activeVariant === 'base' ? dragCueTime : undefined,
     folders: closedTrackFolders, onFolder(folder) {
       if (closedTrackFolders.has(folder)) closedTrackFolders.delete(folder);
       else closedTrackFolders.add(folder);
@@ -1139,18 +1181,21 @@ function updateFrameReview() {
     list.replaceChildren();
     return;
   }
-  const frameStep = 1 / 30;
+  const frameStep = 1 / (effect?.timeline?.fps ?? 30);
+  const [width, height] = get('frame-review-shape').value.split(':').map(Number);
+  const flash = get('frame-review-low-flash').checked ? 0 : undefined;
   const times = [...new Set([-2, -1, 0, 1, 2].map((offset) => Math.max(0, Math.min(duration, position + offset * frameStep))))];
   list.replaceChildren(...times.map((time) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'button subtle frame-review-card';
     button.setAttribute('aria-current', String(time === position));
-    for (const [plan, offset] of [[timeline, 0], ...(comparisonTimeline ? [[comparisonTimeline, comparisonOffset]] : [])]) {
+    for (const plan of [timeline, ...(comparisonTimeline ? [comparisonTimeline] : [])]) {
       const canvas = document.createElement('canvas');
-      canvas.width = 144;
-      canvas.height = 80;
-      drawPreview(canvas, plan, Math.min(plan.duration / 1000, Math.max(0, time + offset)), comparisonTimeline ? comparisonFocus : 'all');
+      canvas.width = width;
+      canvas.height = height;
+      const at = plan === timeline ? time : comparisonTime(time);
+      drawPreview(canvas, plan, Math.min(plan.duration / 1000, Math.max(0, at)), comparisonTimeline ? comparisonFocus : 'all', undefined, flash);
       button.append(canvas);
     }
     const label = document.createElement('span');
@@ -1290,10 +1335,19 @@ function updateComparisonAlignment() {
     const compare = firstByName(comparisonTimeline);
     for (const [name, time] of base) if (compare.has(name)) offsets.set(name, (compare.get(name) - time) / 1000);
   }
-  field.replaceChildren(new Option('같은 타임라인 시간', ''), ...[...offsets].map(([name, offset]) => new Option(`${name} · ${Math.round(offset * 1000)}ms`, name)));
-  if (offsets.has(selected)) field.value = selected;
+  field.replaceChildren(new Option('같은 타임라인 시간', ''), new Option('같은 진행률', 'progress'),
+    ...[...offsets].map(([name, offset]) => new Option(`${name} · ${Math.round(offset * 1000)}ms`, name)));
+  if (selected === 'progress' || offsets.has(selected)) field.value = selected;
   comparisonOffset = offsets.get(field.value) ?? 0;
-  get('compare-alignment-field').hidden = !offsets.size;
+  get('compare-alignment-field').hidden = !comparisonTimeline;
+}
+
+function comparisonRate() {
+  return comparisonTimeline && get('compare-alignment').value === 'progress' ? comparisonTimeline.duration / timeline.duration : 1;
+}
+
+function comparisonTime(time) {
+  return time * comparisonRate() + comparisonOffset;
 }
 
 function updateComparisonFocus() {
@@ -1308,7 +1362,7 @@ function auditionPlan() {
 }
 
 function auditionPosition() {
-  return comparisonTimeline && auditionPlan() === comparisonTimeline ? position + comparisonOffset : position;
+  return comparisonTimeline && auditionPlan() === comparisonTimeline ? comparisonTime(position) : position;
 }
 
 function updateAudition() {
@@ -1327,14 +1381,14 @@ function updateAudition() {
   if (plan && comparisonTimeline && get('compare-level').checked) {
     const length = timeline.duration / 1000;
     const left = hasSolo ? mix(timeline) : mixStats;
-    const right = alignComparisonAudio(mix(comparisonTimeline), comparisonOffset, length, sampleRate);
+    const right = alignComparisonAudio(mix(comparisonTimeline), comparisonOffset, length, sampleRate, comparisonRate());
     audition = plan === comparisonTimeline ? matchComparisonAudio(right, left, sampleRate) : matchComparisonAudio(left, right, sampleRate);
     return;
   }
   if (timeline && !plan) {
     audition = { left: new Float32Array(0), right: null, voices: 0, dropped: 0, peak: 0 };
   } else if (plan === comparisonTimeline && plan) {
-    audition = alignComparisonAudio(mix(plan), comparisonOffset, timeline.duration / 1000, sampleRate);
+    audition = alignComparisonAudio(mix(plan), comparisonOffset, timeline.duration / 1000, sampleRate, comparisonRate());
   } else {
     audition = timeline && hasSolo ? mix(timeline) : mixStats;
   }
@@ -1652,6 +1706,7 @@ function showCueProperties() {
   get('advanced-fields').hidden = !more.length;
   if (focused && fields.has(focused)) fields.get(focused).lastElementChild.focus({ preventScroll: true });
   showVariantDiff();
+  showCueAuthoring(cue);
   showKeyframes(cue);
   updateSampleTrim();
 }
@@ -1705,21 +1760,95 @@ function editVariantCue(cue, key, value) {
 
 function editVariantCueSettings(cue, fields) {
   const entries = Object.entries(fields);
+  let updated = source.value;
   if (activeVariant === 'base') {
     if (cue.component) return;
-    for (const [key, value] of entries) source.value = writeStatementSetting(source.value, cue.line, key, value);
+    for (const [key, value] of entries) updated = writeStatementSetting(updated, cue.line, key, value);
   } else {
+    if (cue.component || !cue.name) return;
     const row = effect.variants.find(({ name, cue: target }) => name === activeVariant && target === cue.name);
     if (row) {
       if (row.component) return;
-      for (const [key, value] of entries) source.value = writeStatementSetting(source.value, row.line, key, value);
+      for (const [key, value] of entries) updated = writeStatementSetting(updated, row.line, key, value);
     } else {
       const assignment = entries.map(([key, value]) => `${key}=${value}`).join(' ');
-      source.value = insertStatement(source.value, `variant name=${activeVariant} cue=${cue.name} ${assignment}`);
+      updated = insertStatement(updated, `variant name=${activeVariant} cue=${cue.name} ${assignment}`);
     }
   }
+  if (source.value === updated) return;
+  try { editorSpec(updated); } catch (error) {
+    get('cue-authoring-status').value = status.value = error.message;
+    return false;
+  }
+  source.value = updated;
   source.dispatchEvent(new Event('input'));
+  return true;
 }
+
+function bindingLookup() {
+  return resolveParameters(effect, inputValues, previewScene);
+}
+
+function showCueAuthoring(cue = variantCues(effect, activeVariant)[selectedCue]) {
+  const editable = Boolean(cue && !cue.component && (activeVariant === 'base' || cue.name));
+  const placement = get('edit-cue-placement').elements;
+  const anchors = new Set([...Object.keys(previewScene?.anchors ?? {}), ...(effect?.joints ?? []).map(({ name }) => name)]);
+  placement.anchor.replaceChildren(new Option('선택', ''), ...[...anchors].map((name) => new Option(name)));
+  placement.anchor.value = anchors.has(cue?.anchor) ? cue.anchor : '';
+  placement.attach.disabled = !editable || !anchors.size;
+  placement.mode.disabled = !editable;
+  if (!editable) placement.mode.value = 'scene';
+  const { field, parameter, bind, defaults, freeze } = get('edit-cue-binding').elements;
+  const previous = field.value;
+  const fields = cueFields().filter(({ key, min, choices, defaultValue }) => key !== 'at' &&
+    (min != null || choices || typeof defaultValue === 'boolean' || /^color$|Tint$|Color$/.test(key)));
+  field.replaceChildren(...fields.map(({ key }) => new Option(key)));
+  field.value = fields.some(({ key }) => key === previous) ? previous : 'size';
+  const key = field.value;
+  const names = editable ? [...Object.keys(effect.inputs ?? {}), ...(effect.derived ?? []).map(({ name }) => name)] : [];
+  let lookup;
+  try { lookup = editable && bindingLookup(); } catch { /* An invalid scene cannot supply parameter values. */ }
+  const candidates = lookup ? names.flatMap((name) => {
+    const edges = effect.inputs?.[name]?.type === 'vector' ? ['.x', '.y'] : [''];
+    return edges.map((suffix) => '$' + name + suffix).filter((reference) => {
+      try { resolveFields({ [key]: reference }, lookup); return true; } catch { return false; }
+    });
+  }) : [];
+  const current = parameter.value;
+  parameter.replaceChildren(...candidates.map((candidate) => new Option(candidate.slice(1), candidate)));
+  if (candidates.includes(cue?.[key])) parameter.value = cue[key];
+  else if (candidates.includes(current)) parameter.value = current;
+  field.disabled = !editable;
+  bind.disabled = parameter.disabled = !candidates.length;
+  defaults.disabled = !editable || effectField(key).defaultValue == null;
+  freeze.disabled = !lookup || typeof cue?.[key] !== 'string' || !parameterReference.test(cue[key]);
+}
+
+get('edit-cue-binding').elements.field.addEventListener('change', () => { if (valid) showCueAuthoring(); });
+get('edit-cue-binding').addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (!valid) return;
+  const cue = variantCues(effect, activeVariant)[selectedCue];
+  const { field, parameter } = event.currentTarget.elements;
+  const key = field.value;
+  const action = event.submitter?.name;
+  const message = get('cue-authoring-status');
+  try {
+    const row = effectField(key);
+    const value = action === 'bind' ? parameter.value : action === 'freeze'
+      ? resolveFields({ [key]: cue[key] }, bindingLookup())[key] : row.defaultValue;
+    if (value == null || value === '') return;
+    const encoded = typeof value === 'number' ? value + (row.unit ?? '') : String(value);
+    if (editVariantCueSettings(cue, { [key]: encoded })) message.value = key + ' 적용됨';
+  } catch (error) { message.value = error.message; }
+});
+
+get('edit-cue-placement').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const cue = valid && variantCues(effect, activeVariant)[selectedCue];
+  const anchor = event.currentTarget.elements.anchor.value;
+  if (cue && anchor && editVariantCueSettings(cue, { target: 'attached', anchor })) get('cue-authoring-status').value = anchor + ' 적용됨';
+});
 
 function selectVariant(name, preset) {
   activeVariant = name;
@@ -1740,6 +1869,16 @@ function showPresets() {
   const compare = get('compare-preset');
   compare.replaceChildren(new Option('자동', ''), ...presets.map(({ name }) => new Option(name)));
   compare.value = comparisonPreset ?? '';
+  const selected = presets.find(({ name }) => name === activePreset);
+  const other = presets.find(({ name }) => name === comparisonPreset);
+  const differences = Object.entries(effect?.inputs ?? {}).flatMap(([name, input]) => {
+    const left = formatInputValue(selected?.inputs[name] ?? inputValues[name] ?? input.default);
+    const right = formatInputValue(other?.inputs[name] ?? input.default);
+    return left === right ? [] : [name + ' · ' + left + ' / ' + right];
+  });
+  const values = get('preset-values');
+  values.value = differences.join('\n');
+  values.hidden = !differences.length;
 }
 
 function showKeyframes(cue) {
@@ -1749,6 +1888,11 @@ function showKeyframes(cue) {
   const units = Object.fromEntries(cueFields().map(({ key, unit }) => [key, unit ?? '']));
   const rows = (effect.keyframes ?? []).filter((key) => key.cue === cue.name).map((key) => {
     const row = document.createElement('label');
+    const select = document.createElement('input');
+    select.type = 'checkbox';
+    select.dataset.keyLine = key.line;
+    select.disabled = Boolean(key.component);
+    select.setAttribute('aria-label', `${key.property} · ${key.at}ms 선택`);
     const field = document.createElement('input');
     field.type = ['color', 'coreColor'].includes(key.property) ? 'color' : 'number';
     if (field.type === 'number') field.step = 'any';
@@ -1757,11 +1901,37 @@ function showKeyframes(cue) {
     field.addEventListener('change', () => {
       if (field.value) editCue(key, 'value', field.value + (units[key.property] ?? ''));
     });
-    row.append(`${key.property} · ${key.at}ms · ${key.ease}`, field);
+    row.append(select, `${key.property} · ${key.at}ms · ${key.ease}`, field);
     return row;
   });
   container.replaceChildren(...rows);
+  get('edit-keyframes').hidden = form.hidden || !rows.length;
 }
+
+get('edit-keyframes').addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (!valid) return;
+  const { shift, delta, ease } = event.currentTarget.elements;
+  const message = event.currentTarget.querySelector('output');
+  const lines = new Set([...get('keyframes').querySelectorAll('[data-key-line]:checked')].map((row) => Number(row.dataset.keyLine)));
+  const selected = (effect.keyframes ?? []).filter(({ line, component }) => lines.has(line) && !component).sort((a, b) => b.line - a.line);
+  if (!selected.length) { message.value = '키프레임을 선택하세요.'; return; }
+  try {
+    let updated = source.value;
+    for (const row of selected) {
+      if (shift.valueAsNumber) updated = writeStatementSetting(updated, row.line, 'at', `${row.at + shift.valueAsNumber}ms`);
+      if (delta.valueAsNumber && typeof row.value === 'number') {
+        const value = row.value + delta.valueAsNumber;
+        updated = writeStatementSetting(updated, row.line, 'value', value + (effectField(row.property).unit ?? ''));
+      }
+      if (ease.value) updated = writeStatementSetting(updated, row.line, 'ease', ease.value);
+    }
+    editorSpec(updated);
+    source.value = updated;
+    source.dispatchEvent(new Event('input'));
+    message.value = `${selected.length}개 키 적용`;
+  } catch (error) { message.value = error.message; }
+});
 
 function editCue(cue, key, value) {
   if (cue.component) return;
@@ -1794,6 +1964,115 @@ function setCodeOpen(open) {
   else setCodeFocus(false);
 }
 
+let foldedBlocks = new Set();
+let usedSymbol;
+let outlineSource;
+let outlineSymbols;
+
+function updateOutlineSymbol() {
+  if (outlineSource !== source.value) {
+    outlineSource = source.value;
+    outlineSymbols = effectSymbols(outlineSource);
+  }
+  usedSymbol = symbolAt(outlineSource, source.selectionStart, outlineSymbols);
+  get('source-definition').disabled = !usedSymbol;
+  get('source-usages').disabled = !usedSymbol;
+  get('source-rename-symbol').hidden = !usedSymbol;
+}
+
+function refreshOutline({ usages = false } = {}) {
+  const panel = get('source-outline');
+  const folded = get('source-folded-preview');
+  if (panel.hidden && !foldedBlocks.size) {
+    folded.hidden = true;
+    return;
+  }
+  const nodes = sourceOutline(source.value);
+  foldedBlocks = new Set(nodes.filter(({ id, end }) => end && foldedBlocks.has(id)).map(({ id }) => id));
+  folded.hidden = !foldedBlocks.size;
+  folded.textContent = folded.hidden ? '' : foldedSource(source.value, nodes, foldedBlocks);
+  if (panel.hidden) return;
+  updateOutlineSymbol();
+  get('source-unfold').disabled = !foldedBlocks.size;
+  const listing = get('source-outline-list');
+  const entries = usages && usedSymbol ? usedSymbol.references.map(({ line, start, end }) => ({
+    label: '행 ' + line + ' · ' + source.value.split('\n')[line - 1].trim(), line, start: start + 1, end: end + 1,
+  })) : nodes.map((node) => ({
+    label: [node.type, node.name].filter(Boolean).join(' '), line: node.start, node,
+  }));
+  listing.replaceChildren(...entries.map(({ label, line, start, end, node }) => {
+    const item = document.createElement('li');
+    if (node) {
+      item.style.paddingInlineStart = Math.min(node.depth, 6) * 8 + 'px';
+      const fold = document.createElement('button');
+      fold.type = 'button';
+      fold.className = 'button subtle compact';
+      fold.disabled = !node.end;
+      fold.textContent = foldedBlocks.has(node.id) ? '▸' : '▾';
+      fold.setAttribute('aria-label', label);
+      fold.setAttribute('aria-expanded', String(!foldedBlocks.has(node.id)));
+      fold.addEventListener('click', () => {
+        if (foldedBlocks.has(node.id)) foldedBlocks.delete(node.id);
+        else foldedBlocks.add(node.id);
+        rememberDocument();
+        refreshOutline();
+      });
+      item.append(fold);
+    }
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'button subtle compact';
+    button.textContent = label;
+    button.addEventListener('click', () => jumpToCode(line, start, end));
+    item.append(button);
+    return item;
+  }));
+}
+
+get('source-outline-toggle').addEventListener('click', (event) => {
+  const panel = get('source-outline');
+  panel.hidden = !panel.hidden;
+  event.currentTarget.setAttribute('aria-expanded', String(!panel.hidden));
+  refreshOutline();
+});
+get('source-folded-preview').addEventListener('dblclick', () => source.focus({ preventScroll: true }));
+get('source-folded-preview').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') source.focus({ preventScroll: true });
+});
+get('source-unfold').addEventListener('click', () => {
+  foldedBlocks.clear();
+  get('source-folded-preview').hidden = true;
+  refreshOutline();
+  rememberDocument();
+});
+get('source-definition').addEventListener('click', () => {
+  if (usedSymbol) jumpToCode(usedSymbol.line, usedSymbol.start + 1, usedSymbol.end + 1);
+});
+get('source-usages').addEventListener('click', () => {
+  refreshOutline({ usages: true });
+  get('source-symbol-status').value = (usedSymbol?.references.length ?? 0) + '곳에서 사용';
+});
+get('source-rename-symbol').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!valid || !usedSymbol) return;
+  const name = event.currentTarget.elements.name.value;
+  const symbol = usedSymbol;
+  const status = get('source-symbol-status');
+  try {
+    const text = renameEffectSymbol(source.value, symbol, name);
+    if (text === source.value) return;
+    editorSpec(text);
+    const saved = symbol.kind === 'marker' ? await projectFiles.renameLinkedSources(text,
+      (other, path) => renameComponentMarkerReferences(other, path, symbol.name, name)) : false;
+    if (saved === null) return;
+    if (!saved) {
+      source.value = text;
+      source.dispatchEvent(new Event('input'));
+    }
+    status.value = symbol.name + ' → ' + name;
+  } catch (error) { status.value = error.message; }
+});
+
 function setCodeFocus(enabled) {
   document.querySelector('.layout').classList.toggle('code-focused', enabled);
   get('source-focus').setAttribute('aria-pressed', String(enabled));
@@ -1814,9 +2093,16 @@ function showSourceRange(start, end) {
 }
 
 function jumpToCode(line, column = 1, endColumn = column) {
+  if (foldedBlocks.size) {
+    for (const block of sourceOutline(source.value)) {
+      if (block.start <= line && line <= block.end) foldedBlocks.delete(block.id);
+    }
+    rememberDocument();
+  }
   setCodeOpen(true);
   source.focus({ preventScroll: true });
   showSourceRange(offsetAt(source.value, line, column), offsetAt(source.value, line, endColumn));
+  refreshOutline();
 }
 
 function findSource(direction = 0) {
@@ -1930,16 +2216,16 @@ function showInputs() {
       const label = document.createElement('label');
       if (input.description) label.title = input.description;
       const control = document.createElement(input.type === 'choice' ? 'select' : 'input');
-      const numeric = !input.type || range || vector;
+      const numeric = !input.type || input.type === 'integer' || range || vector;
       if (input.type === 'choice') control.replaceChildren(...input.choices.map((choice) => new Option(choice, choice)));
       else if (input.type === 'boolean') control.type = 'checkbox';
       else if (input.type === 'color') control.type = 'color';
       else if (compound) control.type = 'text';
       else {
         control.type = 'range';
-        control.min = String(input.min);
-        control.max = String(input.max);
-        control.step = 'any';
+        control.min = String(input.axisMin?.[index] ?? input.min);
+        control.max = String(input.axisMax?.[index] ?? input.max);
+        control.step = String(!range ? input.step ?? (input.type === 'integer' ? 1 : 'any') : 'any');
       }
       const title = (input.label ?? name) + (range ? (index ? ' 상한' : ' 하한') : vector ? (index ? ' Y' : ' X') : '');
       const row = document.createElement('div');
@@ -1951,7 +2237,7 @@ function showInputs() {
       row.append(label);
       if (exact) {
         exact.type = 'number';
-        exact.step = 'any';
+        exact.step = control.step;
         exact.setAttribute('aria-label', `${title} 정확한 값${input.unit ? ` (${input.unit})` : ''}`);
         row.append(exact, input.unit ?? '');
       }
@@ -2099,7 +2385,7 @@ function compile(newDocument = false) {
     prepareScene(parsed, nextOrigin);
     valid = true;
     diagnostic = undefined;
-    get('format-source').hidden = !readSpecCommands(text).commands.some(({ block }) => block);
+    get('format-source').hidden = false;
     projectFiles.updateFilename(`${effect.name}.gspec`);
     get('effect-title').textContent = examples[effect.name]?.title ?? effect.name;
     get('effect-description').textContent = examples[effect.name]?.description ?? '이펙트와 소리를 코드로 정의하고 타임라인에서 확인합니다.';
@@ -2158,9 +2444,45 @@ function filterComponents() {
     .map(([path, label]) => new Option(label, path)));
   if ([...picker.options].some(({ value }) => value === previous)) picker.value = previous;
   get('attach-component').querySelector('button[type="submit"]').disabled = !picker.options.length;
+  if (get('component-editor').open) void showComponentContract();
+}
+
+let componentContractRequest = 0;
+async function showComponentContract() {
+  const picker = get('component-picker');
+  const output = get('component-contract');
+  const anchor = get('component-anchor');
+  const path = picker.value;
+  const request = ++componentContractRequest;
+  const previous = anchor.value;
+  const joints = effect?.joints ?? [];
+  const fill = (allowed) => {
+    anchor.replaceChildren(new Option('기본 위치', ''), ...joints.filter(({ name }) => !allowed.length || allowed.includes(name))
+      .map(({ name }) => new Option(name, name)));
+    if ([...anchor.options].some(({ value }) => value === previous)) anchor.value = previous;
+  };
+  if (!path) { output.value = ''; fill([]); return; }
+  try {
+    const contract = componentContract(componentSources.get(path) ?? await projectFiles.readComponent(path));
+    if (request !== componentContractRequest || picker.value !== path) return;
+    fill(contract.anchors);
+    anchor.required = contract.needsAnchor;
+    output.value = [
+      contract.inputs.length && '입력 ' + contract.inputs.join(', '),
+      contract.markers.length && '출력 마커 ' + contract.markers.join(', '),
+      contract.anchors.length && '호환 부착점 ' + contract.anchors.join(', '),
+    ].filter(Boolean).join('\n');
+  } catch (error) {
+    if (request !== componentContractRequest) return;
+    anchor.required = false;
+    fill([]);
+    output.value = error.message;
+  }
 }
 
 get('component-search').addEventListener('input', filterComponents);
+get('component-picker').addEventListener('change', showComponentContract);
+get('component-editor').addEventListener('toggle', () => { if (get('component-editor').open) void showComponentContract(); });
 get('attach-component').addEventListener('submit', async (event) => {
   event.preventDefault();
   if (!valid) return;
@@ -2244,12 +2566,16 @@ function seekTime(seconds, snap = true) {
   if (!valid || !Number.isFinite(seconds)) return;
   stopPlayback();
   startAtBeginning = false;
-  position = snapPlayhead(seconds, duration, {
-    frame: snap && get('timeline-snap').checked,
-    markerTimes: snap && get('timeline-marker-snap').checked ? markerSnapTimes : [],
-  });
+  position = snap ? snapTimelineTime(seconds) : snapPlayhead(seconds, duration);
   updateControls();
   render();
+}
+
+function snapTimelineTime(seconds, tolerance) {
+  const audio = get('timeline-audio-snap').checked && samples?.length;
+  if (audio && !snapPeaks.has(samples)) snapPeaks.set(samples, audioPeaks(samples, rightSamples, sampleRate));
+  return snapPlayhead(seconds, duration, { frame: get('timeline-snap').checked, fps: effect?.timeline?.fps ?? 60,
+    markerTimes: get('timeline-marker-snap').checked ? markerSnapTimes : [], audioTimes: audio ? snapPeaks.get(samples) : [], tolerance });
 }
 
 async function togglePlayback() {
@@ -2564,12 +2890,11 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
       media.files.push({ name: layout.actor, bytes: new TextEncoder().encode(JSON.stringify({ version: 1, ...current.timeline.actor }, null, 2)) });
     }
     const outputPath = (file) => projectFiles.outputPath(file) ?? file;
+    const identity = await buildIdentity(controller.signal);
     let fingerprint;
     let name = outputNameInFolder(`${layout.name}.zip`, outputDir, current.effect.name);
     if (incremental) {
-      const revision = await fetch('/api/renderer', { signal: controller.signal });
-      if (!revision.ok) throw new Error('Could not identify the local renderer.');
-      fingerprint = await buildFingerprint({ renderer: await revision.text(), source: current.source, sourcePath: trace.source, profile, runtime, layout, channels,
+      fingerprint = await buildFingerprint({ ...identity, source: current.source, sourcePath: trace.source, profile, runtime, layout, channels,
         includeStems, includeGroupStems, wavFormat, oggEncoder }, [...media.files, ...(includeSources ? traceFiles : [])]);
       name = outputNameInFolder(`${layout.name}--${fingerprint.slice(0, 20)}.zip`, outputDir, current.effect.name);
       if (await projectFiles.hasBuild(name, fingerprint, controller.signal)) return { output: outputPath(name), cached: true,
@@ -2592,6 +2917,7 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
       timeline: current.timeline,
       files: [...media.files, ...traceFiles],
       signal: controller.signal,
+      identity,
       measureFrame,
       progress: (completed, total) => { output.value = `렌더링 ${completed} / ${total}`; },
     });
@@ -2619,6 +2945,54 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
   }
 }
 
+async function compareExportFrame() {
+  if (!valid || !timeline || preparingSprites || preparingAudio) return;
+  const status = get('preview-export-check');
+  const button = get('compare-export-frame');
+  button.disabled = true;
+  status.value = '';
+  try {
+    const plan = timeline;
+    const settings = exportLayout();
+    const { width, height, fps, alphaThreshold, matte } = settings;
+    const selected = settings.frames.findLast(({ timeMs }) => timeMs <= position * 1000) ?? settings.frames[0];
+    const layout = layoutFrames({ name: 'frame-check', width, height, fps, duration, mode: 'frames', frameTimesMs: [0], alphaThreshold, matte });
+    layout.frames[0].timeMs = selected.timeMs;
+    const makeCanvas = () => Object.assign(document.createElement('canvas'), { width, height });
+    const preview = makeCanvas();
+    drawPreview(preview, plan, selected.timeMs / 1000);
+    const options = get('export-form').elements;
+    const spriteSnapshot = new Map(spriteAssets);
+    const bakeCamera = options.bakeCamera.checked;
+    const previewAudio = samples?.length && options.channels.value !== 'visual' ? audioOnsets(samples, rightSamples, sampleRate) : [];
+    const audio = previewAudio.length ? encodeWav(samples, sampleRate, rightSamples, options.wavFormat.value) : undefined;
+    const files = await effectFiles(layout, (canvas, seconds) => {
+      drawCueEffects(canvas, plan, seconds * 1000, { transparent: true, bakeCamera, sprites: spriteSnapshot });
+    }, { audio });
+    if (timeline !== plan) return;
+    const png = files.find(({ name }) => name === 'frame-check.png');
+    const bitmap = await createImageBitmap(new Blob([png.bytes], { type: 'image/png' }));
+    const decoded = makeCanvas().getContext('2d');
+    decoded.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    const delta = new Uint8ClampedArray(width * height * 4);
+    const left = preview.getContext('2d').getImageData(0, 0, width, height).data;
+    const right = decoded.getImageData(0, 0, width, height).data;
+    const report = comparePixels(left, right, delta, 2);
+    const wave = files.find(({ name }) => name === 'frame-check.wav');
+    let audioResult = '';
+    if (wave) {
+      const { samples: mono, left, right, rate } = decodePCM16Wav(wave.bytes.buffer);
+      const exported = audioOnsets(left ?? mono, right, rate);
+      const differences = previewAudio.flatMap((time, index) => exported[index] === undefined ? [] : [Math.abs(time - exported[index])]);
+      audioResult = ` · 오디오 어택 ${previewAudio.length} → ${exported.length}개` +
+        (differences.length ? ` · 최대 오프셋 ${Math.max(...differences).toFixed(3)}ms` : '');
+    }
+    status.value = `${selected.timeMs}ms · 픽셀 ${report.changed.toLocaleString()} / ${report.count.toLocaleString()} 변경${audioResult}`;
+  } catch (error) { status.value = error.message; }
+  finally { button.disabled = false; }
+}
+
 async function runExport(event) {
   event.preventDefault();
   if (get('export-run').disabled) return;
@@ -2630,6 +3004,31 @@ async function runExport(event) {
   } catch (error) {
     status.value = error.name === 'AbortError' ? '내보내기가 취소되었습니다.' : error.message;
   }
+}
+
+async function sourceOperation(job) {
+  const text = source.value;
+  const isPack = isPackDocument(text);
+  const read = (path) => componentSources.get(path);
+  if (job.operation === 'lint') return {};
+  if (job.operation === 'fmt') {
+    const formatted = isPack ? formatPackSource(formatPackBlocks(text)) : formatEffectBlocks(text);
+    if (isPack) parsePack(formatted, read);
+    else editorSpec(formatted);
+    if (job.writeSource && formatted !== text) await projectFiles.writeFormatted(formatted);
+    return { formatted };
+  }
+  if (job.operation !== 'inspect') throw new RangeError('Unsupported source operation.');
+  if (isPack) {
+    const pack = parsePack(text, read);
+    const trace = buildTrace(text, job.file, pack, read, {});
+    return { inspection: { kind: 'pack', name: pack.name, items: catalogItems(pack), dependencies: [...trace.sources.keys()].slice(1), media: trace.media } };
+  }
+  const active = editorSpec(text);
+  const trace = buildTrace(text, job.file, undefined, read, {}, { effect: active });
+  return { inspection: { kind: 'effect', name: active.name, timeline: active.timeline, inputs: active.inputs, presets: active.presets,
+    cues: active.cues?.map(({ name, line, visual, audio }) => ({ name, line, visual, audio })),
+    markers: timeline?.markers, dependencies: [...trace.sources.keys()].slice(1), media: trace.media } };
 }
 
 if (batchMode) window.gspecExportJob = async (job) => {
@@ -2646,6 +3045,7 @@ if (batchMode) window.gspecExportJob = async (job) => {
       throw new Error(spelling && spelling !== job.file ? 'Project path casing differs: ' + job.file + ' → ' + spelling : 'Project file not found.');
     }
     if (!valid) throw new Error(get('status-text').textContent);
+    if (job.operation) return await sourceOperation(job);
     if (isPackDocument(source.value)) {
       if ([Boolean(job.asset), Boolean(job.sequence), Boolean(job.atlas), Boolean(job.skin), Boolean(job.shaderMaterial), Boolean(job.tileset),
         Boolean(job.environment), Boolean(job.gameKit), job.bundle === true].filter(Boolean).length > 1) {
@@ -2740,14 +3140,32 @@ if (batchMode) window.gspecExportJob = async (job) => {
 source.addEventListener('input', () => {
   editHistory.record(source.value);
   compile();
+  refreshOutline();
 });
-get('format-source').addEventListener('click', () => {
-  if (!valid) return;
-  const formatted = isPackDocument(source.value) ? formatPackSource(source.value) : formatStructuredSource(source.value);
-  if (formatted !== source.value) {
-    source.value = formatted;
-    source.dispatchEvent(new Event('input'));
+function formatSource({ selected = false } = {}) {
+  if (!valid) return false;
+  try {
+    const pack = isPackDocument(source.value);
+    const formatted = selected ? formatEffectSelection(source.value, source.selectionStart, source.selectionEnd)
+      : pack ? formatPackSource(formatPackBlocks(source.value)) : formatEffectBlocks(source.value);
+    if (formatted !== source.value) {
+      if (pack) parsePack(formatted, (path) => componentSources.get(path));
+      else editorSpec(formatted);
+      source.value = formatted;
+      source.dispatchEvent(new Event('input'));
+    }
+    return true;
+  } catch (error) {
+    status.value = error.message;
+    return false;
   }
+}
+get('format-source').addEventListener('click', () => formatSource());
+get('format-selected-source').addEventListener('click', () => formatSource({ selected: true }));
+get('format-on-save').addEventListener('change', ({ currentTarget }) => {
+  if (!preferences) return;
+  preferences.panels.formatOnSave = currentTarget.checked;
+  schedulePreferences();
 });
 get('add-pack-version').addEventListener('click', () => {
   const change = packVersionPreview(source.value);
@@ -2758,7 +3176,8 @@ get('add-pack-version').addEventListener('click', () => {
 for (const event of ['keyup', 'click', 'select', 'focus']) source.addEventListener(event, updatePackHelp);
 get('parameter-details').addEventListener('toggle', showParameterTrace);
 get('save-expanded-source').addEventListener('click', () => {
-  if (valid) download(expandedSource(source.value, (path) => componentSources.get(path)), 'text/plain', `${effect.name}.expanded.gspec`);
+  if (valid && !isPackDocument(source.value)) download(formatEffectBlocks(expandedSource(source.value, (path) => componentSources.get(path))),
+    'text/plain', `${effect.name}.expanded.gspec`);
 });
 for (const [id, copy] of [['copy-linked-cues', true], ['extract-component', false]]) {
   get(id).addEventListener('click', async () => {
@@ -2838,18 +3257,34 @@ get('edit-cue-time').addEventListener('submit', (event) => {
   const { action, delta } = event.currentTarget.elements;
   if (!valid || activeVariant !== 'base' || !Number.isFinite(delta.valueAsNumber)) return;
   const cues = [...cueSelection].map((index) => effect.cues[index]);
+  editCueTime(cues, action.value, delta.valueAsNumber);
+});
+
+function dragCueTime(index, key, delta, time) {
+  if (!valid || !timeline || activeVariant !== 'base') return;
+  const rows = cueSelection.has(index) ? [...cueSelection].map((selected) => effect.cues[selected]) : [effect.cues[index]];
+  if (rows.some((row) => !row || row.onState || row.onPhase || row.field || row.component)) return;
+  const landing = Math.min(timeline.duration, Math.max(0, time + delta));
+  const snapped = snapTimelineTime(landing / 1000) * 1000;
+  get('timeline-edit').open = true;
+  if (editCueTime(rows, key, snapped - time)) seekTime(snapped / 1000, false);
+}
+
+function editCueTime(cues, key, deltaMs) {
   const result = get('cue-time-status');
   try {
-    const text = action.value === 'marker' ? moveSharedMarkers(source.value, effect, cues, delta.valueAsNumber)
-      : editSelectedCues(source.value, cues, cueFields().find(({ key }) => key === action.value), delta.valueAsNumber, { relative: true });
+    const text = key === 'marker' ? moveSharedMarkers(source.value, effect, cues, deltaMs)
+      : editSelectedCues(source.value, cues, effectField(key), deltaMs, { relative: true });
     editorSpec(text);
     source.value = text;
     source.dispatchEvent(new Event('input'));
     result.value = `${cues.length}개 큐에 적용`;
+    return true;
   } catch (error) {
     result.value = error.message;
+    return false;
   }
-});
+}
 const batchCueFields = cueFields().filter(({ key }) => ['size', 'opacity', 'spread', 'gain', 'count', 'every', 'offsetX', 'offsetY', 'delay', 'lifetime'].includes(key));
 get('edit-cue-values').elements.field.replaceChildren(...batchCueFields.map(({ key, unit }) => new Option(`${key}${unit ? ` (${unit})` : ''}`, key)));
 get('edit-cue-values').addEventListener('submit', (event) => {
@@ -2875,7 +3310,11 @@ get('retime-cues').addEventListener('submit', (event) => {
   const rows = [...cueSelection].map((index) => effect.cues[index]);
   const status = get('cue-time-status');
   try {
-    const updated = retimeCues(source.value, rows, event.currentTarget.elements.factor.valueAsNumber, position * 1000, timeline.duration);
+    const { factor, markers } = event.currentTarget.elements;
+    const sync = markers.checked ? new Set(rows.map((row) => row.sync)) : new Set();
+    if (sync.has(effect.flight?.land) && effect.flight?.land) throw new RangeError('착탄 마커는 투사체 비행 설정으로 이동합니다.');
+    const linked = effect.markers.filter(({ name }) => sync.has('@' + name));
+    const updated = retimeCues(source.value, rows, factor.valueAsNumber, position * 1000, timeline.duration, { markers: linked });
     editorSpec(updated);
     source.value = updated;
     source.dispatchEvent(new Event('input'));
@@ -2958,6 +3397,74 @@ get('game-event-form').addEventListener('submit', (event) => {
     output.value = error.message;
   }
 });
+
+function replayScenes() {
+  const workspace = workspacePreferences();
+  if (!workspace) return [];
+  workspace.replays ??= {};
+  const key = projectFiles.documentKey();
+  workspace.replays[key] ??= [];
+  return workspace.replays[key];
+}
+
+function showReplayScenes(selected) {
+  const { scene, play, remove } = get('replay-scenes').elements;
+  const records = replayScenes();
+  scene.replaceChildren(new Option('선택', ''), ...records.map(({ label }) => new Option(label)));
+  scene.value = records.some(({ label }) => label === selected) ? selected : '';
+  play.disabled = remove.disabled = !records.length;
+}
+
+get('replay-scenes').addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (!valid || !timeline) return;
+  const { scene, label } = event.currentTarget.elements;
+  const records = replayScenes();
+  const message = event.currentTarget.querySelector('output');
+  try {
+    const action = event.submitter?.name;
+    const name = action === 'save' ? label.value.trim() : scene.value;
+    if (!name) throw new RangeError('저장 이름이나 리플레이를 선택하세요.');
+    const index = records.findIndex(({ label }) => label === name);
+    if (action === 'save') {
+      if (index >= 0) records.splice(index, 1);
+      records.unshift({ label: name, gameEvent, inputs: { ...inputValues }, preset: activePreset, variant: activeVariant,
+        material: previewMaterial, event: previewEvent, placement: previewPlacement, origin, position });
+      records.splice(10);
+      showReplayScenes(name);
+      label.value = '';
+      schedulePreferences();
+      message.value = `${name} 저장됨`;
+    } else if (index >= 0 && action === 'remove') {
+      records.splice(index, 1);
+      showReplayScenes();
+      schedulePreferences();
+      message.value = `${name} 삭제됨`;
+    } else if (index >= 0) {
+      const record = records[index];
+      const nextInputs = Object.fromEntries(Object.entries(effect.inputs ?? {}).map(([key, field]) =>
+        [key, readInputValue(field, record.inputs[key] ?? field.default)]));
+      const variant = effect.variants?.some(({ name }) => name === record.variant) ? record.variant : 'base';
+      const nextScene = sceneFromGameEvent(record.gameEvent,
+        { ...sampleScene(effect, record.origin, nextInputs), event: record.event, material: record.material });
+      if (record.placement) nextScene.impact = record.placement;
+      planTimeline(effect, nextScene, nextInputs, { variant, spriteClips: spriteClipMap(spriteAssets), spriteMasks: spriteMaskMap(effect, spriteAssets) });
+      gameEvent = record.gameEvent;
+      get('game-event-input').value = gameEvent ? JSON.stringify(gameEvent, null, 2) : '';
+      inputValues = nextInputs;
+      activePreset = effect.presets?.find(({ name }) => name === record.preset)?.name;
+      activeVariant = variant;
+      previewMaterial = record.material;
+      previewEvent = record.event;
+      previewPlacement = record.placement;
+      origin = record.origin;
+      refreshPreview();
+      showInputs();
+      seekTime(record.position, false);
+      message.value = `${name} 적용됨`;
+    }
+  } catch (error) { message.value = error.message; }
+});
 get('preview-material').replaceChildren(new Option('전체', ''), ...materials.map((name) => new Option(name)));
 for (const [id, setValue] of [['preview-material', (value) => { previewMaterial = value; }],
   ['preview-event', (value) => { previewEvent = value; }]]) {
@@ -3023,6 +3530,7 @@ get('compare-variant').addEventListener('click', () => {
 get('compare-preset').addEventListener('change', (event) => {
   comparisonPreset = event.target.value || undefined;
   refreshComparison();
+  showPresets();
 });
 get('compare-motion').addEventListener('click', () => {
   comparingMotion = !comparingMotion;
@@ -3150,7 +3658,28 @@ get('add-impact').addEventListener('click', () => {
 });
 source.addEventListener('scroll', syncScroll);
 source.addEventListener('keydown', (event) => {
-  if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.isComposing) return;
+  const shortcut = (event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey;
+  const action = shortcut ? { l: 'select', d: 'duplicate' }[event.key.toLowerCase()]
+    : event.altKey && !event.ctrlKey && !event.metaKey ? { ArrowUp: 'up', ArrowDown: 'down' }[event.key] : undefined;
+  if (action) {
+    event.preventDefault();
+    const edit = sourceBlockEdit(source.value, source.selectionStart, action);
+    if (!edit) return;
+    if (action === 'select') {
+      showSourceRange(edit.from, edit.to);
+      return;
+    }
+    try {
+      if (isPackDocument(edit.source)) parsePack(edit.source, (path) => componentSources.get(path));
+      else editorSpec(edit.source);
+      source.value = edit.source;
+      source.dispatchEvent(new Event('input'));
+      jumpToCode(edit.line);
+    } catch (error) { status.value = error.message; }
+    return;
+  }
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.key === 'Escape') {
     event.preventDefault();
     get('source-find').focus({ preventScroll: true });
@@ -3340,12 +3869,24 @@ get('stage').addEventListener('click', (event) => {
     get('position-x').focus();
     return;
   }
-  const x = 360 * (event.clientX - bounds.left) / bounds.width;
-  const y = 200 * (event.clientY - bounds.top) / bounds.height;
-  const camera = timeline ? previewCamera(timeline) : undefined;
-  const panX = camera?.key ? (x - 180) / camera.scale + 180 + camera.key.x * camera.strength : x;
-  const panY = camera?.key ? (y - 100) / camera.scale + 100 + camera.key.y * camera.strength : y;
-  movePreview(Math.max(0, Math.min(360, panX)), Math.max(0, Math.min(200, panY)));
+  const frame = timeline ?? { width: 360, height: 200 };
+  const point = unprojectPreviewPoint({ x: frame.width * (event.clientX - bounds.left) / bounds.width,
+    y: frame.height * (event.clientY - bounds.top) / bounds.height }, frame, timeline && previewCamera(timeline));
+  const mode = get('edit-cue-placement').elements.mode.value;
+  if (timeline && mode !== 'scene' && get('cue-authoring').open && !get('layer-panel').hidden) {
+    const cue = variantCues(effect, activeVariant)[selectedCue];
+    const events = timeline.events.filter(({ id }) => id.startsWith(selectedCue + ':'));
+    const placed = events.findLast(({ time }) => time <= position * 1000) ?? events[0];
+    const message = get('cue-authoring-status');
+    if (!placed) {
+      message.value = '선택한 장면에서 이 큐가 발생하지 않습니다.';
+      return;
+    }
+    const settings = placementSettings(point, placed, mode);
+    if (cue && settings && editVariantCueSettings(cue, settings)) message.value = mode === 'offset' ? '큐 위치 적용됨' : '큐 방향 적용됨';
+    return;
+  }
+  movePreview(Math.max(0, Math.min(frame.width, point.x)), Math.max(0, Math.min(frame.height, point.y)));
 });
 for (const id of ['position-x', 'position-y']) get(id).addEventListener('change', (event) => {
   if (!valid || !event.target.reportValidity()) return;
@@ -3424,6 +3965,9 @@ get('local-background').addEventListener('change', async (event) => {
 });
 get('frame-review').addEventListener('toggle', (event) => { if (event.currentTarget.open) updateFrameReview(); });
 get('refresh-frame-review').addEventListener('click', updateFrameReview);
+get('frame-review-shape').addEventListener('change', updateFrameReview);
+get('frame-review-low-flash').addEventListener('change', updateFrameReview);
+get('compare-export-frame').addEventListener('click', compareExportFrame);
 get('compare-backgrounds').addEventListener('change', updateFrameReview);
 get('effect-volume').addEventListener('input', (event) => {
   previewVolume = Number(event.target.value) / 100;
@@ -3451,9 +3995,10 @@ get('export-dialog').addEventListener('cancel', (event) => {
 });
 get('export-dialog').addEventListener('close', () => { exportPreviewVersion++; });
 for (const [button, direction] of [['previous-frame', -1], ['next-frame', 1]]) {
-  get(button).addEventListener('click', () => seekTime(stepFrame(position, direction, duration), false));
+  get(button).addEventListener('click', () => seekTime(stepFrame(position, direction, duration, effect?.timeline?.fps), false));
 }
 saveSpec.addEventListener('click', () => {
+  if (get('format-on-save').checked && valid && !formatSource()) return;
   const filename = get('filename').textContent;
   if (!projectFiles.saveCode(filename)) {
     download(source.value, 'text/plain', filename);
@@ -3543,7 +4088,7 @@ window.addEventListener('keydown', (event) => {
     && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
     if (!valid) return;
     event.preventDefault();
-    seekTime(stepFrame(position, event.key === 'ArrowLeft' ? -1 : 1, duration), false);
+    seekTime(stepFrame(position, event.key === 'ArrowLeft' ? -1 : 1, duration, effect?.timeline?.fps), false);
     return;
   }
   if (event.key.toLowerCase() === 's' && (event.ctrlKey || event.metaKey)) {
@@ -3628,14 +4173,18 @@ function rememberDocument() {
   const key = projectFiles.documentKey();
   const cue = effect?.cues?.[selectedCue];
   delete workspace.documents[key];
-  workspace.documents[key] = { cue: cue?.name, index: selectedCue, zoom: get('timeline-zoom').value };
+  workspace.documents[key] = { cue: cue?.name, index: selectedCue, zoom: get('timeline-zoom').value, folded: [...foldedBlocks] };
   for (const previous of Object.keys(workspace.documents).slice(0, -16)) delete workspace.documents[previous];
   workspace.last = key;
   schedulePreferences();
 }
 
 function restoreDocumentPreferences() {
+  get('format-on-save').checked = preferences?.panels?.formatOnSave === true;
   const data = workspacePreferences()?.documents[projectFiles.documentKey()];
+  foldedBlocks = new Set(Array.isArray(data?.folded) ? data.folded : []);
+  refreshOutline();
+  showReplayScenes();
   get('timeline-zoom').value = ['1', '2', '4'].includes(data?.zoom) ? data.zoom : '1';
   applyTimelineZoom();
   if (valid && effect?.cues?.length) {
@@ -3671,7 +4220,10 @@ get('editor-appearance').addEventListener('change', () => {
 });
 preferredDark.addEventListener('change', applyAppearance);
 forcedColors.addEventListener('change', applyAppearance);
-window.addEventListener('gspec:document-saved', () => {
+window.addEventListener('gspec:document-closed', (event) => tabHistories.delete(event.detail));
+window.addEventListener('gspec:document-saved', (event) => {
+  if (event.detail?.copied) editHistory = sourceHistory(source.value);
+  if (event.detail?.path) tabHistories.set(event.detail.path, editHistory);
   updateExamples();
   rememberDocument();
 });

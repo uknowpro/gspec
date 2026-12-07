@@ -1,43 +1,276 @@
 gspec 1
-effect flight_corridor {
-  timeline length=2700ms seed=20871 particleLimit=780 flashLimit=92%
-  input name=route type=choice default=straight choices=straight,arc,curve,homing,spiral group=Flight
-  input name=preview_contact type=choice default=scene choices=scene,host group=Flight
-  input name=child_velocity type=curve default=0:1.2/0.19:1.7/0.66:0.53/1:0.84 group=Flight
-  marker name=start at=165ms
-  marker name=final at=1370ms
-  motion name=dart sprite=sprite-samples/ember-arrow.sprite.json size=24px color=#C9DDFF layer=2
-  motion name=upper size=5px color=#B2F7FC layer=1
-  motion name=lower size=5px color=#FFDA94 layer=1
-  flight motion=dart launch=@start land=@final flightPath=$route flightSpeed=306px/s flightRange=298px
-    arcHeight=49px curveOffset=68px spiralRadius=31px spiralTurns=2.5 flightRadius=2px
-    turnRate=500deg/s homingDelay=42ms flightSpeedCurve=0:0.78/0.32:1.31/1:0.92
-    branches=upper,lower splitBy=contact branchSpeed=241px/s branchRange=143px branchAngle=26deg
-    branchSpeedCurve=$child_velocity
-  joint name=tail motion=dart x=-9px
-  cue name=charge at=50ms target=origin visual=ring size=18px color=#73A6FF opacity=76% lifetime=190ms
-  cue name=trace at=0ms sync=@start target=attached anchor=tail visual=ribbon
-    ribbonStyle=energy ribbonSpacing=5px ribbonBreak=100deg trailWidth=7px tailWidth=0.75px ribbonTime=140ms
-    color=#85ADFF tailColor=#5574D3 opacity=82% lifetime=1680ms layer=-1
-  cue name=passage at=0ms target=flight-contacts flightContact=pierce count=8 visual=particles
-    size=20px amount=12 direction=180deg facing=surface cone=66deg speedMin=28px/s speedMax=118px/s
-    color=#8DE8ED endColor=#4FBDD9 lifetime=260ms opacity=83%
-  cue name=turn at=0ms target=flight-contacts flightContact=bounce count=8 visual=ring audio=bell
-    color=#BCEAFF size=26px lifetime=240ms gain=23% facing=surface
-  cue name=contact_light at=0ms target=flight-contacts flightContact=impact count=8 visual=flash flashShape=directional
-    flashFallback=outline facing=surface color=#BBD5FF lifetime=250ms size=31px opacity=89%
-  cue name=contact_grit at=0ms target=flight-contacts flightContact=impact count=8 visual=particles
-    facing=surface color=#C0B7CD coreColor=#F6DEFF cone=90deg amount=29 size=34px lifetime=420ms edgeLight=42%
-    gravity=280px/s2 drag=44% speedMin=37px/s speedMax=173px/s
-  cue name=impact_chime at=0ms sync=@final target=impact visual=ring audio=impact
-    color=#E7BC90 size=37px opacity=84% lifetime=360ms gain=51%
-  cue name=fragment_end at=0ms sync=@final target=flight-branches visual=glow
-    count=2 color=#82CFDE size=21px lifetime=270ms opacity=71%
 
-  preset name=follow_through
-  preset name=bend inputs=route:curve
-  preset name=spiral inputs=route:spiral
-  preset name=arc inputs=route:arc
-  preset name=retarget inputs=route:homing
-  preset name=host_corner inputs=preview_contact:host
+effect "flight_corridor" {
+  timeline {
+    length        = 2700ms
+    seed          = 20871
+    particleLimit = 780
+    flashLimit    = 92%
+  }
+
+  input "route" {
+    type    = choice
+    default = straight
+    choices = straight,arc,curve,homing,spiral
+    group   = Flight
+  }
+
+  input "preview_contact" {
+    type    = choice
+    default = scene
+    choices = scene,host
+    group   = Flight
+  }
+
+  input "child_velocity" {
+    type    = curve
+    default = 0:1.2/0.19:1.7/0.66:0.53/1:0.84
+    group   = Flight
+  }
+
+  marker "start" {
+    at = 165ms
+  }
+
+  marker "final" {
+    at = 1370ms
+  }
+
+  motion "dart" {
+    sprite = sprite-samples/ember-arrow.sprite.json
+    size   = 24px
+    color  = #C9DDFF
+    layer  = 2
+
+    flight {
+      launch           = marker.start
+      land             = marker.final
+      flightPath       = input.route
+      flightSpeed      = 306px/s
+      flightRange      = 298px
+      arcHeight        = 49px
+      curveOffset      = 68px
+      spiralRadius     = 31px
+      spiralTurns      = 2.5
+      flightRadius     = 2px
+      turnRate         = 500deg/s
+      homingDelay      = 42ms
+      flightSpeedCurve = 0:0.78/0.32:1.31/1:0.92
+      branches         = upper,lower
+      splitBy          = contact
+      branchSpeed      = 241px/s
+      branchRange      = 143px
+      branchAngle      = 26deg
+      branchSpeedCurve = input.child_velocity
+    }
+
+    joint "tail" {
+      x = -9px
+    }
+  }
+
+  motion "upper" {
+    size  = 5px
+    color = #B2F7FC
+    layer = 1
+  }
+
+  motion "lower" {
+    size  = 5px
+    color = #FFDA94
+    layer = 1
+  }
+
+  cue "charge" {
+    timing {
+      at       = 50ms
+      lifetime = 190ms
+    }
+    placement {
+      target = origin
+    }
+    visual "ring" {
+      size    = 18px
+      color   = #73A6FF
+      opacity = 76%
+    }
+  }
+
+  cue "trace" {
+    timing {
+      at       = 0ms
+      sync     = marker.start
+      lifetime = 1680ms
+    }
+    placement {
+      target = attached
+      anchor = tail
+    }
+    visual "ribbon" {
+      ribbonStyle   = energy
+      ribbonSpacing = 5px
+      ribbonBreak   = 100deg
+      trailWidth    = 7px
+      tailWidth     = 0.75px
+      ribbonTime    = 140ms
+      color         = #85ADFF
+      tailColor     = #5574D3
+      opacity       = 82%
+      layer         = -1
+    }
+  }
+
+  cue "passage" {
+    timing {
+      at       = 0ms
+      count    = 8
+      lifetime = 260ms
+    }
+    placement {
+      target        = flight-contacts
+      flightContact = pierce
+      facing        = surface
+    }
+    visual "particles" {
+      size    = 20px
+      color   = #8DE8ED
+      opacity = 83%
+
+      particles {
+        amount    = 12
+        direction = 180deg
+        cone      = 66deg
+        speedMin  = 28px/s
+        speedMax  = 118px/s
+        endColor  = #4FBDD9
+      }
+    }
+  }
+
+  cue "turn" {
+    timing {
+      at       = 0ms
+      count    = 8
+      lifetime = 240ms
+    }
+    placement {
+      target        = flight-contacts
+      flightContact = bounce
+      facing        = surface
+    }
+    visual "ring" {
+      color = #BCEAFF
+      size  = 26px
+    }
+    audio "bell" {
+      gain = 23%
+    }
+  }
+
+  cue "contact_light" {
+    timing {
+      at       = 0ms
+      count    = 8
+      lifetime = 250ms
+    }
+    placement {
+      target        = flight-contacts
+      flightContact = impact
+      facing        = surface
+    }
+    visual "flash" {
+      flashShape    = directional
+      flashFallback = outline
+      color         = #BBD5FF
+      size          = 31px
+      opacity       = 89%
+    }
+  }
+
+  cue "contact_grit" {
+    timing {
+      at       = 0ms
+      count    = 8
+      lifetime = 420ms
+    }
+    placement {
+      target        = flight-contacts
+      flightContact = impact
+      facing        = surface
+    }
+    visual "particles" {
+      color     = #C0B7CD
+      coreColor = #F6DEFF
+      size      = 34px
+
+      particles {
+        cone      = 90deg
+        amount    = 29
+        edgeLight = 42%
+        gravity   = 280px/s2
+        drag      = 44%
+        speedMin  = 37px/s
+        speedMax  = 173px/s
+      }
+    }
+  }
+
+  cue "impact_chime" {
+    timing {
+      at       = 0ms
+      sync     = marker.final
+      lifetime = 360ms
+    }
+    placement {
+      target = impact
+    }
+    visual "ring" {
+      color   = #E7BC90
+      size    = 37px
+      opacity = 84%
+    }
+    audio "impact" {
+      gain = 51%
+    }
+  }
+
+  cue "fragment_end" {
+    timing {
+      at       = 0ms
+      sync     = marker.final
+      count    = 2
+      lifetime = 270ms
+    }
+    placement {
+      target = flight-branches
+    }
+    visual "glow" {
+      color   = #82CFDE
+      size    = 21px
+      opacity = 71%
+    }
+  }
+
+  preset "follow_through" {
+  }
+
+  preset "bend" {
+    inputs = route:curve
+  }
+
+  preset "spiral" {
+    inputs = route:spiral
+  }
+
+  preset "arc" {
+    inputs = route:arc
+  }
+
+  preset "retarget" {
+    inputs = route:homing
+  }
+
+  preset "host_corner" {
+    inputs = preview_contact:host
+  }
 }

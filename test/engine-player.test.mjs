@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { engineCoordinates } from '../runtime/engine-units.mjs';
-import { createGSpecPlayer, drawGSpecFrame, loadGSpecAnimation } from '../runtime/web-pack-player.mjs';
+import { createGSpecAnimationCache, createGSpecPlayer, drawGSpecFrame, loadGSpecAnimation } from '../runtime/web-pack-player.mjs';
 
 test('engine transforms use reflected y and angle together where required', () => {
   const point = { x: 20, y: 60, degrees: 90, milliseconds: 265 };
@@ -9,6 +9,29 @@ test('engine transforms use reflected y and angle together where required', () =
   assert.deepEqual(engineCoordinates('godot', point), { x: 20, y: 60, angle: Math.PI / 2, seconds: .265 });
   assert.deepEqual(engineCoordinates('gamemaker', point), { x: 20, y: 60, angle: -90, seconds: .265 });
   assert.deepEqual(engineCoordinates('web', point), engineCoordinates('godot', point));
+});
+
+test('prefetched and competing web players share pages until the final release', async () => {
+  let loads = 0;
+  let closed = 0;
+  const cache = createGSpecAnimationCache({ base: 'https://game.example/', async load(url) {
+    loads++;
+    return { url, close() { closed++; } };
+  } });
+  const warm = cache.prefetch('./swing.frames.json');
+  const [one, two] = await Promise.all([cache.acquire('swing.frames.json'), cache.acquire('swing.frames.json')]);
+  assert.equal(one.animation, two.animation);
+  assert.equal(loads, 1);
+  warm.release();
+  one.release();
+  one.release();
+  assert.equal(closed, 0);
+  two.release();
+  await Promise.resolve();
+  assert.equal(closed, 1);
+  const next = await cache.acquire('swing.frames.json');
+  assert.equal(loads, 2);
+  next.release();
 });
 
 test('web loader preserves frame durations, trimmed pivots, marker timing, and audio stops', async () => {

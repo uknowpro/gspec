@@ -1,56 +1,369 @@
-// A maintenance drone shields, recoils, restarts, and completes a transfer.
 gspec 1
-effect recovery_drill {
-  timeline length=3200ms seed=164 visualLimit=16 voiceLimit=6 particleLimit=92
-  bus audioGroup=fx gain=82%
-  clock channel=audio at=620ms length=360ms rate=75% ramp=40ms
-  clock channel=visual at=620ms length=360ms rate=70% ramp=40ms
-  motion name=standby size=30px color=#8ED1CA
-  pose motion=standby at=0ms x=121px y=-13px
-  pose motion=standby at=200ms x=121px y=-15px ease=smooth
-  motion name=braced size=30px color=#8BE8EC
-  pose motion=braced at=0ms x=121px y=-15px
-  pose motion=braced at=110ms x=131px y=-16px angle=12deg ease=out
-  motion name=deflected size=30px color=#E8B681
-  pose motion=deflected at=0ms x=131px y=-16px angle=12deg
-  pose motion=deflected at=70ms x=102px y=-23px angle=-23deg scale=92% ease=out
-  pose motion=deflected at=390ms x=121px y=-15px angle=0deg scale=100% ease=smooth
-  motion name=disabled size=30px color=#AB8F92
-  pose motion=disabled at=0ms x=121px y=-15px
-  pose motion=disabled at=210ms x=114px y=14px angle=-34deg scale=92% ease=in
-  pose motion=disabled at=420ms x=112px y=14px angle=-31deg
-  motion name=accepted size=30px color=#C8F3A4
-  pose motion=accepted at=0ms x=131px y=-16px angle=12deg
-  pose motion=accepted at=100ms x=143px y=-18px
-  pose motion=accepted at=410ms x=121px y=-15px ease=smooth
-  machine initial=idle
-  state name=idle motion=standby
-  state name=guard motion=braced lock=130ms
-  state name=recoil motion=deflected lock=390ms
-  state name=failure motion=disabled lock=430ms
-  state name=success motion=accepted lock=410ms
-  transition fromState=idle toState=guard when=brace
-  transition fromState=guard toState=recoil when=deflect buffer=90ms
-  transition fromState=guard toState=success when=transfer buffer=90ms
-  transition fromState=idle toState=failure when=overload
-  transition fromState=recoil toState=idle when=reset
-  transition fromState=failure toState=idle when=reset
-  transition fromState=success toState=idle when=reset
-  joint name=plate motion=braced x=14px
-  zone name=guard_field motion=braced x=14px radius=20px role=sensor onState=guard at=20ms lifetime=600ms
-  cue name=shield onState=guard stopWithState=true at=20ms target=attached anchor=plate visual=ring audio=bell
-    size=27px color=#7BE8FF gain=28% pitch=780Hz lifetime=600ms blend=add
-  impact onState=recoil at=0ms hold=42ms shake=4px
-  cue name=recoil_glint onState=recoil at=0ms target=impact visual=particles audio=impact
-    size=2px amount=28 direction=190deg cone=110deg speedMin=22px/s speedMax=154px/s gravity=230px/s2
-    color=#FFD8AA gain=63% lifetime=370ms blend=add
-  cue name=recoil_echo onState=recoil stopWithState=true at=0ms visual=afterimage motion=deflected
-    echoCount=5 echoGap=21ms opacity=59% lifetime=330ms
-  cue name=power_loss onState=failure stopWithState=true at=0ms target=impact visual=glow audio=thunder
-    size=34px color=#E88081 gain=38% cutoff=320Hz filter=lowpass lifetime=900ms blend=add
-  key cue=power_loss property=opacity at=280ms value=8% ease=out
-  cue name=restored onState=success at=100ms target=impact visual=ring audio=bell
-    size=42px color=#C5F78D gain=53% pitch=930Hz lifetime=350ms blend=add
-  cue name=acknowledge onState=success at=158ms target=impact audio=bell
-    pitch=1240Hz gain=24% lifetime=220ms
+// A maintenance drone shields, recoils, restarts, and completes a transfer.
+
+effect "recovery_drill" {
+  timeline {
+    length        = 3200ms
+    seed          = 164
+    visualLimit   = 16
+    voiceLimit    = 6
+    particleLimit = 92
+  }
+
+  bus "fx" {
+    gain = 82%
+  }
+
+  clock "audio" {
+    at     = 620ms
+    length = 360ms
+    rate   = 75%
+    ramp   = 40ms
+  }
+
+  clock "visual" {
+    at     = 620ms
+    length = 360ms
+    rate   = 70%
+    ramp   = 40ms
+  }
+
+  motion "standby" {
+    size  = 30px
+    color = #8ED1CA
+
+    pose {
+      at = 0ms
+      x  = 121px
+      y  = -13px
+    }
+
+    pose {
+      at   = 200ms
+      x    = 121px
+      y    = -15px
+      ease = smooth
+    }
+  }
+
+  motion "braced" {
+    size  = 30px
+    color = #8BE8EC
+
+    pose {
+      at = 0ms
+      x  = 121px
+      y  = -15px
+    }
+
+    pose {
+      at    = 110ms
+      x     = 131px
+      y     = -16px
+      angle = 12deg
+      ease  = out
+    }
+
+    joint "plate" {
+      x = 14px
+    }
+
+    zone "guard_field" {
+      x        = 14px
+      radius   = 20px
+      role     = sensor
+      onState  = guard
+      at       = 20ms
+      lifetime = 600ms
+    }
+  }
+
+  motion "deflected" {
+    size  = 30px
+    color = #E8B681
+
+    pose {
+      at    = 0ms
+      x     = 131px
+      y     = -16px
+      angle = 12deg
+    }
+
+    pose {
+      at    = 70ms
+      x     = 102px
+      y     = -23px
+      angle = -23deg
+      scale = 92%
+      ease  = out
+    }
+
+    pose {
+      at    = 390ms
+      x     = 121px
+      y     = -15px
+      angle = 0deg
+      scale = 100%
+      ease  = smooth
+    }
+  }
+
+  motion "disabled" {
+    size  = 30px
+    color = #AB8F92
+
+    pose {
+      at = 0ms
+      x  = 121px
+      y  = -15px
+    }
+
+    pose {
+      at    = 210ms
+      x     = 114px
+      y     = 14px
+      angle = -34deg
+      scale = 92%
+      ease  = in
+    }
+
+    pose {
+      at    = 420ms
+      x     = 112px
+      y     = 14px
+      angle = -31deg
+    }
+  }
+
+  motion "accepted" {
+    size  = 30px
+    color = #C8F3A4
+
+    pose {
+      at    = 0ms
+      x     = 131px
+      y     = -16px
+      angle = 12deg
+    }
+
+    pose {
+      at = 100ms
+      x  = 143px
+      y  = -18px
+    }
+
+    pose {
+      at   = 410ms
+      x    = 121px
+      y    = -15px
+      ease = smooth
+    }
+  }
+
+  machine {
+    initial = idle
+
+    state "idle" {
+      motion = standby
+    }
+
+    state "guard" {
+      motion = braced
+      lock   = 130ms
+    }
+
+    state "recoil" {
+      motion = deflected
+      lock   = 390ms
+    }
+
+    state "failure" {
+      motion = disabled
+      lock   = 430ms
+    }
+
+    state "success" {
+      motion = accepted
+      lock   = 410ms
+    }
+
+    transition {
+      fromState = idle
+      toState   = guard
+      when      = brace
+    }
+
+    transition {
+      fromState = guard
+      toState   = recoil
+      when      = deflect
+      buffer    = 90ms
+    }
+
+    transition {
+      fromState = guard
+      toState   = success
+      when      = transfer
+      buffer    = 90ms
+    }
+
+    transition {
+      fromState = idle
+      toState   = failure
+      when      = overload
+    }
+
+    transition {
+      fromState = recoil
+      toState   = idle
+      when      = reset
+    }
+
+    transition {
+      fromState = failure
+      toState   = idle
+      when      = reset
+    }
+
+    transition {
+      fromState = success
+      toState   = idle
+      when      = reset
+    }
+  }
+
+  cue "shield" {
+    timing {
+      onState       = guard
+      stopWithState = true
+      at            = 20ms
+      lifetime      = 600ms
+    }
+    placement {
+      target = attached
+      anchor = plate
+    }
+    visual "ring" {
+      size  = 27px
+      color = #7BE8FF
+      blend = add
+    }
+    audio "bell" {
+      gain  = 28%
+      pitch = 780Hz
+    }
+  }
+
+  impact {
+    onState = recoil
+    at      = 0ms
+    hold    = 42ms
+    shake   = 4px
+  }
+
+  cue "recoil_glint" {
+    timing {
+      onState  = recoil
+      at       = 0ms
+      lifetime = 370ms
+    }
+    placement {
+      target = impact
+    }
+    visual "particles" {
+      size  = 2px
+      color = #FFD8AA
+      blend = add
+
+      particles {
+        amount    = 28
+        direction = 190deg
+        cone      = 110deg
+        speedMin  = 22px/s
+        speedMax  = 154px/s
+        gravity   = 230px/s2
+      }
+    }
+    audio "impact" {
+      gain = 63%
+    }
+  }
+
+  cue "recoil_echo" {
+    timing {
+      onState       = recoil
+      stopWithState = true
+      at            = 0ms
+      lifetime      = 330ms
+    }
+    visual "afterimage" {
+      motion    = deflected
+      echoCount = 5
+      echoGap   = 21ms
+      opacity   = 59%
+    }
+  }
+
+  cue "power_loss" {
+    timing {
+      onState       = failure
+      stopWithState = true
+      at            = 0ms
+      lifetime      = 900ms
+    }
+    placement {
+      target = impact
+    }
+    visual "glow" {
+      size  = 34px
+      color = #E88081
+      blend = add
+    }
+    audio "thunder" {
+      gain   = 38%
+      cutoff = 320Hz
+      filter = lowpass
+    }
+
+    key "opacity" {
+      at    = 280ms
+      value = 8%
+      ease  = out
+    }
+  }
+
+  cue "restored" {
+    timing {
+      onState  = success
+      at       = 100ms
+      lifetime = 350ms
+    }
+    placement {
+      target = impact
+    }
+    visual "ring" {
+      size  = 42px
+      color = #C5F78D
+      blend = add
+    }
+    audio "bell" {
+      gain  = 53%
+      pitch = 930Hz
+    }
+  }
+
+  cue "acknowledge" {
+    timing {
+      onState  = success
+      at       = 158ms
+      lifetime = 220ms
+    }
+    placement {
+      target = impact
+    }
+    audio "bell" {
+      pitch = 1240Hz
+      gain  = 24%
+    }
+  }
 }

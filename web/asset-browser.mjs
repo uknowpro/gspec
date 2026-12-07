@@ -36,7 +36,7 @@ export function createAssetBrowser(get, actions) {
     const tab = get('catalog-list').value;
     const usageItems = usage ? new Set(referencedBy(items, usage).map(({ key }) => key)) : undefined;
     let visible = items.filter((item) => (!kind || item.kind === kind) && (!tag || item.tags.includes(tag)) &&
-      (!query || [item.name, ...item.tags, kinds[item.kind]].some((term) => term?.toLowerCase().includes(query))) &&
+      (!query || [item.name, ...item.tags, kinds[item.kind], item.license, item.origin].some((term) => term?.toLowerCase().includes(query))) &&
       (!usageItems || usageItems.has(item.key)) && (!tab || (tab === 'favorites' ? favorite : recent).includes(item.key)));
     if (tab === 'recent') visible = visible.sort((a, b) => recent.indexOf(a.key) - recent.indexOf(b.key));
     const results = get('catalog-assets');
@@ -62,7 +62,8 @@ export function createAssetBrowser(get, actions) {
         asset.prepend(picture);
       }
       const detail = document.createElement('small');
-      detail.textContent = [kinds[item.kind], ...item.tags].join(' · ');
+      detail.textContent = [kinds[item.kind], ...item.tags, item.license].filter(Boolean).join(' · ');
+      if (item.origin) asset.title = item.origin;
       asset.append(detail);
       const checkbox = document.createElement('input');
       checkbox.type = 'checkbox';

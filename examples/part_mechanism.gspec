@@ -1,13 +1,76 @@
 gspec 1
-effect part_mechanism {
-  template phase=impact tags=sound,prop,mechanism
-  timeline length=1090ms seed=62127
-  input name=case type=choice default=metal choices=metal,wood,glass
-  input name=effort default=84 min=20 max=130 unit=%
-  cue name=unlatch at=0ms audio=mechanism soundMaterial=$case propAction=open contactForce=$effort
-    gain=88% lifetime=460ms takeCount=3 takeSpread=32%
-  cue name=slide at=231ms audio=mechanism soundMaterial=$case propAction=slide contactForce=$effort
-    gain=79% lifetime=450ms attack=8ms release=45ms
-  cue name=catch at=612ms audio=mechanism soundMaterial=$case propAction=close contactForce=$effort
-    gain=91% lifetime=460ms release=27ms
+
+effect "part_mechanism" {
+  template {
+    phase = impact
+    tags  = sound,prop,mechanism
+  }
+
+  timeline {
+    length = 1090ms
+    seed   = 62127
+  }
+
+  input "case" {
+    type    = choice
+    default = metal
+    choices = metal,wood,glass
+  }
+
+  input "effort" {
+    default = 84
+    min     = 20
+    max     = 130
+    unit    = %
+  }
+
+  cue "unlatch" {
+    timing {
+      at       = 0ms
+      lifetime = 460ms
+    }
+    audio "mechanism" {
+      soundMaterial = input.case
+      propAction    = open
+      contactForce  = input.effort
+      gain          = 88%
+      takeCount     = 3
+      takeSpread    = 32%
+    }
+  }
+
+  cue "slide" {
+    timing {
+      at       = 231ms
+      lifetime = 450ms
+    }
+    audio "mechanism" {
+      soundMaterial = input.case
+      propAction    = slide
+      contactForce  = input.effort
+      gain          = 79%
+
+      envelope {
+        attack  = 8ms
+        release = 45ms
+      }
+    }
+  }
+
+  cue "catch" {
+    timing {
+      at       = 612ms
+      lifetime = 460ms
+    }
+    audio "mechanism" {
+      soundMaterial = input.case
+      propAction    = close
+      contactForce  = input.effort
+      gain          = 91%
+
+      envelope {
+        release = 27ms
+      }
+    }
+  }
 }

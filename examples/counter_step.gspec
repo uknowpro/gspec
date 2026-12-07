@@ -1,17 +1,182 @@
 gspec 1
-effect counter_step {
-  input name=comboIndex default=4 min=1 max=8
-  timeline length=1490ms seed=177 visualLimit=38 voiceLimit=10
-  cue name=approach at=75ms when=dash visual=trail audio=whoosh color=#75A6EE size=27px trailLength=55px lifetime=240ms gain=40%
-  cue name=feint at=280ms when=combo visual=arc audio=whoosh target=impact color=#A996FD size=37px lifetime=240ms thickness=2px gain=35%
-  cue name=impulse at=425ms when=combo every=90ms count=$comboIndex visual=particles audio=impact target=impact
-    color=#DCA4E5 direction=-30deg cone=58deg amount=14 size=31px lifetime=200ms gain=42% pitchJitter=1st cooldown=65ms
-  cue name=deflect at=663ms when=parry visual=sprite sprite=sprite-samples/steel-burst.sprite.json target=impact size=70px lifetime=430ms
-  cue name=parry_tone at=689ms sync=deflect.motion_peak when=parry audio=bell target=impact pitch=1470Hz gain=65% priority=50 duck=45%
-  cue name=final_arc at=765ms when=finisher visual=arc audio=impact target=impact color=#FFB063 size=60px thickness=4px lifetime=410ms gain=72%
-  cue name=final_dust at=795ms when=finisher visual=particles target=impact color=#FFC9A2 size=49px amount=34 lifeSpread=66% lifetime=490ms
-  impact at=689ms sync=deflect.motion_peak hold=33ms shake=2px
-  key cue=final_arc property=opacity at=300ms value=12% ease=out
-  variant name=frost cue=final_arc color=#84D9FF thickness=2.5px pitchJitter=3st
-  variant name=frost cue=final_dust color=#A4C8F3 shape=square
+
+effect "counter_step" {
+  input "comboIndex" {
+    default = 4
+    min     = 1
+    max     = 8
+  }
+
+  timeline {
+    length      = 1490ms
+    seed        = 177
+    visualLimit = 38
+    voiceLimit  = 10
+  }
+
+  cue "approach" {
+    when = dash
+    timing {
+      at       = 75ms
+      lifetime = 240ms
+    }
+    visual "trail" {
+      color       = #75A6EE
+      size        = 27px
+      trailLength = 55px
+    }
+    audio "whoosh" {
+      gain = 40%
+    }
+  }
+
+  cue "feint" {
+    when = combo
+    timing {
+      at       = 280ms
+      lifetime = 240ms
+    }
+    placement {
+      target = impact
+    }
+    visual "arc" {
+      color     = #A996FD
+      size      = 37px
+      thickness = 2px
+    }
+    audio "whoosh" {
+      gain = 35%
+    }
+  }
+
+  cue "impulse" {
+    when = combo
+    timing {
+      at       = 425ms
+      every    = 90ms
+      count    = input.comboIndex
+      lifetime = 200ms
+    }
+    placement {
+      target = impact
+    }
+    visual "particles" {
+      color = #DCA4E5
+      size  = 31px
+
+      particles {
+        direction = -30deg
+        cone      = 58deg
+        amount    = 14
+      }
+    }
+    audio "impact" {
+      gain        = 42%
+      pitchJitter = 1st
+      cooldown    = 65ms
+    }
+  }
+
+  cue "deflect" {
+    when = parry
+    timing {
+      at       = 663ms
+      lifetime = 430ms
+    }
+    placement {
+      target = impact
+    }
+    visual "sprite" {
+      sprite = sprite-samples/steel-burst.sprite.json
+      size   = 70px
+    }
+  }
+
+  cue "parry_tone" {
+    when = parry
+    timing {
+      at       = 689ms
+      sync     = deflect.motion_peak
+      priority = 50
+    }
+    placement {
+      target = impact
+    }
+    audio "bell" {
+      pitch = 1470Hz
+      gain  = 65%
+      duck  = 45%
+    }
+  }
+
+  cue "final_arc" {
+    when = finisher
+    timing {
+      at       = 765ms
+      lifetime = 410ms
+    }
+    placement {
+      target = impact
+    }
+    visual "arc" {
+      color     = #FFB063
+      size      = 60px
+      thickness = 4px
+    }
+    audio "impact" {
+      gain = 72%
+    }
+
+    key "opacity" {
+      at    = 300ms
+      value = 12%
+      ease  = out
+    }
+  }
+
+  cue "final_dust" {
+    when = finisher
+    timing {
+      at       = 795ms
+      lifetime = 490ms
+    }
+    placement {
+      target = impact
+    }
+    visual "particles" {
+      color = #FFC9A2
+      size  = 49px
+
+      particles {
+        amount     = 34
+        lifeSpread = 66%
+      }
+    }
+  }
+
+  impact {
+    at    = 689ms
+    sync  = deflect.motion_peak
+    hold  = 33ms
+    shake = 2px
+  }
+
+  variant "frost" {
+    cue "final_arc" {
+      visual {
+        color     = #84D9FF
+        thickness = 2.5px
+      }
+      audio {
+        pitchJitter = 3st
+      }
+    }
+
+    cue "final_dust" {
+      visual {
+        color = #A4C8F3
+        shape = square
+      }
+    }
+  }
 }

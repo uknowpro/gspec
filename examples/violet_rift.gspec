@@ -1,11 +1,27 @@
+gspec 1
 // 잔향의 균열 · 충전, 발동, 지형 전파
-effect violet_rift {
-  cinematic windup=560ms hitstop=65ms
-    shake=7px sparks=96 afterglow=1080ms
 
-  pulse color=#B58CFF speed=32tiles/s
-    duration=380ms width=3tiles
+effect "violet_rift" {
+  cinematic {
+    windup    = 560ms
+    hitstop   = 65ms
+    shake     = 7px
+    sparks    = 96
+    afterglow = 1080ms
+  }
 
-  sound wave=triangle from=104Hz to=33Hz
-    duration=1850ms noise=42%
+  pulse {
+    color    = #B58CFF
+    speed    = 32tiles/s
+    duration = 380ms
+    width    = 3tiles
+  }
+
+  sound {
+    wave     = triangle
+    from     = 104Hz
+    to       = 33Hz
+    duration = 1850ms
+    noise    = 42%
+  }
 }

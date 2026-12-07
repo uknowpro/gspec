@@ -1,31 +1,173 @@
 gspec 1
-effect survey_walk {
-  timeline length=1250ms seed=7482
-  motion name=walker sprite=sprite-samples/survey-walker.sprite.json size=59px
-  motionclip motion=walker clipPlayback=staged loopFrom=2 loopTo=7
-  cel frame=1 exposure=90ms
-  cel frame=2 exposure=70ms repeat=2
-  cel frame=3 exposure=125ms
-  cel frame=4 exposure=90ms
-  cel frame=5 exposure=120ms repeat=2
-  cel frame=6 exposure=100ms
-  cel frame=7 exposure=165ms
-  clipmark name=left_step cel=2 offset=8ms
-  clipmark name=right_step cel=6 offset=18ms
-  pose motion=walker at=0ms
-  pose motion=walker at=310ms angle=-4deg y=-2px ease=smooth
-  pose motion=walker at=610ms angle=3deg y=-1px ease=smooth
-  pose motion=walker at=930ms angle=-1deg y=0px ease=smooth
-  pose motion=walker at=1250ms angle=0deg y=0px ease=out
-  root motion=walker at=0ms x=0px y=0px
-  root motion=walker at=120ms x=6px y=0px ease=in
-  root motion=walker at=910ms x=108px y=0px
-  root motion=walker at=1250ms x=131px y=0px ease=out
-  joint name=foot_l motion=walker anchor=foot_left
-  joint name=foot_r motion=walker anchor=foot_right
-  joint name=tool motion=walker anchor=tool
-  cue name=left_contact at=0ms sync=@left_step visual=ring target=attached anchor=foot_l follow=false
-    size=26px color=#9BEADD opacity=55% lifetime=215ms
-  cue name=right_contact at=0ms sync=@right_step visual=ring target=attached anchor=foot_r follow=false
-    size=29px color=#F3C878 opacity=59% lifetime=215ms
+
+effect "survey_walk" {
+  timeline {
+    length = 1250ms
+    seed   = 7482
+  }
+
+  motion "walker" {
+    sprite = sprite-samples/survey-walker.sprite.json
+    size   = 59px
+
+    pose {
+      at = 0ms
+    }
+
+    pose {
+      at    = 310ms
+      angle = -4deg
+      y     = -2px
+      ease  = smooth
+    }
+
+    pose {
+      at    = 610ms
+      angle = 3deg
+      y     = -1px
+      ease  = smooth
+    }
+
+    pose {
+      at    = 930ms
+      angle = -1deg
+      y     = 0px
+      ease  = smooth
+    }
+
+    pose {
+      at    = 1250ms
+      angle = 0deg
+      y     = 0px
+      ease  = out
+    }
+
+    root {
+      at = 0ms
+      x  = 0px
+      y  = 0px
+    }
+
+    root {
+      at   = 120ms
+      x    = 6px
+      y    = 0px
+      ease = in
+    }
+
+    root {
+      at = 910ms
+      x  = 108px
+      y  = 0px
+    }
+
+    root {
+      at   = 1250ms
+      x    = 131px
+      y    = 0px
+      ease = out
+    }
+
+    joint "foot_l" {
+      anchor = foot_left
+    }
+
+    joint "foot_r" {
+      anchor = foot_right
+    }
+
+    joint "tool" {
+      anchor = tool
+    }
+  }
+
+  motionclip {
+    motion       = walker
+    clipPlayback = staged
+    loopFrom     = 2
+    loopTo       = 7
+
+    cel {
+      frame    = 1
+      exposure = 90ms
+    }
+
+    cel {
+      frame    = 2
+      exposure = 70ms
+      repeat   = 2
+    }
+
+    cel {
+      frame    = 3
+      exposure = 125ms
+    }
+
+    cel {
+      frame    = 4
+      exposure = 90ms
+    }
+
+    cel {
+      frame    = 5
+      exposure = 120ms
+      repeat   = 2
+    }
+
+    cel {
+      frame    = 6
+      exposure = 100ms
+    }
+
+    cel {
+      frame    = 7
+      exposure = 165ms
+    }
+
+    clipmark "left_step" {
+      cel    = 2
+      offset = 8ms
+    }
+
+    clipmark "right_step" {
+      cel    = 6
+      offset = 18ms
+    }
+  }
+
+  cue "left_contact" {
+    timing {
+      at       = 0ms
+      sync     = marker.left_step
+      lifetime = 215ms
+    }
+    placement {
+      target = attached
+      anchor = foot_l
+      follow = false
+    }
+    visual "ring" {
+      size    = 26px
+      color   = #9BEADD
+      opacity = 55%
+    }
+  }
+
+  cue "right_contact" {
+    timing {
+      at       = 0ms
+      sync     = marker.right_step
+      lifetime = 215ms
+    }
+    placement {
+      target = attached
+      anchor = foot_r
+      follow = false
+    }
+    visual "ring" {
+      size    = 29px
+      color   = #F3C878
+      opacity = 59%
+    }
+  }
 }

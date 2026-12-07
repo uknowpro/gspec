@@ -1,5 +1,19 @@
+gspec 1
 // 바닥을 타고 퍼지는 파동과 짧은 충돌음
-effect ground_impact {
-  pulse color=#B36CFF speed=24tiles/s duration=180ms width=2tiles
-  sound wave=sine from=110Hz to=45Hz duration=240ms noise=35%
+
+effect "ground_impact" {
+  pulse {
+    color    = #B36CFF
+    speed    = 24tiles/s
+    duration = 180ms
+    width    = 2tiles
+  }
+
+  sound {
+    wave     = sine
+    from     = 110Hz
+    to       = 45Hz
+    duration = 240ms
+    noise    = 35%
+  }
 }

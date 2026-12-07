@@ -22,6 +22,7 @@ type archiveReport struct {
 	Bytes       uint64 `json:"bytes"`
 	Frames      int    `json:"frames"`
 	Fingerprint string `json:"fingerprint,omitempty"`
+	Checksums   bool   `json:"checksums,omitempty"`
 }
 
 func checkArchive(archive *zip.Reader, requireAssets bool) (archiveReport, error) {
@@ -31,6 +32,13 @@ func checkArchive(archive *zip.Reader, requireAssets bool) (archiveReport, error
 	}
 	entries := make(map[string]*zip.File, report.Files)
 	caseNames := make(map[string]string, report.Files)
+	var checksums map[string]string
+	for _, entry := range archive.File {
+		if entry.Name == "gspec-contents.json" {
+			checksums = make(map[string]string, report.Files-1)
+			break
+		}
+	}
 	for _, entry := range archive.File {
 		if !fs.ValidPath(entry.Name) || entry.Name == "." || strings.ContainsAny(entry.Name, "\\:") || entries[entry.Name] != nil || entry.Mode()&fs.ModeType != 0 {
 			return report, fmt.Errorf("invalid archive entry %q", entry.Name)
@@ -47,7 +55,16 @@ func checkArchive(archive *zip.Reader, requireAssets bool) (archiveReport, error
 		if err != nil {
 			return report, err
 		}
-		n, readErr := io.Copy(io.Discard, io.LimitReader(reader, int64(entry.UncompressedSize64)+1))
+		var n int64
+		var readErr error
+		contents := io.LimitReader(reader, int64(entry.UncompressedSize64)+1)
+		if checksums != nil && entry.Name != "gspec-contents.json" {
+			hash := sha256.New()
+			n, readErr = io.Copy(hash, contents)
+			checksums[entry.Name] = hex.EncodeToString(hash.Sum(nil))
+		} else {
+			n, readErr = io.Copy(io.Discard, contents)
+		}
 		closeErr := reader.Close()
 		if err := errors.Join(readErr, closeErr); err != nil || uint64(n) != entry.UncompressedSize64 {
 			return report, fmt.Errorf("invalid content or CRC for %q", entry.Name)
@@ -84,6 +101,30 @@ func checkArchive(archive *zip.Reader, requireAssets bool) (archiveReport, error
 		if err != nil || len(digest) != sha256.Size {
 			return report, errors.New("invalid build fingerprint")
 		}
+	}
+	if checksums != nil {
+		var inventory struct {
+			Version  int
+			Contents []struct {
+				Name   string
+				Size   uint64
+				SHA256 string
+			}
+		}
+		if err := readJSON("gspec-contents.json", &inventory); err != nil {
+			return report, err
+		}
+		if inventory.Version != 1 || len(inventory.Contents) != len(checksums) {
+			return report, errors.New("invalid archive checksum inventory")
+		}
+		for _, item := range inventory.Contents {
+			checksum, found := checksums[item.Name]
+			if !found || checksum != item.SHA256 || entries[item.Name].UncompressedSize64 != item.Size {
+				return report, fmt.Errorf("archive checksum mismatch for %q", item.Name)
+			}
+			delete(checksums, item.Name)
+		}
+		report.Checksums = true
 	}
 	if !requireAssets {
 		return report, nil

@@ -655,25 +655,113 @@ pack relay_console {
     }
   }
   motion load_spin {
-    timeline length=1000ms loop=true
-    motion name=loader sprite=pack-sprites/loading_glyph.sprite.json size=51px
-    motionclip motion=loader clipPlayback=loop
-    cel frame=1 exposure=125ms repeat=8
-    pose motion=loader at=0ms angle=0deg
-    pose motion=loader at=250ms angle=90deg
-    pose motion=loader at=500ms angle=180deg
-    pose motion=loader at=750ms angle=270deg
-    pose motion=loader at=1000ms angle=360deg
+    timeline {
+      length = 1000ms
+      loop   = true
+    }
+
+    motion "loader" {
+      sprite = pack-sprites/loading_glyph.sprite.json
+      size   = 51px
+
+      pose {
+        at    = 0ms
+        angle = 0deg
+      }
+
+      pose {
+        at    = 250ms
+        angle = 90deg
+      }
+
+      pose {
+        at    = 500ms
+        angle = 180deg
+      }
+
+      pose {
+        at    = 750ms
+        angle = 270deg
+      }
+
+      pose {
+        at    = 1000ms
+        angle = 360deg
+      }
+    }
+
+    motionclip {
+      motion       = loader
+      clipPlayback = loop
+
+      cel {
+        frame    = 1
+        exposure = 125ms
+        repeat   = 8
+      }
+    }
   }
   sound confirm {
-    timeline length=430ms seed=683
-    cue name=tap at=0ms audio=bell pitch=574Hz lifetime=152ms gain=53% audioGroup=ui
-    cue name=lift at=82ms audio=bell pitch=842Hz lifetime=230ms gain=34% audioGroup=ui
+    timeline {
+      length = 430ms
+      seed   = 683
+    }
+
+    cue "tap" {
+      timing {
+        at       = 0ms
+        lifetime = 152ms
+      }
+      audio "bell" {
+        pitch      = 574Hz
+        gain       = 53%
+        audioGroup = ui
+      }
+    }
+
+    cue "lift" {
+      timing {
+        at       = 82ms
+        lifetime = 230ms
+      }
+      audio "bell" {
+        pitch      = 842Hz
+        gain       = 34%
+        audioGroup = ui
+      }
+    }
   }
   sound warning {
-    timeline length=390ms seed=182
-    cue name=warning at=0ms audio=force attackSpan=35ms bodySpan=140ms tailSpan=215ms lifetime=225ms gain=58% audioGroup=ui
-    cue name=ring at=75ms audio=bell pitch=426Hz lifetime=250ms gain=39% audioGroup=ui
+    timeline {
+      length = 390ms
+      seed   = 182
+    }
+
+    cue "warning" {
+      timing {
+        at       = 0ms
+        lifetime = 225ms
+      }
+      audio "force" {
+        attackSpan = 35ms
+        bodySpan   = 140ms
+        tailSpan   = 215ms
+        gain       = 58%
+        audioGroup = ui
+      }
+    }
+
+    cue "ring" {
+      timing {
+        at       = 75ms
+        lifetime = 250ms
+      }
+      audio "bell" {
+        pitch      = 426Hz
+        gain       = 39%
+        audioGroup = ui
+      }
+    }
   }
   ui dashboard {
     button activate {
@@ -683,9 +771,11 @@ pack relay_console {
       disabled = action_disabled
       focus = action_focused
       sound = confirm
+      labels = "en:Activate relay|ko:중계기 작동|ar:تشغيل المرحل"
     }
     panel dialogue {
       sprite = console_frame
+      labels = "en:Relay status|ko:중계기 상태|ar:حالة المرحل"
     }
     gauge health {
       track = bar_track

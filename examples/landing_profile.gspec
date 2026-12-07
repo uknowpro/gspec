@@ -1,44 +1,399 @@
-// Platformer motion study with a marker-bound landing and surface-specific responses.
 gspec 1
-effect landing_profile {
-  timeline length=1620ms seed=2870 visualLimit=72 voiceLimit=8 particleLimit=230
-  marker name=approach_step at=130ms
-  marker name=takeoff at=270ms
-  marker name=landing at=980ms
-  marker name=recovery_step at=1260ms
-  marker name=stop at=1490ms
-  motion name=runner target=impact color=#A1DED1 size=30px
-  pose motion=runner at=0ms x=-150px y=0px angle=2deg scale=94%
-  pose motion=runner sync=@takeoff x=-108px y=4px angle=-4deg scale=83% ease=in
-  pose motion=runner sync=@takeoff offset=270ms x=-65px y=-71px angle=-11deg scale=103% ease=out
-  pose motion=runner sync=@landing offset=-190ms x=-25px y=-50px angle=6deg scale=103% ease=linear
-  pose motion=runner sync=@landing x=0px y=0px angle=16deg scale=80% ease=in
-  pose motion=runner sync=@landing offset=125ms x=25px y=-4px angle=-6deg scale=101% ease=out
-  pose motion=runner sync=@stop x=70px y=0px angle=0deg scale=94% ease=out
-  joint name=rear_skid motion=runner x=-8px y=9px
-  joint name=front_skid motion=runner x=8px y=9px
-  cue name=dirt_approach at=130ms sync=@approach_step material=dirt target=attached anchor=rear_skid follow=false
-    visual=particles audio=impact color=#B89575 size=5px amount=9 pitchJitter=1.2st gain=24% cutoff=990Hz filter=lowpass lifetime=146ms
-    speedMin=12px/s speedMax=46px/s direction=-86deg cone=138deg gravity=160px/s2
-  cue name=dirt_approach_mark at=130ms sync=@approach_step material=dirt target=attached anchor=rear_skid follow=false
-    visual=ring color=#766657 size=8px opacity=43% thickness=1.15px lifetime=340ms layer=-1
-  cue name=water_approach at=130ms sync=@approach_step material=water target=attached anchor=rear_skid follow=false
-    visual=ring audio=bell color=#80D1F4 size=13px opacity=70% thickness=1px pitch=590Hz gain=22% lifetime=198ms
-  cue name=lift at=270ms sync=@takeoff visual=afterimage motion=runner echoCount=4 echoGap=28ms lifetime=475ms opacity=49%
-  cue name=land at=980ms sync=@landing target=impact visual=ring audio=impact color=#C2F0D5 size=30px lifetime=310ms gain=54%
-  cue name=dust at=980ms sync=@landing material=dirt target=impact visual=particles color=#CAA278 size=22px
-    amount=32 gravity=220px/s2 speedMin=40px/s speedMax=140px/s direction=-65deg cone=140deg floor=4px bounce=13% friction=51% lifetime=420ms
-  cue name=splash at=980ms sync=@landing material=water target=impact visual=particles color=#8AE8FC size=18px
-    amount=22 gravity=280px/s2 speedMin=70px/s speedMax=152px/s direction=-90deg cone=112deg floor=4px bounce=30% friction=38% lifetime=475ms
-  cue name=water_tick at=980ms sync=@landing material=water target=impact audio=bell pitch=760Hz gain=27% lifetime=280ms
-  cue name=dirt_recovery at=1260ms sync=@recovery_step material=dirt target=attached anchor=front_skid follow=false
-    visual=particles audio=impact color=#D4AB83 size=5px amount=11 pitchJitter=1.2st gain=27% cutoff=1150Hz filter=lowpass lifetime=158ms
-    speedMin=14px/s speedMax=54px/s direction=-88deg cone=150deg gravity=166px/s2
-  cue name=dirt_recovery_mark at=1260ms sync=@recovery_step material=dirt target=attached anchor=front_skid follow=false
-    visual=ring color=#766657 size=8px opacity=43% thickness=1.15px lifetime=340ms layer=-1
-  cue name=water_recovery at=1260ms sync=@recovery_step material=water target=attached anchor=front_skid follow=false
-    visual=ring audio=bell color=#9CE9FD size=16px opacity=74% thickness=1.2px pitch=640Hz gain=25% lifetime=215ms
-  cue name=stop_wave at=1490ms sync=@stop target=attached anchor=front_skid follow=false
-    visual=ring color=#C9EED7 size=19px thickness=1px opacity=67% lifetime=125ms
-  impact at=980ms sync=@landing hold=25ms shake=2px
+// Platformer motion study with a marker-bound landing and surface-specific responses.
+
+effect "landing_profile" {
+  timeline {
+    length        = 1620ms
+    seed          = 2870
+    visualLimit   = 72
+    voiceLimit    = 8
+    particleLimit = 230
+  }
+
+  marker "approach_step" {
+    at = 130ms
+  }
+
+  marker "takeoff" {
+    at = 270ms
+  }
+
+  marker "landing" {
+    at = 980ms
+  }
+
+  marker "recovery_step" {
+    at = 1260ms
+  }
+
+  marker "stop" {
+    at = 1490ms
+  }
+
+  motion "runner" {
+    target = impact
+    color  = #A1DED1
+    size   = 30px
+
+    pose {
+      at    = 0ms
+      x     = -150px
+      y     = 0px
+      angle = 2deg
+      scale = 94%
+    }
+
+    pose {
+      sync  = marker.takeoff
+      x     = -108px
+      y     = 4px
+      angle = -4deg
+      scale = 83%
+      ease  = in
+    }
+
+    pose {
+      sync   = marker.takeoff
+      offset = 270ms
+      x      = -65px
+      y      = -71px
+      angle  = -11deg
+      scale  = 103%
+      ease   = out
+    }
+
+    pose {
+      sync   = marker.landing
+      offset = -190ms
+      x      = -25px
+      y      = -50px
+      angle  = 6deg
+      scale  = 103%
+      ease   = linear
+    }
+
+    pose {
+      sync  = marker.landing
+      x     = 0px
+      y     = 0px
+      angle = 16deg
+      scale = 80%
+      ease  = in
+    }
+
+    pose {
+      sync   = marker.landing
+      offset = 125ms
+      x      = 25px
+      y      = -4px
+      angle  = -6deg
+      scale  = 101%
+      ease   = out
+    }
+
+    pose {
+      sync  = marker.stop
+      x     = 70px
+      y     = 0px
+      angle = 0deg
+      scale = 94%
+      ease  = out
+    }
+
+    joint "rear_skid" {
+      x = -8px
+      y = 9px
+    }
+
+    joint "front_skid" {
+      x = 8px
+      y = 9px
+    }
+  }
+
+  cue "dirt_approach" {
+    material = dirt
+    timing {
+      at       = 130ms
+      sync     = marker.approach_step
+      lifetime = 146ms
+    }
+    placement {
+      target = attached
+      anchor = rear_skid
+      follow = false
+    }
+    visual "particles" {
+      color = #B89575
+      size  = 5px
+
+      particles {
+        amount    = 9
+        speedMin  = 12px/s
+        speedMax  = 46px/s
+        direction = -86deg
+        cone      = 138deg
+        gravity   = 160px/s2
+      }
+    }
+    audio "impact" {
+      pitchJitter = 1.2st
+      gain        = 24%
+      cutoff      = 990Hz
+      filter      = lowpass
+    }
+  }
+
+  cue "dirt_approach_mark" {
+    material = dirt
+    timing {
+      at       = 130ms
+      sync     = marker.approach_step
+      lifetime = 340ms
+    }
+    placement {
+      target = attached
+      anchor = rear_skid
+      follow = false
+    }
+    visual "ring" {
+      color     = #766657
+      size      = 8px
+      opacity   = 43%
+      thickness = 1.15px
+      layer     = -1
+    }
+  }
+
+  cue "water_approach" {
+    material = water
+    timing {
+      at       = 130ms
+      sync     = marker.approach_step
+      lifetime = 198ms
+    }
+    placement {
+      target = attached
+      anchor = rear_skid
+      follow = false
+    }
+    visual "ring" {
+      color     = #80D1F4
+      size      = 13px
+      opacity   = 70%
+      thickness = 1px
+    }
+    audio "bell" {
+      pitch = 590Hz
+      gain  = 22%
+    }
+  }
+
+  cue "lift" {
+    timing {
+      at       = 270ms
+      sync     = marker.takeoff
+      lifetime = 475ms
+    }
+    visual "afterimage" {
+      motion    = runner
+      echoCount = 4
+      echoGap   = 28ms
+      opacity   = 49%
+    }
+  }
+
+  cue "land" {
+    timing {
+      at       = 980ms
+      sync     = marker.landing
+      lifetime = 310ms
+    }
+    placement {
+      target = impact
+    }
+    visual "ring" {
+      color = #C2F0D5
+      size  = 30px
+    }
+    audio "impact" {
+      gain = 54%
+    }
+  }
+
+  cue "dust" {
+    material = dirt
+    timing {
+      at       = 980ms
+      sync     = marker.landing
+      lifetime = 420ms
+    }
+    placement {
+      target = impact
+    }
+    visual "particles" {
+      color = #CAA278
+      size  = 22px
+
+      particles {
+        amount    = 32
+        gravity   = 220px/s2
+        speedMin  = 40px/s
+        speedMax  = 140px/s
+        direction = -65deg
+        cone      = 140deg
+        floor     = 4px
+        bounce    = 13%
+        friction  = 51%
+      }
+    }
+  }
+
+  cue "splash" {
+    material = water
+    timing {
+      at       = 980ms
+      sync     = marker.landing
+      lifetime = 475ms
+    }
+    placement {
+      target = impact
+    }
+    visual "particles" {
+      color = #8AE8FC
+      size  = 18px
+
+      particles {
+        amount    = 22
+        gravity   = 280px/s2
+        speedMin  = 70px/s
+        speedMax  = 152px/s
+        direction = -90deg
+        cone      = 112deg
+        floor     = 4px
+        bounce    = 30%
+        friction  = 38%
+      }
+    }
+  }
+
+  cue "water_tick" {
+    material = water
+    timing {
+      at       = 980ms
+      sync     = marker.landing
+      lifetime = 280ms
+    }
+    placement {
+      target = impact
+    }
+    audio "bell" {
+      pitch = 760Hz
+      gain  = 27%
+    }
+  }
+
+  cue "dirt_recovery" {
+    material = dirt
+    timing {
+      at       = 1260ms
+      sync     = marker.recovery_step
+      lifetime = 158ms
+    }
+    placement {
+      target = attached
+      anchor = front_skid
+      follow = false
+    }
+    visual "particles" {
+      color = #D4AB83
+      size  = 5px
+
+      particles {
+        amount    = 11
+        speedMin  = 14px/s
+        speedMax  = 54px/s
+        direction = -88deg
+        cone      = 150deg
+        gravity   = 166px/s2
+      }
+    }
+    audio "impact" {
+      pitchJitter = 1.2st
+      gain        = 27%
+      cutoff      = 1150Hz
+      filter      = lowpass
+    }
+  }
+
+  cue "dirt_recovery_mark" {
+    material = dirt
+    timing {
+      at       = 1260ms
+      sync     = marker.recovery_step
+      lifetime = 340ms
+    }
+    placement {
+      target = attached
+      anchor = front_skid
+      follow = false
+    }
+    visual "ring" {
+      color     = #766657
+      size      = 8px
+      opacity   = 43%
+      thickness = 1.15px
+      layer     = -1
+    }
+  }
+
+  cue "water_recovery" {
+    material = water
+    timing {
+      at       = 1260ms
+      sync     = marker.recovery_step
+      lifetime = 215ms
+    }
+    placement {
+      target = attached
+      anchor = front_skid
+      follow = false
+    }
+    visual "ring" {
+      color     = #9CE9FD
+      size      = 16px
+      opacity   = 74%
+      thickness = 1.2px
+    }
+    audio "bell" {
+      pitch = 640Hz
+      gain  = 25%
+    }
+  }
+
+  cue "stop_wave" {
+    timing {
+      at       = 1490ms
+      sync     = marker.stop
+      lifetime = 125ms
+    }
+    placement {
+      target = attached
+      anchor = front_skid
+      follow = false
+    }
+    visual "ring" {
+      color     = #C9EED7
+      size      = 19px
+      thickness = 1px
+      opacity   = 67%
+    }
+  }
+
+  impact {
+    at    = 980ms
+    sync  = marker.landing
+    hold  = 25ms
+    shake = 2px
+  }
 }

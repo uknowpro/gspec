@@ -1,10 +1,66 @@
 gspec 1
-effect part_frost_shatter {
-  template phase=impact tags=sound,frost
-  timeline length=820ms seed=5101
-  input name=drive default=51 min=0 max=100 unit=% group=Sound
-  cue name=fracture at=0ms audio=frost soundStage=attack drive=$drive pitch=405Hz gain=81% lifetime=102ms
-  cue name=crystals at=34ms audio=frost soundStage=body pitch=563Hz pitchJitter=2.4st gain=55% lifetime=340ms
-  cue name=resonance at=135ms audio=frost soundStage=tail drive=$drive pitch=745Hz gain=69% lifetime=645ms
-  key cue=resonance property=pitch at=510ms value=543Hz ease=out
+
+effect "part_frost_shatter" {
+  template {
+    phase = impact
+    tags  = sound,frost
+  }
+
+  timeline {
+    length = 820ms
+    seed   = 5101
+  }
+
+  input "drive" {
+    default = 51
+    min     = 0
+    max     = 100
+    unit    = %
+    group   = Sound
+  }
+
+  cue "fracture" {
+    timing {
+      at       = 0ms
+      lifetime = 102ms
+    }
+    audio "frost" {
+      soundStage = attack
+      drive      = input.drive
+      pitch      = 405Hz
+      gain       = 81%
+    }
+  }
+
+  cue "crystals" {
+    timing {
+      at       = 34ms
+      lifetime = 340ms
+    }
+    audio "frost" {
+      soundStage  = body
+      pitch       = 563Hz
+      pitchJitter = 2.4st
+      gain        = 55%
+    }
+  }
+
+  cue "resonance" {
+    timing {
+      at       = 135ms
+      lifetime = 645ms
+    }
+    audio "frost" {
+      soundStage = tail
+      drive      = input.drive
+      pitch      = 745Hz
+      gain       = 69%
+    }
+
+    key "pitch" {
+      at    = 510ms
+      value = 543Hz
+      ease  = out
+    }
+  }
 }

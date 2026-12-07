@@ -1,75 +1,499 @@
 gspec 1
-effect refracted_breath {
-  timeline length=2600ms seed=4916 visualLimit=100 particleLimit=380
-  input name=medium type=choice default=flame choices=flame,frost,poison,steam group=Breath
-  input name=flow type=choice default=return choices=once,return,pulse group=Breath
-  input name=sweep default=21 min=-130 max=130 unit=deg group=Breath
-  input name=reflections default=2 min=0 max=3 group=Beam
-  input name=trace type=choice default=energy choices=ribbon,thin,energy,echo group=Trail
-  input name=silent type=boolean default=false label="Mute sound" group=Audio
 
-  marker name=charge at=70ms
-  marker name=first_pulse at=380ms
-  marker name=sustain at=540ms
-  marker name=shutoff at=1360ms
-  marker name=afterglow at=1510ms
-  marker name=reflection at=1770ms
+effect "refracted_breath" {
+  timeline {
+    length        = 2600ms
+    seed          = 4916
+    visualLimit   = 100
+    particleLimit = 380
+  }
 
-  motion name=emitter color=#CABFD9 size=9px layer=2
-  pose motion=emitter at=0ms x=0px y=11px
-  pose motion=emitter at=380ms x=13px y=-3px ease=smooth
-  pose motion=emitter at=980ms x=55px y=-17px ease=smooth
-  pose motion=emitter at=1280ms x=78px y=8px
-  pose motion=emitter at=1640ms x=4px y=18px ease=out
-  pose motion=emitter at=2180ms x=62px y=-24px ease=out
-  joint name=nozzle motion=emitter x=6px
+  input "medium" {
+    type    = choice
+    default = flame
+    choices = flame,frost,poison,steam
+    group   = Breath
+  }
 
-  cue name=charge_glow at=0ms sync=@charge target=attached anchor=nozzle visual=glow color=#FA8A5B size=24px lifetime=310ms
-  cue name=first_jet at=0ms sync=@first_pulse target=attached anchor=nozzle visual=flame lifetime=210ms
-    flameLength=145px flameWidth=9px breathCone=15deg breathProfile=$medium breathCollision=true color=#E16B3D coreColor=#FFE6A7
-  cue name=stream at=0ms sync=@sustain target=attached anchor=nozzle visual=flame lifetime=960ms
-    flameLength=197px flameWidth=12px flameBend=-3px breathCone=15deg direction=-8deg breathSweep=$sweep
-    breathProfile=$medium sweepMode=$flow breathPulses=4 breathCollision=true color=#F56640 coreColor=#FFF0C2 opacity=90%
-  key cue=stream property=flameLength at=100ms value=225px ease=out
-  key cue=stream property=flameLength at=840ms value=100px ease=in
-  key cue=stream property=flameWidth at=350ms value=22px ease=smooth
-  key cue=stream property=breathCone at=180ms value=22deg
-  key cue=stream property=flameBend at=320ms value=-26px ease=smooth
-  key cue=stream property=flameBend at=690ms value=16px ease=smooth
-  cue name=closing at=0ms sync=@shutoff target=attached anchor=nozzle visual=ring size=18px opacity=64% color=#E59464 lifetime=240ms
-  cue name=warmth at=0ms sync=@afterglow target=attached anchor=nozzle follow=false visual=particles
-    size=24px direction=-45deg cone=120deg amount=18 shape=dot lifetime=610ms color=#F9B683 gravity=-55px/s2
-  cue name=trace at=0ms sync=@sustain target=attached anchor=nozzle visual=ribbon ribbonStyle=$trace
-    ribbonTime=270ms ribbonSamples=48 ribbonSpacing=6px ribbonBreak=83deg trailWidth=10px tailWidth=1px
-    lifetime=1480ms color=#A87CFC tailColor=#544B96 opacity=67% layer=-1
-  cue name=refraction at=0ms sync=@reflection visual=beam beamFrom=nozzle beamTo=prism beamMode=reflect
-    beamRange=298px thickness=2px beamPulse=30% beamPulseRate=8Hz beamBounces=$reflections
-    beamBranches=2 beamBranchAt=78% beamBranchAngle=20deg beamMaterialRules=metal:reflect/stone:stop/glass:pass
-    color=#78ACFF coreColor=#E3F9FF lifetime=560ms opacity=85%
-  key cue=refraction property=thickness at=100ms value=6px ease=out
-  key cue=refraction property=thickness at=430ms value=2px ease=in
-  cue name=first_thrust at=0ms sync=@first_pulse audio=whoosh pitch=152Hz filter=lowpass cutoff=1420Hz
-    gain=27% lifetime=205ms mute=$silent
-  cue name=stream_sound at=0ms sync=@sustain audio=fire soundStage=body gain=32% drive=58%
-    pitch=121Hz attack=70ms release=185ms lifetime=900ms mute=$silent
-  cue name=prism_ring at=0ms sync=@reflection audio=bell pitch=552Hz gain=24% release=275ms lifetime=450ms mute=$silent
+  input "flow" {
+    type    = choice
+    default = return
+    choices = once,return,pulse
+    group   = Breath
+  }
 
-  variant name=frost cue=first_jet color=#85BCFF coreColor=#EFFBFF
-  variant name=frost cue=stream color=#6BA9FA coreColor=#CCDFFF
-  variant name=frost cue=warmth color=#ABE5FF
-  variant name=frost cue=stream_sound audio=frost pitch=280Hz gain=26%
-  variant name=poison cue=first_jet color=#718D37 coreColor=#E7F2A0
-  variant name=poison cue=stream color=#83A545 coreColor=#DEEF99
-  variant name=poison cue=warmth color=#C0E28A
-  variant name=poison cue=stream_sound audio=whoosh pitch=93Hz filter=lowpass cutoff=670Hz gain=30%
-  variant name=steam cue=first_jet color=#C5D3DF coreColor=#FFFFFF
-  variant name=steam cue=stream color=#9CADBE coreColor=#ECF3F7
-  variant name=steam cue=warmth color=#DAEBF5
-  variant name=steam cue=stream_sound audio=whoosh pitch=236Hz filter=highpass cutoff=640Hz gain=31%
-  preset name=returning_fire
-  preset name=straight inputs=flow:once,sweep:0,trace:thin
-  preset name=sweep_once inputs=flow:once,sweep:43,trace:echo
-  preset name=ice_waves variant=frost inputs=medium:frost,flow:pulse,sweep:33,trace:thin
-  preset name=toxic_vapor variant=poison inputs=medium:poison,flow:once,sweep:12,trace:ribbon
-  preset name=steam_bursts variant=steam inputs=medium:steam,flow:pulse,sweep:5,trace:echo
+  input "sweep" {
+    default = 21
+    min     = -130
+    max     = 130
+    unit    = deg
+    group   = Breath
+  }
+
+  input "reflections" {
+    default = 2
+    min     = 0
+    max     = 3
+    group   = Beam
+  }
+
+  input "trace" {
+    type    = choice
+    default = energy
+    choices = ribbon,thin,energy,echo
+    group   = Trail
+  }
+
+  input "silent" {
+    type    = boolean
+    default = false
+    label   = "Mute sound"
+    group   = Audio
+  }
+
+  marker "charge" {
+    at = 70ms
+  }
+
+  marker "first_pulse" {
+    at = 380ms
+  }
+
+  marker "sustain" {
+    at = 540ms
+  }
+
+  marker "shutoff" {
+    at = 1360ms
+  }
+
+  marker "afterglow" {
+    at = 1510ms
+  }
+
+  marker "reflection" {
+    at = 1770ms
+  }
+
+  motion "emitter" {
+    color = #CABFD9
+    size  = 9px
+    layer = 2
+
+    pose {
+      at = 0ms
+      x  = 0px
+      y  = 11px
+    }
+
+    pose {
+      at   = 380ms
+      x    = 13px
+      y    = -3px
+      ease = smooth
+    }
+
+    pose {
+      at   = 980ms
+      x    = 55px
+      y    = -17px
+      ease = smooth
+    }
+
+    pose {
+      at = 1280ms
+      x  = 78px
+      y  = 8px
+    }
+
+    pose {
+      at   = 1640ms
+      x    = 4px
+      y    = 18px
+      ease = out
+    }
+
+    pose {
+      at   = 2180ms
+      x    = 62px
+      y    = -24px
+      ease = out
+    }
+
+    joint "nozzle" {
+      x = 6px
+    }
+  }
+
+  cue "charge_glow" {
+    timing {
+      at       = 0ms
+      sync     = marker.charge
+      lifetime = 310ms
+    }
+    placement {
+      target = attached
+      anchor = nozzle
+    }
+    visual "glow" {
+      color = #FA8A5B
+      size  = 24px
+    }
+  }
+
+  cue "first_jet" {
+    timing {
+      at       = 0ms
+      sync     = marker.first_pulse
+      lifetime = 210ms
+    }
+    placement {
+      target = attached
+      anchor = nozzle
+    }
+    visual "flame" {
+      flameLength     = 145px
+      flameWidth      = 9px
+      breathCone      = 15deg
+      breathProfile   = input.medium
+      breathCollision = true
+      color           = #E16B3D
+      coreColor       = #FFE6A7
+    }
+  }
+
+  cue "stream" {
+    timing {
+      at       = 0ms
+      sync     = marker.sustain
+      lifetime = 960ms
+    }
+    placement {
+      target = attached
+      anchor = nozzle
+    }
+    visual "flame" {
+      flameLength     = 197px
+      flameWidth      = 12px
+      flameBend       = -3px
+      breathCone      = 15deg
+      direction       = -8deg
+      breathSweep     = input.sweep
+      breathProfile   = input.medium
+      sweepMode       = input.flow
+      breathPulses    = 4
+      breathCollision = true
+      color           = #F56640
+      coreColor       = #FFF0C2
+      opacity         = 90%
+    }
+
+    key "flameLength" {
+      at    = 100ms
+      value = 225px
+      ease  = out
+    }
+
+    key "flameLength" {
+      at    = 840ms
+      value = 100px
+      ease  = in
+    }
+
+    key "flameWidth" {
+      at    = 350ms
+      value = 22px
+      ease  = smooth
+    }
+
+    key "breathCone" {
+      at    = 180ms
+      value = 22deg
+    }
+
+    key "flameBend" {
+      at    = 320ms
+      value = -26px
+      ease  = smooth
+    }
+
+    key "flameBend" {
+      at    = 690ms
+      value = 16px
+      ease  = smooth
+    }
+  }
+
+  cue "closing" {
+    timing {
+      at       = 0ms
+      sync     = marker.shutoff
+      lifetime = 240ms
+    }
+    placement {
+      target = attached
+      anchor = nozzle
+    }
+    visual "ring" {
+      size    = 18px
+      opacity = 64%
+      color   = #E59464
+    }
+  }
+
+  cue "warmth" {
+    timing {
+      at       = 0ms
+      sync     = marker.afterglow
+      lifetime = 610ms
+    }
+    placement {
+      target = attached
+      anchor = nozzle
+      follow = false
+    }
+    visual "particles" {
+      size  = 24px
+      color = #F9B683
+
+      particles {
+        direction = -45deg
+        cone      = 120deg
+        amount    = 18
+        shape     = dot
+        gravity   = -55px/s2
+      }
+    }
+  }
+
+  cue "trace" {
+    timing {
+      at       = 0ms
+      sync     = marker.sustain
+      lifetime = 1480ms
+    }
+    placement {
+      target = attached
+      anchor = nozzle
+    }
+    visual "ribbon" {
+      ribbonStyle   = input.trace
+      ribbonTime    = 270ms
+      ribbonSamples = 48
+      ribbonSpacing = 6px
+      ribbonBreak   = 83deg
+      trailWidth    = 10px
+      tailWidth     = 1px
+      color         = #A87CFC
+      tailColor     = #544B96
+      opacity       = 67%
+      layer         = -1
+    }
+  }
+
+  cue "refraction" {
+    timing {
+      at       = 0ms
+      sync     = marker.reflection
+      lifetime = 560ms
+    }
+    visual "beam" {
+      beamFrom          = nozzle
+      beamTo            = prism
+      beamMode          = reflect
+      beamRange         = 298px
+      thickness         = 2px
+      beamPulse         = 30%
+      beamPulseRate     = 8Hz
+      beamBounces       = input.reflections
+      beamBranches      = 2
+      beamBranchAt      = 78%
+      beamBranchAngle   = 20deg
+      beamMaterialRules = metal:reflect/stone:stop/glass:pass
+      color             = #78ACFF
+      coreColor         = #E3F9FF
+      opacity           = 85%
+    }
+
+    key "thickness" {
+      at    = 100ms
+      value = 6px
+      ease  = out
+    }
+
+    key "thickness" {
+      at    = 430ms
+      value = 2px
+      ease  = in
+    }
+  }
+
+  cue "first_thrust" {
+    timing {
+      at       = 0ms
+      sync     = marker.first_pulse
+      lifetime = 205ms
+    }
+    audio "whoosh" {
+      pitch  = 152Hz
+      filter = lowpass
+      cutoff = 1420Hz
+      gain   = 27%
+      mute   = input.silent
+    }
+  }
+
+  cue "stream_sound" {
+    timing {
+      at       = 0ms
+      sync     = marker.sustain
+      lifetime = 900ms
+    }
+    audio "fire" {
+      soundStage = body
+      gain       = 32%
+      drive      = 58%
+      pitch      = 121Hz
+      mute       = input.silent
+
+      envelope {
+        attack  = 70ms
+        release = 185ms
+      }
+    }
+  }
+
+  cue "prism_ring" {
+    timing {
+      at       = 0ms
+      sync     = marker.reflection
+      lifetime = 450ms
+    }
+    audio "bell" {
+      pitch = 552Hz
+      gain  = 24%
+      mute  = input.silent
+
+      envelope {
+        release = 275ms
+      }
+    }
+  }
+
+  variant "frost" {
+    cue "first_jet" {
+      visual {
+        color     = #85BCFF
+        coreColor = #EFFBFF
+      }
+    }
+
+    cue "stream" {
+      visual {
+        color     = #6BA9FA
+        coreColor = #CCDFFF
+      }
+    }
+
+    cue "warmth" {
+      visual {
+        color = #ABE5FF
+      }
+    }
+
+    cue "stream_sound" {
+      audio "frost" {
+        pitch = 280Hz
+        gain  = 26%
+      }
+    }
+  }
+
+  variant "poison" {
+    cue "first_jet" {
+      visual {
+        color     = #718D37
+        coreColor = #E7F2A0
+      }
+    }
+
+    cue "stream" {
+      visual {
+        color     = #83A545
+        coreColor = #DEEF99
+      }
+    }
+
+    cue "warmth" {
+      visual {
+        color = #C0E28A
+      }
+    }
+
+    cue "stream_sound" {
+      audio "whoosh" {
+        pitch  = 93Hz
+        filter = lowpass
+        cutoff = 670Hz
+        gain   = 30%
+      }
+    }
+  }
+
+  variant "steam" {
+    cue "first_jet" {
+      visual {
+        color     = #C5D3DF
+        coreColor = #FFFFFF
+      }
+    }
+
+    cue "stream" {
+      visual {
+        color     = #9CADBE
+        coreColor = #ECF3F7
+      }
+    }
+
+    cue "warmth" {
+      visual {
+        color = #DAEBF5
+      }
+    }
+
+    cue "stream_sound" {
+      audio "whoosh" {
+        pitch  = 236Hz
+        filter = highpass
+        cutoff = 640Hz
+        gain   = 31%
+      }
+    }
+  }
+
+  preset "returning_fire" {
+  }
+
+  preset "straight" {
+    inputs = flow:once,sweep:0,trace:thin
+  }
+
+  preset "sweep_once" {
+    inputs = flow:once,sweep:43,trace:echo
+  }
+
+  preset "ice_waves" {
+    variant = frost
+    inputs  = medium:frost,flow:pulse,sweep:33,trace:thin
+  }
+
+  preset "toxic_vapor" {
+    variant = poison
+    inputs  = medium:poison,flow:once,sweep:12,trace:ribbon
+  }
+
+  preset "steam_bursts" {
+    variant = steam
+    inputs  = medium:steam,flow:pulse,sweep:5,trace:echo
+  }
 }

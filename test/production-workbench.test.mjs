@@ -39,7 +39,7 @@ test('frost gate replays nested cue groups, particle contacts and distinct expir
     { key: 'at', min: 0, max: 2600, unit: 'ms' }, 40, { relative: true });
   const shifted = planRuntime(serializeRuntime(parseSpec(moved)), { scene, preset: 'glacier' });
   assert.equal(shifted.events.find(({ name }) => name === 'ice_chip').time, hits[0].time + 40);
-  assert.throws(() => parseSpec(read('frost_gate_workbench').replace('  marker name=raise', '  variant name=quiet cue=fracture visual=glow\n  marker name=raise')),
+  assert.throws(() => parseSpec(read('frost_gate_workbench').replace('  marker "raise"', '  variant name=quiet cue=fracture visual=glow\n  marker "raise"')),
     /earlier particle cue in each variant/);
 });
 
@@ -91,11 +91,13 @@ test('Unity sprite conversion preserves exposure gaps, loop and per-frame pivots
   const texture = { path: 'Assets/Sheet.png', kind: 'sprite', guid: 'sheet', width: 32, height: 24,
     sprites: [{ id: '42', rect: [0, 9, 16, 15], pivot: [.25, .8] }, { id: '43', rect: [16, 0, 16, 24], pivot: [.5, .25] }] };
   const asset = { kind: 'clip', loop: true, lengthMs: 650, sampleRate: 24,
+    events: [{ atMs: 220, name: 'Footstep' }, { atMs: 414, name: 'Spark' }, { atMs: 650, name: 'Outside' }],
     animation: [{ atMs: 0, guid: 'sheet', id: '42' }, { atMs: 220, guid: 'sheet', id: '43' }, { atMs: 570, guid: 'sheet', id: '42' }] };
   const { clip, textures } = spriteFromUnity(asset, [texture], 'unity_walk');
   assert.deepEqual(textures, [texture]);
   const result = normalizeSprite(clip);
   assert.equal(result.playback, 'loop');
+  assert.deepEqual(result.markers.map(({ name, frame, time }) => [name, frame, time]), [['Footstep', 1, 220], ['Spark', 1, 414]]);
   assert.deepEqual(result.frames.map(({ id, duration, pivot }) => [id, duration, pivot]),
     [['unity-key-0', 220, [4, 12]], ['unity-key-1', 350, [8, 6]], ['unity-key-2', 80, [4, 12]]]);
 });

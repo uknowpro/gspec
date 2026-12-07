@@ -49,26 +49,99 @@ pack "prop_interaction_pack" {
   }
 
   motion "lockbox_open" {
-    timeline length=1020ms seed=3184
-    motion name=hardware sprite=pack-sprites/lockbox.sprite.json size=64px
-    motionclip motion=hardware clipPlayback=hold
-    cel frame=1 exposure=180ms
-    cel frame=1 exposure=210ms
-    cel frame=1 exposure=240ms
-    cel frame=1 exposure=360ms
-    pose motion=hardware at=0ms
-    pose motion=hardware at=470ms angle=-63deg ease=smooth
-    pose motion=hardware at=990ms angle=-59deg
-    joint name=contact motion=hardware anchor=handle
-    clipmark name=contact cel=2 offset=38ms
+    timeline {
+      length = 1020ms
+      seed   = 3184
+    }
+
+    motion "hardware" {
+      sprite = pack-sprites/lockbox.sprite.json
+      size   = 64px
+
+      pose {
+        at = 0ms
+      }
+
+      pose {
+        at    = 470ms
+        angle = -63deg
+        ease  = smooth
+      }
+
+      pose {
+        at    = 990ms
+        angle = -59deg
+      }
+
+      joint "contact" {
+        anchor = handle
+      }
+    }
+
+    motionclip {
+      motion       = hardware
+      clipPlayback = hold
+
+      cel {
+        frame    = 1
+        exposure = 180ms
+      }
+
+      cel {
+        frame    = 1
+        exposure = 210ms
+      }
+
+      cel {
+        frame    = 1
+        exposure = 240ms
+      }
+
+      cel {
+        frame    = 1
+        exposure = 360ms
+      }
+
+      clipmark "contact" {
+        cel    = 2
+        offset = 38ms
+      }
+    }
   }
 
   sound "lockbox_click" {
-    timeline length=940ms seed=3884
-    cue name=handle at=0ms audio=mechanism soundMaterial=wood propAction=open pitch=219Hz
-      contactForce=78% gain=59% lifetime=550ms
-    cue name=set at=330ms audio=mechanism soundMaterial=wood propAction=close pitch=168Hz
-      contactForce=57% gain=46% lifetime=460ms
+    timeline {
+      length = 940ms
+      seed   = 3884
+    }
+
+    cue "handle" {
+      timing {
+        at       = 0ms
+        lifetime = 550ms
+      }
+      audio "mechanism" {
+        soundMaterial = wood
+        propAction    = open
+        pitch         = 219Hz
+        contactForce  = 78%
+        gain          = 59%
+      }
+    }
+
+    cue "set" {
+      timing {
+        at       = 330ms
+        lifetime = 460ms
+      }
+      audio "mechanism" {
+        soundMaterial = wood
+        propAction    = close
+        pitch         = 168Hz
+        contactForce  = 57%
+        gain          = 46%
+      }
+    }
   }
 
   sprite "sliding_door" {
@@ -119,26 +192,99 @@ pack "prop_interaction_pack" {
   }
 
   motion "sliding_door_open" {
-    timeline length=1020ms seed=3162
-    motion name=hardware sprite=pack-sprites/sliding_door.sprite.json size=63px
-    motionclip motion=hardware clipPlayback=hold
-    cel frame=1 exposure=180ms
-    cel frame=1 exposure=210ms
-    cel frame=1 exposure=240ms
-    cel frame=1 exposure=360ms
-    pose motion=hardware at=0ms
-    pose motion=hardware at=480ms x=23px ease=smooth
-    pose motion=hardware at=990ms x=31px
-    joint name=contact motion=hardware anchor=handle
-    clipmark name=contact cel=2 offset=38ms
+    timeline {
+      length = 1020ms
+      seed   = 3162
+    }
+
+    motion "hardware" {
+      sprite = pack-sprites/sliding_door.sprite.json
+      size   = 63px
+
+      pose {
+        at = 0ms
+      }
+
+      pose {
+        at   = 480ms
+        x    = 23px
+        ease = smooth
+      }
+
+      pose {
+        at = 990ms
+        x  = 31px
+      }
+
+      joint "contact" {
+        anchor = handle
+      }
+    }
+
+    motionclip {
+      motion       = hardware
+      clipPlayback = hold
+
+      cel {
+        frame    = 1
+        exposure = 180ms
+      }
+
+      cel {
+        frame    = 1
+        exposure = 210ms
+      }
+
+      cel {
+        frame    = 1
+        exposure = 240ms
+      }
+
+      cel {
+        frame    = 1
+        exposure = 360ms
+      }
+
+      clipmark "contact" {
+        cel    = 2
+        offset = 38ms
+      }
+    }
   }
 
   sound "sliding_door_click" {
-    timeline length=940ms seed=3903
-    cue name=handle at=0ms audio=mechanism soundMaterial=metal propAction=open pitch=197Hz
-      contactForce=78% gain=59% lifetime=550ms
-    cue name=set at=330ms audio=mechanism soundMaterial=metal propAction=close pitch=187Hz
-      contactForce=57% gain=46% lifetime=460ms
+    timeline {
+      length = 940ms
+      seed   = 3903
+    }
+
+    cue "handle" {
+      timing {
+        at       = 0ms
+        lifetime = 550ms
+      }
+      audio "mechanism" {
+        soundMaterial = metal
+        propAction    = open
+        pitch         = 197Hz
+        contactForce  = 78%
+        gain          = 59%
+      }
+    }
+
+    cue "set" {
+      timing {
+        at       = 330ms
+        lifetime = 460ms
+      }
+      audio "mechanism" {
+        soundMaterial = metal
+        propAction    = close
+        pitch         = 187Hz
+        contactForce  = 57%
+        gain          = 46%
+      }
+    }
   }
 
   sprite "track_switch" {
@@ -189,26 +335,99 @@ pack "prop_interaction_pack" {
   }
 
   motion "track_switch_open" {
-    timeline length=1020ms seed=3172
-    motion name=hardware sprite=pack-sprites/track_switch.sprite.json size=52px
-    motionclip motion=hardware clipPlayback=hold
-    cel frame=1 exposure=180ms
-    cel frame=1 exposure=210ms
-    cel frame=1 exposure=240ms
-    cel frame=1 exposure=360ms
-    pose motion=hardware at=0ms
-    pose motion=hardware at=470ms angle=37deg ease=smooth
-    pose motion=hardware at=990ms angle=41deg
-    joint name=contact motion=hardware anchor=handle
-    clipmark name=contact cel=2 offset=38ms
+    timeline {
+      length = 1020ms
+      seed   = 3172
+    }
+
+    motion "hardware" {
+      sprite = pack-sprites/track_switch.sprite.json
+      size   = 52px
+
+      pose {
+        at = 0ms
+      }
+
+      pose {
+        at    = 470ms
+        angle = 37deg
+        ease  = smooth
+      }
+
+      pose {
+        at    = 990ms
+        angle = 41deg
+      }
+
+      joint "contact" {
+        anchor = handle
+      }
+    }
+
+    motionclip {
+      motion       = hardware
+      clipPlayback = hold
+
+      cel {
+        frame    = 1
+        exposure = 180ms
+      }
+
+      cel {
+        frame    = 1
+        exposure = 210ms
+      }
+
+      cel {
+        frame    = 1
+        exposure = 240ms
+      }
+
+      cel {
+        frame    = 1
+        exposure = 360ms
+      }
+
+      clipmark "contact" {
+        cel    = 2
+        offset = 38ms
+      }
+    }
   }
 
   sound "track_switch_click" {
-    timeline length=940ms seed=3888
-    cue name=handle at=0ms audio=mechanism soundMaterial=stone propAction=open pitch=207Hz
-      contactForce=78% gain=59% lifetime=550ms
-    cue name=set at=330ms audio=mechanism soundMaterial=stone propAction=close pitch=172Hz
-      contactForce=57% gain=46% lifetime=460ms
+    timeline {
+      length = 940ms
+      seed   = 3888
+    }
+
+    cue "handle" {
+      timing {
+        at       = 0ms
+        lifetime = 550ms
+      }
+      audio "mechanism" {
+        soundMaterial = stone
+        propAction    = open
+        pitch         = 207Hz
+        contactForce  = 78%
+        gain          = 59%
+      }
+    }
+
+    cue "set" {
+      timing {
+        at       = 330ms
+        lifetime = 460ms
+      }
+      audio "mechanism" {
+        soundMaterial = stone
+        propAction    = close
+        pitch         = 172Hz
+        contactForce  = 57%
+        gain          = 46%
+      }
+    }
   }
 
   sequence "open_cycle" {

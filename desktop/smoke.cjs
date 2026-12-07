@@ -3,6 +3,8 @@ async function verifyEditor(window) {
   const result = await window.webContents.executeJavaScript(String.raw`
     (async () => {
       const get = (id) => document.getElementById(id);
+      const { parseSpec } = await import('/runtime/spec.mjs');
+      const currentEffect = () => parseSpec(get('source').value);
       const documentReady = (name) => get('filename').textContent === name && !get('project-files').disabled;
       const waitFor = async (test, description, timeout = 7000) => {
         const deadline = performance.now() + timeout;
@@ -96,6 +98,32 @@ async function verifyEditor(window) {
         select('project-files', 'crlf.gspec');
         await waitFor(() => documentReady('crlf.gspec'), 'opening a CRLF project file');
         if (document.body.dataset.unsaved !== 'false') throw new Error('Opening CRLF source marked it unsaved.');
+        const editor = get('source');
+        const saved = editor.value;
+        editor.value = saved + '\n// unsaved tab draft\n';
+        editor.dispatchEvent(new Event('input'));
+        editor.setSelectionRange(5, 9);
+        select('project-files', 'sample_trim.gspec');
+        await waitFor(() => documentReady('sample_trim.gspec'), 'opening a second project tab');
+        [...get('project-tabs').querySelectorAll('button')].find((tab) => tab.title === 'crlf.gspec').click();
+        await waitFor(() => documentReady('crlf.gspec'), 'returning to the unsaved tab');
+        if (!editor.value.includes('// unsaved tab draft') || editor.selectionStart !== 5 || editor.selectionEnd !== 9) {
+          throw new Error('Project tabs lost the draft or selection.');
+        }
+        const url = '/api/project/file?path=crlf.gspec';
+        const original = await fetch(url);
+        const changed = await fetch(url, { method: 'PUT', headers: { 'If-Match': original.headers.get('ETag') }, body: saved + '\n// disk edit\n' });
+        if (!changed.ok) throw new Error('Could not edit the conflict fixture.');
+        window.dispatchEvent(new Event('focus'));
+        await waitFor(() => !get('project-source-conflict').hidden, 'showing an external edit');
+        if (!get('project-source-conflict').querySelector('[data-disk-source]').textContent.includes('// disk edit') ||
+            !get('project-source-conflict').querySelector('[data-local-source]').textContent.includes('// unsaved tab draft')) {
+          throw new Error('The conflict view lost one of the source versions.');
+        }
+        get('undo-source').click();
+        if (editor.value !== saved) throw new Error('Undo history was lost across tabs.');
+        get('project-reload-file').click();
+        await waitFor(() => documentReady('crlf.gspec') && editor.value.includes('// disk edit'), 'loading the disk edit');
       }
       select('example-picker', 'projectile_lab');
       await waitFor(() => documentReady('projectile_lab.gspec') && !get('play').disabled, 'loading the projectile sample');
@@ -115,11 +143,13 @@ async function verifyEditor(window) {
       get('preset-editor').open = true;
       get('create-preset').elements.name.value = 'yard_kit';
       get('create-preset').requestSubmit();
-      if (get('preset-picker').value !== 'yard_kit' || !get('source').value.includes('preset name=yard_kit variant=steel inputs=strength:64')) {
+      const savedPreset = currentEffect().presets.find(({ name }) => name === 'yard_kit');
+      if (get('preset-picker').value !== 'yard_kit' || savedPreset?.variant !== 'steel' || savedPreset.inputs.strength !== 64
+        || !get('source').value.includes('preset "yard_kit" {')) {
         throw new Error('Saving the equipment preset did not write reusable source settings.');
       }
       get('undo-source').click();
-      if (get('source').value.includes('preset name=yard_kit')) throw new Error('Saving a preset could not be undone.');
+      if (currentEffect().presets.some(({ name }) => name === 'yard_kit')) throw new Error('Saving a preset could not be undone.');
       select('variant-picker', 'base');
       const strength = get('preview-inputs').querySelector('input');
       strength.value = '34';
@@ -138,7 +168,7 @@ async function verifyEditor(window) {
       if (get('layer-tracks').querySelector('[aria-pressed="true"]').dataset.cue !== collision.dataset.cue) throw new Error('Layer selection did not reach the timeline.');
       get('cue-to-code').click();
       const source = get('source');
-      if (!source.value.slice(source.selectionStart, source.selectionEnd).includes('cue name=stone_crack')) throw new Error('Layer did not open its source line.');
+      if (!source.value.slice(source.selectionStart, source.selectionEnd).includes('cue "stone_crack"')) throw new Error('Layer did not open its source line.');
       const preview = get('preview-scroll').getBoundingClientRect();
       const code = source.getBoundingClientRect();
       if (code.height < 155 || code.right - preview.left > 1 || preview.width < 150) {
@@ -150,12 +180,18 @@ async function verifyEditor(window) {
         throw new Error('Code focus should enlarge the editor and leave the timeline reachable.');
       }
       get('source-focus').click();
+      get('source-outline-toggle').click();
+      const cueBlock = [...get('source-outline-list').querySelectorAll('button')].find((button) => button.getAttribute('aria-label') === 'cue stone_crack');
+      cueBlock.click();
+      if (!get('source-folded-preview').textContent.includes('cue "stone_crack" { … }')) throw new Error('The outline did not fold the selected cue.');
+      get('source-unfold').click();
+      get('source-outline-toggle').click();
       get('source-find').click();
-      select('source-query', 'cue name=');
+      select('source-query', 'cue "');
       get('source-query').dispatchEvent(new Event('input'));
       const firstMatch = source.selectionStart;
       get('source-search').requestSubmit();
-      if (source.selectionStart === firstMatch || source.value.slice(source.selectionStart, source.selectionEnd) !== 'cue name=') {
+      if (source.selectionStart === firstMatch || source.value.slice(source.selectionStart, source.selectionEnd) !== 'cue "') {
         throw new Error('Finding the next occurrence should select the matching source text.');
       }
       get('source-close-search').click();
@@ -167,7 +203,7 @@ async function verifyEditor(window) {
       if (source.value !== unchanged) throw new Error('Indent and outdent should round-trip the source.');
       get('toggle-code').click();
       select('cue-picker', '0');
-      const baseline = get('source').value;
+      const baseline = JSON.stringify(currentEffect().cues);
       const variantForm = get('create-variant');
       get('variant-create-panel').open = true;
       variantForm.elements.name.value = 'review';
@@ -187,9 +223,7 @@ async function verifyEditor(window) {
       get('loop-preview').click();
       if (get('loop-preview').getAttribute('aria-pressed') !== 'true') throw new Error('Could not loop the preview.');
       get('loop-preview').click();
-      for (const line of baseline.split('\n').filter((line) => /cue name=(muzzle|report) /.test(line))) {
-        if (!get('source').value.includes(line)) throw new Error('Variant altered a base cue.');
-      }
+      if (JSON.stringify(currentEffect().cues) !== baseline) throw new Error('Variant altered a base cue.');
       const playhead = get('scrub').value;
       get('compare-variant').click();
       if (get('comparison-stage').hidden || get('scrub').value !== playhead || get('variant-picker').value !== 'review') {
@@ -424,7 +458,8 @@ async function verifyMotion(window) {
       const cameraForm = get('edit-camera-time');
       cameraForm.elements.time.value = '1010';
       cameraForm.requestSubmit();
-      if (!get('source').value.match(/camera sync=@arrival [^\n]*offset=20ms/) || Number(get('scrub').value) !== 1.01) {
+      const currentEffect = () => parseSpec(get('source').value);
+      if (!currentEffect().cameraKeys.some(({ sync, offset }) => sync === '@arrival' && offset === 20) || Number(get('scrub').value) !== 1.01) {
         throw new Error('Moving a camera key should preserve its marker binding.');
       }
       get('undo-source').click();
@@ -434,6 +469,10 @@ async function verifyMotion(window) {
       get('timeline-position').dispatchEvent(new Event('change'));
       if (Number(get('scrub').value) !== .99) throw new Error('The playhead did not snap to the arrival marker.');
       get('timeline-marker-snap').checked = false;
+      get('frame-review').open = true;
+      get('compare-export-frame').click();
+      await waitFor(() => get('preview-export-check').value.includes('픽셀 '), 'comparing the preview to a real PNG and WAV');
+      get('frame-review').open = false;
       select('example-picker', 'signal_relay');
       await waitFor(() => documentReady('signal_relay.gspec') && !get('export-assets').disabled, 'open the original sample');
       const authored = get('source').value;
@@ -454,13 +493,14 @@ async function verifyMotion(window) {
       if (time.value !== '920') throw new Error('The named marker did not open its editable time.');
       time.value = '1000';
       get('edit-motion-marker').requestSubmit();
-      if (!get('source').value.includes('marker name=contact at=1000ms') || get('scrub').value !== '1') {
+      const contactAt = () => currentEffect().markers.find(({ name }) => name === 'contact').at;
+      if (contactAt() !== 1000 || get('scrub').value !== '1') {
         throw new Error('The marker edit did not update the source and seek the preview.');
       }
       get('undo-source').click();
-      if (!get('source').value.includes('marker name=contact at=920ms')) throw new Error('Marker edit could not be undone.');
+      if (contactAt() !== 920) throw new Error('Marker edit could not be undone.');
       get('redo-source').click();
-      if (!get('source').value.includes('marker name=contact at=1000ms')) throw new Error('Marker edit could not be restored.');
+      if (contactAt() !== 1000) throw new Error('Marker edit could not be restored.');
       const poses = get('layer-tracks').querySelectorAll('.pose-marker');
       if (![...poses].some((pose) => pose.title.endsWith('1000 ms'))) throw new Error('The contact pose did not move.');
       const beforeReverse = Number(get('scrub').value);
@@ -478,13 +518,14 @@ async function verifyMotion(window) {
       if (get('cue-count').value !== '2개 선택') throw new Error('Shift selection did not select both cues.');
       timeEditor.elements.delta.value = '10000';
       timeEditor.requestSubmit();
-      if (!get('source').value.includes('cue name=charge at=340ms')) throw new Error('A rejected batch move partially applied.');
+      const chargeAt = () => currentEffect().cues.find(({ name }) => name === 'charge').at;
+      if (chargeAt() !== 340) throw new Error('A rejected batch move partially applied.');
       const selectedCode = get('source').value;
       const bulkEdit = get('edit-cue-values');
       bulkEdit.elements.field.value = 'opacity';
       bulkEdit.elements.value.value = '63';
       bulkEdit.requestSubmit();
-      if (get('cue-values-status').value !== '2개 레이어에 적용' || get('source').value.split('opacity=63%').length !== 3) {
+      if (get('cue-values-status').value !== '2개 레이어에 적용' || (get('source').value.match(/opacity\s*=\s*63%/g) ?? []).length !== 2) {
         throw new Error('A property was not applied to both selected layers.');
       }
       get('undo-source').click();
@@ -492,15 +533,15 @@ async function verifyMotion(window) {
       lanes.querySelector('button[data-cue="0"]').click();
       timeEditor.elements.delta.value = '10';
       timeEditor.requestSubmit();
-      if (!get('source').value.includes('cue name=charge at=350ms')) throw new Error('The selected cue did not move.');
+      if (chargeAt() !== 350) throw new Error('The selected cue did not move.');
       get('timeline-position').value = '500';
       get('timeline-position').dispatchEvent(new Event('change'));
       get('split-layer').click();
-      if (!get('source').value.includes('segment cue=charge at=150ms')) throw new Error('The selected cue did not split.');
+      if (!currentEffect().segments.some(({ cue, at }) => cue === 'charge' && at === 150)) throw new Error('The selected cue did not split.');
       get('audio-buses').open = true;
       get('edit-bus').elements.gain.value = '64';
       get('edit-bus').requestSubmit();
-      if (!get('source').value.includes('bus audioGroup=fx gain=64%')) throw new Error('The authored group gain did not update.');
+      if (!currentEffect().buses.some(({ audioGroup, gain }) => audioGroup === 'fx' && gain === 64)) throw new Error('The authored group gain did not update.');
       if (get('bus-meters').querySelectorAll('meter').length !== get('edit-bus').elements.group.options.length)
         throw new Error('Group peak meters are missing.');
       get('export-assets').click();
@@ -560,7 +601,7 @@ async function verifyMotion(window) {
       select('component-marker', 'land');
       get('attach-component').requestSubmit();
       await waitFor(() => get('component-status').value.includes('연결됨') &&
-        get('source').value.includes('use path=examples/part_impact_burst.gspec'), 'attaching a reusable impact component');
+        /use "part_1" \{\s+path\s*=\s*examples\/part_impact_burst\.gspec/.test(get('source').value), 'attaching a reusable impact component');
       if (![...get('layer-list').querySelectorAll('button')].some((button) => button.textContent.includes('part_1_flash'))) {
         throw new Error('The referenced component is missing from the effect timeline.');
       }
@@ -587,6 +628,11 @@ async function verifyMotion(window) {
       get('sample-snap-zero').checked = false;
       get('sample-set-start').click();
       if (!get('source').value.includes('sampleStart=51ms')) throw new Error('Waveform trim did not update the spec.');
+      get('format-source').click();
+      const sample = currentEffect().cues.find(({ audio }) => audio === 'sample');
+      if (!get('source').value.includes('audio "sample" {') || sample?.sampleStart !== 51) {
+        throw new Error('Block formatting did not preserve the authored sample trim.');
+      }
       get('save-audio-recipe').click();
       await waitFor(() => get('project-status').textContent.includes('sample_trim.sound.json'), 'saving the sound recipe');
       get('reset').click();

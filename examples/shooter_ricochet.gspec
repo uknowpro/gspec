@@ -1,33 +1,237 @@
 gspec 1
-effect shooter_ricochet {
-  timeline length=2300ms seed=9188 visualLimit=86 particleLimit=520
-  input name=preview_contact type=choice default=bounce choices=clear,bounce,pierce
-  input name=bullet_speed default=730 min=280 max=1250 unit=px/s
-  input name=sparks default=55 min=8 max=120
-  input name=silent type=boolean default=false label="Mute sound" group=Audio
-  marker name=trigger at=330ms
-  marker name=land at=780ms
-  motion name=bullet size=2px color=#FFF2C2
-  flight motion=bullet launch=@trigger land=@land flightSpeed=$bullet_speed flightRange=255px
-  joint name=trace motion=bullet x=0px y=0px
-  cue name=muzzle at=0ms sync=@trigger target=origin visual=flash flashShape=directional
-    size=16px color=#FFC28A opacity=85% lifetime=190ms
-  cue name=trace at=0ms sync=@trigger flightOnly=true target=attached anchor=trace follow=false count=95 every=12ms
-    visual=glow size=8px opacity=88% color=#FDB477 lifetime=135ms
-  cue name=ricochet at=0ms target=flight-contacts flightContact=bounce count=4 facing=surface
-    visual=particles shape=streak color=#FFCF92 direction=0deg cone=76deg
-    size=30px amount=$sparks speedMin=35px/s speedMax=255px/s lifetime=510ms
-  cue name=piercing at=0ms target=flight-contacts flightContact=pierce count=6 visual=ring
-    size=12px color=#B9ECFF thickness=1.2px lifetime=390ms
-  cue name=final at=0ms sync=@land target=impact visual=sprite
-    sprite=sprite-samples/steel-burst.sprite.json size=58px lifetime=520ms
-  cue name=report at=0ms sync=@trigger audio=impact pitch=108Hz gain=56% lifetime=205ms mute=$silent
-  cue name=bank_ping at=0ms target=flight-contacts flightContact=bounce count=4 audio=bell
-    pitch=756Hz gain=35% release=107ms lifetime=210ms mute=$silent
-  cue name=through_tick at=0ms target=flight-contacts flightContact=pierce count=6 audio=step
-    soundMaterial=metal pitch=478Hz gain=24% lifetime=133ms mute=$silent
-  cue name=stop_hit at=0ms sync=@land target=impact audio=impact pitch=152Hz gain=40% lifetime=280ms mute=$silent
-  preset name=ricochet inputs=preview_contact:bounce
-  preset name=pierce inputs=preview_contact:pierce
-  preset name=direct inputs=preview_contact:clear
+
+effect "shooter_ricochet" {
+  timeline {
+    length        = 2300ms
+    seed          = 9188
+    visualLimit   = 86
+    particleLimit = 520
+  }
+
+  input "preview_contact" {
+    type    = choice
+    default = bounce
+    choices = clear,bounce,pierce
+  }
+
+  input "bullet_speed" {
+    default = 730
+    min     = 280
+    max     = 1250
+    unit    = px/s
+  }
+
+  input "sparks" {
+    default = 55
+    min     = 8
+    max     = 120
+  }
+
+  input "silent" {
+    type    = boolean
+    default = false
+    label   = "Mute sound"
+    group   = Audio
+  }
+
+  marker "trigger" {
+    at = 330ms
+  }
+
+  marker "land" {
+    at = 780ms
+  }
+
+  motion "bullet" {
+    size  = 2px
+    color = #FFF2C2
+
+    flight {
+      launch      = marker.trigger
+      land        = marker.land
+      flightSpeed = input.bullet_speed
+      flightRange = 255px
+    }
+
+    joint "trace" {
+      x = 0px
+      y = 0px
+    }
+  }
+
+  cue "muzzle" {
+    timing {
+      at       = 0ms
+      sync     = marker.trigger
+      lifetime = 190ms
+    }
+    placement {
+      target = origin
+    }
+    visual "flash" {
+      flashShape = directional
+      size       = 16px
+      color      = #FFC28A
+      opacity    = 85%
+    }
+  }
+
+  cue "trace" {
+    timing {
+      at         = 0ms
+      sync       = marker.trigger
+      flightOnly = true
+      count      = 95
+      every      = 12ms
+      lifetime   = 135ms
+    }
+    placement {
+      target = attached
+      anchor = trace
+      follow = false
+    }
+    visual "glow" {
+      size    = 8px
+      opacity = 88%
+      color   = #FDB477
+    }
+  }
+
+  cue "ricochet" {
+    timing {
+      at       = 0ms
+      count    = 4
+      lifetime = 510ms
+    }
+    placement {
+      target        = flight-contacts
+      flightContact = bounce
+      facing        = surface
+    }
+    visual "particles" {
+      color = #FFCF92
+      size  = 30px
+
+      particles {
+        shape     = streak
+        direction = 0deg
+        cone      = 76deg
+        amount    = input.sparks
+        speedMin  = 35px/s
+        speedMax  = 255px/s
+      }
+    }
+  }
+
+  cue "piercing" {
+    timing {
+      at       = 0ms
+      count    = 6
+      lifetime = 390ms
+    }
+    placement {
+      target        = flight-contacts
+      flightContact = pierce
+    }
+    visual "ring" {
+      size      = 12px
+      color     = #B9ECFF
+      thickness = 1.2px
+    }
+  }
+
+  cue "final" {
+    timing {
+      at       = 0ms
+      sync     = marker.land
+      lifetime = 520ms
+    }
+    placement {
+      target = impact
+    }
+    visual "sprite" {
+      sprite = sprite-samples/steel-burst.sprite.json
+      size   = 58px
+    }
+  }
+
+  cue "report" {
+    timing {
+      at       = 0ms
+      sync     = marker.trigger
+      lifetime = 205ms
+    }
+    audio "impact" {
+      pitch = 108Hz
+      gain  = 56%
+      mute  = input.silent
+    }
+  }
+
+  cue "bank_ping" {
+    timing {
+      at       = 0ms
+      count    = 4
+      lifetime = 210ms
+    }
+    placement {
+      target        = flight-contacts
+      flightContact = bounce
+    }
+    audio "bell" {
+      pitch = 756Hz
+      gain  = 35%
+      mute  = input.silent
+
+      envelope {
+        release = 107ms
+      }
+    }
+  }
+
+  cue "through_tick" {
+    timing {
+      at       = 0ms
+      count    = 6
+      lifetime = 133ms
+    }
+    placement {
+      target        = flight-contacts
+      flightContact = pierce
+    }
+    audio "step" {
+      soundMaterial = metal
+      pitch         = 478Hz
+      gain          = 24%
+      mute          = input.silent
+    }
+  }
+
+  cue "stop_hit" {
+    timing {
+      at       = 0ms
+      sync     = marker.land
+      lifetime = 280ms
+    }
+    placement {
+      target = impact
+    }
+    audio "impact" {
+      pitch = 152Hz
+      gain  = 40%
+      mute  = input.silent
+    }
+  }
+
+  preset "ricochet" {
+    inputs = preview_contact:bounce
+  }
+
+  preset "pierce" {
+    inputs = preview_contact:pierce
+  }
+
+  preset "direct" {
+    inputs = preview_contact:clear
+  }
 }

@@ -98,18 +98,105 @@ pack "ember_breath_kit" {
   }
 
   effect "breath" {
-    timeline length=1600ms seed=91
-    marker name=ignite at=200ms
-    cue name=charge at=35ms visual=glow color=$palette.ember size=20px lifetime=250ms
-    cue name=heat at=0ms sync=@ignite visual=sprite sprite=pack-sprites/flame_mask.sprite.json offsetX=62px size=126px lifetime=750ms blend=screen
-    cue name=jet at=0ms sync=@ignite visual=flame direction=-8deg breathSweep=16deg flameLength=136px flameWidth=23px color=$palette.ember coreColor=$palette.core lifetime=700ms
-    cue name=embers at=0ms sync=@ignite visual=particles shape=streak count=26 every=21ms color=$palette.ember speedMin=78px/s speedMax=280px/s cone=22deg size=31px lifetime=460ms
+    timeline {
+      length = 1600ms
+      seed   = 91
+    }
+
+    marker "ignite" {
+      at = 200ms
+    }
+
+    cue "charge" {
+      timing {
+        at       = 35ms
+        lifetime = 250ms
+      }
+      visual "glow" {
+        color = input.palette.ember
+        size  = 20px
+      }
+    }
+
+    cue "heat" {
+      timing {
+        at       = 0ms
+        sync     = marker.ignite
+        lifetime = 750ms
+      }
+      placement {
+        offsetX = 62px
+      }
+      visual "sprite" {
+        sprite = pack-sprites/flame_mask.sprite.json
+        size   = 126px
+        blend  = screen
+      }
+    }
+
+    cue "jet" {
+      timing {
+        at       = 0ms
+        sync     = marker.ignite
+        lifetime = 700ms
+      }
+      visual "flame" {
+        direction   = -8deg
+        breathSweep = 16deg
+        flameLength = 136px
+        flameWidth  = 23px
+        color       = input.palette.ember
+        coreColor   = input.palette.core
+      }
+    }
+
+    cue "embers" {
+      timing {
+        at       = 0ms
+        sync     = marker.ignite
+        count    = 26
+        every    = 21ms
+        lifetime = 460ms
+      }
+      visual "particles" {
+        color = input.palette.ember
+        size  = 31px
+
+        particles {
+          shape    = streak
+          speedMin = 78px/s
+          speedMax = 280px/s
+          cone     = 22deg
+        }
+      }
+    }
   }
 
   sound "whoosh" {
-    timeline length=1400ms seed=91
-    cue name=ignition at=0ms audio=fire gain=43% lifetime=410ms
-    cue name=jet at=80ms audio=fire gain=31% lifetime=940ms
+    timeline {
+      length = 1400ms
+      seed   = 91
+    }
+
+    cue "ignition" {
+      timing {
+        at       = 0ms
+        lifetime = 410ms
+      }
+      audio "fire" {
+        gain = 43%
+      }
+    }
+
+    cue "jet" {
+      timing {
+        at       = 80ms
+        lifetime = 940ms
+      }
+      audio "fire" {
+        gain = 31%
+      }
+    }
   }
 
   sequence "cast" {

@@ -11,7 +11,7 @@ $installRoot = Join-Path $testRoot 'programs'
 $profile = Join-Path $testRoot 'profile'
 $project = Join-Path $testRoot 'project'
 $fixture = Join-Path $testRoot 'fixture'
-$priorVersion = '0.5.4'
+$priorVersion = '0.5.5'
 $legacyDir = Join-Path $installRoot 'app-0.5.2'
 $priorExe = Join-Path $installRoot "app-$priorVersion/GSpec.exe"
 $appDir = Join-Path $installRoot "app-$Version"
@@ -45,7 +45,7 @@ try {
     $options = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
     $published = [ordered]@{
         '0.5.2' = '825c75f101f180bc93f66cb05b491e912fb2b60c2ee1f45da37c7c300c6e190c'
-        '0.5.4' = '348a0f59a9f263a471e34ca6af8bd36abcd5552e422e27872a7d23ce6deae2d3'
+        '0.5.5' = '8ed2ec0fe40180243575ac8011a4e9d56b430535d562c483828e996f229bfaa4'
     }
     foreach ($oldVersion in $published.Keys) {
         $oldSetup = Join-Path $testRoot "gspec-$oldVersion-setup.exe"
@@ -103,7 +103,7 @@ try {
     $env:GSPEC_DESKTOP_SMOKE = '1'
     $env:GSPEC_DESKTOP_SESSION_SMOKE = $profile
     Test-GSpecStartup $executable
-    Write-Host "Startup removed v0.5.2 and v0.5.4 and kept only v$Version."
+    Write-Host "Startup removed v0.5.2 and v$priorVersion and kept only v$Version."
     New-Item -ItemType Directory -Path (Split-Path -Parent $oldArchive) -Force | Out-Null
     Copy-Item -LiteralPath $archiveCopy -Destination $oldArchive
     Test-GSpecStartup $executable

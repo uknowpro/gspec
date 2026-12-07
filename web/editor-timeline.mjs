@@ -37,7 +37,50 @@ function groupEntries(group) {
   return [...group.entries, ...[...group.children.values()].flatMap(groupEntries)];
 }
 
-export function drawLayerTracks({ tracks, markers, cues, timeline, duration, selection, folders, onFolder, onGroup, sprites, audioAssets, onCue, seek, onMarker, onCamera }) {
+function editLane(region, track, lane, timelineMs, complete) {
+  let drag;
+  let moved = false;
+  region.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || event.shiftKey) return;
+    const width = track.getBoundingClientRect().width;
+    if (!width) return;
+    const resize = region.dataset.kind === 'visual' && event.clientX >= region.getBoundingClientRect().right - 9;
+    drag = { id: event.pointerId, x: event.clientX, width, key: resize ? 'lifetime' : 'at', delta: 0 };
+    region.setPointerCapture(event.pointerId);
+  });
+  region.addEventListener('pointermove', (event) => {
+    if (drag?.id !== event.pointerId) return;
+    const shift = event.clientX - drag.x;
+    if (!moved && Math.abs(shift) < 3) return;
+    moved = true;
+    drag.delta = shift * timelineMs / drag.width;
+    if (drag.key === 'lifetime') region.style.width = Math.max(0, (lane.end - lane.start + drag.delta) * 100 / timelineMs) + '%';
+    else region.style.transform = `translateX(${shift}px)`;
+  });
+  function finish(event, commit) {
+    if (drag?.id !== event.pointerId) return;
+    const { key, delta } = drag;
+    drag = undefined;
+    region.style.transform = '';
+    region.style.width = (Math.min(lane.end, timelineMs) - lane.start) * 100 / timelineMs + '%';
+    if (commit && moved) complete(key, delta, key === 'at' ? lane.start : lane.end);
+    setTimeout(() => { moved = false; }, 0);
+  }
+  region.addEventListener('pointerup', (event) => finish(event, true));
+  region.addEventListener('pointercancel', (event) => finish(event, false));
+  return () => moved;
+}
+
+function inactiveReason(cue, timeline) {
+  const scene = timeline.scene;
+  return [cue.onState && '상태 ' + cue.onState, cue.onPhase && '구간 ' + cue.onPhase,
+    cue.when && cue.when !== 'any' && '입력 ' + cue.when, cue.material && cue.material !== 'any' && '표면 ' + cue.material,
+    cue.spawnFrom && '발생원 ' + cue.spawnFrom, cue.sync && '동기화 ' + cue.sync,
+    cue.target === 'attached' && cue.anchor && '부착 ' + cue.anchor,
+    scene?.event && '현재 입력 ' + scene.event].filter(Boolean).join(' · ');
+}
+
+export function drawLayerTracks({ tracks, markers, cues, timeline, duration, selection, folders, onFolder, onGroup, sprites, audioAssets, onCue, seek, onMarker, onCamera, onCueEdit }) {
   tracks.replaceChildren();
   markers.replaceChildren();
   if (!timeline || !duration) return [];
@@ -235,7 +278,8 @@ export function drawLayerTracks({ tracks, markers, cues, timeline, duration, sel
         button.dataset.cue = index;
         button.textContent = name;
         const title = channelName ? `${name} · ${channelName}` : name;
-        button.title = visits ? title : `${title} · 현재 입력에서 실행되지 않음`;
+        const reason = !visits && inactiveReason(cue, timeline);
+        button.title = visits ? title : `${title} · 현재 입력에서 실행되지 않음${reason ? ' · ' + reason : ''}`;
         button.setAttribute('aria-label', button.title);
         button.addEventListener('click', (event) => {
           onCue(index, false, event.shiftKey);
@@ -258,7 +302,12 @@ export function drawLayerTracks({ tracks, markers, cues, timeline, duration, sel
           const end = Math.min(duration * 1000, lane.end);
           region.title = `${title} · ${Math.round(lane.start)}–${Math.round(end)} ms`;
           region.setAttribute('aria-label', region.title);
+          const draggable = onCueEdit && !cue.component && !cue.onState && !cue.onPhase && !cue.field;
+          region.toggleAttribute('data-editable', Boolean(draggable));
+          const moved = draggable ? editLane(region, track, lane, duration * 1000,
+            (key, delta, time) => onCueEdit(index, key, delta, time)) : () => false;
           region.addEventListener('click', (event) => {
+            if (moved()) return;
             onCue(index, false, event.shiftKey);
             if (!event.shiftKey) seek(lane.start / 1000, false);
           });

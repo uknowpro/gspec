@@ -88,17 +88,17 @@ test('ping-pong sprites preserve unequal frame durations and do not repeat eithe
 });
 
 test('rejects missing markers and marker-linked poses outside the timeline', () => {
-  assert.throws(() => parseSpec(demo.replace('marker name=contact', 'marker name=other')), /마커를 찾을 수 없습니다/);
-  assert.throws(() => parseSpec(demo.replace('marker name=contact at=920ms', 'marker name=contact at=400ms')), /포즈가 타임라인 범위를/);
-  assert.throws(() => parseSpec(demo.replace('offset=-430ms', 'offset=-180ms')), /같은 시점에 포즈/);
+  assert.throws(() => parseSpec(demo.replace('marker "contact"', 'marker "other"')), /마커를 찾을 수 없습니다/);
+  assert.throws(() => parseSpec(writeStatementSetting(demo, parseSpec(demo).markers[0].line, 'at', '400ms')), /포즈가 타임라인 범위를/);
+  assert.throws(() => parseSpec(demo.replace(/(offset\s*=\s*)-430ms/, '$1-180ms')), /같은 시점에 포즈/);
 });
 
 test('local clocks stretch cues without moving contact, and the same ramps replay from exported JSON', () => {
-  const source = demo.replace('  marker name=', `  clock channel=visual at=900ms length=400ms rate=50%
+  const source = demo.replace('  marker "contact"', `  clock channel=visual at=900ms length=400ms rate=50%
   clock channel=audio at=900ms length=600ms rate=50% ramp=20ms
   clock channel=motion at=780ms length=340ms rate=45% ramp=60ms
   clock channel=camera at=940ms length=200ms rate=35% ramp=30ms
-  marker name=`);
+  marker "contact"`);
   const effect = parseSpec(source);
   const plan = planTimeline(effect);
   const replay = planRuntime(JSON.parse(JSON.stringify(serializeRuntime(effect))));
@@ -114,7 +114,7 @@ test('local clocks stretch cues without moving contact, and the same ramps repla
     assert.ok(stem.subarray(13000, 13200).some((value) => value !== 0));
     assert.notEqual(impactAt(track, 1040).offsetX, impactAt(planTimeline(parseSpec(demo)), 1040).offsetX);
   }
-  assert.throws(() => parseSpec(source.replace('  marker name=', '  clock channel=audio at=1100ms length=200ms rate=200%\n  marker name=')), /겹칠 수 없습니다/);
+  assert.throws(() => parseSpec(source.replace('  marker "contact"', '  clock channel=audio at=1100ms length=200ms rate=200%\n  marker "contact"')), /겹칠 수 없습니다/);
 });
 
 test('clock ramps integrate across neutral intervals and repeat with a loop', () => {
@@ -294,7 +294,8 @@ test('wide-area samples stay within their oriented shapes and camera keys align 
   assert.equal(cameraAt(plan, 990).scale, 118);
   assert.equal(cameraAt(plan, 990).x, 34);
   assert.equal(cameraAt(plan, 2800).opacity, 0);
-  const shifted = parseSpec((await readFile(file, 'utf8')).replace('marker name=arrival at=990ms', 'marker name=arrival at=1010ms'));
+  const shifted = parseSpec(writeStatementSetting(await readFile(file, 'utf8'),
+    effect.markers.find(({ name }) => name === 'arrival').line, 'at', '1010ms'));
   const row = timingReport(planRuntime(serializeRuntime(shifted))).find(({ type, name }) => type === 'camera' && name === '3');
   assert.deepEqual(row, { type: 'camera', name: '3', start: 1010, end: 1010, x: 34, y: -3 });
 });
@@ -361,17 +362,19 @@ test('the relay intercept demo joins braking, surface feedback, reflection, and 
     return [snap.gain, halo.opacity, flash.size];
   });
   assert.deepEqual(feedback, [[0.35, 0.35, 35], [0.88, 0.88, 35], [0.42, 0.57, 24]]);
-  assert.throws(() => parseSpec(source.replace('hold=36ms motion=pulse', 'hold=36ms motion=missing')), /모션을 찾을 수 없습니다/);
-  const planted = parseSpec(source.replace('  cue name=rebound_wake',
-    '  cue name=contact_linger at=1730ms count=2 every=16ms target=attached anchor=pulse_core follow=false visual=glow\n  cue name=rebound_wake'));
+  const stop = effect.impacts.find(({ motion }) => motion === 'pulse');
+  assert.throws(() => parseSpec(writeStatementSetting(source, stop.line, 'motion', 'missing')), /모션을 찾을 수 없습니다/);
+  const planted = parseSpec(source.replace('  cue "rebound_wake"',
+    '  cue name=contact_linger at=1730ms count=2 every=16ms target=attached anchor=pulse_core follow=false visual=glow\n  cue "rebound_wake"'));
   const emissions = planTimeline(planted, scene).events.filter(({ name }) => name === 'contact_linger');
   assert.deepEqual(emissions.map(({ time }) => time), [1730, 1746]);
   assert.equal(emissions[0].x, normal.motionByName.get('pulse').origin.x);
   assert.ok(emissions[1].x > emissions[0].x);
-  assert.throws(() => parseSpec(source.replace('clock variant=slow channel=motion', 'clock variant=missing channel=motion')), /clock의 변형/);
-  const overlap = '  clock channel=visual at=1400ms length=50ms rate=80%\n  motion name=drone';
-  assert.throws(() => parseSpec(source.replace('  motion name=drone', overlap)), /겹칠 수 없습니다/);
-  assert.doesNotThrow(() => parseSpec(source.replace('  motion name=drone', overlap.replace('clock channel', 'clock variant=base channel'))));
+  const motionClock = effect.clocks.find(({ channel }) => channel === 'motion');
+  assert.throws(() => parseSpec(writeStatementSetting(source, motionClock.line, 'variant', 'missing')), /clock의 변형/);
+  const overlap = '  clock channel=visual at=1400ms length=50ms rate=80%\n  motion "drone"';
+  assert.throws(() => parseSpec(source.replace('  motion "drone"', overlap)), /겹칠 수 없습니다/);
+  assert.doesNotThrow(() => parseSpec(source.replace('  motion "drone"', overlap.replace('clock channel', 'clock variant=base channel'))));
 });
 
 test('platformer footsteps emit at the moving joints and leave their effect at the plant position', async () => {
@@ -400,7 +403,8 @@ test('platformer footsteps emit at the moving joints and leave their effect at t
       assert.ok(!visibleEvents(plan, 470).some(({ event }) => event === planted));
     }
   }
-  const repeated = parseSpec(source.replace('anchor=rear_skid follow=false', 'anchor=rear_skid follow=false count=2 every=55ms'));
+  const cue = effect.cues.find(({ name }) => name === 'dirt_approach');
+  const repeated = parseSpec(writeStatementSetting(writeStatementSetting(source, cue.line, 'count', '2'), cue.line, 'every', '55ms'));
   const plan = planRuntime(serializeRuntime(repeated, { scene: sampleScene(effect, 15) }), { event: { material: 'dirt' } });
   const strides = plan.events.filter(({ name }) => name === 'dirt_approach');
   assert.deepEqual(strides.map(({ time }) => time), [130, 185]);

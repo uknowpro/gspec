@@ -36,18 +36,71 @@ pack "palette_foundry" {
   }
 
   effect "signal" {
-    timeline length=760ms seed=13
-    marker name=flare at=120ms
-    cue name=light at=0ms sync=@flare visual=ring color=$theme.ember opacity=80% bloom=2px size=38px lifetime=440ms
-    key cue=light property=color at=220ms value=#FFE4AD ease=smooth
-    key cue=light property=opacity at=420ms value=0% ease=out
-    key cue=light property=bloom at=150ms value=9px ease=in
+    timeline {
+      length = 760ms
+      seed   = 13
+    }
+
+    marker "flare" {
+      at = 120ms
+    }
+
+    cue "light" {
+      timing {
+        at       = 0ms
+        sync     = marker.flare
+        lifetime = 440ms
+      }
+      visual "ring" {
+        color   = $theme.ember
+        opacity = 80%
+        bloom   = 2px
+        size    = 38px
+      }
+
+      key "color" {
+        at    = 220ms
+        value = #FFE4AD
+        ease  = smooth
+      }
+
+      key "opacity" {
+        at    = 420ms
+        value = 0%
+        ease  = out
+      }
+
+      key "bloom" {
+        at    = 150ms
+        value = 9px
+        ease  = in
+      }
+    }
   }
 
   sound "note" {
-    timeline length=580ms seed=15
-    input name=volume default=46 min=0 max=100 unit=%
-    cue name=bell at=0ms audio=bell gain=$volume pitch=660Hz lifetime=500ms
+    timeline {
+      length = 580ms
+      seed   = 15
+    }
+
+    input "volume" {
+      default = 46
+      min     = 0
+      max     = 100
+      unit    = %
+    }
+
+    cue "bell" {
+      timing {
+        at       = 0ms
+        lifetime = 500ms
+      }
+      audio "bell" {
+        gain  = input.volume
+        pitch = 660Hz
+      }
+    }
   }
 
   sequence "activate" {

@@ -12,19 +12,94 @@ pack "ballistics_range_pack" {
   }
 
   effect "relay_beam" {
-    timeline length=1100ms seed=204
-    cue name=ion_charge at=85ms visual=glow target=origin color=#FFD694 size=27px lifetime=330ms
-    cue name=trace at=312ms visual=beam target=impact beamFrom=origin beamTo=impact
-      color=#E3BD8A coreColor=#FFFFDB thickness=3px lifetime=330ms
-    cue name=hit at=314ms target=impact visual=particles amount=25 direction=-130deg cone=110deg color=#FEE2A5
-      speedMin=52px/s speedMax=235px/s gravity=210px/s2 lifetime=520ms
+    timeline {
+      length = 1100ms
+      seed   = 204
+    }
+
+    cue "ion_charge" {
+      timing {
+        at       = 85ms
+        lifetime = 330ms
+      }
+      placement {
+        target = origin
+      }
+      visual "glow" {
+        color = #FFD694
+        size  = 27px
+      }
+    }
+
+    cue "trace" {
+      timing {
+        at       = 312ms
+        lifetime = 330ms
+      }
+      placement {
+        target = impact
+      }
+      visual "beam" {
+        beamFrom  = origin
+        beamTo    = impact
+        color     = #E3BD8A
+        coreColor = #FFFFDB
+        thickness = 3px
+      }
+    }
+
+    cue "hit" {
+      timing {
+        at       = 314ms
+        lifetime = 520ms
+      }
+      placement {
+        target = impact
+      }
+      visual "particles" {
+        color = #FEE2A5
+
+        particles {
+          amount    = 25
+          direction = -130deg
+          cone      = 110deg
+          speedMin  = 52px/s
+          speedMax  = 235px/s
+          gravity   = 210px/s2
+        }
+      }
+    }
   }
 
   sound "bolted_hit" {
-    timeline length=850ms seed=993
-    cue name=bolt at=0ms audio=impact pitch=162Hz gain=77% partials=1:54%:176ms/2.1:28%:120ms/2.67:22%:90ms
-      lifetime=410ms
-    cue name=steel at=42ms audio=breakage soundMaterial=metal contactForce=79% gain=36% lifetime=535ms
+    timeline {
+      length = 850ms
+      seed   = 993
+    }
+
+    cue "bolt" {
+      timing {
+        at       = 0ms
+        lifetime = 410ms
+      }
+      audio "impact" {
+        pitch    = 162Hz
+        gain     = 77%
+        partials = 1:54%:176ms/2.1:28%:120ms/2.67:22%:90ms
+      }
+    }
+
+    cue "steel" {
+      timing {
+        at       = 42ms
+        lifetime = 535ms
+      }
+      audio "breakage" {
+        soundMaterial = metal
+        contactForce  = 79%
+        gain          = 36%
+      }
+    }
   }
 
   sprite "bolt_icon" {

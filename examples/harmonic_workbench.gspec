@@ -1,38 +1,210 @@
 gspec 1
-effect harmonic_workbench {
-  timeline length=4600ms seed=712904 voiceLimit=14
-  input name=texture default=34 min=0 max=100 unit=% group=Material
-  input name=onset default=82 min=0 max=150 unit=% group=Envelope
-  input name=residue default=95 min=0 max=155 unit=% group=Envelope
-  marker name=contact at=100ms
-  marker name=combustion at=920ms
-  marker name=fracture at=2080ms
-  marker name=discharge at=3280ms
-  bus audioGroup=fx gain=88% ceiling=71%
-  bus audioGroup=ambience gain=78% ceiling=71%
-  cue name=weight at=0ms sync=@contact audio=force audioGroup=fx lifetime=480ms pitch=141Hz
-    drive=31% attack=1.4ms release=40ms gain=70% attackSpan=30ms bodySpan=214ms tailSpan=360ms
-    attackLevel=$onset tailLevel=$residue bodyLevel=96% toneMix=36%
-    toneCurve=0:0.5/0.12:1.1/0.82:0.1/1:0 bodyCurve=0:1/0.32:0.96/1:0.2
-    partials=1:48%:146ms/2.04:21%:205ms/3.13:7%:130ms
-  key cue=weight property=pitch at=180ms value=84Hz ease=out
-  cue name=combustion at=0ms sync=@combustion audio=fire audioGroup=ambience lifetime=1000ms pitch=77Hz drive=35%
-    attackSpan=54ms bodySpan=530ms tailSpan=896ms attackLevel=$onset tailLevel=$residue bodyLevel=108%
-    noiseMix=51% noiseCurve=0:0.2/0.32:1.02/0.76:0.9/1:0 crackle=37%
-    textureSample=examples/media/mineral_grit.wav textureGrain=42ms textureGain=$texture textureTune=-7st textureStage=tail
-    textureCurve=0:0/0.28:1.2/0.62:0.93/1:0.02 gain=79% release=85ms
-  cue name=fracture at=0ms sync=@fracture audio=frost audioGroup=ambience lifetime=1000ms pitch=515Hz drive=49%
-    attackSpan=36ms bodySpan=336ms tailSpan=755ms attackLevel=$onset tailLevel=$residue iceCrystal=68% iceAir=43%
-    partials=1.07:32%:211ms/1.43:17%:390ms/2.91:13%:207ms textureSample=examples/media/mineral_grit.wav
-    textureGrain=18ms textureGain=$texture textureTune=7st textureStage=body gain=69% eqHigh=-3dB
-  key cue=fracture property=pitch at=360ms value=719Hz ease=smooth
-  cue name=discharge at=0ms sync=@discharge audio=lightning audioGroup=ambience lifetime=1210ms pitch=217Hz drive=65%
-    attackSpan=48ms bodySpan=278ms tailSpan=1100ms attackLevel=$onset tailLevel=$residue electricHum=34%
-    resonanceMix=28% resonanceCurve=0:0.2/0.24:1.4/1:0.5 noiseMix=32%
-    partials=1:25%:625ms/3.14:9%:149ms gain=75% release=92ms
-  key cue=discharge property=pitch at=340ms value=122Hz ease=out
-  preset name=balanced
-  preset name=close inputs=texture:47,onset:102,residue:87
-  preset name=soft_surface inputs=texture:14,onset:55,residue:110
-  preset name=dry inputs=texture:0,onset:77,residue:48
+
+effect "harmonic_workbench" {
+  timeline {
+    length     = 4600ms
+    seed       = 712904
+    voiceLimit = 14
+  }
+
+  input "texture" {
+    default = 34
+    min     = 0
+    max     = 100
+    unit    = %
+    group   = Material
+  }
+
+  input "onset" {
+    default = 82
+    min     = 0
+    max     = 150
+    unit    = %
+    group   = Envelope
+  }
+
+  input "residue" {
+    default = 95
+    min     = 0
+    max     = 155
+    unit    = %
+    group   = Envelope
+  }
+
+  marker "contact" {
+    at = 100ms
+  }
+
+  marker "combustion" {
+    at = 920ms
+  }
+
+  marker "fracture" {
+    at = 2080ms
+  }
+
+  marker "discharge" {
+    at = 3280ms
+  }
+
+  bus "fx" {
+    gain    = 88%
+    ceiling = 71%
+  }
+
+  bus "ambience" {
+    gain    = 78%
+    ceiling = 71%
+  }
+
+  cue "weight" {
+    timing {
+      at       = 0ms
+      sync     = marker.contact
+      lifetime = 480ms
+    }
+    audio "force" {
+      audioGroup  = fx
+      pitch       = 141Hz
+      drive       = 31%
+      gain        = 70%
+      attackSpan  = 30ms
+      bodySpan    = 214ms
+      tailSpan    = 360ms
+      attackLevel = input.onset
+      tailLevel   = input.residue
+      bodyLevel   = 96%
+      toneMix     = 36%
+      toneCurve   = 0:0.5/0.12:1.1/0.82:0.1/1:0
+      bodyCurve   = 0:1/0.32:0.96/1:0.2
+      partials    = 1:48%:146ms/2.04:21%:205ms/3.13:7%:130ms
+
+      envelope {
+        attack  = 1.4ms
+        release = 40ms
+      }
+    }
+
+    key "pitch" {
+      at    = 180ms
+      value = 84Hz
+      ease  = out
+    }
+  }
+
+  cue "combustion" {
+    timing {
+      at       = 0ms
+      sync     = marker.combustion
+      lifetime = 1000ms
+    }
+    audio "fire" {
+      audioGroup    = ambience
+      pitch         = 77Hz
+      drive         = 35%
+      attackSpan    = 54ms
+      bodySpan      = 530ms
+      tailSpan      = 896ms
+      attackLevel   = input.onset
+      tailLevel     = input.residue
+      bodyLevel     = 108%
+      noiseMix      = 51%
+      noiseCurve    = 0:0.2/0.32:1.02/0.76:0.9/1:0
+      crackle       = 37%
+      textureSample = examples/media/mineral_grit.wav
+      textureGrain  = 42ms
+      textureGain   = input.texture
+      textureTune   = -7st
+      textureStage  = tail
+      textureCurve  = 0:0/0.28:1.2/0.62:0.93/1:0.02
+      gain          = 79%
+
+      envelope {
+        release = 85ms
+      }
+    }
+  }
+
+  cue "fracture" {
+    timing {
+      at       = 0ms
+      sync     = marker.fracture
+      lifetime = 1000ms
+    }
+    audio "frost" {
+      audioGroup    = ambience
+      pitch         = 515Hz
+      drive         = 49%
+      attackSpan    = 36ms
+      bodySpan      = 336ms
+      tailSpan      = 755ms
+      attackLevel   = input.onset
+      tailLevel     = input.residue
+      iceCrystal    = 68%
+      iceAir        = 43%
+      partials      = 1.07:32%:211ms/1.43:17%:390ms/2.91:13%:207ms
+      textureSample = examples/media/mineral_grit.wav
+      textureGrain  = 18ms
+      textureGain   = input.texture
+      textureTune   = 7st
+      textureStage  = body
+      gain          = 69%
+      eqHigh        = -3dB
+    }
+
+    key "pitch" {
+      at    = 360ms
+      value = 719Hz
+      ease  = smooth
+    }
+  }
+
+  cue "discharge" {
+    timing {
+      at       = 0ms
+      sync     = marker.discharge
+      lifetime = 1210ms
+    }
+    audio "lightning" {
+      audioGroup     = ambience
+      pitch          = 217Hz
+      drive          = 65%
+      attackSpan     = 48ms
+      bodySpan       = 278ms
+      tailSpan       = 1100ms
+      attackLevel    = input.onset
+      tailLevel      = input.residue
+      electricHum    = 34%
+      resonanceMix   = 28%
+      resonanceCurve = 0:0.2/0.24:1.4/1:0.5
+      noiseMix       = 32%
+      partials       = 1:25%:625ms/3.14:9%:149ms
+      gain           = 75%
+
+      envelope {
+        release = 92ms
+      }
+    }
+
+    key "pitch" {
+      at    = 340ms
+      value = 122Hz
+      ease  = out
+    }
+  }
+
+  preset "balanced" {
+  }
+
+  preset "close" {
+    inputs = texture:47,onset:102,residue:87
+  }
+
+  preset "soft_surface" {
+    inputs = texture:14,onset:55,residue:110
+  }
+
+  preset "dry" {
+    inputs = texture:0,onset:77,residue:48
+  }
 }

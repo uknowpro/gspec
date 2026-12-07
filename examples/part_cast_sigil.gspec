@@ -1,9 +1,50 @@
 gspec 1
-effect part_cast_sigil {
-  template phase=cast tags=시전,마법진,visual
-  timeline length=1100ms seed=311
-  input name=radius default=31 min=12 max=75 unit=px
-  cue name=seal at=0ms visual=ring size=$radius color=#A2D6FF opacity=58% lifetime=640ms
-  cue name=charge at=160ms visual=particles amount=21 shape=dot speedMin=18px/s speedMax=70px/s
-    opacity=82% lifetime=655ms color=#B5EBFF
+
+effect "part_cast_sigil" {
+  template {
+    phase = cast
+    tags  = 시전,마법진,visual
+  }
+
+  timeline {
+    length = 1100ms
+    seed   = 311
+  }
+
+  input "radius" {
+    default = 31
+    min     = 12
+    max     = 75
+    unit    = px
+  }
+
+  cue "seal" {
+    timing {
+      at       = 0ms
+      lifetime = 640ms
+    }
+    visual "ring" {
+      size    = input.radius
+      color   = #A2D6FF
+      opacity = 58%
+    }
+  }
+
+  cue "charge" {
+    timing {
+      at       = 160ms
+      lifetime = 655ms
+    }
+    visual "particles" {
+      opacity = 82%
+      color   = #B5EBFF
+
+      particles {
+        amount   = 21
+        shape    = dot
+        speedMin = 18px/s
+        speedMax = 70px/s
+      }
+    }
+  }
 }

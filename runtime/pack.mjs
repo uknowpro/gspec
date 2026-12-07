@@ -13,6 +13,7 @@ import { readTileset, tileResources } from './tileset.mjs';
 import { readEnvironment } from './environment.mjs';
 import { readGameKit } from './game-kit.mjs';
 import { readAssetMetadata } from './pack-catalog.mjs';
+import { formatEffectBlocks } from './spec-authoring.mjs';
 
 const headerPattern = /^([a-z]+)\s+(?:"([a-z][\w-]*)"|([a-z][\w-]*))\s*\{$/i;
 const assetPath = /^(?:[a-z\d][\w.-]*\/)*[a-z\d][\w.-]*\.gspec$/i;
@@ -51,6 +52,21 @@ export function readPackBlocks(source) {
     return { ...image, blocks: [image] };
   }
   return { name: root[2] ?? root[3], line: header.number, end: footer.number, blocks: namedBlocks(rows) };
+}
+
+export function formatPackBlocks(source) {
+  const { blocks } = readPackBlocks(source);
+  const newline = source.includes('\r\n') ? '\r\n' : '\n';
+  const rows = source.split(/\r?\n/);
+  const shared = new Map(blocks.filter(({ type }) => ['input', 'derive', 'palette'].includes(type))
+    .map(({ type, name }) => [name, type === 'derive' ? 'derived' : 'input']));
+  for (const { type, name, line, end } of [...blocks].reverse()) {
+    if (!['effect', 'motion', 'sound'].includes(type)) continue;
+    const block = formatEffectBlocks(['effect "' + name + '" {', ...rows.slice(line, end)].join('\n'), shared);
+    const body = block.split('\n').slice(3, -2).map((text) => text ? '  ' + text : '');
+    rows.splice(line, end - line - 1, ...body);
+  }
+  return rows.join(newline);
 }
 
 function namedBlocks(rows) {

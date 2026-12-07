@@ -1,27 +1,200 @@
 gspec 1
-effect reward_reveal {
-  timeline length=2550ms seed=9921 visualLimit=112 particleLimit=550
-  input name=rarity type=color default=#FFD17E
-  input name=star_count default=38 min=9 max=94
-  input name=scale default=57 min=20 max=118 unit=px
-  input name=silent type=boolean default=false label="Mute sound" group=Audio
-  marker name=reveal at=820ms
-  cue name=focus at=370ms target=screen visual=glow color=$rarity size=$scale opacity=70% lifetime=620ms
-  cue name=reward at=0ms sync=@reveal target=screen visual=ring color=$rarity size=$scale thickness=1.8px
-    opacity=88% lifetime=655ms blend=screen
-  cue name=stars at=0ms sync=@reveal target=screen visual=particles shape=dot amount=$star_count size=32px
-    color=$rarity speedMin=25px/s speedMax=150px/s gravity=85px/s2 lifeSpread=29% lifetime=995ms
-  cue name=glyph_cast at=0ms sync=@reveal offset=60ms target=mask sprite=sprite-samples/frost-seal.sprite.json
-    areaWidth=119px areaHeight=53px count=38 emission=pulse burstSize=12 every=100ms
-    visual=particles shape=dot amount=3 speedMin=8px/s speedMax=28px/s color=$rarity endColor=#F5F7FF endScale=30%
-    endOpacity=0% size=10px opacity=72% gravity=-22px/s2 lifetime=680ms
-  cue name=shine at=970ms target=screen visual=flash flashShape=directional direction=-38deg color=$rarity size=43px
-    opacity=66% lifetime=365ms blend=screen
-  cue name=reward_note at=0ms sync=@reveal audio=bell audioGroup=ui pitch=523Hz gain=32%
-    attack=6ms release=190ms lifetime=450ms mute=$silent
-  cue name=reward_glint at=0ms sync=@reveal offset=150ms audio=bell audioGroup=ui pitch=784Hz gain=23%
-    attack=9ms release=230ms lifetime=510ms mute=$silent
-  preset name=pickup inputs=scale:27,star_count:12,rarity:#B7EF9C
-  preset name=upgrade inputs=scale:57,star_count:38,rarity:#89CFFF
-  preset name=legendary inputs=scale:99,star_count:73,rarity:#FFC491
+
+effect "reward_reveal" {
+  timeline {
+    length        = 2550ms
+    seed          = 9921
+    visualLimit   = 112
+    particleLimit = 550
+  }
+
+  input "rarity" {
+    type    = color
+    default = #FFD17E
+  }
+
+  input "star_count" {
+    default = 38
+    min     = 9
+    max     = 94
+  }
+
+  input "scale" {
+    default = 57
+    min     = 20
+    max     = 118
+    unit    = px
+  }
+
+  input "silent" {
+    type    = boolean
+    default = false
+    label   = "Mute sound"
+    group   = Audio
+  }
+
+  marker "reveal" {
+    at = 820ms
+  }
+
+  cue "focus" {
+    timing {
+      at       = 370ms
+      lifetime = 620ms
+    }
+    placement {
+      target = screen
+    }
+    visual "glow" {
+      color   = input.rarity
+      size    = input.scale
+      opacity = 70%
+    }
+  }
+
+  cue "reward" {
+    timing {
+      at       = 0ms
+      sync     = marker.reveal
+      lifetime = 655ms
+    }
+    placement {
+      target = screen
+    }
+    visual "ring" {
+      color     = input.rarity
+      size      = input.scale
+      thickness = 1.8px
+      opacity   = 88%
+      blend     = screen
+    }
+  }
+
+  cue "stars" {
+    timing {
+      at       = 0ms
+      sync     = marker.reveal
+      lifetime = 995ms
+    }
+    placement {
+      target = screen
+    }
+    visual "particles" {
+      size  = 32px
+      color = input.rarity
+
+      particles {
+        shape      = dot
+        amount     = input.star_count
+        speedMin   = 25px/s
+        speedMax   = 150px/s
+        gravity    = 85px/s2
+        lifeSpread = 29%
+      }
+    }
+  }
+
+  cue "glyph_cast" {
+    timing {
+      at        = 0ms
+      sync      = marker.reveal
+      offset    = 60ms
+      count     = 38
+      emission  = pulse
+      burstSize = 12
+      every     = 100ms
+      lifetime  = 680ms
+    }
+    placement {
+      target     = mask
+      areaWidth  = 119px
+      areaHeight = 53px
+    }
+    visual "particles" {
+      sprite  = sprite-samples/frost-seal.sprite.json
+      color   = input.rarity
+      size    = 10px
+      opacity = 72%
+
+      particles {
+        shape      = dot
+        amount     = 3
+        speedMin   = 8px/s
+        speedMax   = 28px/s
+        endColor   = #F5F7FF
+        endScale   = 30%
+        endOpacity = 0%
+        gravity    = -22px/s2
+      }
+    }
+  }
+
+  cue "shine" {
+    timing {
+      at       = 970ms
+      lifetime = 365ms
+    }
+    placement {
+      target = screen
+    }
+    visual "flash" {
+      flashShape = directional
+      direction  = -38deg
+      color      = input.rarity
+      size       = 43px
+      opacity    = 66%
+      blend      = screen
+    }
+  }
+
+  cue "reward_note" {
+    timing {
+      at       = 0ms
+      sync     = marker.reveal
+      lifetime = 450ms
+    }
+    audio "bell" {
+      audioGroup = ui
+      pitch      = 523Hz
+      gain       = 32%
+      mute       = input.silent
+
+      envelope {
+        attack  = 6ms
+        release = 190ms
+      }
+    }
+  }
+
+  cue "reward_glint" {
+    timing {
+      at       = 0ms
+      sync     = marker.reveal
+      offset   = 150ms
+      lifetime = 510ms
+    }
+    audio "bell" {
+      audioGroup = ui
+      pitch      = 784Hz
+      gain       = 23%
+      mute       = input.silent
+
+      envelope {
+        attack  = 9ms
+        release = 230ms
+      }
+    }
+  }
+
+  preset "pickup" {
+    inputs = scale:27,star_count:12,rarity:#B7EF9C
+  }
+
+  preset "upgrade" {
+    inputs = scale:57,star_count:38,rarity:#89CFFF
+  }
+
+  preset "legendary" {
+    inputs = scale:99,star_count:73,rarity:#FFC491
+  }
 }

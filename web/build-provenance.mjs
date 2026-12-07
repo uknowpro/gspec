@@ -33,7 +33,9 @@ export function buildTrace(source, document, pack, read, settings, metadata = {}
   const links = packMedia(assets);
   const media = [...links.audio, ...links.sprites].filter((name) => !name.startsWith('pack-sprites/'));
   if (pack) media.push(...packPNGReferences(pack));
+  const attribution = [...pack?.assetMetadata ?? []].flatMap(([asset, { license, origin }]) => license || origin ? [{ asset, license, origin }] : []);
   return { version: 1, source: path, preset: settings.preset || undefined, profile: metadata.profile,
+    ...(attribution.length && { attribution }),
     options: metadata.options, sources, media: [...new Set(media)].sort() };
 }
 
@@ -51,7 +53,7 @@ export async function buildGuide(trace, snapshot, readMedia) {
       'Use the exported PNG and WAV files directly, or load the matching JSON descriptor for frames, markers, and engine settings.\n'));
   }
   const provenance = { version: trace.version, source: trace.source, preset: trace.preset, profile: trace.profile,
-    options: trace.options, dependencies: sourceList.filter((path) => path !== trace.source),
+    options: trace.options, attribution: trace.attribution, dependencies: sourceList.filter((path) => path !== trace.source),
     media: trace.media, ...(snapshot && { sourceFiles: [...sourceList, ...trace.media].map((path) => 'source/' + path) }) };
   files.push(textFile('gspec-provenance.json', JSON.stringify(provenance, null, 2)));
   return files;

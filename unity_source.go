@@ -27,6 +27,7 @@ type unityAsset struct {
 	Loop           bool              `json:"loop,omitempty"`
 	Sprites        []unitySprite     `json:"sprites,omitempty"`
 	Animation      []unitySpriteKey  `json:"animation,omitempty"`
+	Events         []unityClipEvent  `json:"events,omitempty"`
 	References     []string          `json:"references,omitempty"`
 	ReferencePaths map[string]string `json:"referencePaths,omitempty"`
 	Supported      []string          `json:"supported,omitempty"`
@@ -47,6 +48,11 @@ type unitySpriteKey struct {
 	GUID string  `json:"guid"`
 }
 
+type unityClipEvent struct {
+	At   float64 `json:"atMs"`
+	Name string  `json:"name"`
+}
+
 type unityInventory struct {
 	Assets            []unityAsset `json:"assets"`
 	Truncated         bool         `json:"truncated,omitempty"`
@@ -59,6 +65,8 @@ var (
 	unitySpriteValue   = regexp.MustCompile(`\btime:[ \t]*((?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)[ \t]*\r?\n[ \t]+value:[ \t]*\{fileID:[ \t]*(-?\d+),[ \t]*guid:[ \t]*([a-f0-9]{32})`)
 	unityNumber        = regexp.MustCompile(`^[+-]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:[eE][+-]?\d+)?$`)
 	unityParticleStart = regexp.MustCompile(`(?m)^ParticleSystem:[ \t\r]*$`)
+	unityEventStart    = regexp.MustCompile(`(?m)^[ \t]*- time:`)
+	unityEventName     = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_-]{0,63}$`)
 )
 
 func unityFileText(files fs.FS, name string, limit int64) string {
@@ -167,7 +175,8 @@ func unityParticleDraft(name, text string) string {
 	if initial == "" {
 		return ""
 	}
-	var settings []string
+	var visual []string
+	lifetime := ""
 	lengthMS := 1000.0
 	for _, setting := range []struct {
 		source, target, unit string
@@ -176,6 +185,7 @@ func unityParticleDraft(name, text string) string {
 		{"startLifetime", "lifetime", "ms", 1000, 1, 120000},
 		{"startSpeed", "speedMin", "px/s", 100, 0, 2000},
 		{"startSize", "size", "px", 100, 1, 2048},
+		{"gravityModifier", "gravity", "px/s2", 981, -3000, 3000},
 	} {
 		curve := unitySection(initial, setting.source)
 		if unityScalar(curve, "minMaxState") != "0" {
@@ -183,13 +193,19 @@ func unityParticleDraft(name, text string) string {
 		}
 		if number, ok := unityFloat(unityScalar(curve, "scalar")); ok && number*setting.factor >= setting.min && number*setting.factor <= setting.max {
 			value := number * setting.factor
-			settings = append(settings, fmt.Sprintf("%s=%s%s", setting.target, strconv.FormatFloat(value, 'f', 4, 64), setting.unit))
+			assignment := fmt.Sprintf("%s = %s%s", setting.target, strconv.FormatFloat(value, 'f', 4, 64), setting.unit)
 			if setting.target == "lifetime" {
 				lengthMS = value
+				lifetime = "\n      " + assignment
+			} else {
+				visual = append(visual, "\n      "+assignment)
+				if setting.target == "speedMin" {
+					visual = append(visual, "\n      "+strings.Replace(assignment, "speedMin", "speedMax", 1))
+				}
 			}
 		}
 	}
-	if len(settings) == 0 {
+	if len(visual) == 0 && lifetime == "" {
 		return ""
 	}
 	label := strings.ToLower(strings.Trim(unityName.ReplaceAllString(strings.TrimSuffix(path.Base(name), path.Ext(name)), "_"), "_-"))
@@ -197,7 +213,29 @@ func unityParticleDraft(name, text string) string {
 		label = "effect_" + label
 	}
 	label = label[:min(len(label), 60)]
-	return fmt.Sprintf("gspec 1\neffect %s {\n  timeline length=%.4fms\n  cue name=emitter at=0ms visual=particles %s\n}\n", label, lengthMS, strings.Join(settings, " "))
+	return fmt.Sprintf("gspec 1\n\neffect %q {\n  timeline {\n    length = %.4fms\n  }\n\n  cue \"emitter\" {\n    timing {\n      at = 0ms%s\n    }\n    visual \"particles\" {%s\n    }\n  }\n}\n", label, lengthMS, lifetime, strings.Join(visual, ""))
+}
+
+func unityClipEvents(text string) []unityClipEvent {
+	section := unitySection(text, "m_Events")
+	starts := unityEventStart.FindAllStringIndex(section, 4096)
+	var events []unityClipEvent
+	for index, start := range starts {
+		end := len(section)
+		if index+1 < len(starts) {
+			end = starts[index+1][0]
+		}
+		row := "time:" + section[start[1]:end]
+		at, valid := unityFloat(unityScalar(row, "time"))
+		name := unityScalar(row, "functionName")
+		if name == "OnGSpecMarker" {
+			name = unityScalar(row, "data")
+		}
+		if valid && at >= 0 && at <= 120 && unityEventName.MatchString(name) {
+			events = append(events, unityClipEvent{At: at * 1000, Name: name})
+		}
+	}
+	return events
 }
 
 func inspectUnity(files fs.FS, selected string) (unityInventory, error) {
@@ -273,12 +311,16 @@ func inspectUnity(files fs.FS, selected string) (unityInventory, error) {
 				}
 				if len(asset.Animation) != 0 {
 					asset.Supported = []string{"sprite frame times and source references"}
+					asset.Events = unityClipEvents(content)
+					if len(asset.Events) > 0 {
+						asset.Supported = append(asset.Supported, "AnimationEvent names and times as sprite markers")
+					}
 				}
-				asset.Notes = []string{"Transform curves, events and Animator graphs require engine authoring."}
+				asset.Notes = []string{"Callback parameters, transform curves and Animator graphs require engine authoring."}
 			case "prefab":
 				asset.Draft = unityParticleDraft(name, content)
 				if asset.Draft != "" {
-					asset.Supported = []string{"constant lifetime, speed and size of the first particle emitter at 100 px/unit"}
+					asset.Supported = []string{"supported lifetime, speed, size and gravity constants of the first emitter at 100 px/unit"}
 				}
 				asset.Notes = []string{"Custom behavior, shader state and unsupported particle modules require review."}
 			case "material":

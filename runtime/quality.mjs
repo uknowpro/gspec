@@ -29,3 +29,19 @@ export function audioOnsets(left, right, rate, { threshold = 0.025, minimumGapMs
   }
   return onsets;
 }
+
+export function audioPeaks(left, right, rate, { threshold = 0.025, windowMs = 10 } = {}) {
+  const window = Math.max(1, Math.round(rate * windowMs / 1000));
+  const bins = [];
+  for (let start = 0; start < left.length; start += window) {
+    let amplitude = 0;
+    let sample = start;
+    for (let index = start, end = Math.min(start + window, left.length); index < end; index++) {
+      const value = Math.max(Math.abs(left[index]), Math.abs(right?.[index] ?? 0));
+      if (value > amplitude) { amplitude = value; sample = index; }
+    }
+    bins.push({ sample, amplitude });
+  }
+  return bins.flatMap(({ sample, amplitude }, index) => amplitude >= threshold && amplitude > (bins[index - 1]?.amplitude ?? 0) &&
+    amplitude >= (bins[index + 1]?.amplitude ?? 0) ? [sample / rate] : []);
+}

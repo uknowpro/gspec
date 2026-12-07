@@ -41,6 +41,34 @@ export async function loadGSpecAnimation(url, { fetcher = fetch, decode = create
   }
 }
 
+export function createGSpecAnimationCache({ load = loadGSpecAnimation, base = globalThis.location?.href } = {}) {
+  const entries = new Map();
+  function reserve(url) {
+    const key = new URL(url, base).href;
+    let entry = entries.get(key);
+    if (!entry) {
+      entry = { count: 0, promise: Promise.resolve().then(() => load(key)) };
+      entries.set(key, entry);
+      const clear = () => { if (entries.get(key) === entry) entries.delete(key); };
+      entry.promise.catch(clear);
+    }
+    entry.count++;
+    let released = false;
+    return { ready: entry.promise, release() {
+      if (released) return;
+      released = true;
+      if (--entry.count > 0) return;
+      if (entries.get(key) === entry) entries.delete(key);
+      void entry.promise.then((animation) => animation.close(), () => {});
+    } };
+  }
+  return { prefetch: reserve, async acquire(url) {
+    const reference = reserve(url);
+    try { return { animation: await reference.ready, release: reference.release }; }
+    catch (error) { reference.release(); throw error; }
+  } };
+}
+
 export function frameAt(animation, time) {
   const { duration, manifest } = animation;
   if (!Number.isFinite(time)) throw new RangeError('Use a finite frame time.');

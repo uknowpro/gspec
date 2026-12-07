@@ -1,5 +1,5 @@
 import { contactKinds, flightContactKinds } from './game-event.mjs';
-import { readStructure, sourceRows } from './spec-structure.mjs';
+import { blockChildren, closestSetting, quotedText, readStructure, sourceRows } from './spec-structure.mjs';
 import { triangulateOutline } from './area.mjs';
 import { footwearKinds, soundSurfaces, surfaceStates } from './sound-materials.mjs';
 import { soundRooms } from './sound-space.mjs';
@@ -183,6 +183,8 @@ const ranges = {
   breathSweep: [-720, 720, 'deg'],
   breathCone: [0, 150, 'deg'],
   breathPulses: [1, 12, ''],
+  breathDensity: [0, 300, '%'],
+  minTravel: [0, 2048, 'px'],
   mergeWindow: [0, 10000, 'ms'],
   warning: [0, 10000, 'ms'],
   activeFor: [1, 10000, 'ms'],
@@ -255,13 +257,13 @@ const ranges = {
 };
 
 export const keyProperties = ['size', 'opacity', 'bloom', 'direction', 'gain', 'pitch', 'color', 'coreColor',
-  'flameLength', 'flameWidth', 'flameBend', 'breathCone', 'breathSweep', 'thickness', 'beamRange', 'beamPulse', 'lightIntensity'];
+  'flameLength', 'flameWidth', 'flameBend', 'breathCone', 'breathSweep', 'breathDensity', 'thickness', 'beamRange', 'beamPulse', 'lightIntensity'];
 export const echoFields = ['echoMode', 'echoClock', 'echoFadeClock', 'echoHold', 'echoLife', 'echoDistance', 'echoBreakDistance',
   'echoFade', 'echoTint', 'echoSpace'];
 
 const beamFields = ['beamFrom', 'beamTo', 'beamRange', 'beamMode', 'beamBounces', 'beamBranches', 'beamBranchAt', 'beamBranchAngle',
   'beamPulse', 'beamPulseRate', 'beamMaterialRules'];
-const breathFields = ['breathSweep', 'sweepMode', 'breathCone', 'breathPulses', 'breathProfile', 'breathCollision'];
+const breathFields = ['breathSweep', 'sweepMode', 'breathCone', 'breathPulses', 'breathDensity', 'breathProfile', 'breathCollision'];
 const weatherFields = ['weatherKind', 'weatherCount', 'weatherSpeed', 'weatherLength', 'weatherWind',
   'weatherDensity', 'weatherVariation', 'weatherAccumulation', 'weatherFogHeight', 'weatherWorld', 'weatherSplash'];
 const feedbackFields = ['flashRepeat', 'flashRecovery', 'washKind', 'washWidth', 'decalKind', 'decalWidth', 'decalDepth',
@@ -289,7 +291,7 @@ const audioFields = ['audio', 'audioGroup', 'gain', 'gainCurve', 'gainJitter', '
 const sharedFields = ['at', 'offset', 'every', 'everyJitter', 'count', 'target', 'anchor', 'spread', 'areaWidth', 'areaHeight', 'outline', 'lifetime', 'when', 'material', 'contact', 'minImpact', 'minStress', 'flightOnly', 'flightContact',
   'innerRadius', 'frontSpeed', 'areaInclude', 'areaExclude', 'areaStencil', 'stencilMode', 'clipArea', 'chainRange', 'chainRule', 'tileResponse', 'waveGroup', 'waveMerge', 'mergeWindow',
   'field', 'fieldPhase', ...beamFields, ...breathFields, 'folder', 'spawnFrom', 'spawnOn',
-  'density', 'emission', 'burstSize',
+  'density', 'emission', 'burstSize', 'minTravel',
   'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority', 'throughWalls', 'throughLevels', 'tileMaterial', 'speaker', 'onState', 'onPhase', 'stopWithState', 'follow'];
 const cueSettings = [...sharedFields, ...visualFields, ...audioFields];
 const extendedParticleFields = ['emitterTime', 'emitterCurve', 'particleLife', 'vortexX', 'vortexY', 'vortexVX', 'vortexVY',
@@ -301,9 +303,9 @@ cueSettings.push(...extendedParticleFields);
 const particleSettings = ['amount', 'shape', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread',
   'floor', 'bounce', 'friction', 'impactSparks', 'endColor', 'endOpacity', 'endScale', 'swirl', 'swirlRate',
   ...extendedParticleFields.filter((key) => !key.startsWith('mask') && key !== 'flashFallback')];
-const scopes = {
+export const specScopes = {
   cue: {
-    timing: ['at', 'sync', 'offset', 'count', 'every', 'everyJitter', 'lifetime', 'emission', 'burstSize', 'overlap', 'onState', 'onPhase',
+    timing: ['at', 'sync', 'offset', 'count', 'every', 'everyJitter', 'lifetime', 'emission', 'burstSize', 'minTravel', 'overlap', 'onState', 'onPhase',
       'stopWithState', 'field', 'fieldPhase', 'flightOnly', 'priority', 'spawnFrom', 'spawnOn'],
     placement: ['target', 'anchor', 'offsetX', 'offsetY', 'spread', 'areaWidth', 'areaHeight', 'outline', 'facing', 'follow',
       'frontSpeed', 'innerRadius', 'areaInclude', 'areaExclude', 'areaStencil', 'stencilMode', 'clipArea', 'chainRange', 'chainRule', 'waveGroup', 'waveMerge', 'mergeWindow', 'tileResponse',
@@ -321,7 +323,7 @@ const scopes = {
       'sampleLoopIn', 'sampleLoopOut', 'sampleLoopFade', 'sampleReleaseAt', 'sampleResume', 'trimSnap', 'tune'],
   },
 };
-scopes.override = scopes.cue;
+specScopes.override = specScopes.cue;
 export const materials = ['stone', 'metal', 'wood', 'dirt', 'water', 'glass'];
 
 const parameters = {
@@ -329,12 +331,13 @@ const parameters = {
   sound: ['wave', 'from', 'to', 'duration', 'noise'],
   cinematic: ['windup', 'hitstop', 'shake', 'sparks', 'afterglow'],
   storm: ['bolts', 'reach', 'stagger', 'forks'],
-  input: ['name', 'default', 'min', 'max', 'type', 'unit', 'choices', 'label', 'description', 'group', 'visibleWhen'],
+  input: ['name', 'default', 'min', 'max', 'step', 'type', 'unit', 'choices', 'label', 'description', 'group', 'visibleWhen'],
   derive: ['name', 'unit', 'value'],
   require: ['name', 'left', 'op', 'right'],
   timeline: ['length', 'loop', 'seed', 'seedScope', 'fps', 'visualLimit', 'voiceLimit', 'particleLimit', 'flashLimit', 'lodNear', 'lodFar',
     'cancelSignal', 'skipSignal'],
-  template: ['phase', 'tags', 'requires'],
+  template: ['phase', 'tags', 'requires', 'exportMarkers', 'compatibleAnchors'],
+  use: ['as', 'path', 'sync', 'anchor', 'inputs'],
   cue: ['name', ...cueSettings],
   variant: ['name', 'cue', ...cueSettings],
   preset: ['name', 'variant', 'inputs', 'extends', 'overlays'],
@@ -346,7 +349,7 @@ const parameters = {
   motion: ['name', 'target', 'anchor', 'sprite', 'size', 'color', 'layer', 'playback', 'flip', 'stride', 'partJoints', 'equipmentSlot', 'viewSet', 'speedReference', 'partSlot', 'tintChannel'],
   actor: ['facings'],
   equipment: ['name', 'slot', 'sprite', 'hides', 'blocks'],
-  outfit: ['name', 'wear', 'swatches'],
+  outfit: ['name', 'extends', 'wear', 'swatches'],
   actorview: ['name', 'viewSet', 'viewDirection', 'sprite', 'flip', 'layer', 'x', 'y'],
   motionclip: ['motion', 'clipPlayback', 'loopFrom', 'loopTo'],
   cel: ['frame', 'exposure', 'repeat'],
@@ -532,13 +535,30 @@ export class SpecError extends Error {
   }
 }
 
+export const effectStatements = Object.freeze(Object.keys(parameters));
+export const effectSections = Object.freeze([...new Set(Object.values(specScopes).flatMap(Object.keys))]);
+
+export function effectBlockFields(block, parent) {
+  if (block === 'variant') return { keys: [], children: ['cue'] };
+  const kind = block === 'cue' && parent === 'variant' ? 'override' : block;
+  const scope = specScopes[parent];
+  return {
+    keys: scope && Object.hasOwn(scope, kind) ? scope[kind] : Object.hasOwn(parameters, kind) ? parameters[kind] : [],
+    children: [...(Object.hasOwn(specScopes, kind) ? Object.keys(specScopes[kind]) : []),
+      ...(Object.hasOwn(blockChildren, kind) ? blockChildren[kind] : [])],
+  };
+}
+
+export function effectField(key, block = 'cue') {
+  const [min, max, unit] = Object.hasOwn(ranges, key) ? ranges[key] : [];
+  return { key, min, max, unit, choices: Object.hasOwn(enumValues, key) ? enumValues[key] : undefined,
+    integer: integerSettings.has(key), defaultValue: Object.hasOwn(optional, block) ? optional[block][key] : undefined };
+}
+
 export function cueFields(group) {
   const fields = group === 'visual' ? [...sharedFields, ...visualFields, ...extendedParticleFields]
     : group === 'audio' ? [...sharedFields, ...audioFields] : parameters.cue;
-  return fields.filter((key) => key !== 'name').map((key) => {
-    const [min, max, unit] = ranges[key] ?? [];
-    return { key, min, max, unit, choices: enumValues[key], integer: integerSettings.has(key), defaultValue: optional.cue[key] };
-  });
+  return fields.filter((key) => key !== 'name').map((key) => effectField(key));
 }
 
 export function resolveFields(item, lookup) {
@@ -765,8 +785,17 @@ function parseValue(key, value, line, column, allowReference = false, fps = 60) 
   if (key === 'type') throw invalid('type: ' + inputTypes.join(', '));
   if (key === 'unit' && inputUnits.includes(value)) return value;
   if (key === 'unit') throw invalid('지원하지 않는 단위입니다: ' + value);
+  if (['compatibleAnchors', 'exportMarkers'].includes(key)) {
+    const names = value.split(',');
+    if (names.length > 64 || new Set(names).size !== names.length || names.some((name) => !/^[a-z][\w-]*$/i.test(name))) {
+      throw invalid('Use up to 64 distinct ' + key + ' names.');
+    }
+    return names;
+  }
   if (key === 'text') {
-    const content = value.replace(/^"(.*)"$/, '$1');
+    let content;
+    try { content = quotedText(value); }
+    catch { throw invalid('Escape quotes, line breaks and backslashes in text.'); }
     if (!content.trim() || content.length > 160) throw invalid('Use 1–160 characters for a caption.');
     return content;
   }
@@ -777,8 +806,9 @@ function parseValue(key, value, line, column, allowReference = false, fps = 60) 
     }
     return symbols.join('');
   }
-  if (['value', 'default', 'min', 'max', 'choices', 'label', 'description', 'group', 'visibleWhen', 'left', 'right'].includes(key)) {
-    return value.startsWith('"') && value.endsWith('"') ? value.slice(1, -1) : value;
+  if (['value', 'default', 'min', 'max', 'step', 'choices', 'label', 'description', 'group', 'visibleWhen', 'left', 'right'].includes(key)) {
+    try { return quotedText(value); }
+    catch { throw invalid('Escape quotes, line breaks and backslashes in text.'); }
   }
   if (allowReference && reference.test(value) && (Object.hasOwn(ranges, key) || colorFields.has(key) || curveFields.has(key) ||
       booleanSettings.has(key) || parameterChoices.has(key))) return value;
@@ -862,7 +892,7 @@ export function readSpecCommands(source) {
     throw new SpecError(footer?.number ?? header.number, '끝에 닫는 중괄호 } 가 필요합니다.');
   }
 
-  return { name: match[1].replace(/^"|"$/g, ''), header, footer, commands: readStructure(lines, parameters, scopes, SpecError) };
+  return { name: match[1].replace(/^"|"$/g, ''), header, footer, commands: readStructure(lines, parameters, specScopes, SpecError) };
 }
 
 export function parseSpec(source) {
@@ -903,18 +933,18 @@ export function parseSpec(source) {
   const actorViews = new Map();
   const outfits = new Map();
   for (const { name: command, line, assignments } of commands) {
-    const expected = Object.hasOwn(parameters, command) ? parameters[command] : undefined;
+    const expected = command !== 'use' && Object.hasOwn(parameters, command) ? parameters[command] : undefined;
     if (!expected) throw new SpecError(line, `지원하는 명령은 ${Object.keys(parameters).join(', ')}입니다. 입력값: ${command}`);
     if (!repeatable.has(command) && effect[command]) throw new SpecError(line, `${command} 명령은 한 번만 사용할 수 있습니다.`);
 
     const values = {};
 
     for (const { word, line: number, column, source } of assignments) {
-      const pair = word.match(/^(\w+)=((?:"[^"]*"|[^="])+)$/);
+      const pair = word.match(/^(\w+)=((?:"(?:\\.|[^"\\])*"|[^="])+)$/);
       if (!pair) throw new SpecError(number, '설정은 이름=값 형식으로 입력하세요.', column);
 
       const [, key, value] = pair;
-      if (!expected.includes(key)) throw new SpecError(number, `${command}에 ${key} 설정은 없습니다.`, column);
+      if (!expected.includes(key)) throw new SpecError(number, `${command}에 ${key} 설정은 없습니다.` + closestSetting(key, expected), column);
       if (Object.hasOwn(values, key)) throw new SpecError(number, `${key}는 한 번만 설정하세요.`, column);
       values[key] = parseValue(key, value, number, source ? source.start + 1 : column + key.length + 1, parameterCommands.has(command), fps);
     }
@@ -981,8 +1011,8 @@ export function parseSpec(source) {
     } else if (command === 'clipmark') {
       clipMarks.push({ ...resolved, line });
     } else if (command === 'outfit') {
-      if (outfits.has(resolved.name) || outfits.size >= 64 || (!resolved.wear && !resolved.swatches)) {
-        throw new SpecError(line, 'Use up to 64 distinct outfits with wear or swatches.');
+      if (outfits.has(resolved.name) || outfits.size >= 64 || (!resolved.wear && !resolved.swatches && !resolved.extends)) {
+        throw new SpecError(line, 'Use up to 64 distinct outfits with wear, swatches or extends.');
       }
       outfits.set(resolved.name, { ...resolved, line });
     } else if (command === 'equipment' || command === 'actorview') {
@@ -1028,7 +1058,21 @@ export function parseSpec(source) {
           if (!equipment.has(slot + ':' + item)) throw new SpecError(outfit.line, 'Unknown outfit item: ' + slot + ':' + item);
         }
       }
-      effect.outfits = [...outfits.values()];
+      const compiled = new Map();
+      function inherit(outfit, path = []) {
+        if (compiled.has(outfit.name)) return compiled.get(outfit.name);
+        if (path.includes(outfit.name)) throw new SpecError(outfit.line, 'Circular outfit inheritance: ' + [...path, outfit.name].join(' → '));
+        const parent = outfit.extends && outfits.get(outfit.extends);
+        if (outfit.extends && !parent) throw new SpecError(outfit.line, 'Unknown outfit parent: ' + outfit.extends);
+        let next = outfit;
+        if (parent) {
+          const base = inherit(parent, [...path, outfit.name]);
+          next = { ...outfit, wear: { ...base.wear, ...outfit.wear }, swatches: { ...base.swatches, ...outfit.swatches } };
+        }
+        compiled.set(outfit.name, next);
+        return next;
+      }
+      effect.outfits = [...outfits.values()].map((outfit) => inherit(outfit));
     }
     const stack = new Set();
     const checked = new Map();
@@ -1156,6 +1200,10 @@ export function parseSpec(source) {
         throw new SpecError(cue.line, 'Letters need 1–48 characters and, when using an atlas, its complete glyphOrder.');
       }
       if (cue.target === 'mask' && !cue.sprite) throw new SpecError(cue.line, 'target=mask에는 sprite 경로가 필요합니다.');
+      if (resolved.minTravel > 0 && (resolved.target !== 'attached' || !joints.has(resolved.anchor) || resolved.visual !== 'particles' ||
+          (resolved.emission ?? 'steady') !== 'steady' || !resolved.every || resolved.spawnFrom)) {
+        throw new SpecError(cue.line, 'minTravel needs steady particles attached to a motion joint, with a positive every interval.');
+      }
       if (cue.visual === 'ribbon' && (cue.target !== 'attached' || !joints.has(cue.anchor))) {
         throw new SpecError(cue.line, 'visual=ribbon은 모션의 joint에 부착해야 합니다.');
       }

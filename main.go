@@ -66,6 +66,9 @@ func run(args []string, output, diagnostics io.Writer) error {
 	if args[0] == "export" {
 		return runBatch(args[1:], output, diagnostics)
 	}
+	if args[0] == "fmt" || args[0] == "lint" || args[0] == "inspect" {
+		return runSourceCommand(args[0], args[1:], output, diagnostics)
+	}
 	if args[0] == "verify" {
 		if len(args) != 2 {
 			return errors.New("usage: gspec verify archive.zip")
@@ -79,7 +82,7 @@ func run(args []string, output, diagnostics io.Writer) error {
 		return runUnityInspect(args[1:], output)
 	}
 	if args[0] != "serve" {
-		return fmt.Errorf("unknown command %q; use gspec serve --help, gspec export --help, gspec verify archive.zip, or gspec builds", args[0])
+		return fmt.Errorf("unknown command %q; use serve, export, fmt, lint, inspect, verify, builds, or unity", args[0])
 	}
 
 	flags := flag.NewFlagSet("gspec serve", flag.ContinueOnError)
@@ -181,6 +184,7 @@ func editorHandler() http.Handler {
 		if name == "api/renderer" {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("X-GSpec-Version", strings.TrimSpace(releaseVersion))
 			fmt.Fprint(w, rendererRevision())
 			return
 		}

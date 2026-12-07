@@ -17,10 +17,57 @@ pack "puzzle_board_pack" {
   }
 
   effect "invalid_placement" {
-    timeline length=1140ms seed=9541
-    cue name=blocked at=124ms target=impact visual=ring color=#FF9B8F opacity=95% size=39px thickness=3.2px lifetime=255ms
-    cue name=rebound at=272ms target=impact visual=ring color=#CF6975 opacity=77% size=28px thickness=2.3px lifetime=320ms
-    cue name=reject at=125ms audio=bell pitch=223Hz gain=51% release=120ms lifetime=310ms
+    timeline {
+      length = 1140ms
+      seed   = 9541
+    }
+
+    cue "blocked" {
+      timing {
+        at       = 124ms
+        lifetime = 255ms
+      }
+      placement {
+        target = impact
+      }
+      visual "ring" {
+        color     = #FF9B8F
+        opacity   = 95%
+        size      = 39px
+        thickness = 3.2px
+      }
+    }
+
+    cue "rebound" {
+      timing {
+        at       = 272ms
+        lifetime = 320ms
+      }
+      placement {
+        target = impact
+      }
+      visual "ring" {
+        color     = #CF6975
+        opacity   = 77%
+        size      = 28px
+        thickness = 2.3px
+      }
+    }
+
+    cue "reject" {
+      timing {
+        at       = 125ms
+        lifetime = 310ms
+      }
+      audio "bell" {
+        pitch = 223Hz
+        gain  = 51%
+
+        envelope {
+          release = 120ms
+        }
+      }
+    }
   }
 
   sprite "tile_clear" {

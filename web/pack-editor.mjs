@@ -4,7 +4,7 @@ import { loadPackImages, packBrowserImages } from './generated-pack-images.mjs';
 import { formatInputValue } from '../runtime/parameters.mjs';
 import { buildSpriteAtlas } from './pack-atlas.mjs';
 import { activeCaptions } from '../runtime/director.mjs';
-import { skinResources, uiButtonStates } from '../runtime/ui-skin.mjs';
+import { skinResources, uiButtonStates, widgetLabel } from '../runtime/ui-skin.mjs';
 import { pickTerrainTile } from '../runtime/tileset.mjs';
 import { terrainBounds } from './tileset-preview.mjs';
 import { compareLayerStorage, measureLayerSeams } from './environment-preview.mjs';
@@ -38,6 +38,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
   let priorKit;
   let priorTerrain;
   let priorRoom;
+  let terrainCorner;
   const initialTerrain = new Map();
   let stale = false;
   const catalog = createAssetBrowser(get, {
@@ -72,7 +73,8 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     if (!preview) return;
     paintPackPreview(canvas, preview, time, previewSprites, layer, { tile: get('tile').checked, channel: get('channel').value, matte: get('matte').value,
       ...(preview.skin && { uiWidget: get('ui-widget').value, uiState: get('ui-state').value, uiWidth: get('ui-width').valueAsNumber,
-        uiHeight: get('ui-height').valueAsNumber, uiScale: Number(get('ui-scale').value), uiProgress: get('ui-progress').valueAsNumber }),
+        uiHeight: get('ui-height').valueAsNumber, uiScale: Number(get('ui-scale').value), uiProgress: get('ui-progress').valueAsNumber,
+        uiLocale: get('ui-locale').value }),
       ...(preview.material && { dissolve: get('material-dissolve').valueAsNumber, background: get('material-background').checked }),
       ...(preview.tileset && { terrainView: get('terrain-view').value, terrainCollision: get('terrain-collision').checked }),
       ...(preview.room && { roomCollision: get('room-collision').checked }),
@@ -354,6 +356,14 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     const widget = preview.skin.widgets[get('ui-widget').value];
     if (!widget) return;
     get('ui-state-field').hidden = widget.kind !== 'button';
+    get('ui-test').hidden = widget.kind !== 'button';
+    const locale = get('ui-locale');
+    const language = locale.value;
+    const languages = Object.keys(widget.labels ?? {});
+    locale.replaceChildren(...languages.map((tag) => new Option(tag)));
+    if (languages.includes(language)) locale.value = language;
+    get('ui-locale-field').hidden = !languages.length;
+    get('ui-test').setAttribute('aria-label', widgetLabel(widget, locale.value) ?? '입력 테스트');
     get('ui-progress-field').hidden = widget.kind !== 'gauge';
     get('ui-width-field').hidden = get('ui-height-field').hidden = widget.kind === 'icon';
     get('ui-progress').value = widget.progress ?? 50;
@@ -532,7 +542,37 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
   get('matte').addEventListener('change', () => paint());
   get('atlas-page').addEventListener('change', selectAtlasPage);
   get('ui-widget').addEventListener('change', selectWidget);
-  for (const key of ['ui-state', 'ui-width', 'ui-height', 'ui-scale', 'ui-progress']) get(key).addEventListener('input', () => paint());
+  for (const key of ['ui-state', 'ui-width', 'ui-height', 'ui-scale', 'ui-progress', 'ui-locale']) get(key).addEventListener('input', () => paint());
+  const uiControl = get('ui-test');
+  function previewUiState(state) {
+    if (get('ui-state').value === 'disabled' || preview?.skin?.widgets[get('ui-widget').value]?.kind !== 'button') return;
+    get('ui-state').value = state;
+    paint();
+  }
+  uiControl.addEventListener('pointerover', () => previewUiState('hover'));
+  uiControl.addEventListener('pointerout', () => previewUiState(document.activeElement === uiControl ? 'focus' : 'normal'));
+  uiControl.addEventListener('pointerdown', () => previewUiState('pressed'));
+  uiControl.addEventListener('pointercancel', () => previewUiState('normal'));
+  uiControl.addEventListener('keydown', (event) => { if (event.key === ' ' || event.key === 'Enter') previewUiState('pressed'); });
+  uiControl.addEventListener('click', () => {
+    if (get('ui-state').value === 'disabled') return;
+    previewUiState('focus');
+    if (!get('play').disabled) { stop(); get('play').click(); }
+  });
+  uiControl.addEventListener('focus', () => {
+    previewUiState('focus');
+    let down = false;
+    function checkGamepad() {
+      if (document.activeElement !== uiControl || uiControl.hidden || get('ui-controls').hidden) return;
+      const pressed = navigator.getGamepads?.().some((pad) => pad?.buttons[0]?.pressed) ?? false;
+      if (pressed && !down) previewUiState('pressed');
+      if (!pressed && down) uiControl.click();
+      down = pressed;
+      requestAnimationFrame(checkGamepad);
+    }
+    requestAnimationFrame(checkGamepad);
+  });
+  uiControl.addEventListener('blur', () => previewUiState('normal'));
   for (const key of ['material-dissolve', 'material-background']) get(key).addEventListener('input', () => paint());
   get('terrain-view').addEventListener('change', () => { get('terrain-info').value = ''; paint(); });
   get('terrain-collision').addEventListener('input', () => paint());
@@ -616,7 +656,19 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     const y = Math.floor(((event.clientY - rect.top) * canvas.height / rect.height - top) / cell);
     if (grid[y]?.[x] === undefined) return;
     const brush = get('terrain-brush').value;
-    if (brush) grid[y][x] = brush === '.' ? null : brush;
+    if (brush) {
+      const view = get('terrain-view').value;
+      if (get('terrain-region').checked && !(terrainCorner?.preview === preview && terrainCorner.view === view && terrainCorner.brush === brush)) {
+        terrainCorner = { preview, view, brush, x, y };
+        get('terrain-info').value = `${x}, ${y} · 반대쪽 모서리를 선택하세요.`;
+        return;
+      }
+      const start = get('terrain-region').checked ? terrainCorner : { x, y };
+      terrainCorner = undefined;
+      for (let row = Math.min(y, start.y); row <= Math.max(y, start.y); row++) {
+        grid[row].fill(brush === '.' ? null : brush, Math.min(x, start.x), Math.max(x, start.x) + 1);
+      }
+    }
     const item = pickTerrainTile(preview.tileset, grid, x, y);
     get('terrain-info').value = item
       ? `${x}, ${y} · ${item.tile.name} · ${item.tile.material} · ${item.tile.sound ?? ''} · 연결 ${item.mask} · 변형 ${item.variant}`

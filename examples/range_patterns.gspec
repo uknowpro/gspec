@@ -1,28 +1,255 @@
 gspec 1
-effect range_patterns {
-  input name=strength default=26 min=6 max=80
-  timeline length=1620ms seed=808 visualLimit=30 voiceLimit=8
-  cue name=flash at=92ms visual=flash color=#FFBC67 size=27px lifetime=124ms blend=add
-  cue name=report at=91ms audio=impact gain=59% pan=-32% pitchJitter=2st cooldown=65ms
-  cue name=flight at=103ms target=impact visual=tracer color=#FFD18A trailLength=74px thickness=2.2px lifetime=130ms
-  cue name=surface at=203ms target=impact visual=sprite sprite=sprite-samples/ember-burst.sprite.json size=69px lifetime=470ms
-  cue name=fragments at=230ms target=impact visual=particles color=#EDAD6C amount=$strength speedMin=30px/s speedMax=230px/s
-    gravity=330px/s2 direction=-125deg cone=87deg size=24px lifetime=410ms
-  cue name=contact at=229ms sync=surface.motion_peak target=impact audio=impact gain=60% pan=26% filter=lowpass cutoff=1100Hz
-  cue name=dust at=248ms target=impact visual=sprite sprite=sprite-samples/dust-plume.sprite.json size=72px lifetime=620ms
-  variant name=burst cue=flash count=3 every=94ms
-  variant name=burst cue=report count=3 every=94ms
-  variant name=burst cue=flight count=3 every=94ms thickness=1.3px
-  variant name=burst cue=surface count=3 every=94ms size=45px
-  variant name=burst cue=contact count=3 every=94ms
-  variant name=pierce cue=flight target=nearest count=3 every=62ms spread=330px color=#86E8F9
-  variant name=pierce cue=surface target=nearest count=3 every=62ms spread=330px sprite=sprite-samples/steel-burst.sprite.json size=40px
-  variant name=pierce cue=contact target=nearest count=3 every=62ms spread=330px audio=bell pitch=890Hz
-  variant name=splash cue=surface size=112px
-  variant name=splash cue=fragments target=area count=12 every=18ms spread=66px amount=9 opacity=82%
-  variant name=splash cue=dust size=105px
-  preset name=single
-  preset name=burst variant=burst
-  preset name=piercing variant=pierce
-  preset name=area variant=splash inputs=strength:42
+
+effect "range_patterns" {
+  input "strength" {
+    default = 26
+    min     = 6
+    max     = 80
+  }
+
+  timeline {
+    length      = 1620ms
+    seed        = 808
+    visualLimit = 30
+    voiceLimit  = 8
+  }
+
+  cue "flash" {
+    timing {
+      at       = 92ms
+      lifetime = 124ms
+    }
+    visual "flash" {
+      color = #FFBC67
+      size  = 27px
+      blend = add
+    }
+  }
+
+  cue "report" {
+    timing {
+      at = 91ms
+    }
+    audio "impact" {
+      gain        = 59%
+      pan         = -32%
+      pitchJitter = 2st
+      cooldown    = 65ms
+    }
+  }
+
+  cue "flight" {
+    timing {
+      at       = 103ms
+      lifetime = 130ms
+    }
+    placement {
+      target = impact
+    }
+    visual "tracer" {
+      color       = #FFD18A
+      trailLength = 74px
+      thickness   = 2.2px
+    }
+  }
+
+  cue "surface" {
+    timing {
+      at       = 203ms
+      lifetime = 470ms
+    }
+    placement {
+      target = impact
+    }
+    visual "sprite" {
+      sprite = sprite-samples/ember-burst.sprite.json
+      size   = 69px
+    }
+  }
+
+  cue "fragments" {
+    timing {
+      at       = 230ms
+      lifetime = 410ms
+    }
+    placement {
+      target = impact
+    }
+    visual "particles" {
+      color = #EDAD6C
+      size  = 24px
+
+      particles {
+        amount    = input.strength
+        speedMin  = 30px/s
+        speedMax  = 230px/s
+        gravity   = 330px/s2
+        direction = -125deg
+        cone      = 87deg
+      }
+    }
+  }
+
+  cue "contact" {
+    timing {
+      at   = 229ms
+      sync = surface.motion_peak
+    }
+    placement {
+      target = impact
+    }
+    audio "impact" {
+      gain   = 60%
+      pan    = 26%
+      filter = lowpass
+      cutoff = 1100Hz
+    }
+  }
+
+  cue "dust" {
+    timing {
+      at       = 248ms
+      lifetime = 620ms
+    }
+    placement {
+      target = impact
+    }
+    visual "sprite" {
+      sprite = sprite-samples/dust-plume.sprite.json
+      size   = 72px
+    }
+  }
+
+  variant "burst" {
+    cue "flash" {
+      timing {
+        count = 3
+        every = 94ms
+      }
+    }
+
+    cue "report" {
+      timing {
+        count = 3
+        every = 94ms
+      }
+    }
+
+    cue "flight" {
+      timing {
+        count = 3
+        every = 94ms
+      }
+      visual {
+        thickness = 1.3px
+      }
+    }
+
+    cue "surface" {
+      timing {
+        count = 3
+        every = 94ms
+      }
+      visual {
+        size = 45px
+      }
+    }
+
+    cue "contact" {
+      timing {
+        count = 3
+        every = 94ms
+      }
+    }
+  }
+
+  variant "pierce" {
+    cue "flight" {
+      timing {
+        count = 3
+        every = 62ms
+      }
+      placement {
+        target = nearest
+        spread = 330px
+      }
+      visual {
+        color = #86E8F9
+      }
+    }
+
+    cue "surface" {
+      timing {
+        count = 3
+        every = 62ms
+      }
+      placement {
+        target = nearest
+        spread = 330px
+      }
+      visual {
+        sprite = sprite-samples/steel-burst.sprite.json
+        size   = 40px
+      }
+    }
+
+    cue "contact" {
+      timing {
+        count = 3
+        every = 62ms
+      }
+      placement {
+        target = nearest
+        spread = 330px
+      }
+      audio "bell" {
+        pitch = 890Hz
+      }
+    }
+  }
+
+  variant "splash" {
+    cue "surface" {
+      visual {
+        size = 112px
+      }
+    }
+
+    cue "fragments" {
+      timing {
+        count = 12
+        every = 18ms
+      }
+      placement {
+        target = area
+        spread = 66px
+      }
+      visual {
+        amount  = 9
+        opacity = 82%
+      }
+    }
+
+    cue "dust" {
+      visual {
+        size = 105px
+      }
+    }
+  }
+
+  preset "single" {
+  }
+
+  preset "burst" {
+    variant = burst
+  }
+
+  preset "piercing" {
+    variant = pierce
+  }
+
+  preset "area" {
+    variant = splash
+    inputs  = strength:42
+  }
 }

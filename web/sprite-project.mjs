@@ -87,7 +87,54 @@ export function spriteGrid(width, height, columns, rows, fps) {
     width: frameWidth, height: frameHeight, duration: 1000 / fps }));
 }
 
-export async function importSpriteFiles(files, { name, fps = 24, state, columns = 1, rows = 1 } = {}) {
+export function sliceSpriteSheet({ width, height, data }, fps, gutter = 2) {
+  if (!Number.isInteger(gutter) || gutter < 1 || gutter > 64 || !Number.isFinite(fps) || fps < 1 || fps > 120 ||
+      width * height > 16_000_000 || data.length !== width * height * 4) throw new RangeError('Use a PNG sheet with up to 16 megapixels and a 1–64 px gutter.');
+  function bands(box, rows) {
+    const primary = rows ? box.y : box.x;
+    const count = rows ? box.height : box.width;
+    const secondary = rows ? box.x : box.y;
+    const cross = rows ? box.width : box.height;
+    const spans = [];
+    let start = -1;
+    let last = -1;
+    for (let index = primary; index < primary + count; index++) {
+      let opaque = false;
+      for (let other = secondary; other < secondary + cross; other++) {
+        const pixel = rows ? index * width + other : other * width + index;
+        if (data[pixel * 4 + 3]) { opaque = true; break; }
+      }
+      if (!opaque) continue;
+      if (start < 0 || index - last > gutter) {
+        if (start >= 0) spans.push([start, last - start + 1]);
+        start = index;
+      }
+      last = index;
+    }
+    if (start >= 0) spans.push([start, last - start + 1]);
+    return spans.map(([edge, extent]) => rows ? { ...box, y: edge, height: extent } : { ...box, x: edge, width: extent });
+  }
+  const frames = [];
+  const queue = [ { x: 0, y: 0, width, height } ];
+  while (queue.length) {
+    const box = queue.pop();
+    const split = bands(box, true).flatMap((band) => bands(band, false));
+    if (split.length === 1) {
+      const cell = split[0];
+      const tight = bands(cell, true);
+      if (tight.length > 1) queue.push(...tight.reverse());
+      else if (tight.length) {
+        const { x, y, width, height } = tight[0];
+        frames.push({ x, y, width, height, page: 0, id: `slice-${x}-${y}`, duration: 1000 / fps });
+      }
+    } else if (split.length > 1) queue.push(...split.reverse());
+    if (queue.length + frames.length > 4096) throw new RangeError('A sheet can contain at most 4,096 detected cells.');
+  }
+  if (!frames.length) throw new RangeError('The sheet has no visible cells.');
+  return frames;
+}
+
+export async function importSpriteFiles(files, { name, fps = 24, state, columns = 1, rows = 1, autoSlice = false, gutter = 2 } = {}) {
   spritePath(name);
   if (!files.length || files.reduce((size, file) => size + file.size, 0) > 23 * 1024 * 1024) throw new Error('Select files under 23 MiB in total.');
   const manifests = files.filter(({ name }) => /\.json$/i.test(name));
@@ -99,21 +146,33 @@ export async function importSpriteFiles(files, { name, fps = 24, state, columns 
   const pageNames = metadata?.game_input ? [metadata.game_input] : metadata?.pages?.every((page) => page.file) ? metadata.pages.map(({ file }) => file) : null;
   const matchingFiles = pageNames ? pageNames.map((file) => pngs.find(({ name }) => name === file)) : pngs;
   if (matchingFiles.some((file) => !file)) throw new Error('A PNG named by the descriptor is missing.');
+  if (autoSlice && (metadata || matchingFiles.length !== 1)) throw new RangeError('자동 분할에는 JSON 없이 PNG 시트 한 장을 선택하세요.');
   const pages = [];
   const images = [];
+  let detected;
   for (const file of matchingFiles) {
     const bitmap = await createImageBitmap(file);
-    pages.push({ width: bitmap.width, height: bitmap.height });
-    bitmap.close();
+    try {
+      pages.push({ width: bitmap.width, height: bitmap.height });
+      if (autoSlice) {
+        if (bitmap.width * bitmap.height > 16_000_000) throw new RangeError('자동 분할은 최대 16 메가픽셀 시트를 지원합니다.');
+        const canvas = document.createElement('canvas');
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        const context = canvas.getContext('2d', { willReadFrequently: true });
+        context.drawImage(bitmap, 0, 0);
+        detected = sliceSpriteSheet(context.getImageData(0, 0, bitmap.width, bitmap.height), fps, gutter);
+      }
+    } finally { bitmap.close(); }
     images.push(await readPng(file));
   }
   if (isSpriteGenStrip(metadata)) return validateSpritePackage({ version: 1, clip: readSpriteGenStrip(metadata, pages, name), images });
   if (spriteGenStates(metadata).length) return validateSpritePackage({ version: 1, clip: readSpriteGenAtlas(metadata, pages, name, state), images });
   const grid = columns !== 1 || rows !== 1;
   if (grid && (metadata || pages.length !== 1)) throw new RangeError('격자 분할에는 JSON 없이 PNG 시트 한 장을 선택하세요.');
-  const fallbackFrames = grid ? spriteGrid(pages[0].width, pages[0].height, columns, rows, fps)
+  const fallbackFrames = detected ?? (grid ? spriteGrid(pages[0].width, pages[0].height, columns, rows, fps)
     : pages.map(({ width, height }, page) => ({ page, x: 0, y: 0, width, height, duration: 1000 / fps,
-    ...(/^[\w.-]{1,128}$/.test(matchingFiles[page].name) && { id: matchingFiles[page].name }) }));
+    ...(/^[\w.-]{1,128}$/.test(matchingFiles[page].name) && { id: matchingFiles[page].name }) })));
   if (metadata?.pages && metadata.pages.some(({ width, height }, i) => width !== pages[i]?.width || height !== pages[i]?.height)) throw new Error('PNG dimensions do not match the descriptor.');
   return validateSpritePackage({ version: 1, clip: { version: 1, frames: fallbackFrames, ...metadata, name, pages }, images });
 }

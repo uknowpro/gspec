@@ -38,8 +38,9 @@ test('pack validation reports source locations and rejects invalid links and nam
   assert.throws(() => parsePack(sample), /Pack asset not found/);
   assert.throws(() => parsePack(sample.replace('"residue"', '"strike"'), read), /Duplicate pack asset: strike/);
   assert.throws(() => parsePack(sample.replace('examples/part_tail_embers.gspec', '../part_tail_embers.gspec'), read), /project-relative/);
-  assert.throws(() => parsePack(sample.replace('audio=lightning lifetime', 'visual=glow audio=lightning lifetime'), read), /sound asset/);
-  const invalid = sample.replace('size      = derived.radius', 'size      = nope');
+  const visibleSound = sample.replace('audio "lightning" {', 'visual "glow" {\n      }\n      audio "lightning" {');
+  assert.throws(() => parsePack(visibleSound, read), /sound asset/);
+  const invalid = sample.replace(/(size\s*=\s*)(?:derived\.|\$)radius/, '$1nope');
   assert.throws(() => parsePack(invalid, read), (error) => error.line === invalid.split('\n').findIndex((row) => row.includes('nope')) + 1);
 });
 

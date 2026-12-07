@@ -180,6 +180,17 @@ h1 { font-size: clamp(20px, 2.2vw, 28px); line-height: 1.21; font-weight: 750; l
 .source-panel { min-width: 0; border-inline-end: 1px solid var(--line); }
 .source-panel .panel-header, .source-panel .header-actions { flex-wrap: wrap; }
 .source-panel .panel-header { min-height: 36px; }
+.source-tools { position: relative; }
+.source-tools summary { padding-inline: 5px; cursor: pointer; }
+.source-tools > div { position: absolute; inset-inline-end: 0; z-index: 8; width: max-content; max-width: 230px; padding: 8px; display: grid; gap: 5px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
+.source-outline { position: absolute; top: 4px; inset-inline-end: 4px; z-index: 7; width: min(310px, 90%); max-height: calc(100% - 8px); padding: 8px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+.source-outline ul { list-style: none; margin: 4px 0; padding: 0; }
+.source-outline li { display: flex; gap: 4px; }
+.source-outline li > button:last-child { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.source-outline-actions { display: flex; align-items: center; gap: 5px; margin-top: 5px; }
+.source-outline-actions input { min-width: 0; }
+.source-folded-preview { position: absolute; z-index: 2; inset: 0; margin: 0; overflow: auto; padding: 12px; background: var(--field); color: inherit; font: 13px/26px var(--mono); }
+.editor-content:focus-within ~ .source-folded-preview { visibility: hidden; }
 .source-search:not([hidden]) { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; padding: 4px 8px; border-bottom: 1px solid var(--line); }
 .source-search input { min-width: 8ch; flex: 1; max-width: 100%; min-height: 30px; padding: 4px 7px; border: 1px solid var(--line); border-radius: 5px; color: inherit; background: var(--field); }
 .source-search output, .source-position { padding: 4px 8px; color: var(--muted); font: 11px var(--mono); }
@@ -201,6 +212,12 @@ summary { min-height: 27px; align-content: center; }
 
 .project-controls:not([hidden]) { display: grid; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 12px; }
 .project-controls select, .project-dialog input { min-width: 0; border: 1px solid var(--line); border-radius: 5px; padding: 5px 8px; background: #141420; color: inherit; font: inherit; }
+.project-tabs { display: flex; gap: 4px; overflow: auto; }
+.project-tabs > span { display: inline-flex; align-items: center; }
+.project-tabs button { white-space: nowrap; }
+.project-source-versions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); gap: 6px; }
+.project-source-versions pre { max-height: 10rem; margin: 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+#project-source-conflict pre { max-height: 12rem; overflow: auto; }
 #project-status { grid-column: 1 / -1; color: var(--muted); overflow-wrap: anywhere; }
 #project-status.project-error { color: var(--pink); }
 .project-dialog { width: min(380px, calc(100% - 32px)); border: 1px solid var(--line); border-radius: 12px; padding: 20px; color: inherit; background: #1c1b2a; }
@@ -321,6 +338,9 @@ summary { min-height: 27px; align-content: center; }
 .lane-region, .lane-marker { position: absolute; top: 0; bottom: 0; min-width: 28px; height: 100%; padding: 0; border: 0; border-radius: 3px; background: transparent; }
 .lane-region::after, .lane-marker::after { content: ''; position: absolute; inset: 5px 0; border-left: 2px solid #d6c3ff; border-radius: 3px; background: #7656aa9e; }
 .lane-region[data-kind="audio"]::after { border-color: #a0e6cb; background: #387d65a0; }
+.lane-region[data-editable] { cursor: grab; touch-action: none; }
+.lane-region[data-editable]:active { cursor: grabbing; }
+.lane-region[data-editable][data-kind="visual"]::before { content: ''; position: absolute; z-index: 1; inset: 7px 2px 7px auto; width: 4px; border-inline: 1px solid currentColor; cursor: ew-resize; }
 .lane-region[data-kind="transition"]::after { border-color: #ffc88c; background: #946834aa; }
 .lane-marker::after { inset: 6px auto 6px 12px; border-color: #ffba80; background: #9c694a9c; }
 .pose-marker::after { inset: 9px auto 9px 10px; width: 8px; border: 0; background: #86ded1; transform: rotate(45deg); }

@@ -1,14 +1,34 @@
+gspec 1
 // 천뢰 폭풍 · 낙뢰와 지면을 타는 전류
-effect thunder_domain {
-  storm bolts=9 reach=15tiles
-    stagger=23ms forks=6
 
-  cinematic windup=700ms hitstop=45ms
-    shake=7px sparks=144 afterglow=1250ms
+effect "thunder_domain" {
+  storm {
+    bolts   = 9
+    reach   = 15tiles
+    stagger = 23ms
+    forks   = 6
+  }
 
-  pulse color=#76EFFF speed=48tiles/s
-    duration=440ms width=3tiles
+  cinematic {
+    windup    = 700ms
+    hitstop   = 45ms
+    shake     = 7px
+    sparks    = 144
+    afterglow = 1250ms
+  }
 
-  sound wave=triangle from=96Hz to=29Hz
-    duration=2550ms noise=65%
+  pulse {
+    color    = #76EFFF
+    speed    = 48tiles/s
+    duration = 440ms
+    width    = 3tiles
+  }
+
+  sound {
+    wave     = triangle
+    from     = 96Hz
+    to       = 29Hz
+    duration = 2550ms
+    noise    = 65%
+  }
 }

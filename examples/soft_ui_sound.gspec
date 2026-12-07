@@ -1,24 +1,148 @@
 gspec 1
-effect soft_ui_sound {
-  timeline length=2910ms seed=1808 voiceLimit=9
-  input name=material type=choice default=glass choices=glass,wood,metal
-  input name=intensity default=49 min=15 max=78 unit=%
-  preset name=glass
-  preset name=wood inputs=material:wood,intensity:67
-  marker name=focus at=140ms
-  marker name=confirm at=610ms
-  marker name=denied at=1370ms
-  marker name=resolved at=2170ms
-  bus audioGroup=ui gain=88% ceiling=68% voiceLimit=5
-  cue name=focus at=0ms sync=@focus audio=bell audioGroup=ui pitch=840Hz gain=$intensity
-    lifetime=156ms eqHigh=-3dB attack=5ms release=44ms folder=navigation
-  cue name=press at=0ms sync=@confirm audio=step soundMaterial=$material audioGroup=ui resonanceMix=82%
-    lifetime=105ms gain=$intensity attack=1ms release=22ms folder=confirm
-  cue name=accept at=15ms sync=@confirm offset=37ms audio=frost audioGroup=ui iceCrystal=62% iceAir=22%
-    pitch=690Hz lifetime=360ms gain=53% eqHigh=-3dB folder=confirm
-  cue name=denied at=0ms sync=@denied audio=friction soundMaterial=$material audioGroup=ui scrape=31%
-    lifetime=185ms gain=$intensity eqLow=3dB eqHigh=-8dB folder=alerts
-  cue name=resolve at=0ms sync=@resolved audio=bell audioGroup=ui pitch=545Hz gain=52%
-    lifetime=410ms count=3 every=58ms folder=alerts
-  key cue=resolve property=pitch at=95ms value=859Hz ease=out
+
+effect "soft_ui_sound" {
+  timeline {
+    length     = 2910ms
+    seed       = 1808
+    voiceLimit = 9
+  }
+
+  input "material" {
+    type    = choice
+    default = glass
+    choices = glass,wood,metal
+  }
+
+  input "intensity" {
+    default = 49
+    min     = 15
+    max     = 78
+    unit    = %
+  }
+
+  preset "glass" {
+  }
+
+  preset "wood" {
+    inputs = material:wood,intensity:67
+  }
+
+  marker "focus" {
+    at = 140ms
+  }
+
+  marker "confirm" {
+    at = 610ms
+  }
+
+  marker "denied" {
+    at = 1370ms
+  }
+
+  marker "resolved" {
+    at = 2170ms
+  }
+
+  bus "ui" {
+    gain       = 88%
+    ceiling    = 68%
+    voiceLimit = 5
+  }
+
+  cue "focus" {
+    folder = navigation
+    timing {
+      at       = 0ms
+      sync     = marker.focus
+      lifetime = 156ms
+    }
+    audio "bell" {
+      audioGroup = ui
+      pitch      = 840Hz
+      gain       = input.intensity
+      eqHigh     = -3dB
+
+      envelope {
+        attack  = 5ms
+        release = 44ms
+      }
+    }
+  }
+
+  cue "press" {
+    folder = confirm
+    timing {
+      at       = 0ms
+      sync     = marker.confirm
+      lifetime = 105ms
+    }
+    audio "step" {
+      soundMaterial = input.material
+      audioGroup    = ui
+      resonanceMix  = 82%
+      gain          = input.intensity
+
+      envelope {
+        attack  = 1ms
+        release = 22ms
+      }
+    }
+  }
+
+  cue "accept" {
+    folder = confirm
+    timing {
+      at       = 15ms
+      sync     = marker.confirm
+      offset   = 37ms
+      lifetime = 360ms
+    }
+    audio "frost" {
+      audioGroup = ui
+      iceCrystal = 62%
+      iceAir     = 22%
+      pitch      = 690Hz
+      gain       = 53%
+      eqHigh     = -3dB
+    }
+  }
+
+  cue "denied" {
+    folder = alerts
+    timing {
+      at       = 0ms
+      sync     = marker.denied
+      lifetime = 185ms
+    }
+    audio "friction" {
+      soundMaterial = input.material
+      audioGroup    = ui
+      scrape        = 31%
+      gain          = input.intensity
+      eqLow         = 3dB
+      eqHigh        = -8dB
+    }
+  }
+
+  cue "resolve" {
+    folder = alerts
+    timing {
+      at       = 0ms
+      sync     = marker.resolved
+      lifetime = 410ms
+      count    = 3
+      every    = 58ms
+    }
+    audio "bell" {
+      audioGroup = ui
+      pitch      = 545Hz
+      gain       = 52%
+    }
+
+    key "pitch" {
+      at    = 95ms
+      value = 859Hz
+      ease  = out
+    }
+  }
 }

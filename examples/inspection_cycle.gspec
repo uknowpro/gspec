@@ -1,28 +1,185 @@
-// The host sends speed-qualified events to a reusable inspection motion graph.
 gspec 1
-effect inspection_cycle {
-  timeline length=2200ms seed=735
-  motion name=idle_probe target=attached anchor=actor size=28px color=#88D3C2
-  pose motion=idle_probe at=0ms x=0px y=0px angle=0deg
-  pose motion=idle_probe at=300ms x=4px y=-6px angle=-4deg ease=smooth
-  motion name=approach_probe target=attached anchor=actor size=30px color=#B3ECE0
-  pose motion=approach_probe at=0ms x=4px y=-6px angle=-4deg
-  pose motion=approach_probe at=180ms x=62px y=-14px angle=18deg ease=out
-  pose motion=approach_probe at=440ms x=83px y=-10px angle=0deg ease=smooth
-  motion name=scan_probe target=attached anchor=actor size=30px color=#B1E8F7
-  pose motion=scan_probe at=0ms x=83px y=-10px angle=0deg
-  pose motion=scan_probe at=150ms x=86px y=-12px angle=-15deg ease=smooth
-  pose motion=scan_probe at=520ms x=83px y=-10px angle=0deg ease=smooth
-  machine initial=idle
-  state name=idle motion=idle_probe
-  state name=approach motion=approach_probe lock=440ms
-  state name=scan motion=scan_probe lock=350ms
-  transition fromState=idle toState=approach when=approach minSpeed=30px/s
-  transition fromState=approach toState=scan when=scan buffer=230ms windows=440ms:530ms,620ms:740ms
-  transition fromState=scan toState=idle when=reset windows=350ms:1100ms
-  joint name=scanner motion=scan_probe x=11px y=0px
-  zone name=scan_surface motion=scan_probe x=11px radius=16px role=sensor onState=scan at=0ms lifetime=420ms
-  cue name=scan_start onState=scan stopWithState=true at=0ms target=attached anchor=scanner visual=ring color=#9DE8FA size=31px
-    audio=bell pitch=1040Hz gain=40% lifetime=350ms blend=add
-  cue name=scan_trace onState=scan stopWithState=true at=30ms target=attached anchor=scanner visual=glow color=#84D8E3 size=22px lifetime=400ms blend=add
+// The host sends speed-qualified events to a reusable inspection motion graph.
+
+effect "inspection_cycle" {
+  timeline {
+    length = 2200ms
+    seed   = 735
+  }
+
+  motion "idle_probe" {
+    target = attached
+    anchor = actor
+    size   = 28px
+    color  = #88D3C2
+
+    pose {
+      at    = 0ms
+      x     = 0px
+      y     = 0px
+      angle = 0deg
+    }
+
+    pose {
+      at    = 300ms
+      x     = 4px
+      y     = -6px
+      angle = -4deg
+      ease  = smooth
+    }
+  }
+
+  motion "approach_probe" {
+    target = attached
+    anchor = actor
+    size   = 30px
+    color  = #B3ECE0
+
+    pose {
+      at    = 0ms
+      x     = 4px
+      y     = -6px
+      angle = -4deg
+    }
+
+    pose {
+      at    = 180ms
+      x     = 62px
+      y     = -14px
+      angle = 18deg
+      ease  = out
+    }
+
+    pose {
+      at    = 440ms
+      x     = 83px
+      y     = -10px
+      angle = 0deg
+      ease  = smooth
+    }
+  }
+
+  motion "scan_probe" {
+    target = attached
+    anchor = actor
+    size   = 30px
+    color  = #B1E8F7
+
+    pose {
+      at    = 0ms
+      x     = 83px
+      y     = -10px
+      angle = 0deg
+    }
+
+    pose {
+      at    = 150ms
+      x     = 86px
+      y     = -12px
+      angle = -15deg
+      ease  = smooth
+    }
+
+    pose {
+      at    = 520ms
+      x     = 83px
+      y     = -10px
+      angle = 0deg
+      ease  = smooth
+    }
+
+    joint "scanner" {
+      x = 11px
+      y = 0px
+    }
+
+    zone "scan_surface" {
+      x        = 11px
+      radius   = 16px
+      role     = sensor
+      onState  = scan
+      at       = 0ms
+      lifetime = 420ms
+    }
+  }
+
+  machine {
+    initial = idle
+
+    state "idle" {
+      motion = idle_probe
+    }
+
+    state "approach" {
+      motion = approach_probe
+      lock   = 440ms
+    }
+
+    state "scan" {
+      motion = scan_probe
+      lock   = 350ms
+    }
+
+    transition {
+      fromState = idle
+      toState   = approach
+      when      = approach
+      minSpeed  = 30px/s
+    }
+
+    transition {
+      fromState = approach
+      toState   = scan
+      when      = scan
+      buffer    = 230ms
+      windows   = 440ms:530ms,620ms:740ms
+    }
+
+    transition {
+      fromState = scan
+      toState   = idle
+      when      = reset
+      windows   = 350ms:1100ms
+    }
+  }
+
+  cue "scan_start" {
+    timing {
+      onState       = scan
+      stopWithState = true
+      at            = 0ms
+      lifetime      = 350ms
+    }
+    placement {
+      target = attached
+      anchor = scanner
+    }
+    visual "ring" {
+      color = #9DE8FA
+      size  = 31px
+      blend = add
+    }
+    audio "bell" {
+      pitch = 1040Hz
+      gain  = 40%
+    }
+  }
+
+  cue "scan_trace" {
+    timing {
+      onState       = scan
+      stopWithState = true
+      at            = 30ms
+      lifetime      = 400ms
+    }
+    placement {
+      target = attached
+      anchor = scanner
+    }
+    visual "glow" {
+      color = #84D8E3
+      size  = 22px
+      blend = add
+    }
+  }
 }

@@ -1,8 +1,22 @@
 import { audibleEnergy } from '../runtime/audio-processing.mjs';
 
-export function alignComparisonAudio(mix, offset, duration, rate) {
+export function alignComparisonAudio(mix, offset, duration, rate, playbackRate = 1) {
   const shift = Math.round(offset * rate);
   const length = Math.round(duration * rate);
+  if (playbackRate !== 1) {
+    const align = (channel) => {
+      if (!channel) return null;
+      const result = new Float32Array(length);
+      for (let index = 0; index < length; index++) {
+        const cursor = index * playbackRate + shift;
+        if (cursor < 0 || cursor >= channel.length) continue;
+        const from = Math.floor(cursor);
+        result[index] = channel[from] + ((channel[from + 1] ?? 0) - channel[from]) * (cursor - from);
+      }
+      return result;
+    };
+    return { ...mix, left: align(mix.left), right: align(mix.right) };
+  }
   if (!mix.left.length || (!shift && mix.left.length === length)) return mix;
   const start = Math.max(0, -shift);
   const end = Math.min(length, mix.left.length - shift);

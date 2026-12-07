@@ -20,6 +20,10 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
   const status = document.getElementById('project-status');
   const dialog = document.getElementById('project-dialog');
   const field = document.getElementById('project-path');
+  const tabs = document.getElementById('project-tabs');
+  const search = document.getElementById('project-search');
+  const conflict = document.getElementById('project-source-conflict');
+  const sessions = new Map();
   let project;
   let samplePath = defaultSamplePath;
   let activePath = '';
@@ -27,6 +31,53 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
   let codeName = '';
   let revision = '';
   let busy = false;
+  let tabState;
+
+  function capture() {
+    if (!activePath) return;
+    sessions.set(activePath, { saved: savedSource, draft: source.value, revision,
+      selection: [source.selectionStart, source.selectionEnd, source.selectionDirection],
+      top: source.scrollTop, left: source.scrollLeft });
+  }
+
+  function renderTabs() {
+    tabs.hidden = sessions.size === 0 && !activePath;
+    const names = [...new Set([...sessions.keys(), ...(activePath ? [activePath] : [])])];
+    const entries = names.map((path) => {
+      const state = sessions.get(path);
+      return { path, unsaved: path === activePath ? dirty() : state.draft !== state.saved };
+    });
+    const next = JSON.stringify([activePath, entries]);
+    if (next === tabState) return;
+    tabState = next;
+    tabs.replaceChildren(...entries.map(({ path, unsaved }) => {
+      const row = document.createElement('span');
+      const tab = document.createElement('button');
+      tab.type = 'button';
+      tab.className = 'button subtle compact';
+      tab.setAttribute('aria-pressed', String(path === activePath));
+      tab.textContent = path.split('/').at(-1) + (unsaved ? ' *' : '');
+      tab.title = path;
+      tab.addEventListener('click', () => { if (path !== activePath) void load(path); });
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'button subtle compact';
+      close.textContent = '×';
+      close.setAttribute('aria-label', path + ' 닫기');
+      close.addEventListener('click', async () => {
+        if (busy || (path === activePath ? dirty() : unsaved) && !window.confirm('이 탭의 저장하지 않은 변경을 닫을까요?')) return;
+        if (path === activePath) {
+          const other = names.find((name) => name !== path);
+          if (!await load(other ?? '', samplePath, { discard: true })) return;
+        }
+        sessions.delete(path);
+        window.dispatchEvent(new CustomEvent('gspec:document-closed', { detail: path }));
+        renderTabs();
+      });
+      row.append(tab, close);
+      return row;
+    }));
+  }
 
   function announce(message, error = false) {
     status.textContent = message;
@@ -35,7 +86,9 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
 
   function updateList() {
     const sample = new Option('내장 예제', '');
-    selector.replaceChildren(sample, ...project.files.map((path) => new Option(path, path)));
+    const terms = search.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    const files = project.files.filter((path) => path === activePath || terms.every((term) => path.toLowerCase().includes(term)));
+    selector.replaceChildren(sample, ...files.map((path) => new Option(path, path)));
     selector.value = activePath;
   }
 
@@ -52,10 +105,18 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
     const filename = document.getElementById('filename');
     filename.textContent = activePath || codeName || 'effect.gspec';
     filename.title = filename.textContent;
+    renderTabs();
   }
 
-  async function load(path, sample = samplePath) {
-    if (busy || (dirty() && !window.confirm('저장하지 않은 변경을 닫을까요?'))) {
+  function showConflict(disk, path) {
+    conflict.hidden = false;
+    conflict.querySelector('[data-local-source]').textContent = source.value;
+    conflict.querySelector('[data-disk-source]').textContent = disk;
+    announce(path + ' · 파일이 외부에서 변경되었습니다.', true);
+  }
+
+  async function load(path, sample = samplePath, { discard = false } = {}) {
+    if (busy || (!activePath && !discard && dirty() && !window.confirm('저장하지 않은 변경을 닫을까요?'))) {
       selector.value = activePath;
       return false;
     }
@@ -63,16 +124,31 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
     selector.disabled = true;
     const wasDisabled = source.disabled;
     source.disabled = true;
+    if (!discard) capture();
     try {
       const response = await request(path ? endpoint('file', path) : sample);
-      const text = await response.text();
+      const text = (await response.text()).replace(/\r\n?/g, '\n');
+      const latest = response.headers.get('ETag') ?? '';
+      const state = path ? sessions.get(path) : undefined;
+      const theirsChanged = state && state.revision !== latest;
+      const useDraft = !discard && state && state.draft !== state.saved;
       activePath = path;
-      savedSource = text.replace(/\r\n?/g, '\n');
-      revision = response.headers.get('ETag') ?? '';
+      savedSource = useDraft ? state.saved : text;
+      revision = useDraft ? state.revision : latest;
       if (!path) samplePath = sample;
-      await loadSource(savedSource);
+      conflict.hidden = true;
+      await loadSource(useDraft ? state.draft : savedSource, { path, preserveHistory: !discard && (useDraft || state && !theirsChanged) });
+      if (state && !discard) {
+        source.setSelectionRange(...state.selection);
+        source.scrollTop = state.top;
+        source.scrollLeft = state.left;
+        source.dispatchEvent(new Event('scroll'));
+      }
+      capture();
       markDirty();
+      if (search.value && project) updateList();
       announce(path || project?.name || '');
+      if (useDraft && theirsChanged) showConflict(text, path);
       return true;
     } catch (error) {
       announce(error.message, true);
@@ -94,23 +170,42 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
     else headers['If-None-Match'] = '*';
     try {
       const response = await request(endpoint('file', path), { method: 'PUT', headers, body: text });
+      const copied = path !== activePath;
+      if (copied) capture();
       activePath = path;
       savedSource = text;
-      markDirty();
       revision = response.headers.get('ETag') ?? '';
+      conflict.hidden = true;
+      capture();
+      markDirty();
       if (!project.files.includes(path)) {
         project.files.push(path);
         project.files.sort();
       }
       updateList();
-      window.dispatchEvent(new Event('gspec:document-saved'));
+      window.dispatchEvent(new CustomEvent('gspec:document-saved', { detail: { path, copied } }));
       if (dialog.open) dialog.close();
       announce(`저장됨 · ${path}`);
     } catch (error) {
       if (dialog.open) dialog.close();
       announce(error.message, true);
+      if (error.status === 412 && path === activePath) void checkExternalSource(true);
     } finally {
       busy = false;
+    }
+  }
+
+  async function checkExternalSource(saving = false) {
+    if ((!saving && busy) || !activePath) return;
+    const path = activePath;
+    const expected = revision;
+    try {
+      const response = await request(endpoint('file', path));
+      if (path !== activePath || expected !== revision || response.headers.get('ETag') === revision) return;
+      const text = await response.text();
+      if (path === activePath && expected === revision) showConflict(text, path);
+    } catch (error) {
+      if (path === activePath && error.status === 404) announce(path + ' · 디스크에서 파일을 찾을 수 없습니다.', true);
     }
   }
 
@@ -122,11 +217,18 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
   }
 
   selector.addEventListener('change', () => load(selector.value));
+  search.addEventListener('input', () => { if (project) updateList(); });
   source.addEventListener('input', () => {
     markDirty();
-    if (project) announce(dirty() ? '저장하지 않은 변경' : (activePath || project.name));
+    if (!conflict.hidden) conflict.querySelector('[data-local-source]').textContent = source.value;
+    else if (project) announce(dirty() ? '저장하지 않은 변경' : (activePath || project.name));
   });
   document.getElementById('project-save-as').addEventListener('click', () => openSaveAs(activePath || 'effect.gspec'));
+  document.getElementById('project-reload-file').addEventListener('click', () => {
+    if (!activePath || dirty() && !window.confirm('저장하지 않은 변경을 닫고 디스크 내용을 열까요?')) return;
+    void load(activePath, samplePath, { discard: true });
+  });
+  window.addEventListener('focus', () => { void checkExternalSource(); });
   document.getElementById('project-cancel').addEventListener('click', () => dialog.close());
   dialog.querySelector('form').addEventListener('submit', (event) => {
     event.preventDefault();
@@ -134,12 +236,19 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
     if (path) save(path);
   });
   window.addEventListener('beforeunload', (event) => {
-    if (!dirty()) return;
+    if (!dirty() && ![...sessions].some(([path, state]) => path !== activePath && state.saved !== state.draft)) return;
     event.preventDefault();
     event.returnValue = '';
   });
 
   return {
+    async writeFormatted(text) {
+      if (!activePath || dirty() || !revision) throw new Error('The saved source is unavailable.');
+      const response = await request(endpoint('file', activePath), { method: 'PUT',
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'If-Match': revision }, body: text });
+      revision = response.headers.get('ETag') ?? '';
+      savedSource = text;
+    },
     hasProject() {
       return Boolean(project);
     },
@@ -193,6 +302,8 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
             const response = await request(endpoint('file', path));
             const original = await response.text();
             const updated = rewrite(original, activePath);
+            const open = sessions.get(path);
+            if (updated !== original && open && open.draft !== open.saved) throw new Error(path + '에 저장하지 않은 편집이 있습니다.');
             return updated === original ? null : { path, revision: response.headers.get('ETag'), source: updated };
           }));
           edits.push(...batch.filter(Boolean));
@@ -202,9 +313,15 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
         const response = await request('/api/project/source-edits', {
           method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(edits),
         });
-        revision = (await response.json())[activePath];
+        const revisions = await response.json();
+        revision = revisions[activePath];
+        for (const { path, source } of edits) if (path !== activePath && sessions.has(path)) {
+          sessions.set(path, { ...sessions.get(path), saved: source, draft: source, revision: revisions[path] });
+          window.dispatchEvent(new CustomEvent('gspec:document-closed', { detail: path }));
+        }
         savedSource = text;
-        await loadSource(text);
+        await loadSource(text, { path: activePath });
+        capture();
         markDirty();
         announce(`${edits.length}개 파일의 이름과 참조를 저장했습니다.`);
         return true;

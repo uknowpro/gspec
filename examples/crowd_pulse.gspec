@@ -1,27 +1,245 @@
-// Three waves with independently budgeted hits around a moving crowd.
 gspec 1
-effect crowd_pulse {
-  input name=strength default=18 min=4 max=60
-  timeline length=2450ms loop=true seed=2718 visualLimit=32 voiceLimit=7 particleLimit=105 lodNear=55px lodFar=160px
-  cue name=ambience at=0ms audio=rain audioGroup=ambience gain=21% filter=lowpass cutoff=740Hz lifetime=2000ms priority=-20
-  cue name=warning at=90ms visual=ring audio=bell color=#D9A1FF size=65px opacity=48% lifetime=570ms thickness=1px
-    pitch=725Hz gain=31% priority=65 duck=50%
-  cue name=core at=492ms visual=flash audio=thunder color=#EADCFF size=56px lifetime=560ms gain=65% filter=lowpass cutoff=1200Hz
-  cue name=wave at=510ms every=158ms count=3 visual=ring color=#A38AFF size=49px lifetime=470ms opacity=78% blend=add
-  cue name=contacts at=525ms every=17ms count=$strength target=nearest spread=165px visual=bolt color=#AB91FF size=22px lifetime=175ms
-  cue name=motes at=530ms visual=glow color=#D380FF size=40px lifetime=540ms opacity=40%
-  cue name=embers at=535ms every=18ms count=88 target=area spread=140px visual=particles color=#B0A6FA
-    amount=8 size=19px lifetime=470ms lifeSpread=35% speedMin=10px/s speedMax=80px/s gravity=-80px/s2 opacity=64% shape=dot priority=-10
-  cue name=tones at=656ms every=45ms count=9 audio=bell pitch=510Hz gain=20% pan=-15% release=70ms cooldown=85ms lifetime=300ms
-  cue name=pickups at=1010ms every=34ms count=12 target=area spread=97px visual=ring audio=bell color=#87EEB0
-    pitch=840Hz pitchJitter=2st gain=26% size=12px lifetime=210ms cooldown=65ms priority=22
-  impact at=510ms hold=35ms shake=2px
-  key cue=wave property=size at=370ms value=97px ease=out
-  key cue=tones property=pitch at=95ms value=280Hz ease=out
-  variant name=toxin cue=wave color=#87E287
-  variant name=toxin cue=contacts color=#F1FFA1
-  variant name=toxin cue=embers color=#64DCC1
-  variant name=toxin cue=tones pitch=730Hz pan=22%
-  variant name=clear cue=embers amount=4 opacity=38%
-  variant name=clear cue=pickups size=16px
+// Three waves with independently budgeted hits around a moving crowd.
+
+effect "crowd_pulse" {
+  input "strength" {
+    default = 18
+    min     = 4
+    max     = 60
+  }
+
+  timeline {
+    length        = 2450ms
+    loop          = true
+    seed          = 2718
+    visualLimit   = 32
+    voiceLimit    = 7
+    particleLimit = 105
+    lodNear       = 55px
+    lodFar        = 160px
+  }
+
+  cue "ambience" {
+    timing {
+      at       = 0ms
+      lifetime = 2000ms
+      priority = -20
+    }
+    audio "rain" {
+      audioGroup = ambience
+      gain       = 21%
+      filter     = lowpass
+      cutoff     = 740Hz
+    }
+  }
+
+  cue "warning" {
+    timing {
+      at       = 90ms
+      lifetime = 570ms
+      priority = 65
+    }
+    visual "ring" {
+      color     = #D9A1FF
+      size      = 65px
+      opacity   = 48%
+      thickness = 1px
+    }
+    audio "bell" {
+      pitch = 725Hz
+      gain  = 31%
+      duck  = 50%
+    }
+  }
+
+  cue "core" {
+    timing {
+      at       = 492ms
+      lifetime = 560ms
+    }
+    visual "flash" {
+      color = #EADCFF
+      size  = 56px
+    }
+    audio "thunder" {
+      gain   = 65%
+      filter = lowpass
+      cutoff = 1200Hz
+    }
+  }
+
+  cue "wave" {
+    timing {
+      at       = 510ms
+      every    = 158ms
+      count    = 3
+      lifetime = 470ms
+    }
+    visual "ring" {
+      color   = #A38AFF
+      size    = 49px
+      opacity = 78%
+      blend   = add
+    }
+
+    key "size" {
+      at    = 370ms
+      value = 97px
+      ease  = out
+    }
+  }
+
+  cue "contacts" {
+    timing {
+      at       = 525ms
+      every    = 17ms
+      count    = input.strength
+      lifetime = 175ms
+    }
+    placement {
+      target = nearest
+      spread = 165px
+    }
+    visual "bolt" {
+      color = #AB91FF
+      size  = 22px
+    }
+  }
+
+  cue "motes" {
+    timing {
+      at       = 530ms
+      lifetime = 540ms
+    }
+    visual "glow" {
+      color   = #D380FF
+      size    = 40px
+      opacity = 40%
+    }
+  }
+
+  cue "embers" {
+    timing {
+      at       = 535ms
+      every    = 18ms
+      count    = 88
+      lifetime = 470ms
+      priority = -10
+    }
+    placement {
+      target = area
+      spread = 140px
+    }
+    visual "particles" {
+      color   = #B0A6FA
+      size    = 19px
+      opacity = 64%
+
+      particles {
+        amount     = 8
+        lifeSpread = 35%
+        speedMin   = 10px/s
+        speedMax   = 80px/s
+        gravity    = -80px/s2
+        shape      = dot
+      }
+    }
+  }
+
+  cue "tones" {
+    timing {
+      at       = 656ms
+      every    = 45ms
+      count    = 9
+      lifetime = 300ms
+    }
+    audio "bell" {
+      pitch    = 510Hz
+      gain     = 20%
+      pan      = -15%
+      cooldown = 85ms
+
+      envelope {
+        release = 70ms
+      }
+    }
+
+    key "pitch" {
+      at    = 95ms
+      value = 280Hz
+      ease  = out
+    }
+  }
+
+  cue "pickups" {
+    timing {
+      at       = 1010ms
+      every    = 34ms
+      count    = 12
+      lifetime = 210ms
+      priority = 22
+    }
+    placement {
+      target = area
+      spread = 97px
+    }
+    visual "ring" {
+      color = #87EEB0
+      size  = 12px
+    }
+    audio "bell" {
+      pitch       = 840Hz
+      pitchJitter = 2st
+      gain        = 26%
+      cooldown    = 65ms
+    }
+  }
+
+  impact {
+    at    = 510ms
+    hold  = 35ms
+    shake = 2px
+  }
+
+  variant "toxin" {
+    cue "wave" {
+      visual {
+        color = #87E287
+      }
+    }
+
+    cue "contacts" {
+      visual {
+        color = #F1FFA1
+      }
+    }
+
+    cue "embers" {
+      visual {
+        color = #64DCC1
+      }
+    }
+
+    cue "tones" {
+      audio {
+        pitch = 730Hz
+        pan   = 22%
+      }
+    }
+  }
+
+  variant "clear" {
+    cue "embers" {
+      visual {
+        amount  = 4
+        opacity = 38%
+      }
+    }
+
+    cue "pickups" {
+      visual {
+        size = 16px
+      }
+    }
+  }
 }

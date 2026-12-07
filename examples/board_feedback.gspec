@@ -1,23 +1,172 @@
 gspec 1
-effect board_feedback {
-  timeline length=1700ms seed=655 visualLimit=28 voiceLimit=9
-  cue name=place at=165ms when=place target=attached anchor=cell visual=ring audio=impact audioGroup=ui
-    color=#D9E8C3 size=10px thickness=1px lifetime=305ms gain=40% filter=lowpass cutoff=1450Hz
-  cue name=reject at=530ms when=invalid target=attached anchor=cell visual=flash audio=bell audioGroup=ui
-    color=#FF737A size=12px pitch=260Hz gain=39% lifetime=300ms
-  cue name=win_line at=960ms when=win target=board-line count=15 every=52ms visual=ring audio=bell audioGroup=ui
-    color=#F4CF85 size=10px pitch=740Hz gain=38% pitchJitter=1st lifetime=430ms
-  cue name=win_glow at=1040ms when=win target=board-line count=15 every=52ms visual=glow
-    color=#FFD79A opacity=57% size=15px lifetime=475ms
-  cue name=legal_cell at=660ms when=legal target=attached anchor=cell visual=light
-    size=20px color=#8DD2FF opacity=51% lifetime=490ms
-  cue name=chain at=850ms when=chain target=board-line count=8 every=92ms visual=flash
-    size=9px color=#B6F4DA opacity=65% lifetime=380ms
-  variant name=jade cue=win_line color=#93F0D4
-  variant name=jade cue=win_glow color=#6CB8B2
-  variant name=silent cue=place mute=true
-  variant name=silent cue=reject mute=true
-  variant name=silent cue=win_line mute=true
-  preset name=visual_only variant=silent
-  preset name=jade_board variant=jade
+
+effect "board_feedback" {
+  timeline {
+    length      = 1700ms
+    seed        = 655
+    visualLimit = 28
+    voiceLimit  = 9
+  }
+
+  cue "place" {
+    when = place
+    timing {
+      at       = 165ms
+      lifetime = 305ms
+    }
+    placement {
+      target = attached
+      anchor = cell
+    }
+    visual "ring" {
+      color     = #D9E8C3
+      size      = 10px
+      thickness = 1px
+    }
+    audio "impact" {
+      audioGroup = ui
+      gain       = 40%
+      filter     = lowpass
+      cutoff     = 1450Hz
+    }
+  }
+
+  cue "reject" {
+    when = invalid
+    timing {
+      at       = 530ms
+      lifetime = 300ms
+    }
+    placement {
+      target = attached
+      anchor = cell
+    }
+    visual "flash" {
+      color = #FF737A
+      size  = 12px
+    }
+    audio "bell" {
+      audioGroup = ui
+      pitch      = 260Hz
+      gain       = 39%
+    }
+  }
+
+  cue "win_line" {
+    when = win
+    timing {
+      at       = 960ms
+      count    = 15
+      every    = 52ms
+      lifetime = 430ms
+    }
+    placement {
+      target = board-line
+    }
+    visual "ring" {
+      color = #F4CF85
+      size  = 10px
+    }
+    audio "bell" {
+      audioGroup  = ui
+      pitch       = 740Hz
+      gain        = 38%
+      pitchJitter = 1st
+    }
+  }
+
+  cue "win_glow" {
+    when = win
+    timing {
+      at       = 1040ms
+      count    = 15
+      every    = 52ms
+      lifetime = 475ms
+    }
+    placement {
+      target = board-line
+    }
+    visual "glow" {
+      color   = #FFD79A
+      opacity = 57%
+      size    = 15px
+    }
+  }
+
+  cue "legal_cell" {
+    when = legal
+    timing {
+      at       = 660ms
+      lifetime = 490ms
+    }
+    placement {
+      target = attached
+      anchor = cell
+    }
+    visual "light" {
+      size    = 20px
+      color   = #8DD2FF
+      opacity = 51%
+    }
+  }
+
+  cue "chain" {
+    when = chain
+    timing {
+      at       = 850ms
+      count    = 8
+      every    = 92ms
+      lifetime = 380ms
+    }
+    placement {
+      target = board-line
+    }
+    visual "flash" {
+      size    = 9px
+      color   = #B6F4DA
+      opacity = 65%
+    }
+  }
+
+  variant "jade" {
+    cue "win_line" {
+      visual {
+        color = #93F0D4
+      }
+    }
+
+    cue "win_glow" {
+      visual {
+        color = #6CB8B2
+      }
+    }
+  }
+
+  variant "silent" {
+    cue "place" {
+      audio {
+        mute = true
+      }
+    }
+
+    cue "reject" {
+      audio {
+        mute = true
+      }
+    }
+
+    cue "win_line" {
+      audio {
+        mute = true
+      }
+    }
+  }
+
+  preset "visual_only" {
+    variant = silent
+  }
+
+  preset "jade_board" {
+    variant = jade
+  }
 }

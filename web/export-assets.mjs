@@ -121,9 +121,10 @@ export function packAtlas(name, frames, padding = 0, limit = textureLimit) {
   return pages.map(({ shelves, frames, ...page }) => ({ ...page, frameCount: frames.length, frames }));
 }
 
+const hash = async (bytes) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
+  .map((value) => value.toString(16).padStart(2, '0')).join('');
+
 export async function buildFingerprint(metadata, files) {
-  const hash = async (bytes) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
-    .map((value) => value.toString(16).padStart(2, '0')).join('');
   const dependencies = [];
   for (const { name, bytes } of [...files].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
     dependencies.push([name, await hash(bytes)]);
@@ -133,6 +134,17 @@ export async function buildFingerprint(metadata, files) {
     return Object.fromEntries(Object.keys(value).sort().map((key) => [key, value[key]]));
   });
   return hash(encoder.encode(canonical));
+}
+
+export async function zipBuildFiles(files, identity = {}, signal) {
+  const contents = [];
+  for (const { name, bytes } of files) {
+    signal?.throwIfAborted();
+    contents.push({ name, size: bytes.length, sha256: await hash(bytes) });
+  }
+  signal?.throwIfAborted();
+  const bytes = encoder.encode(JSON.stringify({ version: 1, ...identity, contents }, null, 2));
+  return zipFiles([...files, { name: 'gspec-contents.json', bytes }]);
 }
 
 const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
@@ -252,7 +264,8 @@ function recordMotionPoints(frame, plan) {
 }
 
 export async function exportEffect(layout, draw, options = {}) {
-  return zipFiles(await effectFiles(layout, draw, options));
+  const files = await effectFiles(layout, draw, options);
+  return zipBuildFiles(files, options.identity, options.signal);
 }
 
 export function renderBufferBytes(layout, channels) {

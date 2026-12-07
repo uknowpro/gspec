@@ -46,6 +46,18 @@ public static class GSpecFramesImporter
 
     public static AnimationClip Import(string input, string stableOutput = null, bool ui = false, float pixelsPerUnit = 100)
     {
+        var componentType = typeof(SpriteRenderer);
+        if (ui)
+        {
+            componentType = null;
+            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                componentType = assembly.GetType("UnityEngine.UI.Image");
+                if (componentType != null) break;
+            }
+            if (componentType == null)
+                throw new InvalidOperationException("Install Unity UI to import a UI animation.");
+        }
         if (string.IsNullOrEmpty(input) || !input.StartsWith("Assets/", StringComparison.Ordinal) ||
             !input.EndsWith(".frames.json", StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Select a GSpec .frames.json file inside Assets.");
@@ -133,7 +145,7 @@ public static class GSpecFramesImporter
             }
             var parent = imported != null ? imported : animation;
             foreach (var item in newAssets) AssetDatabase.AddObjectToAsset(item, parent);
-            var binding = EditorCurveBinding.PPtrCurve("", ui ? typeof(UnityEngine.UI.Image) : typeof(SpriteRenderer), "m_Sprite");
+            var binding = EditorCurveBinding.PPtrCurve("", componentType, "m_Sprite");
             AnimationUtility.SetObjectReferenceCurve(animation, binding, keys.ToArray());
             var markerEvents = new List<AnimationEvent>();
             foreach (var marker in manifest.markers ?? Array.Empty<Marker>())

@@ -1,24 +1,154 @@
 gspec 1
-effect surface_audio_lab {
-  timeline length=4030ms seed=7721 voiceLimit=14
-  input name=surface type=choice default=metal choices=metal,wood,glass,dirt,water
-  input name=detail default=65 min=12 max=95 unit=%
-  input name=stress type=curve default=0:0.21/0.16:0.72/0.34:1.8/0.59:0.5/1:0.06
-  preset name=metallic inputs=surface:metal,detail:65
-  preset name=oxide inputs=surface:wood,detail:88
-  preset name=crystalline inputs=surface:glass,detail:44
-  bus audioGroup=fx gain=81%
-  bus audioGroup=ambience gain=72%
-  cue name=heel at=130ms audio=step audioGroup=fx count=3 every=253ms
-    soundMaterial=$surface resonanceMix=$detail impactScale=75% impactReference=120px/s lifetime=280ms gain=52% pan=-11%
-  cue name=drag at=1010ms audio=friction audioGroup=fx soundMaterial=$surface scrape=$detail crackle=66%
-    lifetime=760ms attack=22ms release=44ms gain=62% pan=22%
-  cue name=fracture at=1870ms audio=breakage audioGroup=fx soundMaterial=$surface
-    resonanceMix=74% crackle=$detail stressCurve=$stress lifetime=680ms gain=72% release=16ms
-  cue name=pass at=2220ms audio=flyby pitch=275Hz doppler=10st audioGroup=ambience
-    lifetime=790ms attack=27ms release=85ms gain=60%
-  cue name=discharge at=2850ms audio=lightning audioGroup=ambience electricHum=68% crackle=$detail
-    pitch=310Hz drive=71% lifetime=700ms gain=43% pan=-37%
-  cue name=crystals at=3260ms audio=frost audioGroup=ambience iceCrystal=$detail iceAir=78%
-    pitch=592Hz drive=68% lifetime=650ms gain=56% pan=32%
+
+effect "surface_audio_lab" {
+  timeline {
+    length     = 4030ms
+    seed       = 7721
+    voiceLimit = 14
+  }
+
+  input "surface" {
+    type    = choice
+    default = metal
+    choices = metal,wood,glass,dirt,water
+  }
+
+  input "detail" {
+    default = 65
+    min     = 12
+    max     = 95
+    unit    = %
+  }
+
+  input "stress" {
+    type    = curve
+    default = 0:0.21/0.16:0.72/0.34:1.8/0.59:0.5/1:0.06
+  }
+
+  preset "metallic" {
+    inputs = surface:metal,detail:65
+  }
+
+  preset "oxide" {
+    inputs = surface:wood,detail:88
+  }
+
+  preset "crystalline" {
+    inputs = surface:glass,detail:44
+  }
+
+  bus "fx" {
+    gain = 81%
+  }
+
+  bus "ambience" {
+    gain = 72%
+  }
+
+  cue "heel" {
+    timing {
+      at       = 130ms
+      count    = 3
+      every    = 253ms
+      lifetime = 280ms
+    }
+    audio "step" {
+      audioGroup      = fx
+      soundMaterial   = input.surface
+      resonanceMix    = input.detail
+      impactScale     = 75%
+      impactReference = 120px/s
+      gain            = 52%
+      pan             = -11%
+    }
+  }
+
+  cue "drag" {
+    timing {
+      at       = 1010ms
+      lifetime = 760ms
+    }
+    audio "friction" {
+      audioGroup    = fx
+      soundMaterial = input.surface
+      scrape        = input.detail
+      crackle       = 66%
+      gain          = 62%
+      pan           = 22%
+
+      envelope {
+        attack  = 22ms
+        release = 44ms
+      }
+    }
+  }
+
+  cue "fracture" {
+    timing {
+      at       = 1870ms
+      lifetime = 680ms
+    }
+    audio "breakage" {
+      audioGroup    = fx
+      soundMaterial = input.surface
+      resonanceMix  = 74%
+      crackle       = input.detail
+      stressCurve   = input.stress
+      gain          = 72%
+
+      envelope {
+        release = 16ms
+      }
+    }
+  }
+
+  cue "pass" {
+    timing {
+      at       = 2220ms
+      lifetime = 790ms
+    }
+    audio "flyby" {
+      pitch      = 275Hz
+      doppler    = 10st
+      audioGroup = ambience
+      gain       = 60%
+
+      envelope {
+        attack  = 27ms
+        release = 85ms
+      }
+    }
+  }
+
+  cue "discharge" {
+    timing {
+      at       = 2850ms
+      lifetime = 700ms
+    }
+    audio "lightning" {
+      audioGroup  = ambience
+      electricHum = 68%
+      crackle     = input.detail
+      pitch       = 310Hz
+      drive       = 71%
+      gain        = 43%
+      pan         = -37%
+    }
+  }
+
+  cue "crystals" {
+    timing {
+      at       = 3260ms
+      lifetime = 650ms
+    }
+    audio "frost" {
+      audioGroup = ambience
+      iceCrystal = input.detail
+      iceAir     = 78%
+      pitch      = 592Hz
+      drive      = 68%
+      gain       = 56%
+      pan        = 32%
+    }
+  }
 }

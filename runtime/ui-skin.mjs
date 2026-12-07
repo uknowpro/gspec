@@ -3,11 +3,30 @@ import { SpecError } from './spec.mjs';
 export const uiButtonStates = ['normal', 'hover', 'pressed', 'disabled', 'focus'];
 const actions = ['motion', 'sound'];
 export const uiWidgetFields = {
-  button: [...uiButtonStates, ...actions],
-  panel: ['sprite'],
+  button: [...uiButtonStates, ...actions, 'labels'],
+  panel: ['sprite', 'labels'],
   gauge: ['track', 'fill', 'shape', 'thickness', 'progress', 'steps'],
-  icon: ['sprite', ...actions],
+  icon: ['sprite', ...actions, 'labels'],
 };
+
+function labelsFor(value, line) {
+  const entries = value.split('|').map((entry) => {
+    const match = /^([a-z]{2,3}(?:-[a-z0-9]{2,8})*):(.+)$/iu.exec(entry.trim());
+    if (!match || match[2].length > 96) throw new SpecError(line, 'Use locale:label pairs separated by |.');
+    return [match[1].toLowerCase(), match[2].trim()];
+  });
+  if (entries.length > 16 || entries.some(([, text]) => !text) || new Set(entries.map(([tag]) => tag)).size !== entries.length) {
+    throw new SpecError(line, 'Specify up to 16 distinct locales with labels.');
+  }
+  return Object.fromEntries(entries);
+}
+
+export function widgetLabel(widget, locale = '') {
+  const tag = locale.toLowerCase();
+  const labels = widget.labels ?? {};
+  const match = [tag, tag.split('-')[0], 'en'].find((key) => Object.hasOwn(labels, key));
+  return match ? labels[match] : Object.values(labels)[0];
+}
 
 function percent(value, fallback, line) {
   if (value === undefined) return fallback;
@@ -56,7 +75,8 @@ export function readUISkin(block, assets, namedBlocks, settings) {
         throw new SpecError(line, 'Choose a panel sprite with nine-slice borders.');
       widget = { sprite, ...action };
     }
-    Object.defineProperty(widgets, name, { enumerable: true, value: { name, kind: type, ...widget } });
+    const labels = value.labels && labelsFor(value.labels, line);
+    Object.defineProperty(widgets, name, { enumerable: true, value: { name, kind: type, ...widget, ...(labels && { labels }) } });
   }
   return { name: block.name, widgets };
 }

@@ -1,32 +1,230 @@
 gspec 1
-effect frost_spell {
-  timeline length=3200ms seed=7321 visualLimit=160 particleLimit=740
-  input name=travel_speed default=1600 min=130 max=1600 unit=px/s group=Flight
-  input name=zone_size default=76 min=38 max=122 unit=px group=Impact
-  input name=gusts default=0 min=0 max=34
-  input name=pulses default=1 min=1 max=5
-  input name=shards default=8 min=3 max=20
-  input name=silent type=boolean default=false label="Mute sound" group=Audio
-  marker name=cast at=470ms
-  marker name=impact at=800ms
-  motion name=front size=1px
-  flight motion=front launch=@cast land=@impact flightSpeed=$travel_speed flightRange=150px
-  joint name=wind motion=front x=0px y=0px
-  cue name=seal at=60ms target=impact visual=sprite sprite=sprite-samples/frost-seal.sprite.json
-    size=152px opacity=74% layer=-4 lifetime=620ms blend=screen
-  cue name=drifting_front at=0ms sync=@cast flightOnly=true target=attached anchor=wind follow=false count=$gusts every=43ms
-    visual=glow color=#B5D9F3 size=58px opacity=39% lifetime=280ms blend=screen
-  cue name=ice_wave at=0ms sync=@impact target=impact visual=ring size=$zone_size color=#AEE8FE
-    count=$pulses every=325ms opacity=79% layer=-2 lifetime=610ms
-  cue name=crystals at=0ms sync=@impact target=box anchor=impact count=$shards every=24ms
-    areaWidth=112px areaHeight=34px visual=sprite sprite=sprite-samples/ice-spire.sprite.json size=49px lifetime=1120ms
-  cue name=frost_dust at=0ms sync=@impact target=impact count=$pulses every=325ms visual=particles shape=dot
-    size=35px amount=38 direction=-84deg cone=175deg gravity=85px/s2 speedMin=29px/s speedMax=155px/s color=#BDEBFF lifetime=520ms
-  cue name=freeze_crack at=0ms sync=@impact target=impact audio=frost soundStage=attack
-    pitch=397Hz iceCrystal=83% gain=50% lifetime=180ms mute=$silent
-  cue name=ice_resonance at=0ms sync=@impact offset=55ms target=impact audio=frost soundStage=tail
-    count=$pulses every=325ms pitch=607Hz iceAir=66% gain=29% lifetime=485ms mute=$silent
-  preset name=instant_freeze
-  preset name=moving_storm inputs=travel_speed:175,gusts:30,zone_size:62
-  preset name=shattering_waves inputs=pulses:4,shards:16,zone_size:89
+
+effect "frost_spell" {
+  timeline {
+    length        = 3200ms
+    seed          = 7321
+    visualLimit   = 160
+    particleLimit = 740
+  }
+
+  input "travel_speed" {
+    default = 1600
+    min     = 130
+    max     = 1600
+    unit    = px/s
+    group   = Flight
+  }
+
+  input "zone_size" {
+    default = 76
+    min     = 38
+    max     = 122
+    unit    = px
+    group   = Impact
+  }
+
+  input "gusts" {
+    default = 0
+    min     = 0
+    max     = 34
+  }
+
+  input "pulses" {
+    default = 1
+    min     = 1
+    max     = 5
+  }
+
+  input "shards" {
+    default = 8
+    min     = 3
+    max     = 20
+  }
+
+  input "silent" {
+    type    = boolean
+    default = false
+    label   = "Mute sound"
+    group   = Audio
+  }
+
+  marker "cast" {
+    at = 470ms
+  }
+
+  marker "impact" {
+    at = 800ms
+  }
+
+  motion "front" {
+    size = 1px
+
+    flight {
+      launch      = marker.cast
+      land        = marker.impact
+      flightSpeed = input.travel_speed
+      flightRange = 150px
+    }
+
+    joint "wind" {
+      x = 0px
+      y = 0px
+    }
+  }
+
+  cue "seal" {
+    timing {
+      at       = 60ms
+      lifetime = 620ms
+    }
+    placement {
+      target = impact
+    }
+    visual "sprite" {
+      sprite  = sprite-samples/frost-seal.sprite.json
+      size    = 152px
+      opacity = 74%
+      layer   = -4
+      blend   = screen
+    }
+  }
+
+  cue "drifting_front" {
+    timing {
+      at         = 0ms
+      sync       = marker.cast
+      flightOnly = true
+      count      = input.gusts
+      every      = 43ms
+      lifetime   = 280ms
+    }
+    placement {
+      target = attached
+      anchor = wind
+      follow = false
+    }
+    visual "glow" {
+      color   = #B5D9F3
+      size    = 58px
+      opacity = 39%
+      blend   = screen
+    }
+  }
+
+  cue "ice_wave" {
+    timing {
+      at       = 0ms
+      sync     = marker.impact
+      count    = input.pulses
+      every    = 325ms
+      lifetime = 610ms
+    }
+    placement {
+      target = impact
+    }
+    visual "ring" {
+      size    = input.zone_size
+      color   = #AEE8FE
+      opacity = 79%
+      layer   = -2
+    }
+  }
+
+  cue "crystals" {
+    timing {
+      at       = 0ms
+      sync     = marker.impact
+      count    = input.shards
+      every    = 24ms
+      lifetime = 1120ms
+    }
+    placement {
+      target     = box
+      anchor     = impact
+      areaWidth  = 112px
+      areaHeight = 34px
+    }
+    visual "sprite" {
+      sprite = sprite-samples/ice-spire.sprite.json
+      size   = 49px
+    }
+  }
+
+  cue "frost_dust" {
+    timing {
+      at       = 0ms
+      sync     = marker.impact
+      count    = input.pulses
+      every    = 325ms
+      lifetime = 520ms
+    }
+    placement {
+      target = impact
+    }
+    visual "particles" {
+      size  = 35px
+      color = #BDEBFF
+
+      particles {
+        shape     = dot
+        amount    = 38
+        direction = -84deg
+        cone      = 175deg
+        gravity   = 85px/s2
+        speedMin  = 29px/s
+        speedMax  = 155px/s
+      }
+    }
+  }
+
+  cue "freeze_crack" {
+    timing {
+      at       = 0ms
+      sync     = marker.impact
+      lifetime = 180ms
+    }
+    placement {
+      target = impact
+    }
+    audio "frost" {
+      soundStage = attack
+      pitch      = 397Hz
+      iceCrystal = 83%
+      gain       = 50%
+      mute       = input.silent
+    }
+  }
+
+  cue "ice_resonance" {
+    timing {
+      at       = 0ms
+      sync     = marker.impact
+      offset   = 55ms
+      count    = input.pulses
+      every    = 325ms
+      lifetime = 485ms
+    }
+    placement {
+      target = impact
+    }
+    audio "frost" {
+      soundStage = tail
+      pitch      = 607Hz
+      iceAir     = 66%
+      gain       = 29%
+      mute       = input.silent
+    }
+  }
+
+  preset "instant_freeze" {
+  }
+
+  preset "moving_storm" {
+    inputs = travel_speed:175,gusts:30,zone_size:62
+  }
+
+  preset "shattering_waves" {
+    inputs = pulses:4,shards:16,zone_size:89
+  }
 }

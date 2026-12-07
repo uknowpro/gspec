@@ -4,7 +4,8 @@ import { motionPoint } from './motion.mjs';
 import { impactAt, valueAt, visibilityAt } from './timeline.mjs';
 
 export function opticFields(event, age) {
-  const keys = event.visual === 'beam' ? ['thickness', 'beamRange', 'beamPulse'] : ['flameLength', 'flameWidth', 'flameBend', 'breathCone', 'breathSweep'];
+  const keys = event.visual === 'beam' ? ['thickness', 'beamRange', 'beamPulse']
+    : ['flameLength', 'flameWidth', 'flameBend', 'breathCone', 'breathSweep', 'breathDensity'];
   const values = {};
   for (const key of keys) if (event.curves?.[key]) values[key] = valueAt(event, key, age);
   return values;
@@ -32,6 +33,7 @@ export function opticsAt(plan, time) {
         y: origin.y + point.x * Math.sin(angle) + point.y * Math.cos(angle) };
     });
     return { ...appearance, visual: 'flame', profile: adjusted.breathProfile ?? 'flame', angle, length: length * end, width, points,
+      density: adjusted.breathDensity ?? 100,
       ...(contact && { contact }) };
   });
 }

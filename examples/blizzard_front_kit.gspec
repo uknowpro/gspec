@@ -31,16 +31,92 @@ pack "blizzard_front_kit" {
   }
 
   effect "rime_ground" {
-    timeline length=2400ms seed=7194
-    input name=silent type=boolean default=false label="Mute sound" group=Audio
-    cue name=creep at=80ms target=terrain visual=decal decalKind=frost decalWidth=112px decalDepth=23px
-      color=#D3EDFC opacity=69% lifetime=2200ms
-    cue name=crystal at=200ms target=impact visual=particles color=#CBF1FF amount=34
-      speedMin=15px/s speedMax=78px/s gravity=130px/s2 lifetime=780ms
-    cue name=veil at=0ms target=screen visual=glow color=#CDE6FA size=190px opacity=24% lifetime=2250ms
-    key cue=veil property=opacity at=1800ms value=0% ease=smooth
-    cue name=rime_fracture at=200ms target=impact audio=frost soundStage=attack pitch=547Hz gain=33%
-      iceCrystal=72% lifetime=215ms mute=$silent
+    timeline {
+      length = 2400ms
+      seed   = 7194
+    }
+
+    input "silent" {
+      type    = boolean
+      default = false
+      label   = "Mute sound"
+      group   = Audio
+    }
+
+    cue "creep" {
+      timing {
+        at       = 80ms
+        lifetime = 2200ms
+      }
+      placement {
+        target = terrain
+      }
+      visual "decal" {
+        decalKind  = frost
+        decalWidth = 112px
+        decalDepth = 23px
+        color      = #D3EDFC
+        opacity    = 69%
+      }
+    }
+
+    cue "crystal" {
+      timing {
+        at       = 200ms
+        lifetime = 780ms
+      }
+      placement {
+        target = impact
+      }
+      visual "particles" {
+        color = #CBF1FF
+
+        particles {
+          amount   = 34
+          speedMin = 15px/s
+          speedMax = 78px/s
+          gravity  = 130px/s2
+        }
+      }
+    }
+
+    cue "veil" {
+      timing {
+        at       = 0ms
+        lifetime = 2250ms
+      }
+      placement {
+        target = screen
+      }
+      visual "glow" {
+        color   = #CDE6FA
+        size    = 190px
+        opacity = 24%
+      }
+
+      key "opacity" {
+        at    = 1800ms
+        value = 0%
+        ease  = smooth
+      }
+    }
+
+    cue "rime_fracture" {
+      timing {
+        at       = 200ms
+        lifetime = 215ms
+      }
+      placement {
+        target = impact
+      }
+      audio "frost" {
+        soundStage = attack
+        pitch      = 547Hz
+        gain       = 33%
+        iceCrystal = 72%
+        mute       = input.silent
+      }
+    }
   }
 
   sprite "frost_track" {

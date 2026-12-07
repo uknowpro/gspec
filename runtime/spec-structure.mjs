@@ -1,22 +1,86 @@
 const identifier = /^[a-z][\w-]*$/i;
 const heading = /^(\w+)((?:\s+(?:"[a-z][\w-]*"|[a-z][\w-]*))*)\s*\{$/i;
-const labels = {
+export const blockLabels = {
   input: 'name', derive: 'name', require: 'name', cue: 'name', marker: 'name', motion: 'name', preset: 'name',
   field: 'name', phase: 'name', joint: 'name', zone: 'name', motionmark: 'name', state: 'name',
   use: 'as', bus: 'audioGroup', clock: 'channel', key: 'property', pattern: 'name', clipmark: 'name', actorview: 'name', equipment: 'name', outfit: 'name',
 };
 const named = ['input', 'derive', 'require', 'marker', 'motion', 'preset', 'field', 'phase', 'joint', 'zone', 'motionmark', 'state', 'use', 'bus', 'clock', 'pattern', 'clipmark', 'actorview', 'equipment', 'outfit'];
-const motionChildren = ['pose', 'root', 'phase', 'joint', 'zone', 'motionmark', 'flight'];
-const cueChildren = ['key', 'segment'];
-const listFields = new Set(['choices', 'sampleSet', 'branches', 'duckGroups', 'areaInclude', 'areaExclude', 'overlays', 'tags', 'notes', 'alternate', 'musicStates', 'partJoints']);
-const quotedFields = new Set(['value', 'default', 'min', 'max', 'choices', 'label', 'description', 'group', 'visibleWhen', 'left', 'right']);
+export const blockChildren = {
+  motion: ['pose', 'root', 'phase', 'joint', 'zone', 'motionmark', 'flight'],
+  cue: ['key', 'segment'],
+  actor: ['actorview', 'equipment', 'outfit'],
+  machine: ['state', 'transition'],
+  motionclip: ['cel', 'clipmark'],
+  music: ['pattern'],
+};
+
+export function closestSetting(value, candidates) {
+  let best;
+  let distance = value.length > 5 ? 3 : 2;
+  for (const candidate of candidates) {
+    if (candidate === value || Math.abs(candidate.length - value.length) >= distance) continue;
+    let previous = Array.from({ length: value.length + 1 }, (_, index) => index);
+    for (const [index, character] of Array.from(candidate.toLowerCase()).entries()) {
+      const next = [index + 1];
+      for (let column = 1; column <= value.length; column++) {
+        next[column] = Math.min(next[column - 1] + 1, previous[column] + 1,
+          previous[column - 1] + Number(character !== value[column - 1].toLowerCase()));
+      }
+      previous = next;
+    }
+    if (previous.at(-1) < distance) {
+      best = candidate;
+      distance = previous.at(-1);
+    }
+  }
+  return best ? ' Did you mean ' + best + '?' : '';
+}
+const listFields = new Set(['choices', 'sampleSet', 'branches', 'duckGroups', 'areaInclude', 'areaExclude', 'overlays', 'tags', 'notes',
+  'alternate', 'musicStates', 'partJoints', 'exportMarkers', 'compatibleAnchors']);
+const mapFields = new Map([['inputs', ','], ['wear', ','], ['swatches', ','], ['default', '/'],
+  ['surfaceResponses', '/'], ['beamMaterialRules', '/']]);
+const quotedFields = new Set(['value', 'default', 'min', 'max', 'choices', 'label', 'description', 'group', 'visibleWhen', 'left', 'right', 'text']);
 const expressionFields = new Set(['value', 'left', 'right']);
+const stringPattern = /"(?:\\.|[^"\\])*"/;
+const comments = new RegExp(stringPattern.source + '|(^|\\s)\\/\\/.*$', 'g');
+const cleanLine = (line) => /^\s*#/.test(line) ? '' : line.replace(comments, (part, comment) => comment === undefined ? part : '').trimEnd();
+
+export function quotedText(value) {
+  return value.startsWith('"') ? JSON.parse(value) : value;
+}
 
 export function sourceRows(source) {
-  return source.split(/\r?\n/).map((line, index) => ({
-    number: index + 1,
-    text: /^\s*#/.test(line) ? '' : line.replace(/"[^"]*"|(^|\s)\/\/.*$/g, (part, comment) => comment === undefined ? part : '').trimEnd(),
-  })).filter(({ text }) => text.trim());
+  const physical = source.split(/\r?\n/);
+  const rows = [];
+  for (let index = 0; index < physical.length; index++) {
+    const number = index + 1;
+    const start = /^\s*(\w+)\s*=\s*("""|\[|\{)/.exec(physical[index]);
+    const text = cleanLine(physical[index]);
+    if (!text.trim()) continue;
+    const row = { number, text };
+    rows.push(row);
+    const kind = start?.[2];
+    const closer = kind === '[' ? ']' : kind === '{' ? '}' : kind;
+    const supported = kind === '"""' || kind === '[' && (listFields.has(start[1]) || ['default', 'min', 'max'].includes(start[1]))
+      || kind === '{' && mapFields.has(start[1]);
+    if (!supported) continue;
+    const lines = [kind === '"""' ? physical[index].trimEnd() : text];
+    let end = kind === '"""' ? lines[0].indexOf(closer, start[0].length) : lines[0].lastIndexOf(closer);
+    while (end < 0 && index + 1 < physical.length) {
+      const candidate = ++index;
+      const part = kind === '"""' ? physical[candidate] : cleanLine(physical[candidate]);
+      lines.push(part);
+      end = part.indexOf(closer);
+    }
+    if (lines.length > 1 || kind === '"""') {
+      row.text = lines.join('\n');
+      row.endLine = index + 1;
+      row.endColumn = end < 0 ? lines.at(-1).length : end + closer.length;
+      row.literal = kind === '"""';
+    }
+  }
+  return rows;
 }
 
 export function readStructure(lines, commandsAllowed, scopes, SpecError) {
@@ -31,23 +95,44 @@ export function readStructure(lines, commandsAllowed, scopes, SpecError) {
     const equals = row.text.indexOf('=', column - 1) + 1;
     const valueStart = equals + /^\s*/.exec(row.text.slice(equals))[0].length;
     let value = raw;
-    if ((value.match(/"/g)?.length ?? 0) % 2) throw problem(row, 'Close the quoted value.');
-    if (value.startsWith('[') && listFields.has(key)) {
-      const entries = value.endsWith(']') ? value.slice(1, -1).split(',').map((entry) => entry.trim().replace(/^"([^"]+)"$/, '$1')) : [];
+    if (row.literal) {
+      if (!quotedFields.has(key) || !value.slice(3).includes('"""')) throw problem(row, 'Use a closed multiline text setting.');
+      const content = value.slice(3, value.indexOf('"""', 3)).replace(/^\n/, '').replace(/\n[ \t]*$/, '');
+      const lines = content.split('\n');
+      const margin = Math.min(...lines.filter((line) => line.trim()).map((line) => /^[ \t]*/.exec(line)[0].length));
+      value = JSON.stringify(lines.map((line) => line.slice(margin)).join('\n'));
+    }
+    if (value.replace(new RegExp(stringPattern.source, 'g'), '').includes('"')) throw problem(row, 'Close the quoted value.');
+    const pieces = (text) => text.trim().replace(/,\s*$/, '').split(',').map((entry) => entry.trim());
+    if (value.startsWith('[') && (listFields.has(key) || ['default', 'min', 'max'].includes(key))) {
+      const entries = value.endsWith(']') ? pieces(value.slice(1, -1)).map((entry) => quotedText(entry)) : [];
       if (!entries.length || entries.some((entry) => !/^[^\s\[\]"=]+$/.test(entry))) throw problem(row, 'Use a list of comma-separated values.');
-      value = entries.join(',');
+      value = entries.join(listFields.has(key) ? ',' : ':');
+    } else if (value.startsWith('{') && mapFields.has(key)) {
+      const entries = value.endsWith('}') ? pieces(value.slice(1, -1)) : [];
+      const reserved = new Set();
+      value = entries.map((entry) => {
+        const pair = /^([a-z][\w-]*)\s*=\s*(\S+)$/i.exec(entry);
+        if (!pair || reserved.has(pair[1])) throw problem(row, 'Use distinct name = value entries separated by commas.');
+        reserved.add(pair[1]);
+        return pair[1] + ':' + quotedText(pair[2]);
+      }).join(mapFields.get(key));
     } else if (expressionFields.has(key) || !value.startsWith('"')) {
       value = value.replace(/(?<![\w.\/-])(?:input|derived)\.([a-z][\w-]*(?:\.[a-z][\w-]*)?)/gi, (_, reference) => '$' + reference);
       if (['sync', 'launch', 'land'].includes(key)) value = value.replace(/^marker\.([a-z][\w-]*)$/i, '@$1');
     }
-    if (/^"[^"]*"$/.test(value)) {
-      if (!quotedFields.has(key)) value = value.slice(1, -1);
+    const isQuoted = (value) => stringPattern.exec(value)?.[0] === value;
+    if (isQuoted(value)) {
+      if (!quotedFields.has(key)) value = quotedText(value);
     } else if (/\s/.test(value)) {
       if (!expressionFields.has(key)) throw problem(row, 'Quote text values or put each setting on its own line.');
       value = '"' + value + '"';
     }
-    if (!value || (/\s/.test(value) && !/^"[^"]*"$/.test(value))) throw problem(row, 'Expected a setting value.');
-    return { word: key + '=' + value, line: row.number, column, source: { start: valueStart, end: valueStart + raw.length, quoted: /^"[^"]*"$/.test(raw) } };
+    if (!value || (/\s/.test(value) && !isQuoted(value))) throw problem(row, 'Expected a setting value.');
+    return { word: key + '=' + value, line: row.number, column, source: {
+      start: valueStart, end: row.endColumn ?? valueStart + raw.length,
+      quoted: row.literal || isQuoted(raw), ...(row.endLine && { endLine: row.endLine }),
+    } };
   }
 
   function implicit(key, value, row, source) {
@@ -60,6 +145,12 @@ export function readStructure(lines, commandsAllowed, scopes, SpecError) {
     return value;
   }
 
+  function labelSource(row, kind, fragment) {
+    const label = fragment.trim();
+    const start = row.text.indexOf(label, row.text.search(/\S/) + kind.length);
+    return { start, end: start + label.length, quoted: label.startsWith('"') };
+  }
+
   function body({ row, kind, id, command, section }) {
     const seen = new Set();
     while (cursor < lines.length) {
@@ -68,12 +159,18 @@ export function readStructure(lines, commandsAllowed, scopes, SpecError) {
       if (text === '}') {
         if (section) section.end = current.number;
         else if (command?.block) command.block.end = current.number;
-        return;
+        return current.number;
       }
-      const assignment = /^(\w+)\s*=\s*(.+)$/.exec(text);
+      const assignment = /^(\w+)\s*=\s*([\s\S]+)$/.exec(text);
       if (assignment) {
         if (!command) throw problem(current, 'Put settings inside a cue block in a variant.');
-        if (section && !section.keys.includes(assignment[1])) throw problem(current, 'Unknown setting in ' + kind + ': ' + assignment[1]);
+        if (section && !section.keys.includes(assignment[1])) {
+          const key = assignment[1];
+          const owner = Object.entries(scopes[command.name === 'variant' ? 'override' : command.name] ?? {})
+            .find(([, keys]) => keys.includes(key))?.[0];
+          throw problem(current, 'Unknown setting in ' + kind + ': ' + key +
+            (owner ? '. Move it to the ' + owner + ' block.' : closestSetting(key, section.keys)));
+        }
         command.assignments.push(attribute(current, assignment));
         continue;
       }
@@ -89,41 +186,46 @@ export function readStructure(lines, commandsAllowed, scopes, SpecError) {
         command.block.sections.push(scope);
         if (fragment && ['visual', 'audio'].includes(child)) {
           const value = labelFor(current, fragment);
-          const start = current.text.indexOf(fragment.trim(), current.text.search(/\S/) + child.length);
-          command.assignments.push(implicit(child, value, current,
-            { start, end: start + fragment.trim().length, quoted: fragment.trim().startsWith('"') }));
+          command.assignments.push(implicit(child, value, current, labelSource(current, child, fragment)));
         } else if (fragment) throw problem(current, 'The ' + child + ' block takes no label.');
         body({ row: current, kind: child, command, section: scope });
         continue;
       }
       if (kind === 'variant' && child === 'cue') {
         block(current, 'override', fragment, implicit('name', id, row));
-      } else if (kind === 'motion' && motionChildren.includes(child)) {
-        block(current, child, fragment, implicit('motion', id, row));
-      } else if (kind === 'cue' && cueChildren.includes(child)) {
-        block(current, child, fragment, implicit('cue', id, row));
-      } else throw problem(current, 'The ' + child + ' block is not valid inside ' + kind + '.');
+      } else if (Object.hasOwn(blockChildren, kind) && blockChildren[kind].includes(child)) {
+        const owner = (kind === 'motion' || kind === 'cue') && implicit(kind, id, row);
+        if (owner && !id) throw problem(current, 'Name the ' + kind + ' before declaring a ' + child + ' block.');
+        block(current, child, fragment, owner);
+      } else {
+        const owners = Object.keys(blockChildren).filter((parent) => blockChildren[parent].includes(child));
+        const holders = [...owners, ...Object.keys(scopes).filter((parent) => Object.hasOwn(scopes[parent], child) && parent !== 'override')];
+        throw problem(current, 'The ' + child + ' block is not valid inside ' + kind + '.' +
+          (holders.length ? ' Move it inside ' + holders.join(' or ') + '.' : ''));
+      }
     }
     throw problem(row, 'Close the ' + kind + ' block with }.');
   }
 
   function block(row, kind, fragment, parent) {
-    const labelKey = kind === 'override' ? 'cue' : labels[kind];
+    const labelKey = kind === 'override' ? 'cue' : Object.hasOwn(blockLabels, kind) && blockLabels[kind];
     const acceptsLabel = labelKey || kind === 'variant';
     const id = acceptsLabel && fragment ? labelFor(row, fragment) : undefined;
-    if (!id && (named.includes(kind) || ['cue', 'key', 'variant', 'override'].includes(kind))) {
+    if (!id && (named.includes(kind) || ['key', 'variant', 'override'].includes(kind))) {
       throw problem(row, 'Give the ' + kind + ' block a label.');
     }
     if (fragment && !acceptsLabel) throw problem(row, 'The ' + kind + ' block takes no label.');
     const command = kind === 'variant' ? undefined : {
       name: kind === 'override' ? 'variant' : kind, line: row.number,
-      assignments: [...(parent ? [parent] : []), ...(id ? [implicit(labelKey, id, row)] : [])],
+      assignments: [...(parent ? [parent] : []), ...(id ? [implicit(labelKey, id, row,
+        labelSource(row, kind === 'override' ? 'cue' : kind, fragment))] : [])],
       block: { sections: [] },
     };
     const count = commands.length;
     if (command) commands.push(command);
-    body({ row, kind, id, command });
+    const end = body({ row, kind, id, command });
     if (!command && commands.length === count) throw problem(row, 'A variant block needs at least one cue override.');
+    if (!command) for (const override of commands.slice(count)) override.block.variant = { line: row.number, end };
   }
 
   while (cursor < lines.length) {
@@ -132,13 +234,13 @@ export function readStructure(lines, commandsAllowed, scopes, SpecError) {
     const header = heading.exec(row.text.trim());
     if (header) {
       const [, kind, fragment] = header;
-      if (kind !== 'use' && !Object.hasOwn(commandsAllowed, kind)) throw problem(row, 'Unknown block: ' + kind);
+      if (!Object.hasOwn(commandsAllowed, kind)) throw problem(row, 'Unknown block: ' + kind + '.' + closestSetting(kind, Object.keys(commandsAllowed)));
       block(row, kind, fragment);
       continuation = undefined;
       continue;
     }
-    if ((row.text.match(/"/g)?.length ?? 0) % 2) throw problem(row, '따옴표를 닫으세요.');
-    const words = [...row.text.matchAll(/(?:[^\s"]|"[^"]*")+/g)].map(({ 0: word, index }) => ({ word, line: row.number, column: index + 1 }));
+    if (row.text.replace(new RegExp(stringPattern.source, 'g'), '').includes('"')) throw problem(row, '따옴표를 닫으세요.');
+    const words = [...row.text.matchAll(/(?:[^\s"]|"(?:\\.|[^"\\])*")+/g)].map(({ 0: word, index }) => ({ word, line: row.number, column: index + 1 }));
     if (/^\w+=/.test(words[0].word) && continuation) {
       continuation.assignments.push(...words);
       continuation.end = row.number;

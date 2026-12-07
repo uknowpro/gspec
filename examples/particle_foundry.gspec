@@ -1,23 +1,137 @@
 gspec 1
-effect particle_foundry {
-  timeline length=2200ms seed=63 visualLimit=260 particleLimit=990
-  input name=surface type=choice default=bounce choices=bounce,slide,stick
-  input name=torsion default=148 min=-300 max=300 unit=px/s
-  input name=stream type=curve default=0:0/0.14:0.85/0.36:1.9/0.72:0.5/1:0.04
-  preset name=ember inputs=surface:bounce,torsion:148
-  preset name=slag inputs=surface:slide,torsion:-215
-  marker name=release at=250ms
-  cue name=cue_light at=0ms sync=@release visual=flash flashFallback=outline
-    color=#FFB46B lifetime=350ms size=53px opacity=65%
-  cue name=hot_metal at=0ms sync=@release visual=particles amount=86 lifetime=1480ms
-    emitterTime=525ms emitterCurve=$stream particleLife=640ms lifeSpread=22%
-    shape=square size=7px color=#ED7B56 endColor=#FDCC91 endScale=36% endOpacity=26% coreColor=#FFF1B4
-    direction=-77deg cone=114deg speedMin=55px/s speedMax=194px/s gravity=940px/s2
-    floor=24px bounce=48% friction=29% surfaceAngle=12deg surfaceMode=$surface
-    vortexX=20px vortexY=-15px vortexVX=54px/s vortexVY=-35px/s vortexRadius=80px vortexStrength=$torsion
-    contactEmit=3 expireEmit=4 sparkLife=140ms edgeLight=68% pixelSnap=true
-  cue name=etched_lip at=0ms sync=@release offset=280ms target=mask
-    sprite=sprite-samples/fire-burst.sprite.json maskWith=sprite-samples/ember-burst.sprite.json maskOp=union maskChannel=luma maskMode=edge maskThreshold=7%
-    areaWidth=175px areaHeight=115px count=40 every=13ms visual=particles shape=dot amount=2
-    size=5px color=#F9B986 speedMin=8px/s speedMax=21px/s lifetime=340ms pixelSnap=true
+
+effect "particle_foundry" {
+  timeline {
+    length        = 2200ms
+    seed          = 63
+    visualLimit   = 260
+    particleLimit = 990
+  }
+
+  input "surface" {
+    type    = choice
+    default = bounce
+    choices = bounce,slide,stick
+  }
+
+  input "torsion" {
+    default = 148
+    min     = -300
+    max     = 300
+    unit    = px/s
+  }
+
+  input "stream" {
+    type    = curve
+    default = 0:0/0.14:0.85/0.36:1.9/0.72:0.5/1:0.04
+  }
+
+  preset "ember" {
+    inputs = surface:bounce,torsion:148
+  }
+
+  preset "slag" {
+    inputs = surface:slide,torsion:-215
+  }
+
+  marker "release" {
+    at = 250ms
+  }
+
+  cue "cue_light" {
+    timing {
+      at       = 0ms
+      sync     = marker.release
+      lifetime = 350ms
+    }
+    visual "flash" {
+      flashFallback = outline
+      color         = #FFB46B
+      size          = 53px
+      opacity       = 65%
+    }
+  }
+
+  cue "hot_metal" {
+    timing {
+      at       = 0ms
+      sync     = marker.release
+      lifetime = 1480ms
+    }
+    visual "particles" {
+      size      = 7px
+      color     = #ED7B56
+      coreColor = #FFF1B4
+
+      particles {
+        amount         = 86
+        emitterTime    = 525ms
+        emitterCurve   = input.stream
+        particleLife   = 640ms
+        lifeSpread     = 22%
+        shape          = square
+        endColor       = #FDCC91
+        endScale       = 36%
+        endOpacity     = 26%
+        direction      = -77deg
+        cone           = 114deg
+        speedMin       = 55px/s
+        speedMax       = 194px/s
+        gravity        = 940px/s2
+        floor          = 24px
+        bounce         = 48%
+        friction       = 29%
+        surfaceAngle   = 12deg
+        surfaceMode    = input.surface
+        vortexX        = 20px
+        vortexY        = -15px
+        vortexVX       = 54px/s
+        vortexVY       = -35px/s
+        vortexRadius   = 80px
+        vortexStrength = input.torsion
+        contactEmit    = 3
+        expireEmit     = 4
+        sparkLife      = 140ms
+        edgeLight      = 68%
+        pixelSnap      = true
+      }
+    }
+  }
+
+  cue "etched_lip" {
+    timing {
+      at       = 0ms
+      sync     = marker.release
+      offset   = 280ms
+      count    = 40
+      every    = 13ms
+      lifetime = 340ms
+    }
+    placement {
+      target     = mask
+      areaWidth  = 175px
+      areaHeight = 115px
+    }
+    visual "particles" {
+      size  = 5px
+      color = #F9B986
+
+      particles {
+        shape     = dot
+        amount    = 2
+        speedMin  = 8px/s
+        speedMax  = 21px/s
+        pixelSnap = true
+      }
+
+      mask {
+        sprite        = sprite-samples/fire-burst.sprite.json
+        maskWith      = sprite-samples/ember-burst.sprite.json
+        maskOp        = union
+        maskChannel   = luma
+        maskMode      = edge
+        maskThreshold = 7%
+      }
+    }
+  }
 }

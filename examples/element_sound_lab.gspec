@@ -1,12 +1,44 @@
 gspec 1
-effect element_sound_lab {
-  timeline length=4700ms seed=34017
-  marker name=impact at=150ms
-  marker name=fire at=950ms
-  marker name=frost at=1960ms
-  marker name=lightning at=3190ms
-  use path=examples/part_force_impact.gspec as=impact sync=@impact
-  use path=examples/part_fire_roar.gspec as=fire sync=@fire
-  use path=examples/part_frost_shatter.gspec as=frost sync=@frost
-  use path=examples/part_lightning_arc.gspec as=lightning sync=@lightning
+
+effect "element_sound_lab" {
+  timeline {
+    length = 4700ms
+    seed   = 34017
+  }
+
+  marker "impact" {
+    at = 150ms
+  }
+
+  marker "fire" {
+    at = 950ms
+  }
+
+  marker "frost" {
+    at = 1960ms
+  }
+
+  marker "lightning" {
+    at = 3190ms
+  }
+
+  use "impact" {
+    path = examples/part_force_impact.gspec
+    sync = marker.impact
+  }
+
+  use "fire" {
+    path = examples/part_fire_roar.gspec
+    sync = marker.fire
+  }
+
+  use "frost" {
+    path = examples/part_frost_shatter.gspec
+    sync = marker.frost
+  }
+
+  use "lightning" {
+    path = examples/part_lightning_arc.gspec
+    sync = marker.lightning
+  }
 }

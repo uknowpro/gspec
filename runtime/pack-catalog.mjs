@@ -7,7 +7,7 @@ import { tileResources } from './tileset.mjs';
 import { kitResources } from './game-kit.mjs';
 import { motionSpriteDefinitions } from './actor-rig.mjs';
 
-export const catalogFields = ['tags', 'preset', 'width', 'height', 'fps', 'stems', 'bakeCamera', 'pixelsPerUnit', 'filter', 'compression'];
+export const catalogFields = ['tags', 'license', 'origin', 'preset', 'width', 'height', 'fps', 'stems', 'bakeCamera', 'pixelsPerUnit', 'filter', 'compression'];
 const rgbFields = ['from', 'to', 'color', 'fill', 'select', 'outlineColor', 'edgeLight', 'endColor', 'particleColorCurve'];
 
 export function readAssetMetadata(block, settings, number, pack) {
@@ -17,6 +17,10 @@ export function readAssetMetadata(block, settings, number, pack) {
     throw new SpecError(block.line, 'Use up to twelve distinct tags.');
   if (values.preset && !pack.presets.has(values.preset)) throw new SpecError(block.line, 'Choose an existing pack preset.');
   const config = { tags, ...(values.preset && { preset: values.preset }) };
+  for (const [field, limit] of [['license', 120], ['origin', 260]]) if (values[field]) {
+    if (values[field].length > limit || /[\u0000-\u001f]/u.test(values[field])) throw new SpecError(block.line, `Use single-line ${field} text up to ${limit} characters.`);
+    config[field] = values[field];
+  }
   for (const [field, unit, min, max] of [['width', 'px', 16, 4096], ['height', 'px', 16, 4096], ['fps', '', 1, 120]]) {
     if (values[field] === undefined) continue;
     const size = number(values[field], unit, min, max, block.line);
@@ -67,8 +71,11 @@ export function catalogItems(pack) {
     ['environment', pack.environments, (entry) => { const value = environmentResources(entry); return [...value.static, ...value.timed]; }],
     ['gamekit', pack.gameKits, (entry) => [...kitResources(entry)]],
   ]) for (const entry of collection.values()) items.push({ name: entry.name, kind: type, type, refs: references(entry) });
-  return items.map((entry) => ({ ...entry, key: entry.type + ':' + entry.name, line: pack.catalogLines?.get(entry.name),
-    tags: pack.assetMetadata?.get(entry.name)?.tags ?? [], refs: [...new Set(entry.refs.filter(Boolean))] }));
+  return items.map((entry) => {
+    const { tags = [], license, origin } = pack.assetMetadata?.get(entry.name) ?? {};
+    return { ...entry, key: entry.type + ':' + entry.name, line: pack.catalogLines?.get(entry.name),
+      tags, license, origin, refs: [...new Set(entry.refs.filter(Boolean))] };
+  });
 }
 
 export function referencedBy(items, name) {

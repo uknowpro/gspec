@@ -1,26 +1,186 @@
 gspec 1
-effect storm_patterns {
-  timeline length=2350ms seed=1841 visualLimit=160 particleLimit=550
-  input name=charge default=5 min=1 max=18
-  input name=width default=34 min=11 max=69 unit=px
-  input name=silent type=boolean default=false label="Mute sound" group=Audio
-  marker name=storm at=580ms
-  cue name=warning at=130ms target=impact visual=glow size=72px color=#8396FF
-    opacity=60% lifetime=580ms blend=screen
-  cue name=arcs at=580ms sync=@storm target=nearest count=$charge every=76ms spread=215px
-    visual=bolt size=$width color=#B3ACFF lifetime=260ms
-  cue name=bursts at=600ms target=area count=$charge every=70ms spread=125px
-    visual=ring size=18px color=#D5CBFF thickness=1.3px opacity=84% lifetime=410ms
-  cue name=discharge_sound at=580ms sync=@storm audio=lightning soundStage=attack gain=48% crackle=76%
-    lifetime=185ms mute=$silent
-  cue name=thunder_tail at=580ms sync=@storm offset=82ms audio=lightning soundStage=tail pitch=74Hz
-    gain=30% release=325ms lifetime=755ms mute=$silent
-  variant name=single cue=arcs target=impact count=1 size=56px
-  variant name=single cue=bursts target=impact count=1 size=51px
-  variant name=terrain cue=arcs target=propagate throughWalls=false throughLevels=true
-  variant name=multi cue=arcs target=area spread=134px every=49ms
-  preset name=single_bolt variant=single
-  preset name=chain_bolt inputs=charge:5
-  preset name=ground_current variant=terrain inputs=charge:12
-  preset name=storm_field variant=multi inputs=charge:13,width:48
+
+effect "storm_patterns" {
+  timeline {
+    length        = 2350ms
+    seed          = 1841
+    visualLimit   = 160
+    particleLimit = 550
+  }
+
+  input "charge" {
+    default = 5
+    min     = 1
+    max     = 18
+  }
+
+  input "width" {
+    default = 34
+    min     = 11
+    max     = 69
+    unit    = px
+  }
+
+  input "silent" {
+    type    = boolean
+    default = false
+    label   = "Mute sound"
+    group   = Audio
+  }
+
+  marker "storm" {
+    at = 580ms
+  }
+
+  cue "warning" {
+    timing {
+      at       = 130ms
+      lifetime = 580ms
+    }
+    placement {
+      target = impact
+    }
+    visual "glow" {
+      size    = 72px
+      color   = #8396FF
+      opacity = 60%
+      blend   = screen
+    }
+  }
+
+  cue "arcs" {
+    timing {
+      at       = 580ms
+      sync     = marker.storm
+      count    = input.charge
+      every    = 76ms
+      lifetime = 260ms
+    }
+    placement {
+      target = nearest
+      spread = 215px
+    }
+    visual "bolt" {
+      size  = input.width
+      color = #B3ACFF
+    }
+  }
+
+  cue "bursts" {
+    timing {
+      at       = 600ms
+      count    = input.charge
+      every    = 70ms
+      lifetime = 410ms
+    }
+    placement {
+      target = area
+      spread = 125px
+    }
+    visual "ring" {
+      size      = 18px
+      color     = #D5CBFF
+      thickness = 1.3px
+      opacity   = 84%
+    }
+  }
+
+  cue "discharge_sound" {
+    timing {
+      at       = 580ms
+      sync     = marker.storm
+      lifetime = 185ms
+    }
+    audio "lightning" {
+      soundStage = attack
+      gain       = 48%
+      crackle    = 76%
+      mute       = input.silent
+    }
+  }
+
+  cue "thunder_tail" {
+    timing {
+      at       = 580ms
+      sync     = marker.storm
+      offset   = 82ms
+      lifetime = 755ms
+    }
+    audio "lightning" {
+      soundStage = tail
+      pitch      = 74Hz
+      gain       = 30%
+      mute       = input.silent
+
+      envelope {
+        release = 325ms
+      }
+    }
+  }
+
+  variant "single" {
+    cue "arcs" {
+      timing {
+        count = 1
+      }
+      placement {
+        target = impact
+      }
+      visual {
+        size = 56px
+      }
+    }
+
+    cue "bursts" {
+      timing {
+        count = 1
+      }
+      placement {
+        target = impact
+      }
+      visual {
+        size = 51px
+      }
+    }
+  }
+
+  variant "terrain" {
+    cue "arcs" {
+      placement {
+        target        = propagate
+        throughWalls  = false
+        throughLevels = true
+      }
+    }
+  }
+
+  variant "multi" {
+    cue "arcs" {
+      timing {
+        every = 49ms
+      }
+      placement {
+        target = area
+        spread = 134px
+      }
+    }
+  }
+
+  preset "single_bolt" {
+    variant = single
+  }
+
+  preset "chain_bolt" {
+    inputs = charge:5
+  }
+
+  preset "ground_current" {
+    variant = terrain
+    inputs  = charge:12
+  }
+
+  preset "storm_field" {
+    variant = multi
+    inputs  = charge:13,width:48
+  }
 }

@@ -65,6 +65,10 @@ function run(args, exit = 0) {
 }
 
 const buildStart = performance.now();
+assert.match(run(['lint', '--project', workspace, 'reference.gspec']), /reference\.gspec: valid/);
+assert.equal(JSON.parse(run(['inspect', '--project', workspace, 'reference.gspec'])).name, 'reference');
+assert.match(run(['fmt', '--project', workspace, 'reference.gspec']), /pack "reference" \{/);
+assert.equal(run(['export', '--dry-run', plan]).split('\n').length, jobs.length);
 const output = run(['export', '--timeout', '180s', '--progress', plan], 1);
 const report = output.split('\n').filter(Boolean).map((line) => JSON.parse(line));
 const buildMs = performance.now() - buildStart;

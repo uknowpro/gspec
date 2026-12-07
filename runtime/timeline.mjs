@@ -299,8 +299,11 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
       const scene = span.spawn ? { ...context, origin: span.spawn } : joint ? { ...context, anchors: { ...context.anchors,
         [joint.name]: motionPoint(attachedMotion, at, joint) } } : context;
       const areaCue = span.visualArea ? { ...cue, fieldVisualArea: span.visualArea } : cue;
+      const minimumTravel = joint && cue.minTravel > 0 ? cue.minTravel : 0;
       const targets = pointsFor(areaCue, span.spawn ? 1 : count, scene, random, facing, spriteMasks, terrainIndex)
-        .filter((point) => areaCue.visual === 'weather' || insideEffectArea(areaCue, scene, point));
+        .filter((point) => minimumTravel || areaCue.visual === 'weather' || insideEffectArea(areaCue, scene, point));
+      let previousPoint;
+      let traveled = minimumTravel;
       for (const [index, target] of targets.entries()) {
         const emission = cue.emission === 'single' ? 0 : cue.emission === 'pulse' ? Math.floor(index / (cue.burstSize ?? 4)) : index;
         const repeat = target.hop ?? emission;
@@ -319,8 +322,14 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
         const radians = targetFacing * Math.PI / 180;
         const offsetX = (cue.offsetX ?? 0) * Math.cos(radians) - (cue.offsetY ?? 0) * Math.sin(radians);
         const offsetY = (cue.offsetX ?? 0) * Math.sin(radians) + (cue.offsetY ?? 0) * Math.cos(radians);
-        const point = joint && cue.follow === false && time !== at
+        const point = joint && (minimumTravel || cue.follow === false) && time !== at
           ? { ...target, ...motionPoint(attachedMotion, time, joint) } : target;
+        if (minimumTravel) {
+          if (previousPoint) traveled += distance(previousPoint, point);
+          previousPoint = point;
+          if (traveled < minimumTravel || !insideEffectArea(areaCue, context, point)) continue;
+          traveled = 0;
+        }
         if (events.length >= maxEvents) throw new RangeError('타임라인에 예약된 이벤트가 너무 많습니다.');
         const seed = Math.floor(random() * 4294967296);
         const audioRandom = seededRandom(seed ^ 0x6a09e667);
@@ -377,7 +386,8 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
           id: `${cueIndex}:${occurrence * count + index}`, name: cue.name || null, time,
           x: point.x + offsetX, y: point.y + offsetY, entity: point.id ?? null,
           anchorX: point.x, anchorY: point.y, follows: cue.target === 'attached' && cue.follow !== false,
-          facingOffset: targetFacing + heading, sourceId: context.sourceId, ...(surfaceMode && { surfaceMode }),
+          facingOffset: targetFacing + heading, ...(heading && { placementFacing: targetFacing }),
+          sourceId: context.sourceId, ...(surfaceMode && { surfaceMode }),
           ...(cue.visual === 'decal' && cue.facing === 'surface' && (target.normal || normal) && { surfaceAligned: true }),
           fromX: from.x + offsetX,
           fromY: from.y + offsetY,
@@ -450,6 +460,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     ...(effect.actor && { actor: { facing: facingFor(context.direction, effect.actor.facings), facings: effect.actor.facings,
       coverage: actorCoverage(effect.actor.facings, effect.actorViews, motions), equipment: effect.equipment ?? [], initial: effect.machine?.initial,
       outfits: effect.outfits ?? [], outfit: wardrobe.outfit, equipped: wardrobe.equipment, blocked: [...wardrobe.blocked], hidden: [...wardrobe.hidden],
+      blockers: wardrobe.blockers, occluders: wardrobe.occluders,
       swatches: wardrobe.swatches, channels: [...new Set(motions.map(({ tintChannel }) => tintChannel).filter(Boolean))],
       states: effect.states ?? [], transitions: effect.transitions ?? [],
       clips: motions.map(({ name, sprite, partJoints, equipmentSlot, viewSet, playbackRate }) => ({ name, sprite, partJoints, equipmentSlot, viewSet, playbackRate })) } }),

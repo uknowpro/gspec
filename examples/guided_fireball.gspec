@@ -1,58 +1,396 @@
-// One flight path drives the projectile, trailing sparks, and impact in the editor and runtime.
 gspec 1
-effect guided_fireball {
-  timeline length=3400ms seed=4628 visualLimit=128 particleLimit=760 voiceLimit=8
-  input name=distance default=180 min=65 max=255 unit=px label="Maximum range" group="Flight"
-  input name=speed default=360 min=170 max=700 unit=px/s label="Travel speed" group="Flight"
-  input name=shape type=choice default=arc choices=straight,arc,curve label="Trajectory" group="Flight"
-  input name=height default=48 min=0 max=105 unit=px label="Arc height" group="Flight"
-  input name=split_time default=1700 min=45 max=1900 unit=ms group="Flight"
-  input name=preview_contact type=choice default=clear choices=clear,bounce
-  input name=radius default=47 min=13 max=100 unit=px label="Shockwave radius" group="Impact"
-  input name=ember_speeds type=range default=35:215 min=0 max=350 unit=px/s label="Embers" group="Impact"
-  input name=field default=0 min=0 max=10 group="Impact"
-  input name=accent type=color default=#FFB36B group="Impact"
-  input name=silent type=boolean default=false label="Mute sound" group="Audio"
-  derive name=burst_size unit=px value=$radius*2.8
-  marker name=cast at=300ms
-  marker name=land at=1000ms
-  motion name=orb sprite=sprite-samples/fire-orb.sprite.json size=57px
-  motion name=left sprite=sprite-samples/fire-orb.sprite.json size=44px
-  motion name=right sprite=sprite-samples/fire-orb.sprite.json size=44px
-  flight motion=orb launch=@cast land=@land flightSpeed=$speed flightRange=$distance
-    flightPath=$shape arcHeight=$height curveOffset=75px branches=left,right splitBy=time splitTime=$split_time branchAngle=24deg
-  joint name=tail motion=orb x=-13px y=0px
+// One flight path drives the projectile, trailing sparks, and impact in the editor and runtime.
 
-  cue name=charge at=60ms target=origin visual=glow size=22px color=#F87D23
-    lifetime=425ms opacity=78% blend=screen
-  cue name=trail at=0ms sync=@cast flightOnly=true target=attached anchor=tail follow=false
-    count=185 every=16ms visual=glow size=18px color=#FB6B24 lifetime=260ms
-    layer=-2 opacity=76% blend=screen
-  cue name=embers at=0ms sync=@cast flightOnly=true target=attached anchor=tail follow=false
-    count=150 every=20ms visual=particles shape=dot amount=5 direction=180deg cone=130deg
-    speedMin=10px/s speedMax=57px/s thickness=0.68px bloom=1.6px color=$accent
-    lifeSpread=25% lifetime=275ms blend=screen
-  cue name=burst at=0ms sync=@land target=impact visual=sprite sprite=sprite-samples/fire-burst.sprite.json
-    size=$burst_size offsetY=-5px lifetime=1060ms
-  cue name=shockwave at=0ms sync=@land target=impact visual=ring size=$radius
-    thickness=1.2px opacity=86% color=$accent lifetime=520ms layer=-3 blend=screen
-  cue name=fragments at=0ms sync=@land target=impact visual=particles amount=72 direction=-90deg cone=220deg
-    speedMin=$ember_speeds.min speedMax=$ember_speeds.max size=39px color=$accent gravity=160px/s2
-    thickness=0.87px bloom=2px lifetime=790ms lifeSpread=37% blend=screen
-  cue name=reflections at=0ms target=flight-contacts flightContact=bounce count=12
-    facing=surface visual=flash flashShape=directional color=$accent size=12px lifetime=280ms
-  cue name=split_bursts at=0ms sync=@land target=flight-branches count=2 visual=sprite
-    sprite=sprite-samples/fire-burst.sprite.json size=84px lifetime=1040ms
-  cue name=ember_field at=0ms sync=@land offset=260ms target=box anchor=impact
-    areaWidth=114px areaHeight=36px count=$field every=145ms visual=glow
-    size=34px color=#F27933 opacity=57% lifetime=1020ms blend=screen
-  cue name=impact_sound at=0ms sync=@land target=impact audio=force soundStage=attack mute=$silent gain=70% lifetime=80ms
-  cue name=impact_roar at=0ms sync=@land target=impact audio=fire drive=68% mute=$silent gain=56% lifetime=530ms pitchJitter=1.7st gainJitter=8%
+effect "guided_fireball" {
+  timeline {
+    length        = 3400ms
+    seed          = 4628
+    visualLimit   = 128
+    particleLimit = 760
+    voiceLimit    = 8
+  }
 
-  preset name=swift inputs=shape:straight,speed:590,radius:27
-  preset name=high_arc inputs=height:87,speed:265,radius:63
-  preset name=curved inputs=shape:curve,accent:#FFC576,speed:302
-  preset name=split inputs=split_time:175,speed:300,radius:32
-  preset name=ricochet inputs=shape:straight,preview_contact:bounce,radius:56
-  preset name=ember_field inputs=field:10,radius:57
+  input "distance" {
+    default = 180
+    min     = 65
+    max     = 255
+    unit    = px
+    label   = "Maximum range"
+    group   = "Flight"
+  }
+
+  input "speed" {
+    default = 360
+    min     = 170
+    max     = 700
+    unit    = px/s
+    label   = "Travel speed"
+    group   = "Flight"
+  }
+
+  input "shape" {
+    type    = choice
+    default = arc
+    choices = straight,arc,curve
+    label   = "Trajectory"
+    group   = "Flight"
+  }
+
+  input "height" {
+    default = 48
+    min     = 0
+    max     = 105
+    unit    = px
+    label   = "Arc height"
+    group   = "Flight"
+  }
+
+  input "split_time" {
+    default = 1700
+    min     = 45
+    max     = 1900
+    unit    = ms
+    group   = "Flight"
+  }
+
+  input "preview_contact" {
+    type    = choice
+    default = clear
+    choices = clear,bounce
+  }
+
+  input "radius" {
+    default = 47
+    min     = 13
+    max     = 100
+    unit    = px
+    label   = "Shockwave radius"
+    group   = "Impact"
+  }
+
+  input "ember_speeds" {
+    type    = range
+    default = 35:215
+    min     = 0
+    max     = 350
+    unit    = px/s
+    label   = "Embers"
+    group   = "Impact"
+  }
+
+  input "field" {
+    default = 0
+    min     = 0
+    max     = 10
+    group   = "Impact"
+  }
+
+  input "accent" {
+    type    = color
+    default = #FFB36B
+    group   = "Impact"
+  }
+
+  input "silent" {
+    type    = boolean
+    default = false
+    label   = "Mute sound"
+    group   = "Audio"
+  }
+
+  derive "burst_size" {
+    unit  = px
+    value = $radius*2.8
+  }
+
+  marker "cast" {
+    at = 300ms
+  }
+
+  marker "land" {
+    at = 1000ms
+  }
+
+  motion "orb" {
+    sprite = sprite-samples/fire-orb.sprite.json
+    size   = 57px
+
+    flight {
+      launch      = marker.cast
+      land        = marker.land
+      flightSpeed = input.speed
+      flightRange = input.distance
+      flightPath  = input.shape
+      arcHeight   = input.height
+      curveOffset = 75px
+      branches    = left,right
+      splitBy     = time
+      splitTime   = input.split_time
+      branchAngle = 24deg
+    }
+
+    joint "tail" {
+      x = -13px
+      y = 0px
+    }
+  }
+
+  motion "left" {
+    sprite = sprite-samples/fire-orb.sprite.json
+    size   = 44px
+  }
+
+  motion "right" {
+    sprite = sprite-samples/fire-orb.sprite.json
+    size   = 44px
+  }
+
+  cue "charge" {
+    timing {
+      at       = 60ms
+      lifetime = 425ms
+    }
+    placement {
+      target = origin
+    }
+    visual "glow" {
+      size    = 22px
+      color   = #F87D23
+      opacity = 78%
+      blend   = screen
+    }
+  }
+
+  cue "trail" {
+    timing {
+      at         = 0ms
+      sync       = marker.cast
+      flightOnly = true
+      count      = 185
+      every      = 16ms
+      lifetime   = 260ms
+    }
+    placement {
+      target = attached
+      anchor = tail
+      follow = false
+    }
+    visual "glow" {
+      size    = 18px
+      color   = #FB6B24
+      layer   = -2
+      opacity = 76%
+      blend   = screen
+    }
+  }
+
+  cue "embers" {
+    timing {
+      at         = 0ms
+      sync       = marker.cast
+      flightOnly = true
+      count      = 150
+      every      = 20ms
+      lifetime   = 275ms
+    }
+    placement {
+      target = attached
+      anchor = tail
+      follow = false
+    }
+    visual "particles" {
+      thickness = 0.68px
+      bloom     = 1.6px
+      color     = input.accent
+      blend     = screen
+
+      particles {
+        shape      = dot
+        amount     = 5
+        direction  = 180deg
+        cone       = 130deg
+        speedMin   = 10px/s
+        speedMax   = 57px/s
+        lifeSpread = 25%
+      }
+    }
+  }
+
+  cue "burst" {
+    timing {
+      at       = 0ms
+      sync     = marker.land
+      lifetime = 1060ms
+    }
+    placement {
+      target  = impact
+      offsetY = -5px
+    }
+    visual "sprite" {
+      sprite = sprite-samples/fire-burst.sprite.json
+      size   = derived.burst_size
+    }
+  }
+
+  cue "shockwave" {
+    timing {
+      at       = 0ms
+      sync     = marker.land
+      lifetime = 520ms
+    }
+    placement {
+      target = impact
+    }
+    visual "ring" {
+      size      = input.radius
+      thickness = 1.2px
+      opacity   = 86%
+      color     = input.accent
+      layer     = -3
+      blend     = screen
+    }
+  }
+
+  cue "fragments" {
+    timing {
+      at       = 0ms
+      sync     = marker.land
+      lifetime = 790ms
+    }
+    placement {
+      target = impact
+    }
+    visual "particles" {
+      size      = 39px
+      color     = input.accent
+      thickness = 0.87px
+      bloom     = 2px
+      blend     = screen
+
+      particles {
+        amount     = 72
+        direction  = -90deg
+        cone       = 220deg
+        speedMin   = input.ember_speeds.min
+        speedMax   = input.ember_speeds.max
+        gravity    = 160px/s2
+        lifeSpread = 37%
+      }
+    }
+  }
+
+  cue "reflections" {
+    timing {
+      at       = 0ms
+      count    = 12
+      lifetime = 280ms
+    }
+    placement {
+      target        = flight-contacts
+      flightContact = bounce
+      facing        = surface
+    }
+    visual "flash" {
+      flashShape = directional
+      color      = input.accent
+      size       = 12px
+    }
+  }
+
+  cue "split_bursts" {
+    timing {
+      at       = 0ms
+      sync     = marker.land
+      count    = 2
+      lifetime = 1040ms
+    }
+    placement {
+      target = flight-branches
+    }
+    visual "sprite" {
+      sprite = sprite-samples/fire-burst.sprite.json
+      size   = 84px
+    }
+  }
+
+  cue "ember_field" {
+    timing {
+      at       = 0ms
+      sync     = marker.land
+      offset   = 260ms
+      count    = input.field
+      every    = 145ms
+      lifetime = 1020ms
+    }
+    placement {
+      target     = box
+      anchor     = impact
+      areaWidth  = 114px
+      areaHeight = 36px
+    }
+    visual "glow" {
+      size    = 34px
+      color   = #F27933
+      opacity = 57%
+      blend   = screen
+    }
+  }
+
+  cue "impact_sound" {
+    timing {
+      at       = 0ms
+      sync     = marker.land
+      lifetime = 80ms
+    }
+    placement {
+      target = impact
+    }
+    audio "force" {
+      soundStage = attack
+      mute       = input.silent
+      gain       = 70%
+    }
+  }
+
+  cue "impact_roar" {
+    timing {
+      at       = 0ms
+      sync     = marker.land
+      lifetime = 530ms
+    }
+    placement {
+      target = impact
+    }
+    audio "fire" {
+      drive       = 68%
+      mute        = input.silent
+      gain        = 56%
+      pitchJitter = 1.7st
+      gainJitter  = 8%
+    }
+  }
+
+  preset "swift" {
+    inputs = shape:straight,speed:590,radius:27
+  }
+
+  preset "high_arc" {
+    inputs = height:87,speed:265,radius:63
+  }
+
+  preset "curved" {
+    inputs = shape:curve,accent:#FFC576,speed:302
+  }
+
+  preset "split" {
+    inputs = split_time:175,speed:300,radius:32
+  }
+
+  preset "ricochet" {
+    inputs = shape:straight,preview_contact:bounce,radius:56
+  }
+
+  preset "ember_field" {
+    inputs = field:10,radius:57
+  }
 }

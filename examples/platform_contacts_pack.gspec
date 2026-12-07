@@ -12,26 +12,158 @@ pack "platform_contacts_pack" {
   }
 
   effect "landing" {
-    timeline length=1240ms seed=2231
-    marker name=land at=190ms
-    cue name=skid at=0ms sync=@land target=impact visual=particles color=#FFF0BE size=28px amount=31
-      speedMin=22px/s speedMax=115px/s direction=-90deg cone=165deg lifetime=460ms
-    cue name=stone at=0ms sync=@land audio=step soundMaterial=stone contactForce=68% gain=58% lifetime=360ms
+    timeline {
+      length = 1240ms
+      seed   = 2231
+    }
+
+    marker "land" {
+      at = 190ms
+    }
+
+    cue "skid" {
+      timing {
+        at       = 0ms
+        sync     = marker.land
+        lifetime = 460ms
+      }
+      placement {
+        target = impact
+      }
+      visual "particles" {
+        color = #FFF0BE
+        size  = 28px
+
+        particles {
+          amount    = 31
+          speedMin  = 22px/s
+          speedMax  = 115px/s
+          direction = -90deg
+          cone      = 165deg
+        }
+      }
+    }
+
+    cue "stone" {
+      timing {
+        at       = 0ms
+        sync     = marker.land
+        lifetime = 360ms
+      }
+      audio "step" {
+        soundMaterial = stone
+        contactForce  = 68%
+        gain          = 58%
+      }
+    }
   }
 
   effect "wall_jump" {
-    timeline length=1260ms seed=6631
-    marker name=wall at=150ms
-    cue name=brace at=0ms sync=@wall facing=surface target=impact visual=flash flashShape=directional color=#92DDFF size=37px lifetime=330ms
-    cue name=departure at=0ms sync=@wall target=origin offsetY=12px visual=ring color=#FFDAA8 size=35px lifetime=470ms
-    cue name=hand at=0ms sync=@wall audio=mechanism soundMaterial=wood propAction=close gain=38% lifetime=390ms
+    timeline {
+      length = 1260ms
+      seed   = 6631
+    }
+
+    marker "wall" {
+      at = 150ms
+    }
+
+    cue "brace" {
+      timing {
+        at       = 0ms
+        sync     = marker.wall
+        lifetime = 330ms
+      }
+      placement {
+        facing = surface
+        target = impact
+      }
+      visual "flash" {
+        flashShape = directional
+        color      = #92DDFF
+        size       = 37px
+      }
+    }
+
+    cue "departure" {
+      timing {
+        at       = 0ms
+        sync     = marker.wall
+        lifetime = 470ms
+      }
+      placement {
+        target  = origin
+        offsetY = 12px
+      }
+      visual "ring" {
+        color = #FFDAA8
+        size  = 35px
+      }
+    }
+
+    cue "hand" {
+      timing {
+        at       = 0ms
+        sync     = marker.wall
+        lifetime = 390ms
+      }
+      audio "mechanism" {
+        soundMaterial = wood
+        propAction    = close
+        gain          = 38%
+      }
+    }
   }
 
   effect "double_step" {
-    timeline length=1370ms seed=3024
-    cue name=jump at=110ms target=origin visual=arc color=#9DD8EC size=24px thickness=2.2px lifetime=440ms
-    cue name=boost at=380ms target=origin visual=ring color=#B3F1E6 size=43px thickness=3.2px lifetime=544ms
-    cue name=air at=375ms audio=whoosh color=#89CCE6 pitch=355Hz gain=36% lifetime=445ms
+    timeline {
+      length = 1370ms
+      seed   = 3024
+    }
+
+    cue "jump" {
+      timing {
+        at       = 110ms
+        lifetime = 440ms
+      }
+      placement {
+        target = origin
+      }
+      visual "arc" {
+        color     = #9DD8EC
+        size      = 24px
+        thickness = 2.2px
+      }
+    }
+
+    cue "boost" {
+      timing {
+        at       = 380ms
+        lifetime = 544ms
+      }
+      placement {
+        target = origin
+      }
+      visual "ring" {
+        color     = #B3F1E6
+        size      = 43px
+        thickness = 3.2px
+      }
+    }
+
+    cue "air" {
+      timing {
+        at       = 375ms
+        lifetime = 445ms
+      }
+      visual {
+        color = #89CCE6
+      }
+      audio "whoosh" {
+        pitch = 355Hz
+        gain  = 36%
+      }
+    }
   }
 
   sprite "jump_crest" {

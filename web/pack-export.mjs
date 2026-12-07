@@ -1,7 +1,7 @@
 import { encodeWav } from '../runtime/effect.mjs';
 import { serializeRuntimePack } from '../runtime/pack-payload.mjs';
 import { serializeRuntime } from '../runtime/runtime.mjs';
-import { buildFingerprint, effectFiles, layoutFrames, motionExport, renderBufferBytes, rgbaPNG, zipFiles } from './export-assets.mjs';
+import { buildFingerprint, effectFiles, layoutFrames, motionExport, renderBufferBytes, rgbaPNG, zipBuildFiles } from './export-assets.mjs';
 import { buildPackPreview, packMedia, paintPackPreview } from './pack-preview.mjs';
 import { loadPackImages, packBrowserImages } from './generated-pack-images.mjs';
 import { generatedSpriteName } from '../runtime/pack-images.mjs';
@@ -275,7 +275,7 @@ export async function preparePackExport(pack, selection, settings, resources, op
   const traceFiles = await buildGuide(provenance, includeSources, readSourceMedia);
   const fingerprint = incremental || texture !== undefined ? await buildFingerprint({ manifest, selection, settings, width, height, fps, wavFormat, stems, texture, bakeCamera,
     overrides: { width: options.width, height: options.height, fps: options.fps, stems: options.stems, bakeCamera: options.bakeCamera },
-    profile: provenance?.profile, source: provenance?.source, renderer: options.renderer },
+    profile: provenance?.profile, source: provenance?.source, renderer: options.renderer, applicationVersion: options.applicationVersion },
   [...media.files, ...staticFiles, ...(includeSources ? traceFiles : [])]) : undefined;
   const filename = outputNameInFolder(name + (fingerprint ? '--' + fingerprint.slice(0, 20) : '') + '.zip', outputDir, pack.name);
   async function render() {
@@ -332,8 +332,9 @@ export async function preparePackExport(pack, selection, settings, resources, op
     if (fingerprint) files.push({ name: 'gspec-build.json', bytes: encoder.encode(JSON.stringify({ version: 1, fingerprint })) });
     const size = files.reduce((sum, file) => sum + file.bytes.length + file.name.length * 2 + 76, 22);
     if (size > 128 * 1024 * 1024) throw new RangeError('Pack output is over 128 MiB. Export a smaller selection.');
-    if (metrics) metrics.outputBytes = size;
-    return zipFiles(files);
+    const archive = await zipBuildFiles(files, { renderer: options.renderer, applicationVersion: options.applicationVersion });
+    if (metrics) metrics.outputBytes = archive.size;
+    return archive;
   }
   return { filename, fingerprint, render, metrics };
 }

@@ -1,43 +1,407 @@
-// Four beats: muzzle, tracer, surface contact, mechanical reset.
 gspec 1
-effect projectile_lab {
-  input name=strength default=34 min=6 max=84
-  timeline length=1250ms seed=5782 voiceLimit=12 visualLimit=80
-  cue name=muzzle at=100ms when=fire visual=flash color=#FFB456 size=22px lifetime=110ms blend=add
-  cue name=pressure at=103ms when=fire visual=glow color=#FF7B3E size=41px lifetime=170ms opacity=66%
-  cue name=report at=101ms when=fire audio=impact gain=82% pan=-38% attack=0ms release=75ms cutoff=2420Hz filter=lowpass
-  cue name=flight at=110ms when=fire target=impact visual=tracer color=#FFD27D trailLength=76px thickness=3px bloom=12px lifetime=120ms blend=add
-  cue name=sprite_burst at=202ms when=hit target=impact visual=sprite sprite=sprite-samples/ember-burst.sprite.json size=88px lifetime=490ms
-  cue name=tip at=226ms when=hit target=impact visual=flash color=#FFCE8B size=19px lifetime=165ms
-  cue name=shock at=226ms when=hit target=impact visual=ring color=#FED5AD size=26px lifetime=320ms thickness=1.3px bloom=6px
-  cue name=fragments at=228ms when=hit target=impact visual=particles amount=$strength color=#F5AF69 size=29px lifetime=455ms
-    direction=-138deg cone=78deg speedMin=42px/s speedMax=252px/s gravity=290px/s2 spin=420deg/s shape=square lifeSpread=68%
-  cue name=surface_dust at=260ms when=hit material=stone target=impact visual=glow color=#D59366 size=31px lifetime=580ms opacity=42%
-  cue name=airborne_dust at=239ms when=hit material=stone target=impact visual=sprite sprite=sprite-samples/dust-plume.sprite.json
-    size=83px opacity=76% lifetime=620ms
-  cue name=surface_ring at=235ms when=hit material=metal target=impact visual=ring color=#8CE9FF size=30px lifetime=340ms opacity=74%
-  cue name=stone_crack at=228ms sync=sprite_burst.motion_peak when=hit material=stone target=impact audio=impact gain=70% pan=30% filter=lowpass cutoff=930Hz
-  cue name=metal_chime at=228ms sync=sprite_burst.motion_peak when=hit material=metal target=impact audio=bell pitch=940Hz gain=64% pan=30% filter=highpass cutoff=260Hz
-  cue name=reset at=735ms when=reload visual=particles audio=whoosh color=#B0BBCA size=15px lifetime=205ms gain=24%
-    delay=12ms amount=7 direction=-100deg cone=42deg speedMin=18px/s speedMax=88px/s gravity=320px/s2 shape=dot
-  cue name=lock at=890ms when=reload audio=bell pitch=690Hz gain=22% filter=highpass cutoff=660Hz pan=-36% lifetime=130ms
-  impact at=226ms hold=34ms shake=4px
-  key cue=flight property=opacity at=0ms value=100%
-  key cue=flight property=opacity at=112ms value=84%
-  key cue=shock property=size at=60ms value=35px ease=out
-  key cue=fragments property=opacity at=320ms value=4% ease=out
-  key cue=lock property=gain at=85ms value=8% ease=out
-  variant name=steel cue=muzzle color=#B1E6FF size=28px
-  variant name=steel cue=flight color=#8FF4FF thickness=4px
-  variant name=steel cue=tip color=#D4F6FF
-  variant name=steel cue=shock color=#6CCBFF
-  variant name=steel cue=sprite_burst sprite=sprite-samples/steel-burst.sprite.json size=96px
-  variant name=steel cue=fragments color=#78D3F3 shape=streak speedMax=355px/s
-  variant name=steel cue=report gain=61% cutoff=4600Hz
-  variant name=steel cue=metal_chime pitch=1250Hz
-  variant name=ember cue=flight color=#FF783E thickness=4.5px
-  variant name=ember cue=tip color=#FFA64F size=25px
-  variant name=ember cue=fragments color=#F77A43 lifeSpread=25%
-  preset name=training inputs=strength:18
-  preset name=reinforced variant=steel inputs=strength:64
+// Four beats: muzzle, tracer, surface contact, mechanical reset.
+
+effect "projectile_lab" {
+  input "strength" {
+    default = 34
+    min     = 6
+    max     = 84
+  }
+
+  timeline {
+    length      = 1250ms
+    seed        = 5782
+    voiceLimit  = 12
+    visualLimit = 80
+  }
+
+  cue "muzzle" {
+    when = fire
+    timing {
+      at       = 100ms
+      lifetime = 110ms
+    }
+    visual "flash" {
+      color = #FFB456
+      size  = 22px
+      blend = add
+    }
+  }
+
+  cue "pressure" {
+    when = fire
+    timing {
+      at       = 103ms
+      lifetime = 170ms
+    }
+    visual "glow" {
+      color   = #FF7B3E
+      size    = 41px
+      opacity = 66%
+    }
+  }
+
+  cue "report" {
+    when = fire
+    timing {
+      at = 101ms
+    }
+    audio "impact" {
+      gain   = 82%
+      pan    = -38%
+      cutoff = 2420Hz
+      filter = lowpass
+
+      envelope {
+        attack  = 0ms
+        release = 75ms
+      }
+    }
+  }
+
+  cue "flight" {
+    when = fire
+    timing {
+      at       = 110ms
+      lifetime = 120ms
+    }
+    placement {
+      target = impact
+    }
+    visual "tracer" {
+      color       = #FFD27D
+      trailLength = 76px
+      thickness   = 3px
+      bloom       = 12px
+      blend       = add
+    }
+
+    key "opacity" {
+      at    = 0ms
+      value = 100%
+    }
+
+    key "opacity" {
+      at    = 112ms
+      value = 84%
+    }
+  }
+
+  cue "sprite_burst" {
+    when = hit
+    timing {
+      at       = 202ms
+      lifetime = 490ms
+    }
+    placement {
+      target = impact
+    }
+    visual "sprite" {
+      sprite = sprite-samples/ember-burst.sprite.json
+      size   = 88px
+    }
+  }
+
+  cue "tip" {
+    when = hit
+    timing {
+      at       = 226ms
+      lifetime = 165ms
+    }
+    placement {
+      target = impact
+    }
+    visual "flash" {
+      color = #FFCE8B
+      size  = 19px
+    }
+  }
+
+  cue "shock" {
+    when = hit
+    timing {
+      at       = 226ms
+      lifetime = 320ms
+    }
+    placement {
+      target = impact
+    }
+    visual "ring" {
+      color     = #FED5AD
+      size      = 26px
+      thickness = 1.3px
+      bloom     = 6px
+    }
+
+    key "size" {
+      at    = 60ms
+      value = 35px
+      ease  = out
+    }
+  }
+
+  cue "fragments" {
+    when = hit
+    timing {
+      at       = 228ms
+      lifetime = 455ms
+    }
+    placement {
+      target = impact
+    }
+    visual "particles" {
+      color = #F5AF69
+      size  = 29px
+
+      particles {
+        amount     = input.strength
+        direction  = -138deg
+        cone       = 78deg
+        speedMin   = 42px/s
+        speedMax   = 252px/s
+        gravity    = 290px/s2
+        spin       = 420deg/s
+        shape      = square
+        lifeSpread = 68%
+      }
+    }
+
+    key "opacity" {
+      at    = 320ms
+      value = 4%
+      ease  = out
+    }
+  }
+
+  cue "surface_dust" {
+    when     = hit
+    material = stone
+    timing {
+      at       = 260ms
+      lifetime = 580ms
+    }
+    placement {
+      target = impact
+    }
+    visual "glow" {
+      color   = #D59366
+      size    = 31px
+      opacity = 42%
+    }
+  }
+
+  cue "airborne_dust" {
+    when     = hit
+    material = stone
+    timing {
+      at       = 239ms
+      lifetime = 620ms
+    }
+    placement {
+      target = impact
+    }
+    visual "sprite" {
+      sprite  = sprite-samples/dust-plume.sprite.json
+      size    = 83px
+      opacity = 76%
+    }
+  }
+
+  cue "surface_ring" {
+    when     = hit
+    material = metal
+    timing {
+      at       = 235ms
+      lifetime = 340ms
+    }
+    placement {
+      target = impact
+    }
+    visual "ring" {
+      color   = #8CE9FF
+      size    = 30px
+      opacity = 74%
+    }
+  }
+
+  cue "stone_crack" {
+    when     = hit
+    material = stone
+    timing {
+      at   = 228ms
+      sync = sprite_burst.motion_peak
+    }
+    placement {
+      target = impact
+    }
+    audio "impact" {
+      gain   = 70%
+      pan    = 30%
+      filter = lowpass
+      cutoff = 930Hz
+    }
+  }
+
+  cue "metal_chime" {
+    when     = hit
+    material = metal
+    timing {
+      at   = 228ms
+      sync = sprite_burst.motion_peak
+    }
+    placement {
+      target = impact
+    }
+    audio "bell" {
+      pitch  = 940Hz
+      gain   = 64%
+      pan    = 30%
+      filter = highpass
+      cutoff = 260Hz
+    }
+  }
+
+  cue "reset" {
+    when = reload
+    timing {
+      at       = 735ms
+      lifetime = 205ms
+    }
+    visual "particles" {
+      color = #B0BBCA
+      size  = 15px
+
+      particles {
+        amount    = 7
+        direction = -100deg
+        cone      = 42deg
+        speedMin  = 18px/s
+        speedMax  = 88px/s
+        gravity   = 320px/s2
+        shape     = dot
+      }
+    }
+    audio "whoosh" {
+      gain = 24%
+
+      envelope {
+        delay = 12ms
+      }
+    }
+  }
+
+  cue "lock" {
+    when = reload
+    timing {
+      at       = 890ms
+      lifetime = 130ms
+    }
+    audio "bell" {
+      pitch  = 690Hz
+      gain   = 22%
+      filter = highpass
+      cutoff = 660Hz
+      pan    = -36%
+    }
+
+    key "gain" {
+      at    = 85ms
+      value = 8%
+      ease  = out
+    }
+  }
+
+  impact {
+    at    = 226ms
+    hold  = 34ms
+    shake = 4px
+  }
+
+  variant "steel" {
+    cue "muzzle" {
+      visual {
+        color = #B1E6FF
+        size  = 28px
+      }
+    }
+
+    cue "flight" {
+      visual {
+        color     = #8FF4FF
+        thickness = 4px
+      }
+    }
+
+    cue "tip" {
+      visual {
+        color = #D4F6FF
+      }
+    }
+
+    cue "shock" {
+      visual {
+        color = #6CCBFF
+      }
+    }
+
+    cue "sprite_burst" {
+      visual {
+        sprite = sprite-samples/steel-burst.sprite.json
+        size   = 96px
+      }
+    }
+
+    cue "fragments" {
+      visual {
+        color    = #78D3F3
+        shape    = streak
+        speedMax = 355px/s
+      }
+    }
+
+    cue "report" {
+      audio {
+        gain   = 61%
+        cutoff = 4600Hz
+      }
+    }
+
+    cue "metal_chime" {
+      audio {
+        pitch = 1250Hz
+      }
+    }
+  }
+
+  variant "ember" {
+    cue "flight" {
+      visual {
+        color     = #FF783E
+        thickness = 4.5px
+      }
+    }
+
+    cue "tip" {
+      visual {
+        color = #FFA64F
+        size  = 25px
+      }
+    }
+
+    cue "fragments" {
+      visual {
+        color      = #F77A43
+        lifeSpread = 25%
+      }
+    }
+  }
+
+  preset "training" {
+    inputs = strength:18
+  }
+
+  preset "reinforced" {
+    variant = steel
+    inputs  = strength:64
+  }
 }

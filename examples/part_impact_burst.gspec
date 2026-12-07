@@ -1,9 +1,49 @@
 gspec 1
-effect part_impact_burst {
-  template phase=impact tags=착탄,폭발,visual
-  timeline length=1150ms seed=901
-  input name=radius default=58 min=18 max=125 unit=px
-  derive name=plume unit=px value=$radius*2.25
-  cue name=flash at=0ms visual=sprite sprite=sprite-samples/fire-burst.sprite.json size=$plume lifetime=1040ms
-  cue name=wave at=18ms visual=ring size=$radius color=#FFB85F opacity=76% lifetime=525ms blend=screen
+
+effect "part_impact_burst" {
+  template {
+    phase = impact
+    tags  = 착탄,폭발,visual
+  }
+
+  timeline {
+    length = 1150ms
+    seed   = 901
+  }
+
+  input "radius" {
+    default = 58
+    min     = 18
+    max     = 125
+    unit    = px
+  }
+
+  derive "plume" {
+    unit  = px
+    value = $radius*2.25
+  }
+
+  cue "flash" {
+    timing {
+      at       = 0ms
+      lifetime = 1040ms
+    }
+    visual "sprite" {
+      sprite = sprite-samples/fire-burst.sprite.json
+      size   = derived.plume
+    }
+  }
+
+  cue "wave" {
+    timing {
+      at       = 18ms
+      lifetime = 525ms
+    }
+    visual "ring" {
+      size    = input.radius
+      color   = #FFB85F
+      opacity = 76%
+      blend   = screen
+    }
+  }
 }

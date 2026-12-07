@@ -131,6 +131,13 @@ export function actorPreview(element, { apply, save, play, edit, moveMarkers, ba
       label.className = 'actor-slot';
       label.disabled = actor.blocked.includes(slot);
       label.append(heading);
+      const blockedBy = actor.blockers?.[slot];
+      const hiddenBy = actor.occluders?.[slot];
+      if (blockedBy || hiddenBy) {
+        const reason = document.createElement('small');
+        reason.textContent = blockedBy ? `${blockedBy} 장착으로 사용 불가` : `${hiddenBy} 장착으로 이 슬롯이 가려짐`;
+        label.append(reason);
+      }
       for (const [item, path] of [['', undefined], ...items.map(({ name, sprite }) => [name, sprite])]) {
         const button = document.createElement('button');
         button.type = 'button';

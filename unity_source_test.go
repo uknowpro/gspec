@@ -23,7 +23,8 @@ func TestUnitySourceInventory(t *testing.T) {
 	anim := "AnimationClip:\n  m_PPtrCurves:\n  - curve:\n    - time: 0\n" +
 		"      value: {fileID: 42, guid: " + textureGUID + ", type: 3}\n" +
 		"    - time: 2.2e-1\n      value: {fileID: 42, guid: " + textureGUID + ", type: 3}\n" +
-		"    attribute: m_Sprite\n  m_SampleRate: 24\n  m_AnimationClipSettings:\n    m_StopTime: 0.65\n    m_LoopTime: 1\n"
+		"    attribute: m_Sprite\n  m_SampleRate: 24\n  m_AnimationClipSettings:\n    m_StopTime: 0.65\n    m_LoopTime: 1\n" +
+		"  m_Events:\n  - time: 0.22\n    functionName: Footstep\n    data: boot\n"
 	prefab := "ParticleSystem:\n  InitialModule:\n" +
 		"    startLifetime:\n      minMaxState: 0\n      scalar: 0.8\n" +
 		"    startSpeed:\n      minMaxState: 1\n      scalar: 2\n" +
@@ -40,8 +41,8 @@ func TestUnitySourceInventory(t *testing.T) {
 		t.Fatalf("inventory = %+v, %v", result, err)
 	}
 	emitter, sheet, clip := result.Assets[0], result.Assets[1], result.Assets[2]
-	if !strings.Contains(emitter.Draft, "timeline length=800.0000ms") ||
-		!strings.Contains(emitter.Draft, "size=15.0000px") || strings.Contains(emitter.Draft, "speedMin") {
+	if !strings.Contains(emitter.Draft, "timeline {\n    length = 800.0000ms") ||
+		!strings.Contains(emitter.Draft, "visual \"particles\" {\n      size = 15.0000px") || strings.Contains(emitter.Draft, "speedMin") {
 		t.Fatalf("unexpected constant draft: %s", emitter.Draft)
 	}
 	if sheet.GUID != textureGUID || len(sheet.Sprites) != 1 || sheet.Sprites[0].Rect != [4]int{0, 5, 16, 15} ||
@@ -49,7 +50,7 @@ func TestUnitySourceInventory(t *testing.T) {
 		t.Fatalf("unexpected sprite data: %+v", sheet)
 	}
 	if len(clip.Animation) != 2 || clip.Animation[1].At != 220 || clip.SampleRate != 24 || clip.LengthMS != 650 ||
-		!clip.Loop || clip.ReferencePaths[textureGUID] != sheet.Path {
+		!clip.Loop || clip.ReferencePaths[textureGUID] != sheet.Path || len(clip.Events) != 1 || clip.Events[0] != (unityClipEvent{At: 220, Name: "Footstep"}) {
 		t.Fatalf("unexpected clip data: %+v", clip)
 	}
 	if _, err := inspectUnity(files, "Assets/../Sheet.png"); err == nil {

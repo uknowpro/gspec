@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { startBackend } from './backend.cjs';
 import { planRuntime } from '../runtime/runtime.mjs';
+import { parseSpec } from '../runtime/spec.mjs';
 import { decodePCM16Wav, mixTimelineChannels } from '../runtime/audio.mjs';
 import { motionPoint } from '../runtime/motion.mjs';
 import { encodeWav } from '../runtime/effect.mjs';
@@ -77,7 +78,7 @@ effect sample_trim {
       fetch(portable.origin + path, { signal: AbortSignal.timeout(5000) })));
     assert.match(await page.text(), /id="variant-picker"/);
     assert.match(await runtime.text(), /export function planRuntime/);
-    assert.match(await sample.text(), /effect projectile_lab/);
+    assert.match(await sample.text(), /effect "projectile_lab" \{/);
     assert.equal(projectStatus.status, 404);
     console.log('Portable Go host serves the shared editor and runs without a project.');
   } finally {
@@ -120,10 +121,11 @@ effect sample_trim {
   }
   const stem = 'projectile_lab--review--metal';
   const archive = await readFile(join(project, 'gspec-output', `${stem}.zip`));
-  assert.match(code, /effect projectile_lab/);
-  assert.match(code, /variant name=review cue=muzzle color=#00e1ff/);
-  assert.match(code, /variant name=review cue=report gain=57%/);
-  assert.match(code, /visual=sprite sprite=sprites\/smoke-burst\.sprite\.json/);
+  const authored = parseSpec(code);
+  assert.match(code, /effect "projectile_lab" \{/);
+  assert.equal(authored.variants.find(({ name, cue }) => name === 'review' && cue === 'muzzle').overrides.color.toLowerCase(), '#00e1ff');
+  assert.equal(authored.variants.find(({ name, cue }) => name === 'review' && cue === 'report').overrides.gain, 57);
+  assert.ok(authored.cues.some(({ visual, sprite }) => visual === 'sprite' && sprite === 'sprites/smoke-burst.sprite.json'));
   const files = storedFiles(archive);
   const manifest = JSON.parse(files.get(`${stem}.frames.json`));
   const payload = JSON.parse(files.get(`${stem}.vfx.json`));

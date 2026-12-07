@@ -1,10 +1,47 @@
 gspec 1
-effect part_layered_burst {
-  template phase=impact tags=visual,sound,sparks
-  timeline length=900ms fps=30
-  input name=charge default=58 min=0 max=100 unit=%
-  marker name=tail at=7f
-  cue name=flare at=0ms visual=ring size=48px color=#FCD294 opacity=$charge lifetime=390ms
-  use path=examples/part_tail_embers.gspec as=embers sync=@tail
-  use path=examples/part_impact_chime.gspec as=chime sync=@tail inputs=level:34
+
+effect "part_layered_burst" {
+  template {
+    phase = impact
+    tags  = visual,sound,sparks
+  }
+
+  timeline {
+    length = 900ms
+    fps    = 30
+  }
+
+  input "charge" {
+    default = 58
+    min     = 0
+    max     = 100
+    unit    = %
+  }
+
+  marker "tail" {
+    at = 7f
+  }
+
+  cue "flare" {
+    timing {
+      at       = 0ms
+      lifetime = 390ms
+    }
+    visual "ring" {
+      size    = 48px
+      color   = #FCD294
+      opacity = input.charge
+    }
+  }
+
+  use "embers" {
+    path = examples/part_tail_embers.gspec
+    sync = marker.tail
+  }
+
+  use "chime" {
+    path   = examples/part_impact_chime.gspec
+    sync   = marker.tail
+    inputs = level:34
+  }
 }

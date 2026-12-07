@@ -2,6 +2,32 @@ import { afterimagesAt, customAfterimage } from '../runtime/afterimages.mjs';
 import { motionPoint } from '../runtime/motion.mjs';
 import { impactAt, visibilityAt } from '../runtime/timeline.mjs';
 
+export function unprojectPreviewPoint(point, { width, height }, camera) {
+  if (!camera?.key) return point;
+  const { scale, strength, key } = camera;
+  const angle = -(key.angle ?? 0) * strength * Math.PI / 180;
+  const x = point.x - width / 2;
+  const y = point.y - height / 2;
+  return { x: (x * Math.cos(angle) - y * Math.sin(angle)) / scale + width / 2 + key.x * strength,
+    y: (x * Math.sin(angle) + y * Math.cos(angle)) / scale + height / 2 + key.y * strength };
+}
+
+export function placementSettings(point, event, mode) {
+  const round = (value) => Math.round(value * 100) / 100;
+  if (mode === 'direction') {
+    const x = point.x - event.x;
+    const y = point.y - event.y;
+    if (Math.hypot(x, y) < 0.01) return;
+    const degrees = Math.atan2(y, x) * 180 / Math.PI - event.facingOffset;
+    return { direction: round(((degrees % 360) + 540) % 360 - 180) + 'deg' };
+  }
+  const x = point.x - event.anchorX;
+  const y = point.y - event.anchorY;
+  const angle = -(event.placementFacing ?? event.facingOffset) * Math.PI / 180;
+  return { offsetX: round(x * Math.cos(angle) - y * Math.sin(angle)) + 'px',
+    offsetY: round(x * Math.sin(angle) + y * Math.cos(angle)) + 'px' };
+}
+
 export function markerDependencies(effect) {
   const groups = [
     ['cues', 'cue'], ['markers', 'marker'], ['poses', 'pose'], ['roots', 'root'], ['fields', 'field'],

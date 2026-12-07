@@ -1,18 +1,115 @@
-// A weather transition which shares one timeline for light, rain and atmosphere.
 gspec 1
-effect after_the_rain {
-  timeline length=4400ms seed=36
-  camera at=0ms x=-68px
-  camera at=1650ms x=52px ease=smooth
-  camera at=3600ms x=87px scale=105% ease=smooth
-  cue name=rainfall at=0ms target=screen visual=rain audio=rain
-    color=#ABE0F4 size=23px lifetime=3200ms opacity=70% gain=42%
-  cue name=mist at=120ms target=world-field count=36 every=10ms visual=glow layer=-5
-    color=#98C7DF size=57px lifetime=2750ms opacity=34% blend=screen
-  cue name=drips at=160ms every=110ms count=18 target=terrain
-    visual=ring color=#83C4E7 size=6px lifetime=440ms opacity=64% spread=182px
-  cue name=clearing at=1900ms target=screen visual=glow
-    color=#FBC88C size=165px lifetime=2450ms opacity=62%
-  cue name=puddles at=2350ms every=175ms count=8 target=line
-    visual=glow color=#FADAA6 size=8px lifetime=650ms opacity=56% spread=140px
+// A weather transition which shares one timeline for light, rain and atmosphere.
+
+effect "after_the_rain" {
+  timeline {
+    length = 4400ms
+    seed   = 36
+  }
+
+  camera {
+    at = 0ms
+    x  = -68px
+  }
+
+  camera {
+    at   = 1650ms
+    x    = 52px
+    ease = smooth
+  }
+
+  camera {
+    at    = 3600ms
+    x     = 87px
+    scale = 105%
+    ease  = smooth
+  }
+
+  cue "rainfall" {
+    timing {
+      at       = 0ms
+      lifetime = 3200ms
+    }
+    placement {
+      target = screen
+    }
+    visual "rain" {
+      color   = #ABE0F4
+      size    = 23px
+      opacity = 70%
+    }
+    audio "rain" {
+      gain = 42%
+    }
+  }
+
+  cue "mist" {
+    timing {
+      at       = 120ms
+      count    = 36
+      every    = 10ms
+      lifetime = 2750ms
+    }
+    placement {
+      target = world-field
+    }
+    visual "glow" {
+      layer   = -5
+      color   = #98C7DF
+      size    = 57px
+      opacity = 34%
+      blend   = screen
+    }
+  }
+
+  cue "drips" {
+    timing {
+      at       = 160ms
+      every    = 110ms
+      count    = 18
+      lifetime = 440ms
+    }
+    placement {
+      target = terrain
+      spread = 182px
+    }
+    visual "ring" {
+      color   = #83C4E7
+      size    = 6px
+      opacity = 64%
+    }
+  }
+
+  cue "clearing" {
+    timing {
+      at       = 1900ms
+      lifetime = 2450ms
+    }
+    placement {
+      target = screen
+    }
+    visual "glow" {
+      color   = #FBC88C
+      size    = 165px
+      opacity = 62%
+    }
+  }
+
+  cue "puddles" {
+    timing {
+      at       = 2350ms
+      every    = 175ms
+      count    = 8
+      lifetime = 650ms
+    }
+    placement {
+      target = line
+      spread = 140px
+    }
+    visual "glow" {
+      color   = #FADAA6
+      size    = 8px
+      opacity = 56%
+    }
+  }
 }

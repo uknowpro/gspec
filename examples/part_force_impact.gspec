@@ -1,9 +1,59 @@
 gspec 1
-effect part_force_impact {
-  template phase=impact tags=sound,force
-  timeline length=520ms seed=1719
-  input name=drive default=78 min=0 max=100 unit=% group=Sound
-  cue name=contact at=0ms audio=force soundStage=attack drive=$drive gain=83% pitchJitter=0.9st lifetime=80ms
-  cue name=weight at=9ms audio=force soundStage=body pitch=171Hz gain=74% lifetime=230ms
-  cue name=debris at=25ms audio=force soundStage=tail filter=lowpass cutoff=500Hz gain=52% lifetime=380ms
+
+effect "part_force_impact" {
+  template {
+    phase = impact
+    tags  = sound,force
+  }
+
+  timeline {
+    length = 520ms
+    seed   = 1719
+  }
+
+  input "drive" {
+    default = 78
+    min     = 0
+    max     = 100
+    unit    = %
+    group   = Sound
+  }
+
+  cue "contact" {
+    timing {
+      at       = 0ms
+      lifetime = 80ms
+    }
+    audio "force" {
+      soundStage  = attack
+      drive       = input.drive
+      gain        = 83%
+      pitchJitter = 0.9st
+    }
+  }
+
+  cue "weight" {
+    timing {
+      at       = 9ms
+      lifetime = 230ms
+    }
+    audio "force" {
+      soundStage = body
+      pitch      = 171Hz
+      gain       = 74%
+    }
+  }
+
+  cue "debris" {
+    timing {
+      at       = 25ms
+      lifetime = 380ms
+    }
+    audio "force" {
+      soundStage = tail
+      filter     = lowpass
+      cutoff     = 500Hz
+      gain       = 52%
+    }
+  }
 }
