@@ -63,6 +63,20 @@ function runFixture(executable, args) {
 try {
   const fixture = await readFile(resolve(desktop, '..', 'examples', 'puzzle_chain.gspec'), 'utf8');
   await writeFile(join(project, 'crlf.gspec'), fixture.replace(/\r?\n/g, '\r\n'));
+  await writeFile(join(project, 'tab_second.gspec'), `gspec 1
+effect "tab_second" {
+  timeline {
+    length = 250ms
+  }
+  cue "pulse" {
+    timing {
+      at = 0ms
+    }
+    visual "ring" {
+    }
+  }
+}
+`);
   await mkdir(join(project, 'audio'), { recursive: true });
   const left = Float32Array.from({ length: 3200 }, (_, index) => Math.sin(index / 11) * 0.5);
   await writeFile(join(project, 'audio', 'trim.wav'), Buffer.from(encodeWav(left, 8000, left.map((value) => -value))));

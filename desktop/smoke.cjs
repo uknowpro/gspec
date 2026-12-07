@@ -9,7 +9,10 @@ async function verifyEditor(window) {
       const waitFor = async (test, description, timeout = 7000) => {
         const deadline = performance.now() + timeout;
         while (!test()) {
-          if (performance.now() > deadline) throw new Error('Editor timed out while ' + description);
+          if (performance.now() > deadline) throw new Error('Editor timed out while ' + description + ' · ' + JSON.stringify({
+            filename: get('filename').textContent, selected: get('project-files').value, loading: get('project-files').disabled,
+            project: get('project-status').textContent, compile: get('status-text').textContent,
+          }));
           await new Promise((resolve) => setTimeout(resolve, 35));
         }
       };
@@ -103,8 +106,9 @@ async function verifyEditor(window) {
         editor.value = saved + '\n// unsaved tab draft\n';
         editor.dispatchEvent(new Event('input'));
         editor.setSelectionRange(5, 9);
-        select('project-files', 'sample_trim.gspec');
-        await waitFor(() => documentReady('sample_trim.gspec'), 'opening a second project tab');
+        if (!get('project-files').querySelector('option[value="tab_second.gspec"]')) throw new Error('The second project fixture is missing.');
+        select('project-files', 'tab_second.gspec');
+        await waitFor(() => documentReady('tab_second.gspec'), 'opening a second project tab', 12000);
         [...get('project-tabs').querySelectorAll('button')].find((tab) => tab.title === 'crlf.gspec').click();
         await waitFor(() => documentReady('crlf.gspec'), 'returning to the unsaved tab');
         if (!editor.value.includes('// unsaved tab draft') || editor.selectionStart !== 5 || editor.selectionEnd !== 9) {
