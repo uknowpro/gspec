@@ -91,7 +91,8 @@ test('formatting complete selections keeps the rest of the source and contextual
   assert.match(next, /cue "ring" \{\n\s+timing \{\n\s+at = 0ms/);
   const partial = 'effect "selection" {\n  cue "ring" {\n    visual "particles" {\n      particles {\n        speedM';
   assert.equal(completionAt(partial, partial.length).value, 'speedMin = ');
-  assert.equal(await readFile(new URL('../docs/block-schema.md', import.meta.url), 'utf8'), effectSchemaMarkdown());
+  const manual = await readFile(new URL('../docs/block-schema.md', import.meta.url), 'utf8');
+  assert.equal(manual.replace(/\r\n/g, '\n'), effectSchemaMarkdown());
   assert.throws(() => parseSpec(structured.replace('offsetY = input.aim.y', 'ofsetY = input.aim.y')), /Did you mean offsetY/);
 });
 
