@@ -97,15 +97,15 @@ try {
     if ($shortcut.TargetPath -ne $executable) { throw 'The Start menu still points to the previous version.' }
     if (!(Test-Path -LiteralPath $priorExe)) { throw 'The previous executable disappeared before the new app was opened.' }
 
-    $oldArchive = Join-Path (Split-Path -Parent $priorExe) 'resources/app.asar'
-    $archiveCopy = Join-Path $testRoot 'original-app.asar'
-    Copy-Item -LiteralPath $oldArchive -Destination $archiveCopy
+    $legacyArchive = Join-Path $legacyDir 'resources/app.asar'
+    $archiveCopy = Join-Path $testRoot 'legacy-app.asar'
+    Copy-Item -LiteralPath $legacyArchive -Destination $archiveCopy
     $env:GSPEC_DESKTOP_SMOKE = '1'
     $env:GSPEC_DESKTOP_SESSION_SMOKE = $profile
     Test-GSpecStartup $executable
     Write-Host "Startup removed v0.5.2 and v$priorVersion and kept only v$Version."
-    New-Item -ItemType Directory -Path (Split-Path -Parent $oldArchive) -Force | Out-Null
-    Copy-Item -LiteralPath $archiveCopy -Destination $oldArchive
+    New-Item -ItemType Directory -Path (Split-Path -Parent $legacyArchive) -Force | Out-Null
+    Copy-Item -LiteralPath $archiveCopy -Destination $legacyArchive
     Test-GSpecStartup $executable
     Write-Host 'Startup also removed an older app.asar left without an install inventory.'
     Remove-Item Env:GSPEC_DESKTOP_SMOKE,Env:GSPEC_DESKTOP_SESSION_SMOKE
