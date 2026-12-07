@@ -56,7 +56,9 @@ import { synthInspector } from './synth-inspector.mjs';
 import { exportOutfitAtlas } from './outfit-atlas.mjs';
 
 const get = (id) => document.getElementById(id);
-const batchMode = new URLSearchParams(window.location.search).get('batch') === '1';
+const pageParameters = new URLSearchParams(window.location.search);
+const batchMode = pageParameters.get('batch') === '1';
+const sourceCommandMode = batchMode && pageParameters.get('authoring') === '1';
 let finishBatchStartup;
 const batchStartup = batchMode ? new Promise((resolve) => { finishBatchStartup = resolve; }) : undefined;
 const source = get('source');
@@ -3045,7 +3047,7 @@ if (batchMode) window.gspecExportJob = async (job) => {
       throw new Error(spelling && spelling !== job.file ? 'Project path casing differs: ' + job.file + ' → ' + spelling : 'Project file not found.');
     }
     if (!valid) throw new Error(get('status-text').textContent);
-    if (job.operation) return await sourceOperation(job);
+    if (sourceCommandMode) return await sourceOperation(job);
     if (isPackDocument(source.value)) {
       if ([Boolean(job.asset), Boolean(job.sequence), Boolean(job.atlas), Boolean(job.skin), Boolean(job.shaderMaterial), Boolean(job.tileset),
         Boolean(job.environment), Boolean(job.gameKit), job.bundle === true].filter(Boolean).length > 1) {

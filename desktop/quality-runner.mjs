@@ -47,7 +47,7 @@ const jobs = [
   ...genres.map(([name, outputDir, values]) => ({ file: 'examples/' + name + '.gspec', measure: true, outputDir, ...values })),
   { file: 'capacity.gspec', bundle: true, outputDir: 'capacity' },
   { file: 'oversize.gspec', asset: 'rotor' },
-  { file: 'missing_media.gspec', channels: 'audio' },
+  { file: 'missing_media.gspec', channels: 'audio', operation: 'fmt', writeSource: true },
   { ...replay, outputDir: 'repeat-first' },
   { ...replay, outputDir: 'repeat-second' },
   { file: 'examples/walkway_control.gspec', gameKit: 'walkway', measure: true, outputDir: 'engine' },
@@ -74,6 +74,7 @@ const report = output.split('\n').filter(Boolean).map((line) => JSON.parse(line)
 const buildMs = performance.now() - buildStart;
 assert.equal(report.length, jobs.length);
 assert.deepEqual(report.filter(({ error }) => error).map(({ file }) => file), ['oversize.gspec', 'missing_media.gspec']);
+assert.equal(await readFile(join(workspace, 'missing_media.gspec'), 'utf8'), missing);
 
 function storedZip(bytes) {
   const files = new Map();

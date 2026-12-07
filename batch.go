@@ -278,6 +278,9 @@ func executeBatchJobs(parent context.Context, projectPath string, jobs []batchJo
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	url := "http://" + listener.Addr().String() + "/?batch=1&key=" + token
+	if digest == "" {
+		url += "&authoring=1"
+	}
 	command := exec.CommandContext(ctx, browser, "--headless=new", "--disable-gpu", "--disable-background-networking", "--disable-component-update",
 		"--disable-extensions", "--disable-sync", "--no-first-run", "--no-default-browser-check", "--user-data-dir="+profile, url)
 	command.Stderr = diagnostics
