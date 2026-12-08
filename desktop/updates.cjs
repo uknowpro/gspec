@@ -30,13 +30,12 @@ function compareVersions(left, right) {
   return 0;
 }
 
-async function checkForWindowsUpdate(currentVersion, request = fetch) {
-  const response = await request(latestRelease, {
-    headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'GSpec-Desktop', 'X-GitHub-Api-Version': '2022-11-28' },
-    redirect: 'error', signal: AbortSignal.timeout(10_000),
-  });
-  if (!response.ok) throw new Error(`GitHub release check returned HTTP ${response.status}.`);
-  const release = await response.json();
+function updateFailure(code, message, cause) {
+  return Object.assign(new Error(message, { cause }), { code });
+}
+
+function windowsRelease(release, currentVersion, arch = 'x64') {
+  if (arch !== 'x64') return null;
   if (release?.draft !== false || release.prerelease !== false ||
     typeof release.tag_name !== 'string' || !release.tag_name.startsWith('v')) {
     throw new Error('GitHub did not return a stable GSpec release.');
@@ -57,23 +56,38 @@ async function checkForWindowsUpdate(currentVersion, request = fetch) {
   };
 }
 
+async function checkForWindowsUpdate(currentVersion, request = fetch, arch = 'x64') {
+  if (arch !== 'x64') return null;
+  const response = await request(latestRelease, {
+    headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'GSpec-Desktop', 'X-GitHub-Api-Version': '2022-11-28' },
+    redirect: 'error', signal: AbortSignal.timeout(10_000),
+  });
+  if (!response.ok) throw updateFailure('UPDATE_NETWORK', `GitHub release check returned HTTP ${response.status}.`);
+  return windowsRelease(await response.json(), currentVersion, arch);
+}
+
 async function getInstallerResponse(url, request, signal) {
   for (let redirects = 0; redirects <= 3; redirects++) {
-    const response = await request(url, { redirect: 'manual', signal, headers: { 'User-Agent': 'GSpec-Desktop' } });
+    let response;
+    try { response = await request(url, { redirect: 'manual', signal, headers: { 'User-Agent': 'GSpec-Desktop' } }); }
+    catch (error) {
+      if (signal.aborted) throw signal.reason;
+      throw updateFailure('UPDATE_NETWORK', 'The installer download could not connect to GitHub.', error);
+    }
     if (!redirectStatus.has(response.status)) {
       if (response.status === 200 && response.body) return response;
       await response.body?.cancel();
-      throw new Error(`GitHub installer download returned HTTP ${response.status}.`);
+      throw updateFailure('UPDATE_NETWORK', `GitHub installer download returned HTTP ${response.status}.`);
     }
     const location = response.headers.get('location');
     await response.body?.cancel();
     const next = location ? new URL(location, url) : null;
     if (!next || next.username || next.password || !assetOrigins.has(next.origin)) {
-      throw new Error('GitHub returned an unexpected installer download location.');
+      throw updateFailure('UPDATE_VERIFICATION', 'GitHub returned an unexpected installer download location.');
     }
     url = next.href;
   }
-  throw new Error('GitHub installer download returned too many redirects.');
+  throw updateFailure('UPDATE_NETWORK', 'GitHub installer download returned too many redirects.');
 }
 
 function validInstaller(update) {
@@ -98,13 +112,13 @@ async function downloadInstaller(update, request = fetch, directory = tmpdir(), 
     let received = 0;
     const verify = new Transform({ transform(chunk, _, callback) {
       received += chunk.length;
-      if (received > size) return callback(new Error('The Windows installer is larger than the release asset.'));
+      if (received > size) return callback(updateFailure('UPDATE_VERIFICATION', 'The Windows installer is larger than the release asset.'));
       hash.update(chunk);
       callback(null, chunk);
     } });
     await pipeline(Readable.fromWeb(response.body), verify, createWriteStream(path, { flags: 'wx' }), { signal });
     if (received !== size || hash.digest('hex') !== digest) {
-      throw new Error('The Windows installer did not match the release checksum.');
+      throw updateFailure('UPDATE_VERIFICATION', 'The Windows installer did not match the release checksum.');
     }
     return { path, cleanup };
   } catch (error) {
@@ -163,4 +177,4 @@ async function startInstaller(path) {
   child.unref();
 }
 
-module.exports = { checkForWindowsUpdate, compareVersions, downloadInstaller, startInstaller, savedRelease, verifyInstaller, cachedInstaller, cacheInstaller };
+module.exports = { checkForWindowsUpdate, windowsRelease, compareVersions, downloadInstaller, startInstaller, savedRelease, verifyInstaller, cachedInstaller, cacheInstaller };

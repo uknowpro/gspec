@@ -48,6 +48,7 @@ let updatePreferences;
 let availableUpdate;
 let readyInstaller;
 let activeDownload;
+let downloadFailure;
 let presentingUpdate = false;
 let installingUpdate = false;
 const primaryInstance = !windowsUpdates || app.requestSingleInstanceLock();
@@ -98,7 +99,7 @@ function publishUpdate() {
 
 function updateStatus() {
   if (!availableUpdate) return null;
-  const phase = installingUpdate ? 'installing' : activeDownload ? 'downloading' : readyInstaller ? 'ready' : 'available';
+  const phase = installingUpdate ? 'installing' : activeDownload ? 'downloading' : readyInstaller ? 'ready' : downloadFailure ?? 'available';
   return { tag: availableUpdate.tag, phase };
 }
 
@@ -115,7 +116,10 @@ async function checkForUpdate(automatic = false) {
     updatePreferences.lastCheck = Date.now();
     saveUpdateSettings();
     const update = await checkForWindowsUpdate(app.getVersion());
-    if (availableUpdate?.digest !== update?.digest) readyInstaller = null;
+    if (availableUpdate?.digest !== update?.digest) {
+      readyInstaller = null;
+      downloadFailure = undefined;
+    }
     availableUpdate = update;
     updatePreferences.release = update;
     saveUpdateSettings();
@@ -136,10 +140,16 @@ function downloadForUpdate(update, automatic = false) {
   if (activeDownload) return activeDownload.promise;
   const cancellation = new AbortController();
   const job = { cancellation, automatic };
+  downloadFailure = undefined;
   activeDownload = job;
   job.promise = cacheInstaller(update, app.getPath('userData'), cancellation.signal).then((path) => {
     if (availableUpdate?.digest === update.digest) readyInstaller = path;
     return path;
+  }).catch((error) => {
+    if (error.name !== 'AbortError' && availableUpdate?.digest === update.digest) {
+      downloadFailure = error.code === 'UPDATE_VERIFICATION' ? 'verification-failed' : 'download-failed';
+    }
+    throw error;
   }).finally(() => {
     activeDownload = null;
     publishUpdate();
@@ -181,6 +191,7 @@ async function presentUpdate(window = editor) {
     const installer = readyInstaller;
     if (!installer || !await verifyInstaller(installer, update)) {
       readyInstaller = null;
+      downloadFailure = 'verification-failed';
       publishUpdate();
       throw new Error('Download the update again to repair the installer cache.');
     }

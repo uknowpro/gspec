@@ -34,6 +34,8 @@ Packages appear under `desktop/out/`. The app bundles the local host and the sha
 
 Windows desktop checks for stable updates at startup, at most once per day. **Help → Download Updates in Background** is optional. When the verified download is ready, save your edits and choose **Restart and update**. GSpec restores your project and preferences, then removes the previous program files after the new editor opens. A failed installer leaves the existing version active.
 
+The update button identifies a download failure separately from an installer verification failure. Open it to retry, or choose **Release notes** to download the installer manually. For the portable build, extract the new archive to a separate directory and open your existing project from there.
+
 ## Format
 
 Use named blocks with one setting per line. The editor writes nested blocks when you add layers, variants, keyframes, or components. [Language reference](docs/language.md#nested-blocks)

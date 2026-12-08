@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import updates from '../desktop/updates.cjs';
@@ -47,6 +47,25 @@ test('desktop update checks require a stable release and a verified Windows inst
   ]) {
     await assert.rejects(checkForWindowsUpdate('0.5.99', mock({ ...release, assets: [{ ...asset, ...changed }] })), /unavailable/);
   }
+});
+
+test('release metadata can be checked offline and skips unsupported Windows architectures', async () => {
+  assert.equal(updates.windowsRelease(release, '0.5.7').fileName, name);
+  assert.equal(updates.windowsRelease(release, '0.5.7', 'arm64'), null);
+  assert.equal(await updates.checkForWindowsUpdate('0.5.7', () => assert.fail('unexpected network request'), 'arm64'), null);
+  await assert.rejects(updates.checkForWindowsUpdate('0.5.7', async () => new Response(null, { status: 503 })), { code: 'UPDATE_NETWORK' });
+});
+
+test('staging distinguishes transport errors from installer integrity failures', async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), 'gspec-update-classification-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const file = Buffer.from('fixture package');
+  const update = { tag, fileName: name, url, digest: createHash('sha256').update(file).digest('hex'), size: file.length };
+  await assert.rejects(updates.downloadInstaller(update, async () => { throw new TypeError('network down'); }, folder),
+    { code: 'UPDATE_NETWORK' });
+  await assert.rejects(updates.downloadInstaller(update, async () => new Response(Buffer.alloc(file.length)), folder),
+    { code: 'UPDATE_VERIFICATION' });
+  assert.deepEqual(await readdir(folder), []);
 });
 
 test('downloads accept only the release CDN and keep only complete, verified installers', async (t) => {
@@ -97,6 +116,25 @@ test('background staging reuses a verified download, repairs corruption, and rem
   assert.deepEqual(await readdir(join(profile, 'updates')), [name]);
   await updates.cacheInstaller(release, profile, undefined, request);
   assert.deepEqual(await readFile(cached), file);
+});
+
+test('abandoned update staging can be pruned without touching a recently written installer or a user file', async (t) => {
+  const profile = await mkdtemp(join(tmpdir(), 'gspec-interrupted-update-'));
+  t.after(() => rm(profile, { recursive: true, force: true }));
+  const updatesDirectory = join(profile, 'updates');
+  const stale = join(updatesDirectory, 'gspec-update-stale1');
+  const active = join(updatesDirectory, 'gspec-update-fresh1');
+  await Promise.all([mkdir(stale, { recursive: true }), mkdir(active, { recursive: true })]);
+  await Promise.all([
+    writeFile(join(stale, name), 'abandoned setup'),
+    writeFile(join(stale, 'user-note.txt'), 'keep me'),
+    writeFile(join(active, name), 'recent installer data'),
+  ]);
+  const old = new Date(Date.now() - 2 * 24 * 60 * 60_000);
+  await Promise.all([utimes(stale, old, old), utimes(join(stale, name), old, old), utimes(active, old, old)]);
+  await cleanup.pruneInstallerCache(profile, '0.5.7');
+  assert.deepEqual(await readdir(stale), ['user-note.txt']);
+  assert.deepEqual(await readdir(active), [name]);
 });
 
 test('the desktop restores projects from a shared profile and leaves prior editor settings intact', async (t) => {

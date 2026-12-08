@@ -12,6 +12,7 @@ const appFolder = new RegExp(`^app-(${versionName})$`);
 const setupFile = new RegExp(`^gspec-desktop-v(${versionName})-windows-x64-setup\\.exe$`);
 const manifestName = 'gspec-install-files.json';
 const verifiedName = 'gspec-install-verified';
+const staleDownloadAge = 24 * 60 * 60_000;
 
 async function fileInfo(path) {
   try { return await lstat(path); }
@@ -113,9 +114,12 @@ async function pruneInstallerCache(profile, currentVersion, now = Date.now()) {
     if (entry.isFile() && version && compareVersions(version, currentVersion) <= 0) await unlink(location);
     if (!entry.isDirectory() || !/^gspec-update-[A-Za-z0-9]{6}$/.test(entry.name)) continue;
     const info = await fileInfo(location);
-    if (!info?.isDirectory() || now - info.mtimeMs < 24 * 60 * 60_000) continue;
+    if (!info?.isDirectory() || now - info.mtimeMs < staleDownloadAge) continue;
     for (const file of await readdir(location, { withFileTypes: true })) {
-      if (file.isFile() && setupFile.test(file.name)) await unlink(join(location, file.name));
+      if (!file.isFile() || !setupFile.test(file.name)) continue;
+      const path = join(location, file.name);
+      const installer = await fileInfo(path);
+      if (installer?.isFile() && now - installer.mtimeMs >= staleDownloadAge) await unlink(path);
     }
     await removeEmptyDirectory(location);
   }
