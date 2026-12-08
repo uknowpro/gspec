@@ -6,6 +6,7 @@ import { traceWorldParticle } from './particle-world.mjs';
 const radians = Math.PI / 180;
 const sparkLifetime = 0.095;
 const spinTables = new WeakMap();
+const emissionSchedules = new WeakMap();
 
 function distanceAt(initial, force, time, drag) {
   if (!drag) return initial * time + force * time ** 2 / 2;
@@ -109,7 +110,7 @@ function particleCount(event) {
   return vortexDensity == null ? amount : Math.min(500, Math.round(amount * vortexRadius / 90 * vortexHeight / 90 * vortexDensity / 100));
 }
 
-export function particleStates(event, t, collect, traceAll = false, traceIndex) {
+export function particleStates(event, t, collect, traceAll = false, traceIndex, scheduleOwner = event) {
   const { size, seed, cone = 360, direction = 0, lifetime = 280, gravity, speedMin, speedMax, lifeSpread = 0, spin = 0,
     floor, bounce = 0, friction = 0, impactSparks = 0, endScale, endColor, endOpacity,
     swirl = 0, swirlRate = 2.4, contactEmit = 0, contactScale = 100, expireEmit = 0, speedBias = 0, windX = 0, windY = 0,
@@ -120,7 +121,15 @@ export function particleStates(event, t, collect, traceAll = false, traceIndex) 
   const vortexRadius = event.vortexRadius ?? 90;
   const vortexHeight = event.vortexHeight;
   const amount = particleCount(event);
-  const emit = births(amount, event.emitterTime ?? (event.emitterCurve ? lifetime / 2 : 0), event.emitterCurve);
+  const emissionTime = event.emitterTime ?? (event.emitterCurve ? lifetime / 2 : 0);
+  let schedule = emissionSchedules.get(scheduleOwner);
+  if (!schedule || schedule.amount !== amount || schedule.time !== emissionTime || schedule.curve !== event.emitterCurve) {
+    schedule = { amount, time: emissionTime, curve: event.emitterCurve, starts: births(amount, emissionTime, event.emitterCurve) };
+    emissionSchedules.set(scheduleOwner, schedule);
+  }
+  const emit = schedule.starts;
+  const milliseconds = t * lifetime;
+  if (!amount || milliseconds < emit[0]) return [];
   const surface = (event.surfaceAngle ?? 0) * radians;
   const drag = -Math.log1p(-(event.drag ?? 0) / 100);
   const alongWind = windX * Math.cos(surface) + windY * Math.sin(surface);
@@ -139,8 +148,8 @@ export function particleStates(event, t, collect, traceAll = false, traceIndex) 
     const gravityScale = 1 + dropletGravity / 100 * (sizeVariation - 0.5);
     const acceleration = gravityBase * gravityScale;
     const lifespan = lifeSpread ? 1 - random() * lifeSpread / 100 : 1;
-    const age = t * lifetime - emit[index];
-    if (age < 0) continue;
+    const age = milliseconds - emit[index];
+    if (age < 0) break;
     const particleLife = event.particleLife ?? lifetime - emit[index];
     const local = age / particleLife;
     const base = speedMin ?? speedMax;

@@ -95,6 +95,8 @@ func (p *project) handler(fallback http.Handler) http.Handler {
 	router.HandleFunc("PUT /api/project/output", p.writeOutput)
 	router.HandleFunc("HEAD /api/project/output", p.readOutputFingerprint)
 	router.HandleFunc("GET /api/project/export-history", p.exportHistory)
+	router.HandleFunc("GET /api/project/frame-checkpoint", p.frameCheckpoint)
+	router.HandleFunc("PUT /api/project/frame-checkpoint", p.frameCheckpoint)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			host, _, err := net.SplitHostPort(r.Host)

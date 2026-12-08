@@ -69,3 +69,51 @@ export function audioMarkerOffsets(markers, onsets, maximumMs = 120) {
     return [{ name, timeMs, onsetMs: best, offsetMs: Number((best - timeMs).toFixed(3)) }];
   });
 }
+
+export function frameTimingReport(layout) {
+  let gap = 0;
+  const duration = layout.frames.reduce((total, frame, index) => {
+    gap = Math.max(gap, Math.abs(frame.timeMs - (index ? layout.frames[index - 1].timeMs + layout.frames[index - 1].durationMs : 0)));
+    return total + frame.durationMs;
+  }, 0);
+  return { authoredMs: layout.durationMs, summedMs: duration, largestGapMs: gap, frameCount: layout.frames.length,
+    driftMs: Math.abs(layout.durationMs - duration) };
+}
+
+export function alphaEdgeReport(left, right) {
+  if (left.length !== right.length || left.length % 4) throw new RangeError('Compare equally sized RGBA frames.');
+  let alphaDifference = 0, semiTransparent = 0, haloLight = 0, haloDark = 0;
+  for (let i = 0; i < left.length; i += 4) {
+    const a = left[i + 3] / 255, b = right[i + 3] / 255;
+    alphaDifference += +(Math.abs(left[i + 3] - right[i + 3]) > 2);
+    if (a === 0 && b === 0 || a === 1 && b === 1) continue;
+    semiTransparent++;
+    for (let channel = 0; channel < 3; channel++) {
+      const black = left[i + channel] * a - right[i + channel] * b;
+      haloDark = Math.max(haloDark, Math.abs(black));
+      haloLight = Math.max(haloLight, Math.abs(black + (b - a) * 255));
+    }
+  }
+  return { semiTransparent, alphaDifference, haloLight: Math.round(haloLight), haloDark: Math.round(haloDark) };
+}
+
+export function auditScene(effect, plan, { audio = new Map(), sprites = new Map() } = {}) {
+  const present = new Set([...(effect.joints ?? []).map(({ name }) => name), ...Object.keys(plan.anchorScene?.anchors ?? {}),
+    ...Object.keys(plan.anchorScene?.anchorTracks ?? {})]);
+  const issues = [];
+  for (const cue of effect.cues ?? []) {
+    const add = (type, value) => issues.push({ type, value, cue: cue.name, line: cue.line });
+    for (const field of ['sprite', 'maskWith', 'areaStencil']) {
+      if (cue[field] && !cue[field].startsWith('$') && !sprites.get(cue[field])) add('missing-image', cue[field]);
+    }
+    for (const field of new Set([cue.sample, cue.farSample, cue.textureSample, ...(cue.sampleSet ?? [])])) {
+      if (field && !field.startsWith('$') && !audio.get(field)) add('missing-audio', field);
+    }
+    for (const field of new Set([cue.anchor, cue.anchorTo, cue.beamFrom, cue.beamTo])) {
+      if (field && !field.startsWith('$') && !present.has(field)) add('unresolved-anchor', field);
+    }
+    if ((cue.sampleLoop || cue.ambient) && plan.loop && cue.sampleExitPhase == null && cue.sampleReleaseAt == null &&
+      !cue.state && !cue.until && !effect.timeline?.cancelSignal) add('continuous-audio', cue.sample ?? cue.audio);
+  }
+  return issues;
+}

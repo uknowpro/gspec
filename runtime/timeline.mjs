@@ -459,7 +459,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
           if (traveled < minimumTravel || !insideEffectArea(areaCue, context, point)) continue;
           traveled = 0;
         }
-        if (events.length >= maxEvents) throw new RangeError('타임라인에 예약된 이벤트가 너무 많습니다.');
+        if (events.length >= maxEvents) throw new RangeError(`${cue.name ?? 'cue'}${cue.line ? ` (${cue.line}행)` : ''}: 예약된 이벤트가 10,000개를 초과합니다.`);
         const seed = Math.floor(random() * 4294967296);
         const audioRandom = seededRandom(seed ^ 0x6a09e667);
         const selection = cue.sampleSet ? audioRandom() : 0;
@@ -879,7 +879,8 @@ export function visibilityAt(plan, milliseconds, camera = plan.camera, stateTime
     if (event.visual !== 'particles') continue;
     const size = valueAt(event, 'size', item.age);
     const points = preciseParticles(event) ? particleStates({ ...event, size, color: valueAt(event, 'color', item.age),
-      direction: valueAt(event, 'direction', item.age, event.direction ?? 0) + (event.facingOffset ?? 0) }, item.age / event.lifetime) : undefined;
+      direction: valueAt(event, 'direction', item.age, event.direction ?? 0) + (event.facingOffset ?? 0) },
+    item.age / event.lifetime, undefined, false, undefined, event) : undefined;
     const amount = points?.length ?? event.amount ?? 17;
     const falloff = budget.far > budget.near ? Math.min(1, Math.max(0.2, (budget.far - item.distance) / (budget.far - budget.near))) : 1;
     const viewportArea = (viewport?.width ?? plan.width) * (viewport?.height ?? plan.height);

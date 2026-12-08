@@ -20,7 +20,10 @@ const genres = [
   ['snowfall_environment', 'weather', { width: 560, height: 180, fps: 10 }],
   ['reservoir_loop', 'ambience', { channels: 'audio' }],
 ];
-const sourceNames = [...genres.map(([name]) => name), 'guided_fireball', 'walkway_control'];
+const milestones = [
+  ['tide_katana', [0, 377, 582]], ['energy_arena', [0, 210, 980, 1550]], ['violet_enclosure', [0, 200, 1220, 2280]],
+];
+const sourceNames = [...genres.map(([name]) => name), 'guided_fireball', 'walkway_control', ...milestones.map(([name]) => name)];
 await Promise.all(sourceNames.map(async (name) =>
   writeFile(join(folder, name + '.gspec'), await readFile(join(root, 'examples', name + '.gspec')))));
 
@@ -52,6 +55,8 @@ const jobs = [
   { ...replay, outputDir: 'repeat-second' },
   { file: 'examples/walkway_control.gspec', gameKit: 'walkway', measure: true, outputDir: 'engine' },
   { file: 'reference.gspec', asset: 'badge', outputDir: 'reference' },
+  ...milestones.map(([name, times]) => ({ file: 'examples/' + name + '.gspec', mode: 'frames', channels: 'visual',
+    width: 192, height: 108, frameTimesMs: times, measure: true, outputDir: 'milestones' })),
 ];
 const plan = join(workspace, 'jobs.json');
 await writeFile(plan, JSON.stringify({ project: '.', jobs }));
@@ -147,6 +152,25 @@ for (const row of report.filter(({ output }) => output)) {
   }
   completed.set(row.job, { bytes, files: storedZip(bytes), verification });
 }
+const baselineFolder = join(root, 'test', 'fixtures', 'visual-baselines');
+if (process.env.GSPEC_RECORD_BASELINES === '1') await mkdir(baselineFolder, { recursive: true });
+for (const [index, [name, times]] of milestones.entries()) {
+  const frames = [...completed.get(index + 13).files].filter(([file]) => file.endsWith('.png'));
+  assert.equal(frames.length, times.length, name);
+  for (const [file, pixels] of frames) {
+    const path = join(baselineFolder, file);
+    if (process.env.GSPEC_RECORD_BASELINES === '1') await writeFile(path, pixels);
+    const expected = rgba(await readFile(path)), actual = rgba(pixels);
+    assert.deepEqual([actual.width, actual.height], [expected.width, expected.height], file);
+    let delta = 0;
+    for (let i = 0; i < actual.pixels.length; i += 4) {
+      const a = actual.pixels[i + 3], b = expected.pixels[i + 3];
+      delta += Math.abs(a - b);
+      for (let rgb = 0; rgb < 3; rgb++) delta += Math.abs(actual.pixels[i + rgb] * a - expected.pixels[i + rgb] * b) / 255;
+    }
+    assert.ok(delta / (actual.pixels.length * 255) < 0.018, 'Frame drift: ' + file);
+  }
+}
 assert.deepEqual(completed.get(9).bytes, completed.get(10).bytes);
 const rendered = completed.get(12).files;
 const badge = rgba(rendered.get('badge.png'));
@@ -183,5 +207,15 @@ for (const [i, [name, genre, dimensions]] of genres.entries()) {
   const metrics = report[i].metrics;
   console.log(JSON.stringify({ genre, frames: output.verification.frames, ...metrics }));
 }
-console.log(JSON.stringify({ parseMs, buildMs, largePackBytes: completed.get(6).bytes.length, repeatBytes: completed.get(9).bytes.length,
-  soundSamples: audio.samples, loopStart: start, loopEnd: end, handledFailures: 2 }));
+const summary = { parseMs, buildMs, largePackBytes: completed.get(6).bytes.length, repeatBytes: completed.get(9).bytes.length,
+  soundSamples: audio.samples, loopStart: start, loopEnd: end, handledFailures: 2,
+  peakEstimatedBytes: Math.max(...report.map(({ metrics }) => metrics?.estimatedBytes ?? 0)),
+  peakHeapBytes: Math.max(...report.map(({ metrics }) => metrics?.jsHeapBytes ?? 0)),
+  maxFrameMs: Math.max(...report.map(({ metrics }) => metrics?.maxFrameMs ?? 0)),
+  peakAudio: Math.max(...report.map(({ metrics }) => metrics?.truePeak ?? 0)) };
+if (process.env.GSPEC_QUALITY_REPORT) {
+  const target = resolve(process.env.GSPEC_QUALITY_REPORT);
+  await mkdir(dirname(target), { recursive: true });
+  await writeFile(target, JSON.stringify({ summary, jobs: report }, null, 2) + '\n');
+}
+console.log(JSON.stringify(summary));

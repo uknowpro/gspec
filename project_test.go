@@ -3,11 +3,14 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"image"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -30,6 +33,34 @@ func projectRequest(handler http.Handler, method, route string, data []byte, hea
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 	return response
+}
+
+func TestFrameCheckpointSurvivesRestartAndRejectsCorruption(t *testing.T) {
+	dir, handler := projectFixture(t)
+	key := strings.Repeat("ac", 32)
+	url := "/api/project/frame-checkpoint?build=" + key + "&frame=0"
+	var frame bytes.Buffer
+	if err := png.Encode(&frame, image.NewNRGBA(image.Rect(0, 0, 32, 16))); err != nil {
+		t.Fatal(err)
+	}
+	if response := projectRequest(handler, http.MethodPut, url, frame.Bytes(), nil); response.Code != http.StatusNoContent {
+		t.Fatalf("checkpoint write returned %d: %s", response.Code, response.Body)
+	}
+	reopened, err := openProject(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { reopened.root.Close() })
+	handler = reopened.handler(editorHandler())
+	if response := projectRequest(handler, http.MethodGet, url, nil, nil); response.Code != http.StatusOK || !bytes.Equal(frame.Bytes(), response.Body.Bytes()) {
+		t.Fatalf("validated PNG did not survive reopening: %d", response.Code)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".gspec", "frames", key, "0000.frame"), frame.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if response := projectRequest(handler, http.MethodGet, url, nil, nil); response.Code != http.StatusNotFound {
+		t.Fatalf("broken checkpoint returned %d", response.Code)
+	}
 }
 
 func TestProjectRevisionAndListing(t *testing.T) {

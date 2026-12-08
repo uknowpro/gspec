@@ -4,6 +4,7 @@ import { impactAt } from '../runtime/timeline.mjs';
 import { frameCoverage, summarizeCoverage } from '../runtime/quality.mjs';
 import { motionClipTimes } from '../runtime/motion-clip.mjs';
 import { wallDuration } from '../runtime/clocks.mjs';
+import { runCanvasRender } from './render-work.mjs';
 
 const textureLimit = 4096;
 const maxFrames = 5000;
@@ -21,10 +22,11 @@ export function layoutFrames({ name, width, height, fps, duration, mode, pivot, 
     || height > 2048 || fps < 1 || fps > 120 || !Number.isFinite(duration) || duration <= 0) {
     throw new RangeError('해상도 16–2048, FPS 1–120, 양수인 재생 시간이 필요합니다.');
   }
-  if (!['sheet', 'strip', 'frames', 'atlas'].includes(mode) || !/^[a-z][\w-]*$/i.test(name)) {
+  const atlas = mode === 'atlas' || mode === 'stable-atlas';
+  if (!['sheet', 'strip', 'frames'].includes(mode) && !atlas || !/^[a-z][\w-]*$/i.test(name)) {
     throw new TypeError('지원하지 않는 출력 이름 또는 포맷입니다.');
   }
-  if (!Number.isInteger(padding) || padding < 0 || padding > 16 || (padding && mode !== 'atlas') ||
+  if (!Number.isInteger(padding) || padding < 0 || padding > 16 || (padding && !atlas) ||
       !Number.isInteger(alphaThreshold) || alphaThreshold < 0 || alphaThreshold > 254 ||
       matte != null && (typeof matte !== 'string' || !/^#[0-9a-f]{6}$/i.test(matte))) throw new RangeError('Invalid padding or alpha options.');
   if (frameTimesMs != null && (!Array.isArray(frameTimesMs) || frameTimesMs.length > maxFrames || frameTimesMs[0] !== 0 ||
@@ -61,8 +63,8 @@ export function layoutFrames({ name, width, height, fps, duration, mode, pivot, 
       });
     }
   }
-  return { version: trim || mode === 'atlas' ? 2 : 1, name, fps, width, height, durationMs: Number((duration * 1000).toFixed(3)), pivot, pages, frames,
-    ...(frameTimesMs && { variableFrameRate: true }), ...(mode === 'atlas' && { packing: 'atlas', padding }),
+  return { version: trim || atlas ? 2 : 1, name, fps, width, height, durationMs: Number((duration * 1000).toFixed(3)), pivot, pages, frames,
+    ...(frameTimesMs && { variableFrameRate: true }), ...(atlas && { packing: mode, padding }),
     ...(alphaThreshold && { alphaThreshold }), ...(matte && { matte }), ...(measure && { measure: true }) };
 }
 
@@ -123,6 +125,24 @@ export function packAtlas(name, frames, padding = 0, limit = textureLimit) {
     page.frames.push(frame);
   }
   return pages.map(({ shelves, frames, ...page }) => ({ ...page, frameCount: frames.length, frames }));
+}
+
+export function packStableAtlas({ name, width, height, frames, padding }, limit = textureLimit) {
+  const stepX = width + 2 * padding, stepY = height + 2 * padding;
+  const columns = Math.floor(limit / stepX), rows = Math.floor(limit / stepY);
+  const slots = columns * rows;
+  if (!slots) throw new RangeError('The stable atlas slot exceeds the texture limit.');
+  const pages = [];
+  for (let first = 0; first < frames.length; first += slots) {
+    const cells = frames.slice(first, first + slots);
+    const file = `${name}-${String(pages.length + 1).padStart(2, '0')}.png`;
+    for (const [index, frame] of cells.entries()) Object.assign(frame, {
+      file, x: index % columns * stepX + padding, y: Math.floor(index / columns) * stepY + padding,
+    });
+    pages.push({ file, width: Math.min(columns, cells.length) * stepX, height: Math.ceil(cells.length / columns) * stepY,
+      frames: cells, frameCount: cells.length });
+  }
+  return pages;
 }
 
 const hash = async (bytes) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
@@ -274,13 +294,23 @@ export async function exportEffect(layout, draw, options = {}) {
 
 export function renderBufferBytes(layout, channels) {
   if (channels === 'audio') return 0;
-  return layout.width * layout.height * 4 + Math.max(0, ...layout.pages.map(({ width, height }) => width * height * 4));
+  return layout.width * layout.height * 4 + (layout.packing ? textureLimit ** 2 * 4
+    : Math.max(0, ...layout.pages.map(({ width, height }) => width * height * 4)));
 }
 
 export async function effectFiles(layout, draw, options = {}) {
-  const { audio, runtime, timeline, channels = 'both', files: extraFiles = [], signal, progress = () => {}, measureFrame } = options;
+  const { audio, runtime, timeline, channels = 'both', files: extraFiles = [], signal, progress = () => {}, measureFrame, checkpoint } = options;
   const files = [];
-  if (channels !== 'audio') await renderPages(layout, draw, { timeline, signal, progress, measureFrame }, files);
+  if (channels !== 'audio') await runCanvasRender(renderBufferBytes(layout, channels), async () => {
+    const canvases = new Set();
+    const makeCanvas = () => {
+      const canvas = document.createElement('canvas');
+      canvases.add(canvas);
+      return canvas;
+    };
+    try { await renderPages(layout, draw, { timeline, signal, progress, measureFrame, checkpoint, makeCanvas }, files); }
+    finally { for (const canvas of canvases) canvas.width = canvas.height = 0; }
+  }, signal);
   signal?.throwIfAborted();
   if (channels !== 'audio') files.push({ name: `${layout.name}.frames.json`, bytes: encoder.encode(JSON.stringify(layout, null, 2)) });
   if (audio) files.push({ name: `${layout.name}.wav`, bytes: new Uint8Array(audio) });
@@ -291,9 +321,9 @@ export async function effectFiles(layout, draw, options = {}) {
   return files;
 }
 
-async function renderPages(layout, draw, { timeline, signal, progress, measureFrame }, files) {
+async function renderPages(layout, draw, { timeline, signal, progress, measureFrame, checkpoint, makeCanvas }, files) {
   const trim = layout.version === 2;
-  const frameCanvas = document.createElement('canvas');
+  const frameCanvas = makeCanvas();
   frameCanvas.width = layout.width;
   frameCanvas.height = layout.height;
   const pixels = (trim || layout.alphaThreshold || layout.matte || layout.measure) && frameCanvas.getContext('2d', { willReadFrequently: true });
@@ -324,18 +354,18 @@ async function renderPages(layout, draw, { timeline, signal, progress, measureFr
     measureFrame?.(performance.now() - started);
     return bounds;
   }
-  if (layout.packing === 'atlas') {
+  if (layout.packing) {
     for (const [index, frame] of layout.frames.entries()) {
       const bounds = drawFrame(frame);
       if (timeline?.motions?.length) recordMotionPoints(frame, timeline);
       Object.assign(frame, bounds);
       if (index % 8 === 7) await new Promise((resolve) => setTimeout(resolve, 0));
     }
-    const packed = packAtlas(layout.name, layout.frames, layout.padding);
+    const packed = layout.packing === 'stable-atlas' ? packStableAtlas(layout) : packAtlas(layout.name, layout.frames, layout.padding);
     layout.pages = packed.map(({ frames, ...page }) => page);
     let completed = 0;
+    const sheet = makeCanvas();
     for (const page of packed) {
-      const sheet = document.createElement('canvas');
       sheet.width = page.width;
       sheet.height = page.height;
       const context = sheet.getContext('2d');
@@ -351,12 +381,24 @@ async function renderPages(layout, draw, { timeline, signal, progress, measureFr
     if (layout.measure) layout.renderMetrics = summarizeCoverage(coverage);
     return;
   }
-  const sheet = document.createElement('canvas');
+  const sheet = makeCanvas();
+  const crop = trim && makeCanvas();
   const context = sheet.getContext('2d');
   context.imageSmoothingEnabled = false;
   let completed = 0;
   for (const page of layout.pages) {
     signal?.throwIfAborted();
+    const resume = !trim && !layout.measure && page.frameCount === 1 && checkpoint;
+    const cached = resume && await checkpoint.get(completed);
+    if (cached?.byteLength >= 24) {
+      const png = new DataView(cached.buffer, cached.byteOffset, cached.byteLength);
+      if (png.getUint32(16) === page.width && png.getUint32(20) === page.height) {
+        if (timeline?.motions?.length) recordMotionPoints(layout.frames[completed], timeline);
+        files.push({ name: page.file, bytes: cached });
+        progress(++completed, layout.frames.length);
+        continue;
+      }
+    }
     sheet.width = page.width;
     sheet.height = page.height;
     let sourceRow = 0;
@@ -386,12 +428,14 @@ async function renderPages(layout, draw, { timeline, signal, progress, measureFr
     }
     let encoded = sheet;
     if (trim && (usedWidth !== sheet.width || y + rowHeight !== sheet.height)) {
-      encoded = document.createElement('canvas');
+      encoded = crop;
       encoded.width = page.width = usedWidth;
       encoded.height = page.height = y + rowHeight;
       encoded.getContext('2d').drawImage(sheet, 0, 0);
     }
-    files.push({ name: page.file, bytes: new Uint8Array(await asPNG(encoded)) });
+    const bytes = new Uint8Array(await asPNG(encoded));
+    if (resume) await checkpoint.put(completed - 1, bytes);
+    files.push({ name: page.file, bytes });
   }
   if (layout.measure) layout.renderMetrics = summarizeCoverage(coverage);
 }

@@ -119,20 +119,65 @@ export function sequenceVisibility(sequence, time) {
     ranked.push(...stats.visible.map((item, index) => ({ group, item, order: order + index })));
   }
   ranked.sort((a, b) => (b.item.event.priority ?? 0) - (a.item.event.priority ?? 0) || b.order - a.order);
+  const groupBy = (list, key) => {
+    const map = new Map();
+    for (const entry of list) {
+      const id = key(entry);
+      if (!map.has(id)) map.set(id, []);
+      map.get(id).push(entry);
+    }
+    return map;
+  };
+  const priorities = groupBy(ranked, ({ item }) => item.event.priority ?? 0);
+  ranked.length = 0;
+  for (const tier of priorities.values()) {
+    const instances = groupBy(tier, ({ group }) => group);
+    const buckets = [...instances.values()];
+    const longest = Math.max(...buckets.map(({ length }) => length));
+    for (let turn = 0; turn < longest; turn++) for (const bucket of buckets) {
+      if (bucket[turn]) ranked.push(bucket[turn]);
+    }
+  }
   let remaining = sequence.particleLimit ?? Infinity;
   let particles = 0;
   const chosen = [];
+  const limit = sequence.visualLimit ?? Infinity;
+  const demands = new Map();
+  const countFor = ({ event, particlePoints }) => event.visual === 'particles' ? particlePoints?.length ?? event.amount ?? 17 : 0;
+  for (const { item, group } of ranked.slice(0, limit)) {
+    const tier = item.event.priority ?? 0;
+    const count = countFor(item);
+    if (!count) continue;
+    if (!demands.has(tier)) demands.set(tier, new Map());
+    const byGroup = demands.get(tier);
+    byGroup.set(group, (byGroup.get(group) ?? 0) + count);
+  }
+  let priority;
+  let shares;
   for (const [index, entry] of ranked.entries()) {
     const { item, group } = entry;
     const { event, particlePoints } = item;
-    const count = event.visual === 'particles' ? particlePoints?.length ?? event.amount ?? 17 : 0;
-    const allowed = index >= (sequence.visualLimit ?? Infinity) ? 0 : Math.min(count, remaining);
+    const count = countFor(item);
+    const tier = event.priority ?? 0;
+    if (priority !== tier) {
+      priority = tier;
+      shares = new Map();
+      let available = remaining;
+      const candidates = [...demands.get(tier) ?? []].sort((a, b) => a[1] - b[1]);
+      for (const [order, [instance, needed]] of candidates.entries()) {
+        const share = Math.min(needed, Math.ceil(available / (candidates.length - order)));
+        shares.set(instance, share);
+        available -= share;
+      }
+    }
+    const allowed = index >= limit ? 0 : Math.min(count, shares.get(group) ?? 0);
     group.visibility.particles += allowed;
     group.visibility.omittedParticles += count - allowed;
     particles += allowed;
     omittedParticles += count - allowed;
     remaining -= allowed;
-    if (index >= (sequence.visualLimit ?? Infinity) || count && !allowed) continue;
+    if (allowed) shares.set(group, shares.get(group) - allowed);
+    if (index >= limit || count && !allowed) continue;
     if (allowed < count) entry.item = particlePoints ? { ...item, particlePoints: particlePoints.slice(0, allowed) }
       : { ...item, event: { ...event, amount: allowed } };
     chosen.push(entry);

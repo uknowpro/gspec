@@ -992,6 +992,8 @@
             <output id="audio-onset-report" class="effect-metrics" aria-live="off"></output>
             <button class="button subtle compact" id="measure-preview" type="button">미리보기 성능 비교</button>
             <output id="performance-results" class="effect-metrics" role="status"></output>
+            <button class="button subtle compact" id="audit-scene" type="button">미디어·부착점·반복 검사</button>
+            <output id="scene-audit" class="effect-metrics" role="status"></output>
             <button class="button subtle compact" id="save-audio-recipe" type="button" disabled>사운드 레시피 JSON 저장</button>
             <button class="button subtle compact" id="low-band-check" type="button">저음이 겹치는 구간</button>
             <output id="low-band-results" class="effect-metrics" role="status"></output>
@@ -1081,13 +1083,16 @@
         <label>가로 <input type="number" name="width" min="16" max="2048" value="360" required></label>
         <label>세로 <input type="number" name="height" min="16" max="2048" value="200" required></label>
         <label>FPS <input type="number" name="fps" min="1" max="120" value="30" required></label>
+        <label><input type="checkbox" name="resumeFrames"> 검증된 개별 프레임 재사용</label>
         <label>출력 <select name="channels"><option value="both">시각과 사운드</option><option value="visual">시각만</option><option value="audio">사운드만</option></select></label>
+        <label>렌더 성능 <select name="renderProfile"><option value="authored">원본</option><option value="balanced">균형</option><option value="economy">경량</option></select></label>
         <label>PNG 형식
           <select name="mode">
             <option value="sheet">격자 시트</option>
             <option value="strip">가로 스트립</option>
             <option value="frames">개별 프레임</option>
             <option value="atlas">가변 아틀라스</option>
+            <option value="stable-atlas">고정 슬롯 아틀라스</option>
           </select>
         </label>
       </div>

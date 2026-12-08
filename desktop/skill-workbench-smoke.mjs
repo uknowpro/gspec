@@ -773,6 +773,31 @@ try {
   assert.deepEqual(exportButtonState, { focused: true, disabled: false, rejected: [] });
   await press('Enter', 'Enter', 13);
   await expectBrowser('document.getElementById("export-status").value.includes("내보내기 완료")', 'keyboard generates the asset archive');
+  if (!process.env.GSPEC_EDITOR_KEYS_ONLY) {
+    await cdp('HeapProfiler.collectGarbage');
+    const before = (await cdp('Runtime.getHeapUsage')).result.usedSize;
+    for (const name of Array.from({ length: 12 }, (_, index) => index % 2 ? 'editor_rehearsal' : 'recipe_workbench')) {
+      await evaluate(`(() => {
+        window.dispatchEvent(new Event('blur'));
+        const picker = document.getElementById('example-picker');
+        picker.value = ${JSON.stringify(name)};
+        picker.dispatchEvent(new Event('change', { bubbles: true }));
+        window.dispatchEvent(new Event('focus'));
+      })()`);
+      await expectBrowser(`document.getElementById('source').value.includes(${JSON.stringify('effect "' + name + '"')})`, 'document switched during editor soak');
+      await evaluate(`(() => {
+        const scrub = document.getElementById('scrub');
+        for (const position of [0, .7, 1.3, .4]) {
+          scrub.value = position;
+          scrub.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      })()`);
+    }
+    await cdp('HeapProfiler.collectGarbage');
+    const after = (await cdp('Runtime.getHeapUsage')).result.usedSize;
+    assert.ok(after - before < 32 * 1024 * 1024, 'retained JS heap grows less than 32 MiB during repeated document switches and renders');
+    console.log(JSON.stringify({ documentSwitches: 12, seekRenders: 48, heapBefore: before, heapAfter: after }));
+  }
   if (materialArchive) {
     await mkdir(dirname(resolve(materialArchive)), { recursive: true });
     await writeFile(resolve(materialArchive), Buffer.from(archive, 'base64'));

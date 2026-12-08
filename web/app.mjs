@@ -21,6 +21,7 @@ import { completionAt, diagnosticEndColumn, editSelectedCues, formatEffectSelect
 import { formatEffectBlocks } from '../runtime/spec-authoring.mjs';
 import { cueFields, effectBlockFields, effectField, keyProperties, materials, readSpecCommands, resolveFields, variantCues } from '../runtime/spec.mjs';
 import { buildFingerprint, effectFiles, exportEffect, layoutFrames, motionExport, renderBufferBytes, zipFiles } from './export-assets.mjs';
+import { frameCheckpoint } from './render-work.mjs';
 import { namedPreset, runtimeMarkers, serializeRuntime } from '../runtime/runtime.mjs';
 import { formatInputValue, readInputValue, reference as parameterReference, resolveParameters } from '../runtime/parameters.mjs';
 import { componentContract, componentImports, effectMediaReferences as mediaReferences, expandedSource, extractComponent, inspectDependencyLock, isolateCues, missingComponentPaths, parseComposedSpec, projectBundleFiles, renameComponentAlias } from '../runtime/components.mjs';
@@ -46,7 +47,7 @@ import { alignComparisonAudio, matchComparisonAudio } from './comparison.mjs';
 import { comparePixels, markerDependencies, motionReadout, pathEditor, placementSettings, projectPreviewPoint, unprojectPreviewPoint } from './authoring.mjs';
 import { comparisonRows, defaultEditorKeys, dragSettings, previewInterval, shortcutChord, sourceFix, validateEditorKeys } from './editor-workspace.mjs';
 import { handleDelta, sceneHandles } from './stage-controls.mjs';
-import { audioLandmarks, audioMarkerOffsets, audioOnsets, audioPeaks } from '../runtime/quality.mjs';
+import { alphaEdgeReport, audioLandmarks, audioMarkerOffsets, audioOnsets, audioPeaks, auditScene, frameTimingReport } from '../runtime/quality.mjs';
 import { formatPackBlocks, isPackDocument, packDependencies, parsePack, renamePackAsset, renamePackImports } from '../runtime/pack.mjs';
 import { formatPackSource, packFieldHint, packVersionPreview } from '../runtime/pack-authoring.mjs';
 import { catalogItems } from '../runtime/pack-catalog.mjs';
@@ -1108,9 +1109,26 @@ function drawPreview(canvas, plan, time = position, focus = 'all', profile = get
   return stats;
 }
 
+const previewBackdrops = new WeakMap();
 function drawPreviewBackground(canvas, time) {
   if (!localBackground || get('preview-background').value !== 'local') {
-    drawSampleScene(canvas, previewScene, origin, time);
+    const still = previewScene.waterLighting || ['camera-stage', 'depth-stage', 'range-top', 'bridge', 'mine', 'puzzle',
+      'terrain', 'targets', 'crowd'].includes(previewScene.scene);
+    if (!still) { drawSampleScene(canvas, previewScene, origin, time); return; }
+    let cached = previewBackdrops.get(previewScene);
+    if (cached?.width !== canvas.width || cached?.height !== canvas.height) {
+      cached = document.createElement('canvas');
+      cached.width = canvas.width;
+      cached.height = canvas.height;
+      drawSampleScene(cached, previewScene, origin, time);
+      previewBackdrops.set(previewScene, cached);
+    }
+    const context = canvas.getContext('2d');
+    context.save();
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(cached, 0, 0);
+    context.restore();
     return;
   }
   const context = canvas.getContext('2d');
@@ -3426,6 +3444,8 @@ function exportLayout(suffix = '') {
   const authoredFrames = values.get('frameTimesMs')?.trim();
   const audioOnly = channels === 'audio';
   const clip = audioOnly ? {} : motionExport(timeline, values.get('clipTiming') === 'on' && !authoredFrames);
+  const renderProfile = values.get('renderProfile');
+  if (!['authored', 'balanced', 'economy'].includes(renderProfile)) throw new RangeError('Choose a known render profile.');
   const layout = layoutFrames({
     name: [outputName(), channels === 'both' ? '' : channels, sceneCast && `cast-${sceneCast}`, suffix].filter(Boolean).join('--'), width, height, duration,
     fps: Number(values.get('fps')), mode: values.get('mode'), trim: values.get('trim') === 'on',
@@ -3435,6 +3455,7 @@ function exportLayout(suffix = '') {
     pivot: { x: pivotValue('pivotX', Math.round(pivot.x / (timeline?.width ?? 360) * width)),
       y: pivotValue('pivotY', Math.round(pivot.y / (timeline?.height ?? 200) * height)) },
   });
+  if (renderProfile !== 'authored') layout.renderProfile = renderProfile;
   if (timeline) layout.selection = { variant: activeVariant, material: previewMaterial || null, event: previewEvent || null,
     ...(activePreset && { preset: activePreset }), ...(previewScene.rootMotion === 'inPlace' && { rootMotion: 'inPlace' }),
     ...(sceneCast && { sceneCast }) };
@@ -3564,7 +3585,7 @@ async function runtimeMedia(effect, assets, sources, signal, channels) {
   return { spriteClips: Object.fromEntries([...spritePaths].map((path) => [path, clips[path]])), spriteFiles, audioFiles, files };
 }
 
-async function exportCurrent({ includeStems, includeGroupStems, keepExisting = false, incremental = false, explainCache = false, suffix = '',
+async function exportCurrent({ includeStems, includeGroupStems, keepExisting = false, incremental = false, resumeFrames = false, explainCache = false, suffix = '',
   profile, outputDir, buildSource, includeSources = false }) {
   if (!valid || preparingAudio || preparingSprites || exportJob) throw new Error('이펙트 준비가 끝나지 않았습니다.');
   const output = get('export-status');
@@ -3577,7 +3598,7 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
   if (!['pcm16', 'pcm24', 'float32'].includes(wavFormat)) throw new RangeError('Invalid WAV format.');
   const hasAudio = channels !== 'visual' && Boolean(current.samples?.length);
   if (!hasAudio && channels === 'audio') throw new Error('이 효과에 내보낼 오디오가 없습니다.');
-  const options = { transparent: true, bakeCamera: controls.bakeCamera.checked };
+  const options = { transparent: true, bakeCamera: controls.bakeCamera.checked, profile: controls.renderProfile.value };
   let cast;
   let members;
   const draw = (canvas, time) => {
@@ -3603,6 +3624,7 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
     const measureFrame = metrics && ((milliseconds) => {
       metrics.drawCalls++;
       metrics.maxFrameMs = Math.max(metrics.maxFrameMs, milliseconds);
+      if (performance.memory) metrics.jsHeapBytes = Math.max(metrics.jsHeapBytes ?? 0, performance.memory.usedJSHeapSize);
     });
     const trace = buildTrace(current.source, buildSource ?? projectFiles.documentKey(), undefined, (path) => componentSources.get(path),
       { preset: current.preset }, { profile, effect: current.effect, options: { width: layout.width, height: layout.height, fps: layout.fps,
@@ -3635,6 +3657,7 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
         mix: soundMeter(measured, sampleRate),
         buses: Object.fromEntries([...measured.groupStems].map(([name, track]) => [name, { ...mixedBusStats(track, measured.busLevels[name], sampleRate),
           truePeak: soundMeter(track, sampleRate).truePeak }])) };
+      metrics.truePeak = runtime.audioMetrics.mix.truePeak;
     }
     if (runtime && current.timeline.captions?.some(({ voiceCue }) => voiceCue)) runtime.captionTimings = current.timeline.captions;
     if (score && runtime && hasAudio) {
@@ -3652,9 +3675,13 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
     const identity = await buildIdentity(controller.signal);
     let fingerprint;
     let name = outputNameInFolder(`${layout.name}.zip`, outputDir, current.effect.name);
-    if (incremental) {
+    let checkpoint;
+    if (incremental || resumeFrames) {
       fingerprint = await buildFingerprint({ ...identity, source: current.source, sourcePath: trace.source, profile, runtime, layout, channels,
         includeStems, includeGroupStems, wavFormat, oggEncoder }, [...media.files, ...(cast?.dependencies ?? []), ...(includeSources ? traceFiles : [])]);
+      if (resumeFrames) checkpoint = frameCheckpoint(fingerprint, controller.signal);
+    }
+    if (incremental) {
       name = outputNameInFolder(`${layout.name}--${fingerprint.slice(0, 20)}.zip`, outputDir, current.effect.name);
       if (await projectFiles.hasBuild(name, fingerprint, controller.signal)) return { output: outputPath(name), cached: true,
         ...(explainCache && { cacheReason: 'verified-fingerprint' }) };
@@ -3677,6 +3704,7 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
       files: [...media.files, ...traceFiles],
       signal: controller.signal,
       identity,
+      checkpoint,
       measureFrame,
       progress: (completed, total) => { output.value = `렌더링 ${completed} / ${total}`; },
     });
@@ -3694,6 +3722,8 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
       metrics.outputBytes = archive.size;
       metrics.estimatedBytes = renderBufferBytes(layout, channels) +
         (current.samples?.byteLength ?? 0) + (current.rightSamples?.byteLength ?? 0);
+      if (performance.memory) metrics.jsHeapBytes = Math.max(metrics.jsHeapBytes ?? 0, performance.memory.usedJSHeapSize);
+      if (channels !== 'audio') metrics.timing = frameTimingReport(layout);
     }
     return { output: outputPath(name), ...(fingerprint && { cached: false }), ...(metrics && { metrics }),
       ...(explainCache && { cacheReason: fingerprint ? 'no-verified-archive-for-fingerprint' : 'incremental-disabled' }) };
@@ -3748,6 +3778,7 @@ async function compareExportFrame() {
     const left = preview.getContext('2d').getImageData(0, 0, width, height).data;
     const right = decoded.getImageData(0, 0, width, height).data;
     const report = comparePixels(left, right, delta, 2);
+    const edge = alphaEdgeReport(left, right);
     const wave = files.find(({ name }) => name === 'frame-check.wav');
     let audioResult = '';
     if (wave) {
@@ -3757,7 +3788,8 @@ async function compareExportFrame() {
       audioResult = ` · 오디오 어택 ${previewAudio.length} → ${exported.length}개` +
         (differences.length ? ` · 최대 오프셋 ${Math.max(...differences).toFixed(3)}ms` : '');
     }
-    status.value = `${selected.timeMs}ms · 픽셀 ${report.changed.toLocaleString()} / ${report.count.toLocaleString()} 변경${audioResult}`;
+    status.value = `${selected.timeMs}ms · 픽셀 ${report.changed.toLocaleString()} / ${report.count.toLocaleString()} 변경` +
+      ` · 밝은/어두운 경계 Δ${edge.haloLight}/${edge.haloDark}${audioResult}`;
   } catch (error) { status.value = error.message; }
   finally { cast?.close(); button.disabled = false; }
 }
@@ -3768,7 +3800,8 @@ async function runExport(event) {
   const status = get('export-status');
   try {
     const controls = event.currentTarget.elements;
-    const { output } = await exportCurrent({ includeStems: controls.stems.checked, includeGroupStems: controls.groupStems.checked });
+    const { output } = await exportCurrent({ includeStems: controls.stems.checked, includeGroupStems: controls.groupStems.checked,
+      resumeFrames: controls.resumeFrames.checked });
     status.value = `내보내기 완료 · ${output}`;
   } catch (error) {
     status.value = error.name === 'AbortError' ? '내보내기가 취소되었습니다.' : error.message;
@@ -3895,6 +3928,7 @@ if (batchMode) window.gspecExportJob = async (job) => {
     controls.fps.value = job.fps ?? 30;
     controls.mode.value = job.mode ?? 'sheet';
     controls.channels.value = job.channels ?? 'both';
+    controls.renderProfile.value = job.renderProfile ?? 'authored';
     const sceneCast = updateExportCast();
     sceneCast.value = job.sceneCast ?? '';
     if (job.sceneCast != null && sceneCast.value !== job.sceneCast) throw new Error(`Unknown scene cast: ${job.sceneCast}`);
@@ -3927,7 +3961,7 @@ if (batchMode) window.gspecExportJob = async (job) => {
       controls.width.value = width;
       controls.height.value = height;
       results.push(await exportCurrent({ includeStems: job.stems === true, includeGroupStems: job.groupStems === true, keepExisting: true,
-        incremental: job.incremental === true, explainCache: job.explainCache === true, suffix: job.resolutions ? resolution : '',
+        incremental: job.incremental === true, resumeFrames: job.resumeFrames === true, explainCache: job.explainCache === true, suffix: job.resolutions ? resolution : '',
         profile: job.profile, outputDir: job.outputDir, buildSource: job.file, includeSources: job.includeSources === true }));
     }
     return job.resolutions ? { out: results } : results[0];
@@ -5182,6 +5216,12 @@ get('preview-profile').addEventListener('change', () => {
   if (get('frame-review').open) updateFrameReview();
 });
 get('measure-preview').addEventListener('click', measurePreview);
+get('audit-scene').addEventListener('click', () => {
+  if (!timeline || !valid) return;
+  const warnings = auditScene(effect, timeline, { audio: audioAssets, sprites: spriteAssets });
+  get('scene-audit').value = warnings.length ? warnings.map(({ cue, line, type, value }) =>
+    `${cue ?? 'cue'} (${line}행) · ${type} · ${value}`).join('\n') : '미디어, 부착점, 반복 오디오 확인 완료';
+});
 get('show-zones').addEventListener('change', render);
 get('show-areas').addEventListener('change', render);
 get('screen-effect-level').addEventListener('input', render);
@@ -5272,6 +5312,7 @@ get('effect-color').addEventListener('change', (event) => {
 get('export-assets').addEventListener('click', () => {
   get('output-size-profile').value = '';
   get('save-output-size-profile').disabled = true;
+  get('export-form').elements.renderProfile.value = get('preview-profile').value;
   describeExport();
   get('export-dialog').showModal();
 });
