@@ -8,7 +8,7 @@ const withoutSourceLine = ({ line, component, ...item }) => item;
 const v3Cue = (cue) => ['force', 'fire', 'frost', 'lightning', 'breakage', 'friction', 'step', 'flyby', 'mechanism'].includes(cue.audio) ||
   ['ribbon', 'flame', 'smear', 'beam', 'weather', 'hitwash', 'decal', 'screen', 'letters', 'crystal'].includes(cue.visual)
   || ['mask', 'annulus', 'front', 'chain'].includes(cue.target) || ['domain', 'attackPhase', 'duringDuel', 'onBeamContact', 'anchorTo', 'beamWidthCurve', 'beamTurbulence', 'beamResponse',
-    'onElementContact', 'conductive', 'boltJitter', 'vortexDensity', 'vortexHeight', 'vortexProfile',
+    'onElementContact', 'conductive', 'boltJitter', 'vortexDensity', 'vortexHeight', 'vortexProfile', 'particleWorld', 'emitterSpacing',
     'arcMode', 'arcCoreThickness', 'smearMinSpeed', 'drive', 'soundStage', 'sampleCrossfade', 'sampleChannels', 'sampleRepeat', 'emission', 'density', 'densityCurve',
     'tileResponse', 'areaInclude', 'areaExclude', 'areaStencil', 'waveGroup', 'waveMerge', 'breathSweep', 'emitterTime', 'emitterCurve', 'particleLife',
     'vortexStrength', 'surfaceAngle', 'surfaceMode', 'contactEmit', 'contactScale', 'expireEmit', 'spawnFrom', 'maskChannel', 'maskMode', 'maskWith',
@@ -25,7 +25,7 @@ const v3Cue = (cue) => ['force', 'fire', 'frost', 'lightning', 'breakage', 'fric
 export function serializeRuntime(effect, { variant, preset, inputs = {}, scene = {}, spriteClips, spriteFiles, spriteMasks, audioFiles, channels = 'both' } = {}) {
   const equipment = preset === undefined ? undefined : namedPreset(effect, preset);
   const parameterized = channels !== 'both' || effect.flight || effect.music || effect.motionclip || effect.actor || scene.attack ||
-    effect.impacts?.some(({ attackPhase }) => attackPhase) || effect.captions?.length || effect.timeline.cancelSignal || effect.timeline.skipSignal ||
+    effect.impacts?.some(({ attackPhase }) => attackPhase) || effect.captions?.length || effect.timeline.cancelSignal || effect.timeline.skipSignal || effect.timeline.secondaryLimit ||
     effect.derived?.length || effect.constraints?.length || effect.timeline.seedScope || Object.keys(spriteMasks ?? {}).length || Object.values(effect.inputs ?? {}).some(({ type, unit }) => type || unit) ||
     effect.roots?.length || effect.phases?.length || effect.fields?.length || effect.motionMarks?.length || effect.markers?.some(({ sync }) => sync) || effect.motions?.some(({ stride }) => stride) ||
     effect.joints?.some(({ mirrorAnchor }) => mirrorAnchor) || effect.transitions?.some(({ priority, blendTime, enterAt }) => priority || blendTime || enterAt) ||

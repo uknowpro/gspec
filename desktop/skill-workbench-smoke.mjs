@@ -243,13 +243,39 @@ try {
       [jet, wind, lightning, poison].every(({ count }) => count > 70),
     'fire, wind, lightning and poison have distinct grayscale silhouettes: ' + JSON.stringify({ jet, wind, lightning, poison }));
     get('preview-monochrome').click();
+    change(get('example-picker'), 'particle_contact_course');
+    await waitFor(() => get('effect-title').textContent === '파티클 접촉 시험장', 'particle contact course loaded');
+    get('example-connection').click();
+    const course = JSON.parse(await saved.get('particle_contact_course.connection.json').text());
+    expect(course.event.particleSurfaces.length === 5 && course.event.particleForces.length === 3, 'particle game event exports the surfaces and forces');
+    const events = get('particle-review-event');
+    const selectParticles = (name) => change(events, [...events.options].find(({ textContent }) => textContent.startsWith(name + ' ·')).value);
+    const traceForm = get('particle-review-trace');
+    for (const [name, surface] of [['tile_edge_debris', 'sloped-tile'], ['rotating_wall_hit', 'rotating-wall'],
+      ['moving_platform_hit', 'moving-platform'], ['pool_contact', 'shallow-pool']]) {
+      selectParticles(name);
+      traceForm.requestSubmit();
+      const trace = get('particle-review-steps').textContent;
+      expect(trace.includes('방출') && trace.includes('힘') && trace.includes('충돌') && trace.includes('종료') && trace.includes(surface),
+        name + ' traces particle birth, force, contact and end through ' + surface);
+    }
+    selectParticles('tile_edge_debris');
+    traceForm.requestSubmit();
+    const beforeEdit = get('particle-review-steps').textContent;
+    const oldOption = events.selectedOptions[0];
+    traceForm.elements.gravity.value = '615';
+    traceForm.elements.apply.click();
+    await waitFor(() => /gravity\s*=\s*615px\/s2/.test(get('source').value), 'gravity edit saved to the authored cue');
+    await waitFor(() => events.selectedOptions[0] !== oldOption && traceForm.elements.gravity.value === '615', 'edited gravity in particle inspector');
+    traceForm.requestSubmit();
+    expect(get('particle-review-steps').textContent !== beforeEdit, 'updated gravity recomputes the trace');
     get('source').value = 'gspec 1\neffect "extraction_proof" {\n  timeline length=650ms\n  cue name=ring at=200ms visual=ring lifetime=200ms\n}';
     get('source').dispatchEvent(new Event('input', { bubbles: true }));
     await waitFor(() => get('effect-title').textContent === 'extraction_proof', 'test source loaded');
     get('extract-component').click();
     await waitFor(() => saved.has('extraction_proof-component.gspec'), 'extracted component downloaded');
     expect(get('cue-copy-status').value.includes('이벤트 일치') && get('cue-copy-status').value.includes('1/1'), 'extracted event and frame match');
-    return 'Skill workbench passed, including combat timing, sword effects, beam duels, domain scopes, water contrast, and elemental silhouettes.';
+    return 'Skill workbench passed, including combat, domains, elemental silhouettes, and editable terrain particle traces.';
   };
   for (let tries = 0; tries < 60; tries++) {
     const loaded = await cdp('Runtime.evaluate', { expression: 'document.readyState === "complete" && !!document.getElementById("example-picker")',

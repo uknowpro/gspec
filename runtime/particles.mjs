@@ -1,6 +1,7 @@
 import { seededRandom } from './random.mjs';
 import { mixColor } from './color.mjs';
 import { curveAt } from './parameters.mjs';
+import { traceWorldParticle } from './particle-world.mjs';
 
 const radians = Math.PI / 180;
 const sparkLifetime = 0.095;
@@ -51,17 +52,18 @@ function bounceParticle(vx, vy, gravity, floor, bounce, friction, time, onContac
   return { x, y: floor };
 }
 
-function emitSparks(sparks, age, x, floor, force, vx, size, maximum, seed, duration = sparkLifetime, kind) {
+function emitSparks(sparks, age, x, floor, force, vx, size, maximum, seed, duration = sparkLifetime, kind, normal, color) {
   if (age >= duration || age < 0) return;
   const count = kind ? maximum : Math.min(maximum, Math.floor(maximum * force / 160));
   const random = seededRandom(seed);
   const progress = age / duration;
   for (let index = 0; index < count; index++) {
-    const angle = (-90 + (random() - .5) * 125) * radians;
+    const arc = (random() - .5) * 125;
+    const angle = normal ? Math.atan2(normal.y, normal.x) + arc * radians : (-90 + arc) * radians;
     const velocity = 28 + random() * Math.min(force, 160) * .65;
     sparks.push({ x: x + age * (Math.cos(angle) * velocity + vx * .22),
       y: floor + Math.sin(angle) * velocity * age * (1 - progress),
-      length: size * .16 * (1 - progress), angle, index, alpha: 1 - progress, ...(kind && { kind }) });
+      length: size * .16 * (1 - progress), angle, index, alpha: 1 - progress, ...(kind && { kind }), ...(color && { color }) });
   }
 }
 
@@ -81,7 +83,8 @@ function births(count, duration, curve) {
 
 export function preciseParticles(event) {
   return Boolean(event.impactSparks || event.contactEmit || event.expireEmit || event.emitterTime || event.emitterCurve ||
-    event.particleLife || event.observedParticles || event.surfaceMode === 'vanish' || event.contactScale !== undefined || event.vortexDensity != null);
+    event.particleLife || event.observedParticles || event.surfaceMode === 'vanish' || event.contactScale !== undefined ||
+    event.vortexDensity != null || event.particleWorld);
 }
 
 function spinProgress(curve, progress) {
@@ -99,8 +102,15 @@ function spinProgress(curve, progress) {
   return table[index] + (table[index + 1] - table[index]) * (progress * steps - index);
 }
 
-export function particleStates(event, t, collect, traceAll = false) {
-  const { size, seed, amount: count = 17, cone = 360, direction = 0, lifetime = 280, gravity, speedMin, speedMax, lifeSpread = 0, spin = 0,
+const contactColors = { stone: '#D7BB9C', metal: '#FCE49D', water: '#A6D6FF', wood: '#DDB482' };
+
+function particleCount(event) {
+  const { amount = 17, vortexDensity, vortexRadius = 90, vortexHeight = vortexRadius } = event;
+  return vortexDensity == null ? amount : Math.min(500, Math.round(amount * vortexRadius / 90 * vortexHeight / 90 * vortexDensity / 100));
+}
+
+export function particleStates(event, t, collect, traceAll = false, traceIndex) {
+  const { size, seed, cone = 360, direction = 0, lifetime = 280, gravity, speedMin, speedMax, lifeSpread = 0, spin = 0,
     floor, bounce = 0, friction = 0, impactSparks = 0, endScale, endColor, endOpacity,
     swirl = 0, swirlRate = 2.4, contactEmit = 0, contactScale = 100, expireEmit = 0, speedBias = 0, windX = 0, windY = 0,
     particleScaleCurve, particleOpacityCurve, particleSpinCurve, particleColorCurve, dropletGravity = 0, dropletSplit = 0 } = event;
@@ -109,8 +119,7 @@ export function particleStates(event, t, collect, traceAll = false) {
   const sparks = [];
   const vortexRadius = event.vortexRadius ?? 90;
   const vortexHeight = event.vortexHeight;
-  const amount = event.vortexDensity == null ? count :
-    Math.min(500, Math.round(count * vortexRadius / 90 * (vortexHeight ?? vortexRadius) / 90 * event.vortexDensity / 100));
+  const amount = particleCount(event);
   const emit = births(amount, event.emitterTime ?? (event.emitterCurve ? lifetime / 2 : 0), event.emitterCurve);
   const surface = (event.surfaceAngle ?? 0) * radians;
   const drag = -Math.log1p(-(event.drag ?? 0) / 100);
@@ -136,10 +145,16 @@ export function particleStates(event, t, collect, traceAll = false) {
     const local = age / particleLife;
     const base = speedMin ?? speedMax;
     const speed = base != null ? base + ((speedMax ?? base) - base) * variation ** (2 ** (-speedBias / 50)) : null;
+    if (traceIndex != null && index !== traceIndex) continue;
+    const initial = speed ?? size * (0.5 + variation * 1.95) * 2000 / particleLife;
+    const elapsed = Math.min(lifespan, local) * particleLife;
+    const trace = (time, contact, sample) => traceWorldParticle(event, emit[index], time, particleLife, {
+      vx: Math.cos(angle) * initial, vy: Math.sin(angle) * initial, angle, gravity: (gravity ?? 0) * gravityScale,
+      radius: event.particleRadius ?? Math.min(4, size * 0.1 * (0.6 + sizeVariation)),
+    }, { contact, sample });
     function position(progress, onContact) {
       const seconds = progress * particleLife / 1000;
       const radius = speed == null ? size * (0.5 + variation * 1.95) * (1 - (1 - progress) ** 2) : speed * seconds;
-      const initial = speed ?? size * (0.5 + variation * 1.95) * 2000 / particleLife;
       const point = floor != null && acceleration > 0
         ? bounceParticle(Math.cos(angle - surface) * initial, Math.sin(angle - surface) * initial,
           acceleration, floor, bounce / 100, friction / 100, seconds, onContact, event.surfaceMode, alongWind, drag)
@@ -169,6 +184,20 @@ export function particleStates(event, t, collect, traceAll = false) {
       return rotate(point);
     }
     if (collect) {
+      if (traceIndex != null) collect({ kind: 'birth', x: 0, y: 0, at: emit[index], particle: index });
+      if (event.particleWorld) {
+        let lastContact;
+        const end = trace(lifespan * particleLife, (signal) => {
+          lastContact = signal;
+          if (traceAll || signal.hit === 1) collect({ ...signal, kind: 'collision', at: emit[index] + signal.at, particle: index });
+        }, traceIndex == null ? undefined : (at, point, velocity, force) => {
+          collect({ ...point, velocity, force, kind: 'force', at: emit[index] + at, particle: index });
+        });
+        if (end) collect({ ...end, kind: 'expired', at: emit[index] + lifespan * particleLife, particle: index });
+        else if (traceIndex != null && lastContact) collect({ ...lastContact, kind: 'expired', cause: 'contact',
+          at: emit[index] + lastContact.at, particle: index });
+        continue;
+      }
       let contact;
       const end = position(lifespan, (remaining, x, force, vx, hit) => {
         if (contact && !traceAll) return;
@@ -182,7 +211,7 @@ export function particleStates(event, t, collect, traceAll = false) {
     if (local >= lifespan) {
       if (expireEmit && (!dropletSplit || seededRandom(seed ^ Math.imul(index + 1, 0x7f4a7c15))() <
         1 - dropletSplit / 100 * (1 - sizeVariation))) {
-        const end = position(lifespan);
+        const end = event.particleWorld ? trace(elapsed) : position(lifespan);
         if (end) emitSparks(sparks, (age - lifespan * particleLife) / 1000, end.x, end.y, 115, 0, size, expireEmit,
           seed ^ Math.imul(index + 1, 0x9e3779b1), sparkDuration, 'expire');
       }
@@ -197,7 +226,13 @@ export function particleStates(event, t, collect, traceAll = false) {
       if (contactEmit) emitSparks(sparks, elapsed, x, floor, force, vx, size, contactEmit, salt ^ 0x4cea8456, sparkDuration, 'contact');
       if (surface) for (let i = start; i < sparks.length; i++) sparks[i] = rotate(sparks[i]);
     } : undefined;
-    const point = position(local, onContact);
+    const worldContact = contactEmit || impactSparks || contactScale !== 100 ? (signal) => {
+      contacts++;
+      const salt = seed ^ Math.imul(index + 1, 0x9e3779b1) ^ Math.imul(signal.hit, 0x85ebca6b);
+      emitSparks(sparks, (elapsed - signal.at) / 1000, signal.x, signal.y, signal.force, signal.velocity.x,
+        size, (contactEmit || impactSparks), salt, sparkDuration, contactEmit ? 'contact' : undefined, signal.normal, contactColors[signal.material]);
+    } : undefined;
+    const point = event.particleWorld ? trace(elapsed, worldContact) : position(local, onContact);
     if (!point) continue;
     const progress = local / lifespan;
     const length = size * (0.05 + sizeVariation * 0.18) * (1 - local);
@@ -222,9 +257,16 @@ export function particleSignals(event, allContacts = false) {
 }
 
 export function particleReport(event, age) {
-  const { amount = 17, lifetime = 280, emitterCurve, emitterTime } = event;
+  const { lifetime = 280, emitterCurve, emitterTime } = event;
+  const amount = particleCount(event);
   const emitted = births(amount, emitterTime ?? (emitterCurve ? lifetime / 2 : 0), emitterCurve).filter((at) => at <= age).length;
   const live = age < 0 || age >= lifetime ? [] : particleStates(event, age / lifetime);
   const contacts = particleSignals(event, true).filter(({ kind }) => kind === 'collision').sort((a, b) => a.at - b.at);
   return { emitted, amount, live: live.length, contacts };
+}
+
+export function particleTrace(event, index) {
+  const trace = [];
+  particleStates(event, 1, (item) => trace.push(item), true, index);
+  return trace.sort((a, b) => a.at - b.at);
 }

@@ -909,6 +909,14 @@
             <button class="button subtle compact" id="particle-review-run" type="button">현재 위치 계측</button>
             <output id="particle-review-counts" class="effect-metrics" role="status"></output>
             <ol id="particle-review-contacts"></ol>
+            <form id="particle-review-trace" class="inspector-settings">
+              <label>입자 번호 <input name="index" type="number" min="1" max="500" value="1" required></label>
+              <label>레이어 중력 (px/s²) <input name="gravity" type="number" min="-3000" max="3000" step="any" value="0"></label>
+              <button type="submit" name="trace" class="button subtle compact">입자 추적</button>
+              <button type="button" name="apply" class="button subtle compact">중력 변경</button>
+              <output name="status" role="status"></output>
+            </form>
+            <ol id="particle-review-steps"></ol>
           </details>
           <details id="sample-trim" class="audio-diagnostics" hidden>
             <summary>WAV 파형과 반복 구간</summary>

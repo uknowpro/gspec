@@ -1,0 +1,388 @@
+gspec 1
+
+effect "particle_contact_course" {
+  timeline {
+    length         = 4400ms
+    seed           = 99816
+    particleLimit  = 125
+    visualLimit    = 140
+    secondaryLimit = 24
+  }
+
+  input "debris_gravity" {
+    unit    = px/s2
+    default = 480
+    min     = 180
+    max     = 1200
+    label   = "Fragment gravity"
+  }
+
+  input "wake_spacing" {
+    unit    = px
+    default = 7
+    min     = 3
+    max     = 24
+    label   = "Moving emitter spacing"
+  }
+
+  cue "tile_edge_debris" {
+    timing {
+      at       = 250ms
+      lifetime = 1390ms
+      priority = 95
+    }
+    placement {
+      target = attached
+      anchor = tile_spray
+      follow = false
+    }
+    visual "particles" {
+      size      = 19px
+      thickness = 1.9px
+      color     = #DBAA78
+      coreColor = #FFF0C4
+
+      particles {
+        particleWorld  = true
+        particleRadius = 1px
+        shape          = square
+        amount         = 18
+        direction      = 61deg
+        cone           = 37deg
+        speedMin       = 125px/s
+        speedMax       = 210px/s
+        gravity        = input.debris_gravity
+        spin           = 380deg/s
+        contactEmit    = 3
+        endOpacity     = 0%
+      }
+    }
+  }
+
+  cue "rotating_wall_hit" {
+    timing {
+      at       = 380ms
+      lifetime = 1050ms
+      priority = 92
+    }
+    placement {
+      target = attached
+      anchor = wall_spray
+      follow = false
+    }
+    visual "particles" {
+      size      = 17px
+      color     = #D1D5F7
+      thickness = 1.45px
+
+      particles {
+        particleWorld = true
+        shape         = square
+        amount        = 12
+        direction     = 10deg
+        cone          = 37deg
+        speedMin      = 135px/s
+        speedMax      = 200px/s
+        gravity       = 165px/s2
+        spin          = -265deg/s
+        contactEmit   = 4
+        endOpacity    = 0%
+      }
+    }
+  }
+
+  cue "moving_platform_hit" {
+    timing {
+      at       = 480ms
+      lifetime = 1720ms
+      priority = 90
+    }
+    placement {
+      target = attached
+      anchor = launch_pad
+      follow = false
+    }
+    visual "particles" {
+      size  = 15px
+      color = #CBE5E7
+
+      particles {
+        particleWorld = true
+        shape         = dot
+        amount        = 14
+        direction     = 83deg
+        cone          = 42deg
+        speedMin      = 20px/s
+        speedMax      = 81px/s
+        gravity       = 285px/s2
+        bounce        = 62%
+        contactEmit   = 2
+        endOpacity    = 24%
+      }
+    }
+  }
+
+  cue "pool_contact" {
+    timing {
+      at       = 570ms
+      lifetime = 850ms
+      priority = 90
+    }
+    placement {
+      target = attached
+      anchor = pool_drop
+      follow = false
+    }
+    visual "particles" {
+      size  = 16px
+      color = #97CEF1
+
+      particles {
+        particleWorld    = true
+        shape            = dot
+        amount           = 12
+        direction        = 94deg
+        cone             = 26deg
+        speedMin         = 56px/s
+        speedMax         = 92px/s
+        gravity          = 380px/s2
+        contactEmit      = 4
+        surfaceResponses = water:vanish
+      }
+    }
+  }
+
+  cue "first_chip" {
+    timing {
+      at           = 0ms
+      count        = 36
+      lifetime     = 155ms
+      spawnFrom    = tile_edge_debris
+      spawnOn      = collision
+      spawnContact = first
+      priority     = 91
+    }
+    placement {
+      facing = surface
+    }
+    visual "flash" {
+      size    = 6px
+      color   = #FFC9A0
+      opacity = 52%
+    }
+  }
+
+  cue "rebound_chip" {
+    timing {
+      at           = 0ms
+      count        = 36
+      lifetime     = 125ms
+      spawnFrom    = tile_edge_debris
+      spawnOn      = collision
+      spawnContact = repeat
+      priority     = 83
+    }
+    visual "flash" {
+      size    = 4px
+      color   = #FFD1AE
+      opacity = 39%
+    }
+  }
+
+  cue "delayed_dust" {
+    timing {
+      at        = 116ms
+      count     = 36
+      lifetime  = 290ms
+      spawnFrom = tile_edge_debris
+      spawnOn   = collision
+      priority  = 66
+    }
+    placement {
+      facing = surface
+    }
+    visual "particles" {
+      size    = 7px
+      color   = #B68D83
+      opacity = 52%
+
+      particles {
+        shape      = dot
+        amount     = 5
+        endOpacity = 0%
+      }
+    }
+  }
+
+  cue "pool_ripple" {
+    timing {
+      at        = 0ms
+      count     = 24
+      lifetime  = 425ms
+      spawnFrom = pool_contact
+      spawnOn   = collision
+      priority  = 82
+    }
+    placement {
+      facing = surface
+    }
+    visual "ring" {
+      size       = 18px
+      direction  = 90deg
+      ringAspect = 25%
+      color      = #AFE6F7
+      thickness  = 1.2px
+      opacity    = 65%
+    }
+  }
+
+  cue "moving_wake" {
+    timing {
+      at       = 1540ms
+      count    = 65
+      every    = 52ms
+      lifetime = 710ms
+      priority = 55
+    }
+    placement {
+      target = attached
+      anchor = wake
+      follow = false
+      spread = 32px
+    }
+    visual "particles" {
+      size    = 12px
+      color   = #C2C4F9
+      opacity = 64%
+
+      particles {
+        particleWorld     = true
+        emitterSpacing    = input.wake_spacing
+        emitterWidthCurve = 0:0.24/0.25:1.05/0.65:0.72/1:0.09
+        emitterCurvature  = 230%
+        shape             = dot
+        amount            = 7
+        speedMin          = 14px/s
+        speedMax          = 35px/s
+        drag              = 62%
+        endOpacity        = 0%
+      }
+    }
+  }
+
+  cue "impact_guide" {
+    timing {
+      at       = 225ms
+      lifetime = 340ms
+      priority = 100
+    }
+    placement {
+      target = attached
+      anchor = tile_spray
+    }
+    visual "ring" {
+      size         = 12px
+      color        = #FFF6CF
+      thickness    = 2px
+      opacityCurve = 0:0.55/0.24:1/1:0
+    }
+  }
+
+  cue "fine_ash" {
+    timing {
+      at       = 150ms
+      lifetime = 1860ms
+      priority = -12
+    }
+    placement {
+      target = impact
+    }
+    visual "particles" {
+      color   = #968995
+      size    = 9px
+      opacity = 32%
+
+      particles {
+        amount      = 210
+        shape       = dot
+        speedMin    = 16px/s
+        speedMax    = 99px/s
+        gravity     = -35px/s2
+        endOpacity  = 0%
+        lodCoverage = 85%
+      }
+    }
+  }
+
+  cue "bounded_rain" {
+    timing {
+      at       = 2930ms
+      lifetime = 1310ms
+    }
+    placement {
+      target     = attached
+      anchor     = rain_column
+      spread     = 47px
+      areaWidth  = 95px
+      areaHeight = 140px
+    }
+    visual "weather" {
+      weatherKind       = rain
+      weatherCount      = 95
+      weatherDensity    = 0:0.22/0.63:1.72/1:0.18
+      weatherDensityMin = 61%
+      weatherDensityMax = 109%
+      weatherVariation  = 78%
+      color             = #B4ECFF
+      opacityCurve      = 0:0.32/0.35:0.65/0.8:0.58/1:0
+    }
+  }
+
+  cue "bounded_dust" {
+    timing {
+      at       = 2930ms
+      lifetime = 1310ms
+    }
+    placement {
+      target     = attached
+      anchor     = dust_column
+      areaWidth  = 115px
+      areaHeight = 130px
+    }
+    visual "weather" {
+      weatherKind       = dust
+      weatherCount      = 72
+      weatherDensity    = 0:0.12/0.5:1.48/1:0.23
+      weatherDensityMin = 58%
+      weatherDensityMax = 94%
+      weatherVariation  = 60%
+      color             = #E3C599
+      opacity           = 46%
+    }
+  }
+
+  cue "bounded_ash" {
+    timing {
+      at       = 2930ms
+      lifetime = 1310ms
+    }
+    placement {
+      target     = attached
+      anchor     = ash_column
+      areaWidth  = 74px
+      areaHeight = 132px
+    }
+    visual "weather" {
+      weatherKind       = embers
+      weatherCount      = 67
+      weatherWind       = 25px/s
+      weatherSpeed      = -24px/s
+      weatherDensity    = 0:0.45/0.5:1.56/1:0.1
+      weatherDensityMin = 53%
+      weatherDensityMax = 92%
+      weatherVariation  = 69%
+      color             = #C4ABB3
+      opacity           = 58%
+    }
+  }
+}

@@ -59,6 +59,8 @@ const ranges = {
   weatherGustPeriod: [100, 30000, 'ms'],
   weatherEdgeFade: [0, 400, 'px'],
   weatherVariation: [0, 100, '%'],
+  weatherDensityMin: [0, 200, '%'],
+  weatherDensityMax: [0, 200, '%'],
   weatherAccumulation: [0, 100, '%'],
   weatherFogHeight: [1, 100, '%'],
   thunderDistance: [0, 40000, 'px'],
@@ -171,6 +173,10 @@ const ranges = {
   visualLimit: [1, 2000, ''],
   voiceLimit: [1, 128, ''],
   particleLimit: [1, 40000, ''],
+  secondaryLimit: [1, 4000, ''],
+  particleRadius: [0, 64, 'px'],
+  emitterSpacing: [1, 256, 'px'],
+  emitterCurvature: [0, 300, '%'],
   flashLimit: [0, 1000, '%'],
   flashRepeat: [1, 12, ''],
   washWidth: [0.5, 24, 'px'],
@@ -302,7 +308,7 @@ const breathFields = ['breathSweep', 'sweepMode', 'breathCone', 'breathTipWidth'
   'flameCoreLife', 'flameCoreProfile', 'flameRimProfile', 'flameBackOpacity', 'breathDeflection'];
 const weatherFields = ['weatherKind', 'weatherShelterRule', 'weatherCount', 'weatherSpeed', 'weatherLength', 'weatherWind',
   'weatherGust', 'weatherGustPeriod', 'weatherEdgeFade', 'weatherDensity', 'weatherVariation', 'weatherAccumulation', 'weatherDepositCurve', 'weatherFogHeight', 'weatherWorld', 'weatherSplash',
-  'weatherWake', 'weatherSnowStreak'];
+  'weatherWake', 'weatherSnowStreak', 'weatherDensityMin', 'weatherDensityMax'];
 const feedbackFields = ['flashRepeat', 'flashRecovery', 'washKind', 'washWidth', 'decalKind', 'decalWidth', 'decalDepth',
   'decalGroup', 'decalLimit', 'decalFade', 'screenKind', 'screenAmount', 'space'];
 const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness', 'trailLength', 'bloom', 'text', 'glyphOrder', 'glyphMotion', 'glyphSpacing',
@@ -331,11 +337,12 @@ const sharedFields = ['at', 'offset', 'every', 'everyJitter', 'count', 'target',
   'innerRadius', 'frontSpeed', 'areaInclude', 'areaExclude', 'areaStencil', 'stencilMode', 'clipArea', 'chainRange', 'chainRule', 'tileResponse', 'waveGroup', 'waveMerge', 'mergeWindow',
   'field', 'fieldPhase', 'attackPhase', 'attackOutcome', 'duringDuel', 'onBeamContact', 'domain', 'onDomainCrossing', 'onElementContact',
   ...beamFields, ...breathFields, 'folder', 'spawnFrom', 'spawnOn',
-  'density', 'densityCurve', 'emission', 'burstSize', 'minTravel',
+  'density', 'densityCurve', 'emission', 'burstSize', 'minTravel', 'spawnContact',
   'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority', 'throughWalls', 'throughLevels', 'tileMaterial', 'speaker', 'onState', 'onPhase', 'stopWithState', 'follow',
   'anchorTo', 'anchorSpan', 'domainFollow', 'conductive'];
 const cueSettings = [...sharedFields, ...visualFields, ...audioFields];
-const extendedParticleFields = ['emitterTime', 'emitterCurve', 'particleLife', 'vortexX', 'vortexY', 'vortexVX', 'vortexVY',
+const extendedParticleFields = ['emitterTime', 'emitterCurve', 'particleLife', 'particleWorld', 'particleRadius',
+  'emitterSpacing', 'emitterWidthCurve', 'emitterCurvature', 'vortexX', 'vortexY', 'vortexVX', 'vortexVY',
   'vortexRadius', 'vortexStrength', 'vortexHeight', 'vortexDensity', 'vortexProfile', 'surfaceAngle', 'surfaceMode', 'contactEmit', 'contactScale', 'expireEmit', 'sparkLife',
   'drag', 'windX', 'windY', 'speedBias', 'particleHeading', 'surfaceResponses', 'lodCoverage',
   'particleScaleCurve', 'particleOpacityCurve', 'particleSpinCurve', 'particleColorCurve',
@@ -347,7 +354,7 @@ const particleSettings = ['amount', 'shape', 'direction', 'cone', 'speedMin', 's
 export const specScopes = {
   cue: {
     timing: ['at', 'sync', 'offset', 'count', 'every', 'everyJitter', 'lifetime', 'emission', 'burstSize', 'minTravel', 'overlap', 'onState', 'onPhase',
-      'stopWithState', 'field', 'fieldPhase', 'attackPhase', 'attackOutcome', 'duringDuel', 'onBeamContact', 'domain', 'onDomainCrossing', 'onElementContact', 'flightOnly', 'priority', 'spawnFrom', 'spawnOn'],
+      'stopWithState', 'field', 'fieldPhase', 'attackPhase', 'attackOutcome', 'duringDuel', 'onBeamContact', 'domain', 'onDomainCrossing', 'onElementContact', 'flightOnly', 'priority', 'spawnFrom', 'spawnOn', 'spawnContact'],
     placement: ['target', 'anchor', 'anchorTo', 'anchorSpan', 'domainFollow', 'offsetX', 'offsetY', 'spread', 'areaWidth', 'areaHeight', 'outline', 'facing', 'follow',
       'frontSpeed', 'innerRadius', 'areaInclude', 'areaExclude', 'areaStencil', 'stencilMode', 'clipArea', 'chainRange', 'chainRule', 'waveGroup', 'waveMerge', 'mergeWindow', 'tileResponse',
       'throughWalls', 'throughLevels', 'tileMaterial', 'conductive', 'density', 'densityCurve', 'flightContact'],
@@ -375,7 +382,7 @@ const parameters = {
   input: ['name', 'default', 'min', 'max', 'step', 'type', 'unit', 'choices', 'label', 'description', 'group', 'visibleWhen'],
   derive: ['name', 'unit', 'value'],
   require: ['name', 'left', 'op', 'right'],
-  timeline: ['length', 'loop', 'seed', 'seedScope', 'fps', 'visualLimit', 'voiceLimit', 'particleLimit', 'flashLimit', 'lodNear', 'lodFar',
+  timeline: ['length', 'loop', 'seed', 'seedScope', 'fps', 'visualLimit', 'voiceLimit', 'particleLimit', 'secondaryLimit', 'flashLimit', 'lodNear', 'lodFar',
     'cancelSignal', 'skipSignal'],
   template: ['phase', 'tags', 'requires', 'exportMarkers', 'compatibleAnchors'],
   use: ['as', 'path', 'sync', 'anchor', 'inputs'],
@@ -417,7 +424,7 @@ const parameters = {
   cast: ['name', 'sceneName', 'sceneRole', 'character', 'x', 'y', 'scale', 'angle', 'flip', 'anchor', 'socket', 'align', 'anchorClock', 'elevation', 'actionMarker', 'groundMode'],
 };
 
-const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'priority', 'frame', 'layer', 'echoCount', 'impactSparks', 'burstSize', 'ribbonSamples', 'occurrence', 'fps', 'contactEmit', 'expireEmit']);
+const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'secondaryLimit', 'priority', 'frame', 'layer', 'echoCount', 'impactSparks', 'burstSize', 'ribbonSamples', 'occurrence', 'fps', 'contactEmit', 'expireEmit']);
 for (const field of ['beamBounces', 'beamBranches', 'breathPulses', 'weatherCount', 'flashRepeat', 'decalLimit', 'takeCount',
   'sampleLoopIn', 'sampleLoopOut', 'sampleLoopFade', 'sectionBars', 'alternateEvery', 'transpose', 'loopFrom', 'loopTo', 'repeat', 'cel', 'crystalBranches']) integerSettings.add(field);
 const repeatable = new Set(['input', 'derive', 'require', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'root', 'phase',
@@ -432,9 +439,9 @@ const curveFields = new Set(['sizeCurve', 'opacityCurve', 'gainCurve', 'flightSp
   'particleScaleCurve', 'particleOpacityCurve', 'particleSpinCurve', 'particleColorCurve', 'weatherDensity', 'weatherDepositCurve', 'flashRecovery',
   'attackCurve', 'bodyCurve', 'tailCurve', 'toneCurve', 'noiseCurve', 'resonanceCurve', 'textureCurve',
   'distanceGainCurve', 'distanceCutoffCurve', 'distanceWidthCurve', 'ambientCurve', 'beamWidthCurve', 'ribbonWidthCurve',
-  'flameCoreProfile', 'flameRimProfile', 'vortexProfile']);
+  'flameCoreProfile', 'flameRimProfile', 'vortexProfile', 'emitterWidthCurve']);
 const booleanSettings = new Set(['loop', 'sampleLoop', 'sampleResume', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow', 'flightOnly',
-  'orient', 'tileResponse', 'pixelSnap', 'removeDC', 'breathCollision', 'clipArea', 'weatherWorld', 'weatherSplash', 'visible', 'ribbonResample', 'duringDuel', 'domainFollow', 'conductive']);
+  'orient', 'tileResponse', 'pixelSnap', 'removeDC', 'breathCollision', 'clipArea', 'weatherWorld', 'weatherSplash', 'visible', 'ribbonResample', 'duringDuel', 'domainFollow', 'conductive', 'particleWorld']);
 const enumValues = {
   background: ['stage', 'none'],
   sceneRole: ['caster', 'target', 'ally'],
@@ -450,6 +457,8 @@ const enumValues = {
   filter: ['none', 'lowpass', 'highpass'],
   target: ['origin', 'line', 'area', 'annulus', 'front', 'sector', 'box', 'polygon', 'nearest', 'chain', 'attached', 'screen', 'terrain', 'impact', 'propagate', 'board-line', 'world-field', 'flight-branches', 'flight-contacts', 'mask'],
   spawnOn: ['collision', 'expired'],
+  spawnContact: ['first', 'repeat', 'all'],
+  particleWorld: ['true', 'false'],
   tileResponse: ['true', 'false'],
   conductive: ['true', 'false'],
   chainRule: ['nearest', 'farthest', 'sequence'],
@@ -1302,6 +1311,13 @@ export function parseSpec(source) {
       if (Boolean(resolved.spawnFrom) !== Boolean(resolved.spawnOn) || (resolved.spawnFrom &&
         (resolved.target !== 'origin' || resolved.sync || resolved.onState || resolved.onPhase || resolved.field || resolved.flightOnly))) {
         throw new SpecError(cue.line, 'A particle-spawn cue needs spawnFrom and spawnOn with its default origin and no other timing scope.');
+      }
+      if (resolved.spawnContact && resolved.spawnOn !== 'collision') throw new SpecError(cue.line, 'Use spawnContact on a collision spawn.');
+      if (resolved.emitterSpacing && (resolved.target !== 'attached' || !resolved.anchor || resolved.visual !== 'particles')) {
+        throw new SpecError(cue.line, 'A spaced emitter needs an attached particle cue.');
+      }
+      if ((resolved.weatherDensityMin ?? 0) > (resolved.weatherDensityMax ?? Infinity)) {
+        throw new SpecError(cue.line, 'Weather minimum density must be at or below its maximum.');
       }
       if (resolved.field && (!fields.has(resolved.field) || resolved.onState || resolved.onPhase || resolved.flightOnly || resolved.sync)) {
         throw new SpecError(cue.line, 'A cue must use an existing field as its sole timing scope.');

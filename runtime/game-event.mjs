@@ -174,6 +174,43 @@ export function sceneFromGameEvent(event, scene = {}) {
         ...(target && { target }) };
     }).sort((a, b) => a.at - b.at);
   }
+  if (event.particleSurfaces != null) {
+    if (!Array.isArray(event.particleSurfaces) || event.particleSurfaces.length > 64) throw new TypeError('Invalid particle surfaces.');
+    const used = new Set();
+    result.particleSurfaces = event.particleSurfaces.map((surface) => {
+      const point = eventPoint(surface, 'particle surface');
+      const { name, length, depth = 3, angle = 0, bounce, friction, material, response, track } = surface;
+      if (typeof name !== 'string' || !id.test(name) || used.has(name) ||
+        ![length, depth].every((span) => Number.isFinite(span) && span > 0 && span <= 4096) ||
+        !Number.isFinite(angle) || Math.abs(angle) > 3600 ||
+        [bounce, friction].some((value) => value != null && (!Number.isFinite(value) || value < 0 || value > 1)) ||
+        (material != null && (typeof material !== 'string' || !id.test(material))) ||
+        (response != null && !['bounce', 'slide', 'stick', 'vanish'].includes(response))) throw new TypeError('Invalid particle surface.');
+      used.add(name);
+      const keys = track == null ? undefined : timeTrack(track, 96, 'particle surface', (key) => {
+        if (key.angle != null && (!Number.isFinite(key.angle) || Math.abs(key.angle) > 3600)) throw new TypeError('Invalid particle surface angle.');
+        return { ...eventPoint(key, 'particle surface pose'), angle: key.angle ?? angle };
+      });
+      return { ...point, name, length, depth, angle, bounce, friction, material, response, ...(keys && { track: keys }) };
+    });
+  }
+  if (event.particleForces != null) {
+    if (!Array.isArray(event.particleForces) || event.particleForces.length > 32) throw new TypeError('Invalid particle forces.');
+    result.particleForces = event.particleForces.map((value) => {
+      if (value?.kind === 'wind') {
+        const box = eventRectangle(value, 'particle wind');
+        const force = eventPoint(value.force, 'particle wind force');
+        const { fade = 0 } = value;
+        if (!Number.isFinite(fade) || fade < 0 || Math.hypot(force.x, force.y) > 12000) throw new TypeError('Invalid particle wind.');
+        return { ...box, kind: 'wind', force, fade };
+      }
+      const point = eventPoint(value, 'particle field');
+      const { kind, strength, radius } = value;
+      if (kind !== 'radial' || !Number.isFinite(radius) || radius <= 0 || radius > 4096 ||
+        !Number.isFinite(strength) || Math.abs(strength) > 12000) throw new TypeError('Invalid particle field.');
+      return { ...point, kind, strength, radius };
+    });
+  }
   if (event.attack != null) result.attack = attackEvent(event.attack);
   if (event.beamDuel != null) result.beamDuel = beamDuelEvent(event.beamDuel);
   if (event.domains != null) result.domains = domainEvents(event.domains);

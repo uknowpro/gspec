@@ -5,7 +5,7 @@ import { drawStorm, planStorm, stormOrigin } from '../runtime/storm.mjs';
 import { projectEditor } from './project-ui.mjs';
 import { unityInspector } from './unity-inspector.mjs';
 import { impactAt, planTimeline, visibilityAt } from '../runtime/timeline.mjs';
-import { particleReport } from '../runtime/particles.mjs';
+import { particleReport, particleTrace } from '../runtime/particles.mjs';
 import { drawCueEffects, projectWorldView } from '../runtime/visuals.mjs';
 import { decodePCM16Wav, mixTimelineChannels, previewFallbackSound } from '../runtime/audio.mjs';
 import { auditSound, lowBandOverlap, mixedBusStats, sampleChannels, snapSampleIndex, stereoFoldReport, waveformStats } from '../runtime/audio-processing.mjs';
@@ -176,7 +176,7 @@ const sampleGroups = {
   impact: ['충돌', ['surface_response', 'rail_contact_particles', 'ground_impact', 'projectile_lab', 'material_lab', 'counter_step', 'mine_resonance', 'load_test']],
   projectile: ['투사체', ['prism_repeater', 'drone_range', 'twin_drone_range', 'drone_reload_loop', 'flight_corridor', 'flight_response_lab', 'guided_fireball', 'guided_fire_arrow', 'projectile_lab', 'range_patterns', 'shooter_ricochet']],
   breath: ['브레스', ['flame_breath_spell', 'refracted_breath', 'ember_breath_kit', 'fieldcraft_lab']],
-  area: ['광역', ['violet_enclosure', 'water_glacier', 'elemental_proving_ground', 'aurora_bastion', 'faultline_watch', 'fieldcraft_lab', 'particle_emitter_study', 'frost_spell', 'flame_breath_spell', 'storm_patterns', 'pressure_front', 'thunder_domain', 'violet_rift', 'arc_circuit', 'crowd_pulse', 'mine_resonance']],
+  area: ['광역', ['violet_enclosure', 'water_glacier', 'elemental_proving_ground', 'particle_contact_course', 'aurora_bastion', 'faultline_watch', 'fieldcraft_lab', 'particle_emitter_study', 'frost_spell', 'flame_breath_spell', 'storm_patterns', 'pressure_front', 'thunder_domain', 'violet_rift', 'arc_circuit', 'crowd_pulse', 'mine_resonance']],
   environment: ['환경', ['stormglass_weather', 'beacon_director', 'dusk_rainline', 'snowfall_environment', 'after_the_rain', 'load_test', 'window_hours']],
   interface: ['UI 피드백', ['relay_console', 'frost_field_kit', 'soft_ui_sound', 'reward_reveal', 'puzzle_chain', 'screen_alert', 'board_feedback', 'window_hours']],
   audio: ['효과음', ['harmonic_workbench', 'contact_studio', 'shield_impact', 'valve_gallery', 'reservoir_loop', 'relay_score', 'jingle_signals', 'soft_ui_sound', 'surface_audio_lab', 'mix_bridge_lab', 'element_sound_lab', 'projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
@@ -1329,6 +1329,20 @@ async function measurePreview() {
 }
 
 let particleReviewPlan;
+const particleTraceForm = get('particle-review-trace');
+
+function selectedParticleEvent() {
+  const id = get('particle-review-event').value;
+  return timeline?.events.find((event) => event.id === id && event.visual === 'particles');
+}
+
+function refreshParticleTrace() {
+  const event = selectedParticleEvent();
+  particleTraceForm.elements.gravity.value = event?.gravity ?? 0;
+  particleTraceForm.elements.apply.disabled = !event || !effect?.cues.some(({ name, component }) => name === event.name && !component);
+  get('particle-review-steps').replaceChildren();
+}
+
 function refreshParticleReview() {
   if (particleReviewPlan === timeline) return;
   particleReviewPlan = timeline;
@@ -1342,17 +1356,47 @@ function refreshParticleReview() {
   if (limit.some(({ id }) => id === previous)) select.value = previous;
   get('particle-review-counts').value = events.length > limit.length ? '처음 160개 발생 표시' : '';
   get('particle-review-contacts').replaceChildren();
+  refreshParticleTrace();
 }
 
+get('particle-review-event').addEventListener('change', refreshParticleTrace);
+particleTraceForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const selected = selectedParticleEvent();
+  if (!selected) return;
+  const trace = particleTrace({ ...selected, direction: (selected.direction ?? 0) + (selected.facingOffset ?? 0) },
+    particleTraceForm.elements.index.valueAsNumber - 1);
+  const kinds = { birth: '방출', force: '힘', collision: '충돌', expired: '종료' };
+  const stride = Math.max(1, Math.ceil(trace.filter(({ kind }) => kind === 'force').length / 16));
+  const display = trace.filter(({ kind }, index) => kind !== 'force' || index % stride === 0);
+  get('particle-review-steps').replaceChildren(...display.map(({ kind, at, x, y, force, surface }) => {
+    const row = document.createElement('li');
+    const detail = kind === 'force' ? ' · ' + force.x.toFixed(1) + ', ' + force.y.toFixed(1) + ' px/s²'
+      : surface ? ' · ' + surface : '';
+    row.textContent = (selected.time + at).toFixed(1) + 'ms · ' + kinds[kind] + ' · (' + x.toFixed(1) + ', ' + y.toFixed(1) + ')' + detail;
+    return row;
+  }));
+  particleTraceForm.elements.status.value = trace.length ? trace.length + '개 지점 추적' : '존재하는 입자 번호를 선택하세요.';
+});
+particleTraceForm.elements.apply.addEventListener('click', () => {
+  const selected = selectedParticleEvent();
+  const cue = effect?.cues.find(({ name, component }) => selected?.name === name && !component);
+  const value = particleTraceForm.elements.gravity;
+  if (!cue || !Number.isFinite(value.valueAsNumber) || !value.reportValidity()) return;
+  try {
+    applyEffectEdit(writeStatementSetting(source.value, cue.line, 'gravity', value.value + 'px/s2'));
+    particleTraceForm.elements.status.value = '레이어 중력 변경 적용됨';
+  } catch (error) { particleTraceForm.elements.status.value = error.message; }
+});
+
 get('particle-review-run').addEventListener('click', () => {
-  const id = get('particle-review-event').value;
-  const event = timeline?.events.find((item) => id === item.id);
-  if (!event || event.visual !== 'particles') return;
+  const event = selectedParticleEvent();
+  if (!event) return;
   const wall = position * 1000;
   const impact = impactAt(timeline, wall);
   const matches = visibilityAt(timeline, impact.time, timeline.camera, wall, undefined,
     { countParticles: true, profile: get('preview-profile').value });
-  const frame = matches.visible.find(({ event: item }) => item.id === id);
+  const frame = matches.visible.find(({ event: item }) => item.id === event.id);
   const report = particleReport(event, frame?.age ?? impact.time - event.time);
   const drawn = frame ? frame.particlePoints?.length ?? frame.event.amount ?? 17 : 0;
   get('particle-review-counts').value = `방출 ${report.emitted}/${report.amount} · 활성 입자와 파편 ${report.live} · 렌더 ${drawn} · 접촉 ${report.contacts.length}`;
@@ -4454,7 +4498,7 @@ get('sample-panel').addEventListener('toggle', (event) => {
 get('example-connection').addEventListener('click', () => {
   if (!valid || !timeline) return;
   const { origin: at, impact, target, width, height, attack, effectAreas, anchors, anchorTracks, beamDuel, beamHits, beamObstacles,
-    domains, domainRoutes, domainPaths, chain, entities, terrainGraph, elementContacts } = previewScene;
+    domains, domainRoutes, domainPaths, chain, entities, terrainGraph, elementContacts, particleSurfaces, particleForces } = previewScene;
   const inputs = Object.fromEntries(Object.entries(effect.inputs ?? {})
     .map(([name, field]) => [name, { type: field.type, unit: field.unit ?? '', default: field.default }]));
   const markerNames = (timeline.markers ?? []).map(({ name, timeMs }) => ({ name, timeMs }));
@@ -4464,6 +4508,7 @@ get('example-connection').addEventListener('click', () => {
       ...(anchorTracks && { anchorTracks }), ...(beamDuel && { beamDuel }), ...(beamHits && { beamHits }), ...(beamObstacles && { beamObstacles }),
       ...(domains && { domains }), ...(domainRoutes && { domainRoutes }), ...(domainPaths && { domainPaths }),
       ...(chain && { chain, entities }), ...(terrainGraph && { terrainGraph }), ...(elementContacts && { elementContacts }),
+      ...(particleSurfaces && { particleSurfaces }), ...(particleForces && { particleForces }),
       worldBounds: { x: 0, y: 0, width, height } },
     inputs, markers: markerNames };
   download(JSON.stringify(connection, null, 2), 'application/json', effect.name + '.connection.json');

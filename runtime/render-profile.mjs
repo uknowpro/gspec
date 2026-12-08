@@ -17,7 +17,7 @@ export function renderBlurCap(profile) {
 
 export function outsideWorldViewport(event, viewport) {
   if (!viewport || !event.field && !['world-field', 'propagate'].includes(event.target) ||
-      event.curves || event.sizeCurve || event.follows || (event.parallax ?? 100) !== 100) return false;
+      event.curves || event.sizeCurve || event.follows || event.particleWorld || (event.parallax ?? 100) !== 100) return false;
   let radius;
   switch (event.visual) {
     case 'glow':

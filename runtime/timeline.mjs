@@ -12,6 +12,7 @@ import { addMotionMarkers, defineMotionBlends, planMotionPhases } from './motion
 import { planCamera } from './camera.mjs';
 import { sampleOutline, triangulateOutline } from './area.mjs';
 import { particleSignals, particleStates, preciseParticles } from './particles.mjs';
+import { limitSecondaryEmissions, spacedEmissions } from './particle-scheduling.mjs';
 import { planFlight } from './flight.mjs';
 import { maskRuns, sampleMask } from './mask.mjs';
 import { seededRandom } from './random.mjs';
@@ -161,7 +162,8 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const seed = scope === 'cast' ? eventSeed(sourceSeed, context.castId) : sourceSeed;
   const sharedRandom = seededRandom(seed);
   const listener = context.listener ?? context.camera ?? context.origin;
-  const { length, loop, visualLimit = 500, voiceLimit = 48, particleLimit, flashLimit, lodNear = 0, lodFar = 0 } = effect.timeline;
+  const { length, loop, visualLimit = 500, voiceLimit = 48, particleLimit, secondaryLimit, flashLimit, lodNear = 0, lodFar = 0 } = effect.timeline;
+  const particleEnvironment = { surfaces: context.particleSurfaces, forces: context.particleForces, ...(loop && { loop: length }) };
   const attack = planAttack(context.attack, length);
   const beamDuel = planBeamDuel(context.beamDuel, length);
   const anchorScene = { anchors: context.anchors, anchorTracks: { ...context.anchorTracks, ...beamDuel?.anchorTracks } };
@@ -349,18 +351,21 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     const spans = cue.spawnFrom ? (particleSources.get(cue.spawnFrom) ?? []).flatMap((parent) => {
       if (!sourceSignals.has(parent)) sourceSignals.set(parent, particleSignals({
         ...parent, direction: (parent.direction ?? 0) + (parent.facingOffset ?? 0),
-      }));
+      }, true));
       const end = Math.min(playUntil, parent.stateEnd ?? length);
       const remaining = end - parent.time;
       return sourceSignals.get(parent).flatMap((signal) => {
         if (signal.kind !== cue.spawnOn || signal.at > parent.activeFor ||
             clockElapsed(clocks.visual, parent.time, end) < signal.at) return [];
+        if (signal.kind === 'collision' && ((cue.spawnContact ?? 'first') === 'first' && signal.hit !== 1 ||
+            cue.spawnContact === 'repeat' && signal.hit === 1)) return [];
         const start = parent.time + (clocks.visual ? wallDuration(clocks.visual, parent.time, signal.at, remaining) : signal.at);
         if (start >= end || !segmentActive(parent, signal.at)) return [];
         const attachment = parent.follows && joints.get(parent.entity);
         const position = attachment && motionPoint(motionByName.get(attachment.motion), start, attachment, context.anchors);
         return [{ start, end, spawn: { x: parent.x + signal.x + (position ? position.x - parent.anchorX : 0),
-          y: parent.y + signal.y + (position ? position.y - parent.anchorY : 0) } }];
+          y: parent.y + signal.y + (position ? position.y - parent.anchorY : 0), normal: signal.normal, material: signal.material },
+          secondary: { parent: parent.id, source: parent.name, group: cue.at > 0 ? 'delayed' : signal.hit > 1 ? 'rebound' : 'immediate' } }];
       });
     }).sort((a, b) => a.start - b.start).slice(0, Math.min(count, 256)) : spansFor(cue);
     for (const [occurrence, span] of spans.entries()) {
@@ -381,7 +386,8 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
       const attachment = tracked ? attachmentAt(anchorsForPlan, cue.anchor, cue.anchorTo, at)
         : joint && motionPoint(attachedMotion, at, joint);
       if (tracked && !attachment) continue;
-      let scene = span.spawn ? { ...operation, origin: span.spawn } : attachment ? { ...operation, anchors: { ...operation.anchors,
+      let scene = span.spawn ? { ...operation, origin: span.spawn, surfaceNormal: span.spawn.normal ?? operation.surfaceNormal,
+        material: span.spawn.material ?? operation.material } : attachment ? { ...operation, anchors: { ...operation.anchors,
         [cue.anchor]: attachment } } : operation;
       if (dynamicAreas) scene = { ...scene, effectAreas: { ...scene.effectAreas, ...dynamicAreas } };
       if (cue.attackPhase && !visibleToScene(cue, scene)) continue;
@@ -389,8 +395,12 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
       const facing = cue.facing === 'surface' && normal ? Math.atan2(normal.y, normal.x) * 180 / Math.PI
         : cue.facing === 'relative' && Number.isFinite(scene.direction) ? scene.direction : 0;
       const areaCue = span.visualArea ? { ...cue, fieldVisualArea: span.visualArea } : cue;
-      const minimumTravel = (joint || tracked) && cue.minTravel > 0 ? cue.minTravel : 0;
-      const targets = pointsFor(areaCue, span.spawn ? 1 : count, scene, random, facing, spriteMasks, terrainIndex)
+      const spaced = cue.emitterSpacing && (joint || tracked);
+      const minimumTravel = !spaced && (joint || tracked) && cue.minTravel > 0 ? cue.minTravel : 0;
+      const targets = (spaced ? spacedEmissions(at, span.end, count, cue, (time) => tracked
+        ? attachmentAt(anchorsForPlan, cue.anchor, cue.anchorTo, time)
+        : activeMotionTime(attachedMotion, time) !== undefined && { ...motionPoint(attachedMotion, time, joint), id: cue.anchor }, random)
+        : pointsFor(areaCue, span.spawn ? 1 : count, scene, random, facing, spriteMasks, terrainIndex))
         .filter((point) => minimumTravel || areaCue.visual === 'weather' || insideEffectArea(areaCue, scene, point));
       let previousPoint;
       let previousFoam, previousVector;
@@ -423,7 +433,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
         const radians = targetFacing * Math.PI / 180;
         const offsetX = (cue.offsetX ?? 0) * Math.cos(radians) - (cue.offsetY ?? 0) * Math.sin(radians);
         const offsetY = (cue.offsetX ?? 0) * Math.sin(radians) + (cue.offsetY ?? 0) * Math.cos(radians);
-        const point = (joint || tracked) && (minimumTravel || cue.follow === false) && time !== at
+        const point = !target.sampled && (joint || tracked) && (minimumTravel || cue.follow === false) && time !== at
           ? { ...target, ...(tracked ? attachmentAt(anchorsForPlan, cue.anchor, cue.anchorTo, time)
             : motionPoint(attachedMotion, time, joint)) } : target;
         let foamGain = 1;
@@ -496,7 +506,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
           curves: curvesByCue.get(cue.name),
           id: `${cueIndex}:${occurrence * count + index}`, name: cue.name || null, time,
           x: point.x + offsetX, y: point.y + offsetY, entity: point.id ?? null,
-          anchorX: point.x, anchorY: point.y, follows: cue.target === 'attached' && cue.follow !== false,
+          anchorX: point.x, anchorY: point.y, follows: cue.target === 'attached' && cue.follow !== false && !spaced && !cue.particleWorld,
           facingOffset: targetFacing + heading, ...(heading && { placementFacing: targetFacing }),
           sourceId: context.sourceId, ...(surfaceMode && { surfaceMode }),
           ...(cue.visual === 'decal' && cue.facing === 'surface' && (target.normal || normal) && { surfaceAligned: true }),
@@ -537,6 +547,8 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
           ...(tracked && { trackedAttachment: true, startSpan: attachment.span }),
           ...(span.crossing && { domainCrossing: span.crossing }),
           ...(cue.onElementContact && { elementContact: contact }),
+          ...(cue.particleWorld && { particleEnvironment }),
+          ...(span.secondary && { secondary: span.secondary }),
           ...(domain && cue.domainFollow && bounds && { domainOrigin: domainCenter(
             time === at ? bounds : domainBounds(domainShapesAt(domain, time, domainScene))) }),
           ...(contact && !span.crossing && (cue.onBeamContact ? { beamHit: contact.name }
@@ -566,7 +578,8 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const score = effect.music && playUntil > 0 ? planScore(effect.music, effect.patterns, context.musicChanges, playUntil, seed) : undefined;
   if (score) events.push(...score.events);
   events.sort((left, right) => left.time - right.time);
-  const merged = events.some(({ waveGroup }) => waveGroup) ? mergeWaveEvents(events) : events;
+  const budgeted = limitSecondaryEmissions(events, secondaryLimit);
+  const merged = budgeted.some(({ waveGroup }) => waveGroup) ? mergeWaveEvents(budgeted) : budgeted;
   const scheduled = interruption ? merged.filter(({ time }) => time < playUntil)
     .map((event) => ({ ...event, stateEnd: Math.min(event.stateEnd ?? Infinity, playUntil) })) : merged;
   const visualEvents = scheduled.filter((event) => event.visual !== 'none' && event.activeFor > 0);
@@ -599,7 +612,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     ...(context.effectAreas && { areaShapes: context.effectAreas }),
     ...(clippingMasks.size && { areaMasks: Object.fromEntries(clippingMasks),
       areaOrigin: context.origin, areaImpact: context.impact, areaAnchors: context.anchors }),
-    ...(visualEvents.some(({ visual, breathCollision }) => visual === 'beam' || visual === 'flame' && breathCollision) && { beamScene: { origin: context.origin, target: context.target,
+    ...(visualEvents.some(({ visual, breathCollision, breathDeflection }) => visual === 'beam' || visual === 'flame' && (breathCollision || breathDeflection)) && { beamScene: { origin: context.origin, target: context.target,
       impact: context.impact, ...anchorScene, beamObstacles: context.beamObstacles } }),
     ...((impacts.length || motionHolds.length) && { visualHolds, motionHolds }),
     visualLimit, voiceLimit, visualEvents, visualWindow, particleLimit, ...(flashLimit !== undefined && { flashLimit: flashLimit / 100 }),

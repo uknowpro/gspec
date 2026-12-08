@@ -658,3 +658,11 @@ Use `flameCoreLife` to fade the center before the rim. Shape the two layers alon
 Use `vortexRadius` and `vortexHeight` to shape a particle vortex. `vortexProfile` scales rotation from the bottom to the top. With `vortexDensity = 100%`, the authored amount applies to a radius and height of 90 pixels. The amount scales with the two dimensions up to the particle cap.
 
 For `target = chain`, the host can pass `event.entities` and `event.chain` with a rule, range, priority order of IDs, and branch count. For `target = propagate`, `conductive = true` follows metal and water tiles. A tile can override that default with `conductivity` from 0 to 1. For reactions, set `onElementContact` to the name reported in a host `event.elementContacts` entry. [Elemental Proving Ground](../examples/elemental_proving_ground.gspec)
+
+## Particle contact and emission
+
+Set `particleWorld = true` to simulate a burst against game-supplied `particleSurfaces` and `particleForces`. A surface uses its center, angle, length, depth, and optional timed pose track. Restitution and friction are fractions from 0 to 1. Set a surface response directly or override it by material in the cue. Wind boxes use a `fade` distance. Radial forces use negative strength for attraction and positive strength for repulsion.
+
+On an attached emitter, `emitterSpacing` samples the traveled path and leaves each particle at the sampled point. `spread`, `emitterWidthCurve`, and `emitterCurvature` control sideways scatter. On secondary emission, use `spawnContact` to select the first contact, subsequent contacts, or both. `secondaryLimit` shares a timeline's budget across sources and immediate, delayed, and rebound emissions.
+
+Use the particle review to trace one particle and edit the cue's gravity. Weather layers can set `weatherDensityMin` and `weatherDensityMax` to clamp their active density between percentages. [Particle Contact Course](../examples/particle_contact_course.gspec)

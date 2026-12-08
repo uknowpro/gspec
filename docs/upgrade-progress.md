@@ -80,3 +80,13 @@ Run `go test ./...` and `node --test` from the repository root. Build the portab
 | 099–101 | Tests verify leader, strike, and residual path timing, explicit host target order and simultaneous branches, and attenuation across conductive tiles. |
 | 102–104 | Tests verify rising bubbles above fog, a trace attached to the actor after exit, and two named reactions dispatched from game events. |
 | 105 | Chromium toggles the grayscale preview, checks differences in shape, position and luminance across the four spells, and exports the host routing and reaction data. |
+
+## 08 Particle and terrain contact
+
+| Items | Verification |
+| --- | --- |
+| 106–109 | Tests catch a fast particle on a thin slanted surface, compare material friction and bounce, verify rotating and moving geometry, and check the direction and material tint of sparks. |
+| 110–111 | Tests exercise wind at the boundary and inside the fade distance, plus overlapping attraction and repulsion. |
+| 112–114 | Tests compare widening around bends, sample intervening points on a fast path, and check seeded positions and age across repeated loop seams. |
+| 115–117 | Tests check secondary budget allocation and preserve warnings and contact particles under load. Chromium follows a particle through birth, forces, contacts, and death, then edits the source gravity and measures again. |
+| 118–120 | Tests sample long-running rain, ash, and dust counts and verify that spent particles clear. The course and browser smoke test use the same trace controls for angled tiles, a rotating wall, a moving platform, and water. |

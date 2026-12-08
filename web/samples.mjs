@@ -2,6 +2,7 @@ import { buildBackdrop } from '../runtime/cinematic.mjs';
 import { drawTerrain, ground, tile } from '../runtime/terrain.mjs';
 import { boardPositions, sceneFromGameEvent } from '../runtime/game-event.mjs';
 import { beamObstaclesAt } from '../runtime/fields.mjs';
+import { particleSurfacePose } from '../runtime/particle-world.mjs';
 
 export const skillStarters = {
   combat: { label: '2D 전투', visual: 'arc', placement: { target: 'impact' }, visualFields: { direction: '-18deg' } },
@@ -62,6 +63,8 @@ export const examples = {
     scene: 'range', origin: { x: 149, y: 116 }, material: 'water', poster: 550, clip: [180, 3920] },
   elemental_proving_ground: { title: '원소 실험장', description: '불꽃 분기, 바람 칼날, 연쇄 전격, 독안개를 같은 장면에서 비교합니다.',
     scene: 'range', origin: { x: 66, y: 113 }, poster: 565, clip: [150, 6580] },
+  particle_contact_course: { title: '파티클 접촉 시험장', description: '타일, 회전 벽, 이동 발판, 물웅덩이에서 파편과 접촉 반응을 비교합니다.',
+    scene: 'particle-course', origin: { x: 49, y: 57 }, poster: 790, clip: [180, 2710] },
   ember_breath_kit: { title: '불꽃 브레스 애셋 팩', description: '브레스와 효과음, 아이콘, 시전 게이지, 절차적 텍스처를 묶고 색상을 함께 바꿉니다.', scene: 'range', poster: 490 },
   palette_foundry: { title: '공유 팔레트 공방', description: '팔레트를 다른 파일에서 가져오고, 스프라이트와 효과를 함께 바꿉니다.', scene: 'range', poster: 340 },
   prism_reef: { title: '프리즘 암초 텍스처', description: '움직이는 물빛과 회전하는 오브, 합성 텍스처의 개별 채널을 확인합니다.' },
@@ -318,6 +321,37 @@ function elementalScene(chainStyle) {
   });
 }
 
+function particleCourse() {
+  return sceneFromGameEvent({
+    impact: { x: 65, y: 81 },
+    anchors: {
+      tile_spray: { x: 46, y: 62 }, wall_spray: { x: 110, y: 91 }, launch_pad: { x: 225, y: 50 },
+      pool_drop: { x: 310, y: 69 }, rain_column: { x: 74, y: 92 }, dust_column: { x: 266, y: 89 }, ash_column: { x: 171, y: 87 },
+    },
+    anchorTracks: { wake: [
+      { at: 1540, x: 38, y: 144 }, { at: 1680, x: 75, y: 126 }, { at: 1830, x: 117, y: 63 },
+      { at: 1965, x: 162, y: 68 }, { at: 2090, x: 195, y: 130 }, { at: 2210, x: 249, y: 154 },
+      { at: 2350, x: 328, y: 90 },
+    ] },
+    particleSurfaces: [
+      { name: 'sloped-tile', x: 64, y: 119, length: 62, depth: 5, angle: -13, material: 'stone', friction: 0.21, bounce: 0.63 },
+      { name: 'tile-base', x: 89, y: 159, length: 100, depth: 8, material: 'metal', friction: 0.06, bounce: 0.78 },
+      { name: 'rotating-wall', x: 150, y: 106, length: 68, depth: 4, angle: 88, material: 'metal', friction: 0.12, bounce: 0.75,
+        track: [{ at: 0, x: 150, y: 106, angle: 88 }, { at: 470, x: 150, y: 106, angle: 87 },
+          { at: 910, x: 165, y: 108, angle: 46 }, { at: 1690, x: 156, y: 102, angle: 91 }] },
+      { name: 'moving-platform', x: 222, y: 127, length: 47, depth: 6, material: 'wood', response: 'stick',
+        track: [{ at: 0, x: 199, y: 128 }, { at: 530, x: 219, y: 124 }, { at: 1120, x: 246, y: 115 },
+          { at: 1800, x: 217, y: 134 }, { at: 2400, x: 242, y: 118 }] },
+      { name: 'shallow-pool', x: 310, y: 143, length: 59, depth: 5, material: 'water', friction: 0.94 },
+    ],
+    particleForces: [
+      { kind: 'wind', x: 139, y: 30, width: 151, height: 96, fade: 24, force: { x: 117, y: -36 } },
+      { kind: 'radial', x: 147, y: 62, radius: 81, strength: -440 },
+      { kind: 'radial', x: 193, y: 108, radius: 77, strength: 365 },
+    ],
+  });
+}
+
 export function sampleScene(effect, origin, inputs = {}) {
   const fromAbove = effect.name === 'shooter_ricochet' && (inputs.range_view ?? effect.inputs?.range_view?.default) === 'top';
   const scene = fromAbove ? 'range-top' : examples[effect.name]?.scene ?? 'terrain';
@@ -359,6 +393,7 @@ export function sampleScene(effect, origin, inputs = {}) {
     ...(effect.name === 'energy_arena' && energyArenaScene()),
     ...(effect.name === 'violet_enclosure' && violetEnclosureScene(inputs)),
     ...(effect.name === 'elemental_proving_ground' && elementalScene(inputs.chain_style ?? effect.inputs.chain_style.default)),
+    ...(effect.name === 'particle_contact_course' && particleCourse()),
     ...(effect.name === 'water_glacier' && {
       waterLighting: inputs.light_view ?? effect.inputs.light_view.default,
       impact: { x: 214, y: 123 },
@@ -803,6 +838,24 @@ function woodlandScene(canvas, time) {
 }
 
 export function drawSampleScene(canvas, preview, origin, time) {
+  if (preview.scene === 'particle-course') {
+    const context = canvas.getContext('2d');
+    context.setTransform(canvas.width / 360, 0, 0, canvas.height / 200, 0, 0);
+    rectangle(context, '#151A2E', 0, 0, 360, 200);
+    for (let x = 16; x < 360; x += 16) rectangle(context, '#1B263B', x, 24, 1, 146);
+    for (let y = 32; y < 169; y += 16) rectangle(context, '#1C283F', 16, y, 328, 1);
+    const material = { stone: '#68566A', wood: '#565457', metal: '#536781', water: '#31536F' };
+    for (const surface of preview.particleSurfaces ?? []) {
+      const pose = particleSurfacePose(surface, time * 1000);
+      context.save();
+      context.translate(pose.x, pose.y);
+      context.rotate(pose.angle);
+      rectangle(context, material[surface.material] ?? '#536781', -surface.length / 2, -surface.depth / 2, surface.length, surface.depth);
+      rectangle(context, '#8493AB', -surface.length / 2, -surface.depth / 2, surface.length, 0.75);
+      context.restore();
+    }
+    return;
+  }
   if (preview.waterLighting) {
     const context = canvas.getContext('2d');
     context.setTransform(canvas.width / 360, 0, 0, canvas.height / 200, 0, 0);

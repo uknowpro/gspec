@@ -41,7 +41,8 @@ export function weatherFrame(event, plan, progress, time, view, detail = 'author
   const variation = (event.weatherVariation ?? 0) / 100;
   const density = (event.weatherDensity ? curveAt(event.weatherDensity, progress) : 1) *
     (1 - variation * 0.5 + variation * 0.5 * Math.cos((cycle + progress) * 2.4 + time / 3800));
-  const count = Math.min(700, Math.round(amount * detailScale * density));
+  const boundedDensity = Math.min((event.weatherDensityMax ?? Infinity) / 100, Math.max((event.weatherDensityMin ?? 0) / 100, density));
+  const count = Math.min(700, Math.round(amount * detailScale * boundedDensity));
   const speed = event.weatherSpeed ?? profile.speed;
   const length = event.weatherLength ?? profile.length;
   const wind = event.weatherWind ?? profile.wind;
@@ -95,13 +96,13 @@ export function weatherFrame(event, plan, progress, time, view, detail = 'author
         contacts.push({ x: hitX, y: surface.y, age, depth });
       }
     }
-    const opacity = depth * (0.3 + jitter * 0.25) * Math.min(1, density) * edge * (1 - wake * 0.48);
+    const opacity = depth * (0.3 + jitter * 0.25) * Math.min(1, boundedDensity) * edge * (1 - wake * 0.48);
     points.push({ x, y, depth, length: length * (0.35 + depth * 0.9) * jitter, opacity, angle: phase + seconds * depth,
       trailX: windAt * depth * jitter * 0.032 * (1 - wake * 0.68), trailY: velocity * 0.044 });
   }
   const height = event.weatherDepositCurve
     ? 8 * Math.max(0, Math.min(1, curveAt(event.weatherDepositCurve, progress)))
-    : Math.min(8, seconds * Math.max(0, density) * (1 + Math.abs(wind) / 160));
+    : Math.min(8, seconds * Math.max(0, boundedDensity) * (1 + Math.abs(wind) / 160));
   const accumulation = deposits ? surfaces.filter(({ kind }) => ['ground', 'roof', 'ledge'].includes(kind))
     .map(({ x, y, width }) => ({ x, y, width, height: deposits * height })) : [];
   return { points, contacts, accumulation };
