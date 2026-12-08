@@ -12,9 +12,13 @@ public static class GSpecSpriteMaterialImporter
     {
         public int version;
         public string kind, name, tint, outlineColor, edgeColor, flashColor, emissionColor, outlinePosition, wrap;
+        public string glowBlend, waveRegion, glowRegion, dissolveRegion;
         public float outlineWidth, outlineFeather, paletteTolerance, brightness, hue, saturation;
         public float dissolve, dissolveAngle, edgeWidth, edgeGlow, flash, blink, shine;
         public float scrollX, scrollY, wave, waveRate, depth, emissionGain, refraction;
+        public float wavePhase, glowPhase, dissolvePhase, glowRate, refractionFeather, edgeRepair;
+        public float lightAngle = -55.375f, spriteAngle;
+        public int refractionPasses = 1;
         public TextureLink[] textures;
         public PalettePair[] palette;
     }
@@ -37,13 +41,14 @@ public static class GSpecSpriteMaterialImporter
             foreach (var link in row.textures)
             {
                 var property = link.slot switch {
-                    "sprite" => "_MainTex", "normalMap" => "_NormalTex", "emissionMap" => "_EmissionTex", "noise" => "_NoiseTex", _ => null };
+                    "sprite" => "_MainTex", "normalMap" => "_NormalTex", "emissionMap" => "_EmissionTex", "noise" => "_NoiseTex",
+                    "effectMask" => "_EffectMask", "distortionMap" => "_DistortionTex", _ => null };
                 if (property == null) continue;
                 if (string.IsNullOrEmpty(link.file) || link.file.Contains("\\") || link.file.Contains(":") ||
                     link.file.Split('/').Any(part => part == "." || part == ".." || part.Length == 0)) throw new InvalidDataException("Invalid material texture path.");
                 var path = folder + "/" + link.file;
                 if (!(AssetImporter.GetAtPath(path) is TextureImporter importer)) throw new FileNotFoundException("Missing material image " + path);
-                bool linear = link.slot == "normalMap" || link.slot == "noise";
+                bool linear = link.slot == "normalMap" || link.slot == "noise" || link.slot == "effectMask" || link.slot == "distortionMap";
                 if (importer.filterMode != FilterMode.Point || importer.textureCompression != TextureImporterCompression.Uncompressed ||
                     importer.sRGBTexture == linear || importer.npotScale != TextureImporterNPOTScale.None ||
                     (linear && importer.textureType != TextureImporterType.Default))
@@ -70,6 +75,15 @@ public static class GSpecSpriteMaterialImporter
             material.SetVector("_FeedbackPrefs", new Vector4(row.flash / 100, row.blink, row.shine / 100, row.depth / 100));
             material.SetVector("_SurfacePrefs", new Vector4(row.emissionGain / 100, row.refraction,
                 row.textures.Any(link => link.slot == "noise") ? 1 : 0, row.textures.Any(link => link.slot == "normalMap") ? 1 : 0));
+            var hasMask = row.textures.Any(link => link.slot == "effectMask");
+            var hasDistortion = row.textures.Any(link => link.slot == "distortionMap");
+            SetLightingDirection(material, row.lightAngle, row.spriteAngle);
+            material.SetVector("_MaskPrefs", new Vector4(Region(row.waveRegion), Region(row.glowRegion), Region(row.dissolveRegion),
+                (hasMask ? 1 : 0) + (hasDistortion ? 2 : 0)));
+            material.SetVector("_PhasePrefs", new Vector4(row.wavePhase * Mathf.Deg2Rad, row.glowPhase * Mathf.Deg2Rad,
+                row.dissolvePhase / 360, row.glowRate));
+            material.SetVector("_CompositionPrefs", new Vector4(row.refractionFeather, Mathf.Clamp(row.refractionPasses, 1, 4),
+                row.edgeRepair / 100, row.glowBlend == "screen" ? 1 : 0));
             var count = row.palette?.Length ?? 0;
             material.SetVector("_MaterialFlags", new Vector4(row.textures.Any(link => link.slot == "emissionMap") ? 1 : 0, count, readScene ? 1 : 0, 0));
             var source = new Vector4[16];
@@ -83,6 +97,14 @@ public static class GSpecSpriteMaterialImporter
     }
 
     private static Vector4 ColorVector(int hex) => new Vector4((hex >> 16 & 255) / 255f, (hex >> 8 & 255) / 255f, (hex & 255) / 255f, 1);
+
+    public static void SetLightingDirection(Material material, float lightAngle, float spriteAngle)
+    {
+        var angle = (lightAngle - spriteAngle) * Mathf.Deg2Rad;
+        material.SetVector("_LightVector", new Vector4(Mathf.Cos(angle) * .5104f, Mathf.Sin(angle) * .5104f, 0, 0));
+    }
+
+    private static int Region(string value) => value switch { "interior" => 1, "edge" => 2, "padding" => 3, _ => 0 };
 
     private static void SetColor(Material material, string property, string value)
     {

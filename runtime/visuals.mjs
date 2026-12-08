@@ -5,7 +5,7 @@ import { clockElapsed } from './clocks.mjs';
 import { activeMotionTime } from './motion-state.mjs';
 import { particleStates } from './particles.mjs';
 import { mixColor } from './color.mjs';
-import { renderBlurCap } from './render-profile.mjs';
+import { canvasBlur, renderBlurCap } from './render-profile.mjs';
 import { afterimagesAt, customAfterimage } from './afterimages.mjs';
 import { beamAt, beamObstaclesAt } from './fields.mjs';
 import { beamProfile, beamThickness, breathAxis, breathBands } from './beam-path.mjs';
@@ -47,7 +47,7 @@ function ring(context, { size, color, bloom, thickness, ringMode, ringAspect, di
   const radius = ringMode === 'fixed' ? size : size * (0.24 + t * 1.55);
   const aspect = ringAspect == null ? 0.54 : ringAspect / 100;
   if (ringAspect != null) context.rotate((direction ?? 0) * radians);
-  context.shadowBlur = Math.min(bloom ?? 7, blurCap);
+  context.shadowBlur = canvasBlur(context, bloom ?? 7, blurCap);
   context.shadowColor = color;
   context.strokeStyle = color;
   context.lineWidth = thickness ?? 0.6 + (1 - t) * 2.2;
@@ -82,7 +82,7 @@ function glow(context, { size, color }, t) {
 
 function particles(context, event, t, _plan, points, blurCap) {
   const { size, color, bloom, shape, thickness, pixelSnap, edgeLight = 0 } = event;
-  context.shadowBlur = Math.min(bloom ?? Math.min(9, size / 4), blurCap);
+  context.shadowBlur = canvasBlur(context, bloom ?? Math.min(9, size / 4), blurCap);
   context.shadowColor = color;
   const opacity = context.globalAlpha;
   for (const { x: particleX, y: particleY, length, angle, index, alpha = 1, scale = 1, color: particleColor } of points ?? particleStates(event, t)) {
@@ -147,7 +147,7 @@ function tracer(context, { color, size, thickness, trailLength, bloom, fromX, fr
   if (!distance) return;
   const tail = Math.min(1, 1 - t + (trailLength ?? size) / distance);
   const head = 1 - t;
-  context.shadowBlur = Math.min(bloom ?? 9, blurCap);
+  context.shadowBlur = canvasBlur(context, bloom ?? 9, blurCap);
   context.shadowColor = color;
   context.lineCap = 'round';
   stroke(context, color, thickness ?? 3, [[dx * tail, dy * tail], [dx * head, dy * head]]);
@@ -159,7 +159,7 @@ function arc(context, { size, color, direction, trailLength, thickness, bloom, a
   const fixed = arcMode === 'fixed';
   const spread = (trailLength ?? size) * (fixed ? 1 : 0.65 + t * 0.65);
   context.rotate((fixed ? 0 : -0.42 + t * 0.7) + (direction ?? 0) * radians);
-  context.shadowBlur = Math.min(bloom ?? 10, blurCap);
+  context.shadowBlur = canvasBlur(context, bloom ?? 10, blurCap);
   context.shadowColor = color;
   context.strokeStyle = color;
   context.lineWidth = thickness ?? Math.max(0.5, size * 0.14 * (1 - t));
@@ -188,7 +188,7 @@ function shapedBolt(context, event, t, blurCap) {
     return [dx * (1 - u) - dy / length * jitter, dy * (1 - u) + dx / length * jitter];
   });
   const width = event.thickness ?? 2.2;
-  context.shadowBlur = Math.min(event.bloom ?? 9, blurCap);
+  context.shadowBlur = canvasBlur(context, event.bloom ?? 9, blurCap);
   context.shadowColor = color;
   stroke(context, color, width, points);
   context.shadowBlur = 0;
@@ -206,7 +206,7 @@ function bolt(context, event, t, _plan, _points, blurCap) {
     points.push([(fromX - x) * remaining + (random() - 0.5) * size * remaining, points[0][1] * remaining]);
   }
   points.push([0, 0]);
-  context.shadowBlur = Math.min(9, blurCap);
+  context.shadowBlur = canvasBlur(context, 9, blurCap);
   context.shadowColor = color;
   stroke(context, color, 1.2 + 2.9 * (1 - t), points);
   context.shadowBlur = 0;
@@ -381,7 +381,7 @@ function beam(context, event, t, _plan, _points, blurCap) {
   const paintSegment = (from, to, thickness, start = 0, end = 1, core = thickness, minimumCore = 0.6) => {
     const path = [from, to].map(({ x, y }) => [x - event.x, y - event.y]);
     context.shadowColor = event.color;
-    context.shadowBlur = Math.min(event.bloom ?? width * 2, blurCap);
+    context.shadowBlur = canvasBlur(context, event.bloom ?? width * 2, blurCap);
     if (event.beamWidthCurve || event.beamTurbulence) {
       const profile = beamProfile(from, to, event, t, thickness, start, end);
       const length = Math.hypot(to.x - from.x, to.y - from.y);
@@ -459,6 +459,7 @@ export function ribbonPoints(plan, event, time, anchors) {
       : motionPoint(motion, sample, joint, anchors);
     if (!point) return undefined;
     if (edgeMotion) point.edge = motionPoint(edgeMotion, sample, edgeJoint, anchors);
+    if (event.ribbonScroll != null) point.sampleTime = sample;
     return point;
   }).filter(Boolean);
   const points = samples.filter((point, index) => {
@@ -481,6 +482,7 @@ export function ribbonPoints(plan, event, time, anchors) {
   const distance = (a, b) => Math.max(Math.hypot(a.x - b.x, a.y - b.y),
     a.edge ? Math.hypot(a.edge.x - b.edge.x, a.edge.y - b.edge.y) : 0);
   const interpolate = (a, b, ratio) => ({ x: a.x + (b.x - a.x) * ratio, y: a.y + (b.y - a.y) * ratio,
+    ...(a.sampleTime != null && { sampleTime: a.sampleTime + (b.sampleTime - a.sampleTime) * ratio }),
     ...(a.edge && { edge: { x: a.edge.x + (b.edge.x - a.edge.x) * ratio, y: a.edge.y + (b.edge.y - a.edge.y) * ratio } }) });
   const lengths = points.slice(1).map((point, index) => distance(point, points[index]));
   const spacing = resample ? Math.max(event.ribbonSpacing, lengths.reduce((sum, length) => sum + length, 0) / (count - 1))
@@ -500,7 +502,28 @@ export function ribbonPoints(plan, event, time, anchors) {
   return sampled.reverse();
 }
 
-function ribbon(context, event, plan, time, age, anchors, limited) {
+export function ribbonTextureOffset(plan, event, start, age, anchors) {
+  if (event.ribbonScroll == null || start == null) return undefined;
+  const joint = plan.joints?.get(event.anchor);
+  const edge = plan.joints?.get(event.ribbonEdge);
+  const pointAt = (time) => event.trackedAttachment ? attachmentAt(plan, event.anchor, event.anchorTo, time, anchors)
+    : motionPoint(plan.motionByName.get(joint.motion), time, joint, anchors);
+  const edgeAt = (time) => edge && motionPoint(plan.motionByName.get(edge.motion), time, edge, anchors);
+  const base = event.time;
+  const steps = Math.min(256, Math.max(1, Math.ceil((start - base) / 8)));
+  const length = (a, b) => a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+  let distance = 0, previous = pointAt(base), previousEdge = edgeAt(base);
+  for (let index = 1; index <= steps; index++) {
+    const time = base + (start - base) * index / steps;
+    const next = pointAt(time), nextEdge = edgeAt(time);
+    distance += Math.max(length(previous, next), length(previousEdge, nextEdge));
+    previous = next;
+    previousEdge = nextEdge;
+  }
+  return distance - (event.ribbonScroll ?? 0) * age / 1000;
+}
+
+function ribbon(context, event, plan, time, age, anchors, limited, blurCap) {
   const points = limited?.points ?? ribbonPoints(plan, event, time, anchors);
   const scale = placementScale(points.at(-1)?.span ?? event.startSpan, event.anchorSpan);
   const tail = (event.tailWidth ?? 0) * scale;
@@ -527,10 +550,11 @@ function ribbon(context, event, plan, time, age, anchors, limited) {
   const faces = ribbonMesh(points, tail, head, {
     join: event.ribbonJoin, repeat, headCap: event.ribbonHeadCap, tailCap: event.ribbonTailCap,
     widthCurve: event.ribbonWidthCurve, roll: event.ribbonRoll,
+    offset: repeat && ribbonTextureOffset(plan, event, points[0]?.sampleTime, age, anchors),
   });
   if (event.ribbonStyle === 'energy') {
     context.shadowColor = event.color;
-    context.shadowBlur = event.bloom ?? 10;
+    context.shadowBlur = canvasBlur(context, event.bloom ?? 10, blurCap);
   }
   for (const face of faces) {
     const { t, uv } = face;
@@ -868,6 +892,21 @@ function drawAreaGuides(context, plan, milliseconds, areas = plan.areaShapes) {
   context.restore();
 }
 
+export function gradeFilters(drawables) {
+  const groups = new Map();
+  for (const { event, age } of drawables) {
+    if (event.visual !== 'grade') continue;
+    const scope = event.gradeScope ?? 'effect';
+    if (!groups.has(scope)) groups.set(scope, []);
+    const opacity = valueAt(event, 'opacity', age, event.opacity);
+    const hue = (event.gradeHue ?? 0) * opacity;
+    const saturation = 100 + ((event.gradeSaturation ?? 100) - 100) * opacity;
+    const brightness = 100 + ((event.gradeBrightness ?? 100) - 100) * opacity;
+    groups.get(scope).push(`hue-rotate(${hue}deg) saturate(${saturation}%) brightness(${brightness}%)`);
+  }
+  return Object.fromEntries([...groups].map(([scope, filters]) => [scope, filters.join(' ')]));
+}
+
 export function drawCueEffects(canvas, plan, milliseconds, {
   transparent = false, anchors, sprites, camera, shake = true, flashStrength = 1, showZones = false, showAreas = false,
   view, onlyVisual, projectView = false, profile, visibility,
@@ -909,6 +948,15 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     ? { ...viewport, x: viewport.x - impact.offsetX * shake, y: viewport.y - impact.offsetY * shake } : viewport;
   const stats = visibility ?? visibilityAt(plan, impact.time, camera, milliseconds, onlyVisual,
     { profile, viewport: cullingViewport, countParticles });
+  const grades = gradeFilters(stats.visible);
+  if (!transparent && grades.background) {
+    context.save();
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.globalCompositeOperation = 'copy';
+    context.filter = grades.background;
+    context.drawImage(canvas, 0, 0);
+    context.restore();
+  }
   if (plan.flashLimit !== undefined) {
     const total = stats.visible.reduce((sum, { event, age }) => !['flash', 'hitwash'].includes(event.visual) ? sum
       : sum + hitEnvelope(event, age) * (event.curves?.opacity || event.opacityCurve
@@ -938,6 +986,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
   let cast = drawCast;
   const compositeCast = () => {
     context.save();
+    if (grades.character) context.filter = grades.character;
     clipForeground(context, plan, 0, view, viewport);
     cast(context);
     context.restore();
@@ -946,6 +995,8 @@ export function drawCueEffects(canvas, plan, milliseconds, {
   for (const drawable of drawables) {
     const { motion, event, age, layer, particlePoints, sprite, frame } = drawable;
     if (cast && layer > 0) compositeCast();
+    if (event?.visual === 'grade') continue;
+    if (grades.effect || grades.character) context.filter = (motion ? grades.character : grades.effect) ?? 'none';
     if (motion) {
       context.save();
       clipForeground(context, plan, layer, view, viewport);
@@ -1050,7 +1101,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
       clipForeground(context, plan, layer, view, viewport);
       clipCueAreas(context, plan, event, areas);
       context.globalCompositeOperation = blendModes[event.blend] ?? 'source-over';
-      ribbon(context, event, plan, motionTime, age, anchors, ribbonLimits.get(event));
+      ribbon(context, event, plan, motionTime, age, anchors, ribbonLimits.get(event), blurCap);
       context.restore();
       continue;
     }
@@ -1129,6 +1180,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     context.restore();
   }
   if (cast) compositeCast();
+  if (grades.effect || grades.character) context.filter = 'none';
   if (showZones) for (const { role, x, y, radius } of motionZonesAt(plan, motionTime, anchors)) {
     context.strokeStyle = { contact: '#ffbc8d', receiver: '#86ded1', sensor: '#c4abff' }[role];
     context.lineWidth = 1.5;

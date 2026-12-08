@@ -15,6 +15,12 @@ export function renderBlurCap(profile) {
   return Object.hasOwn(profiles, profile) ? profiles[profile].maxBlur : Infinity;
 }
 
+export function canvasBlur(context, radius, cap = Infinity) {
+  const matrix = context.getTransform?.();
+  const scale = matrix ? Math.sqrt(Math.abs(matrix.a * matrix.d - matrix.b * matrix.c)) : 1;
+  return Math.min(radius, cap) * scale;
+}
+
 export function outsideWorldViewport(event, viewport) {
   if (!viewport || !event.field && !['world-field', 'propagate'].includes(event.target) ||
       event.curves || event.sizeCurve || event.follows || event.particleWorld || (event.parallax ?? 100) !== 100) return false;

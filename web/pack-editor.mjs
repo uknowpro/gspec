@@ -11,6 +11,7 @@ import { compareLayerStorage, measureLayerSeams } from './environment-preview.mj
 import { convexPolygon, kitResources, kitScenario } from '../runtime/game-kit.mjs';
 import { createAssetBrowser } from './asset-browser.mjs';
 import { mixTimelineChannels } from '../runtime/audio.mjs';
+import { materialOutlineThickness } from '../runtime/sprite-material.mjs';
 
 const rate = 44100;
 
@@ -280,8 +281,25 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
         get('material-dissolve').value = preview.material.dissolve;
         get('material-background').checked = Boolean(preview.material.backdrop);
         get('material-background-field').hidden = !preview.material.refraction || !preview.material.backdrop;
-        get('material-support').value = preview.support.background
-          ? '배경 왜곡 · Unity URP Opaque Texture · Godot Screen Texture' : '색상·알파 · Unity URP · Godot';
+        const image = preview.images.raster(preview.material.sprite);
+        const outline = materialOutlineThickness(image.pixels, Math.min(image.width, image.height));
+        get('material-support').value = outline ? '밝은·어두운 배경 대비 권장 외곽선 ' + outline + 'px' : '';
+        const labels = {
+          'unity-urp': preview.support.background ? '카메라 Opaque Texture' : '알파 합성',
+          'unity-flat': '투명 PNG · 일반 알파 합성',
+          'godot-4': preview.support.background ? 'Screen Texture · 연속 굴절에는 BackBufferCopy' : '알파 합성',
+          png: '투명 PNG · 일반 알파 합성',
+        };
+        get('material-profiles').replaceChildren(...preview.support.profiles.map(({ target, label, mode }) => {
+          const row = document.createElement('tr');
+          for (const [index, value] of [label, mode === 'shader' ? '실시간 셰이더' : '굽기', labels[target]].entries()) {
+            const cell = document.createElement(index === 0 ? 'th' : 'td');
+            if (!index) cell.scope = 'row';
+            cell.textContent = value;
+            row.append(cell);
+          }
+          return row;
+        }));
       }
       if (preview.tileset) {
         get('terrain-controls').hidden = false;

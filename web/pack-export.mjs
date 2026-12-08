@@ -8,7 +8,7 @@ import { generatedSpriteName } from '../runtime/pack-images.mjs';
 import { buildSpriteAtlas, spriteAtlasFiles } from './pack-atlas.mjs';
 import { directorExport } from '../runtime/director.mjs';
 import { progressMask, skinResources } from '../runtime/ui-skin.mjs';
-import { materialResources, materialSupport, paintSpriteMaterial } from '../runtime/sprite-material.mjs';
+import { materialImageSlots, materialResources, materialSupport, paintSpriteMaterial } from '../runtime/sprite-material.mjs';
 import { terrainAtlas, tileResources } from '../runtime/tileset.mjs';
 import { environmentResources } from '../runtime/environment.mjs';
 import { environmentFiles } from './environment-export.mjs';
@@ -203,15 +203,20 @@ export async function preparePackExport(pack, selection, settings, resources, op
       throw new RangeError('Material bake needs a time from 0 to 120000ms and a dissolve from 0 to 100.');
     const picture = paintSpriteMaterial(item, images.raster, { time: materialTimeMs, dissolve: materialDissolve, background: materialBackground });
     const baked = item.name + '.material.png', file = item.name + '.material.json';
-    const textures = ['sprite', 'normalMap', 'emissionMap', 'noise', 'backdrop'].flatMap((slot) => {
+    const fallback = materialBackground && item.refraction && item.backdrop ? item.name + '.fallback.png' : baked;
+    const textures = materialImageSlots.flatMap((slot) => {
       const ref = item[slot] && descriptors[item[slot]];
       return ref ? [{ slot, file: ref.file, descriptor: ref.descriptor }] : [];
     });
+    if (fallback !== baked) {
+      const transparent = paintSpriteMaterial(item, images.raster, { time: materialTimeMs, dissolve: materialDissolve, background: false });
+      staticFiles.push({ name: fallback, bytes: await rgbaPNG(transparent.width, transparent.height, transparent.pixels) });
+    }
     const data = { version: 1, kind: 'gspec-sprite-material', ...item, textures, support: materialSupport(item),
-      bake: { file: baked, timeMs: materialTimeMs, dissolve: materialDissolve, background: materialBackground } };
+      bake: { file: baked, fallback, blend: 'normal', timeMs: materialTimeMs, dissolve: materialDissolve, background: materialBackground } };
     staticFiles.push({ name: baked, bytes: await rgbaPNG(picture.width, picture.height, picture.pixels) },
       { name: file, bytes: encoder.encode(JSON.stringify(data, null, 2)) });
-    staticInventory.push({ type: 'material', name: item.name, files: [file, baked] });
+    staticInventory.push({ type: 'material', name: item.name, files: [file, baked, ...(fallback !== baked ? [fallback] : [])] });
     materialFiles[item.name] = file;
   }
   const tilesetFiles = {};

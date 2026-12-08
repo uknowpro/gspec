@@ -90,3 +90,16 @@ Run `go test ./...` and `node --test` from the repository root. Build the portab
 | 112–114 | Tests compare widening around bends, sample intervening points on a fast path, and check seeded positions and age across repeated loop seams. |
 | 115–117 | Tests check secondary budget allocation and preserve warnings and contact particles under load. Chromium follows a particle through birth, forces, contacts, and death, then edits the source gravity and measures again. |
 | 118–120 | Tests sample long-running rain, ash, and dust counts and verify that spent particles clear. The course and browser smoke test use the same trace controls for angled tiles, a rotating wall, a moving platform, and water. |
+
+## 09 Composition, bloom, and materials
+
+| Items | Verification |
+| --- | --- |
+| 121–124 | Tests compare screen and additive glow, calculate outline width on contrasting sprites, separate material regions, and check three independent grade scopes. |
+| 125–128 | Tests verify world-unit ribbon texture spacing after trimming, a feathered distortion mask, separate wave and glow and dissolve controls, and one-pass versus three-pass refraction. |
+| 129–132 | Tests verify rotated normal lighting, light radius in world and screen coordinates, bloom scaling with canvas resolution, and repair of low-alpha dark edges. |
+| 133–135 | Chromium compares Unity and Godot profiles using Ion Materials, verifies the transparent PNG and recommended blend, and matches the live preview to the baked PNG. Godot 4.7.2 renders the same shader with mean RGB distance 0.0029 on a 0–1 scale. The Unity Editor declined the native run with license exit code 198. |
+
+The material smoke test saves the selected export ZIP when given a third output path. For the Godot comparison, extract the archive into a test project's `pack` directory, copy the Godot material integration and `desktop/material-engine-smoke.gd` to its root, import the textures, and run the script with the Compatibility renderer.
+
+For an activated Unity Editor with URP, place the extracted archive in `Assets/GSpecSmoke/pack`, the Unity sprite material shader in `Assets/GSpecSmoke`, and the Unity material importer and `desktop/MaterialUnitySmoke.cs` in `Assets/GSpecSmoke/Editor`. Run `MaterialUnitySmoke.Run` in batch mode with graphics enabled.

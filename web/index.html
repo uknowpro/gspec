@@ -322,6 +322,10 @@
             <label>디졸브 <input data-pack-material-dissolve type="range" min="0" max="100" step="0.5" value="0"></label>
             <label data-pack-material-background-field><input data-pack-material-background type="checkbox"> 배경 굽기</label>
             <output data-pack-material-support></output>
+            <table class="material-compatibility" aria-label="재질 내보내기 호환성">
+              <thead><tr><th scope="col">대상</th><th scope="col">재생 방식</th><th scope="col">배경과 합성</th></tr></thead>
+              <tbody data-pack-material-profiles></tbody>
+            </table>
           </div>
           <div class="inspector-settings" data-pack-terrain-controls hidden>
             <label>배치 <select data-pack-terrain-view></select></label>

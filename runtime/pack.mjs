@@ -734,7 +734,7 @@ export function renamePackAsset(source, before, after) {
         (match, prefix, quote, name, tail) => name === before ? prefix + quote + after + quote + tail : match);
     }
     if (block.type === 'material') for (const { number } of block.body) {
-      lines[number - 1] = lines[number - 1].replace(/^(\s*(?:sprite|normalMap|emissionMap|noise|backdrop|paletteFrom|paletteTo)\s*=\s*)("?)([a-z][\w-]*)\2(\s*(?:(?:\/\/|#).*)?)$/i,
+      lines[number - 1] = lines[number - 1].replace(/^(\s*(?:sprite|normalMap|emissionMap|noise|backdrop|effectMask|distortionMap|paletteFrom|paletteTo)\s*=\s*)("?)([a-z][\w-]*)\2(\s*(?:(?:\/\/|#).*)?)$/i,
         (match, prefix, quote, name, tail) => name === before ? prefix + quote + after + quote + tail : match);
     }
     if (block.type === 'ui') for (const { number } of block.body) {

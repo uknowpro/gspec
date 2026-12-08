@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { createInterface } from 'node:readline';
+import { mkdir, writeFile } from 'node:fs/promises';
 
 async function fromLines(stream, process, extract) {
   const lines = createInterface({ input: stream });
@@ -18,7 +19,7 @@ async function fromLines(stream, process, extract) {
   })]);
 }
 
-const [gspecBinary, browserBinary] = process.argv.slice(2);
+const [gspecBinary, browserBinary, materialArchive] = process.argv.slice(2);
 if (!gspecBinary || !browserBinary) throw new Error('Usage: node desktop/skill-workbench-smoke.mjs <gspec binary> <Chromium binary>');
 const server = spawn(resolve(gspecBinary), ['serve', '--port', '0', '--no-open', '--watch-stdin'],
   { windowsHide: true });
@@ -52,7 +53,7 @@ try {
       socket.send(JSON.stringify({ id: request, method, params }));
     });
   }
-  const check = async () => {
+  const check = async (captureArchive) => {
     const get = (id) => document.getElementById(id);
     const waitFor = async (predicate, label) => {
       for (let i = 0; i < 120; i++) {
@@ -60,7 +61,7 @@ try {
         if (value) return value;
         await new Promise((done) => setTimeout(done, 45));
       }
-      throw new Error('Timed out: ' + label);
+      throw new Error('Timed out: ' + label + ' · ' + get('effect-title')?.textContent + ' · ' + get('status-text')?.textContent);
     };
     const change = (control, value) => {
       control.value = value;
@@ -269,13 +270,88 @@ try {
     await waitFor(() => events.selectedOptions[0] !== oldOption && traceForm.elements.gravity.value === '615', 'edited gravity in particle inspector');
     traceForm.requestSubmit();
     expect(get('particle-review-steps').textContent !== beforeEdit, 'updated gravity recomputes the trace');
+    get('reset').click();
+    await waitFor(() => !/gravity\s*=\s*615px\/s2/.test(get('source').value), 'discarded test-only source edit');
+    change(get('example-category'), 'area');
+    change(get('example-picker'), 'halo_composition_lab');
+    await waitFor(() => get('effect-title').textContent === '발광과 색보정', 'halo composition loaded');
+    const beforeGrade = capture(80);
+    const afterGrade = capture(950);
+    expect(Math.abs(beforeGrade[0] - afterGrade[0]) > 2 || Math.abs(beforeGrade[2] - afterGrade[2]) > 2, 'background grade reaches the background');
+    const { drawCueEffects } = await import('/runtime/visuals.mjs');
+    const { parseSpec } = await import('/runtime/spec.mjs');
+    const { planTimeline } = await import('/runtime/timeline.mjs');
+    const lightPlan = (space) => planTimeline(parseSpec('effect sample {\n  timeline length=500ms\n' +
+      '  cue at=5ms lifetime=300ms visual=light target=screen size=22px space=' + space + '\n}'), {});
+    const lightProbe = document.createElement('canvas');
+    lightProbe.width = 360;
+    lightProbe.height = 200;
+    const lightPixels = (plan, scale) => {
+      drawCueEffects(lightProbe, plan, 95, { projectView: true, transparent: true, view: { x: 0, y: 0, scale, angle: 0 } });
+      return lightProbe.getContext('2d').getImageData(0, 0, 360, 200).data
+        .filter((value, index) => index % 4 === 3 && value > 10).length;
+    };
+    const world = lightPlan('world'), screen = lightPlan('screen');
+    expect(lightPixels(world, 1.8) > 2.5 * lightPixels(world, 1) &&
+      lightPixels(screen, 1.8) === lightPixels(screen, 1) && lightPixels(screen, 1) > 80, 'world light zooms while screen light keeps its radius');
+    change(get('example-category'), 'pack');
+    change(get('example-picker'), 'ion_materials');
+    const packSelect = await waitFor(() => {
+      const picker = document.querySelector('[data-pack-selection]');
+      return !get('pack-workspace').hidden && [...picker.options].some(({ value }) => value === 'material:prismatic_breach') && picker;
+    }, 'material pack opened');
+    change(packSelect, 'material:prismatic_breach');
+    const profiles = document.querySelector('[data-pack-material-profiles]');
+    await waitFor(() => profiles.rows.length === 4 && profiles.textContent.includes('BackBufferCopy'), 'renderer support table');
+    const outline = document.querySelector('[data-pack-material-support]');
+    expect(outline.value.includes('px'), 'material outline recommendation displayed');
+    const seek = document.querySelector('[data-pack-seek]');
+    seek.value = '600';
+    seek.dispatchEvent(new Event('input', { bubbles: true }));
+    const materialCanvas = document.querySelector('[data-pack-canvas]');
+    const materialContext = materialCanvas.getContext('2d');
+    const background = document.querySelector('[data-pack-material-background]');
+    expect(background.checked, 'glass backdrop included in preview');
+    const live = materialContext.getImageData(0, 0, materialCanvas.width, materialCanvas.height);
+    document.querySelector('[data-pack-export]').click();
+    const zip = await waitFor(() => saved.get('ion_materials--prismatic_breach.zip'), 'material archive downloaded');
+    const bytes = new Uint8Array(await zip.arrayBuffer());
+    const dataview = new DataView(bytes.buffer);
+    const files = new Map();
+    const decoder = new TextDecoder();
+    for (let at = 0; dataview.getUint32(at, true) === 0x04034b50;) {
+      const length = dataview.getUint32(at + 18, true);
+      const nameLength = dataview.getUint16(at + 26, true);
+      const name = decoder.decode(bytes.subarray(at + 30, at + 30 + nameLength));
+      const start = at + 30 + nameLength + dataview.getUint16(at + 28, true);
+      files.set(name, bytes.subarray(start, start + length));
+      at = start + length;
+    }
+    const descriptor = JSON.parse(decoder.decode(files.get('prismatic_breach.material.json')));
+    expect(descriptor.refractionPasses === 3 && descriptor.bake.blend === 'normal' && descriptor.bake.timeMs === 600, 'material controls and preview time exported');
+    const rasterizePNG = async (name, fit) => {
+      const picture = await createImageBitmap(new Blob([files.get(name)], { type: 'image/png' }));
+      const scratch = new OffscreenCanvas(fit ? materialCanvas.width : picture.width, fit ? materialCanvas.height : picture.height);
+      const output = scratch.getContext('2d');
+      output.imageSmoothingEnabled = false;
+      const scale = fit ? Math.min(scratch.width / picture.width, scratch.height / picture.height) * 0.83 : 1;
+      const width = Math.round(picture.width * scale), height = Math.round(picture.height * scale);
+      output.drawImage(picture, Math.round((scratch.width - width) / 2), Math.round((scratch.height - height) / 2), width, height);
+      picture.close();
+      return output.getImageData(0, 0, scratch.width, scratch.height).data;
+    };
+    const baked = await rasterizePNG(descriptor.bake.file, true);
+    const fallback = await rasterizePNG(descriptor.bake.fallback, false);
+    expect(live.data.every((value, index) => Math.abs(value - baked[index]) <= 1), 'preview pixels agree with the exported PNG');
+    expect(fallback[3] === 0 && fallback.some((value, index) => index % 4 === 3 && value > 180), 'fallback PNG retains its silhouette and alpha');
     get('source').value = 'gspec 1\neffect "extraction_proof" {\n  timeline length=650ms\n  cue name=ring at=200ms visual=ring lifetime=200ms\n}';
     get('source').dispatchEvent(new Event('input', { bubbles: true }));
     await waitFor(() => get('effect-title').textContent === 'extraction_proof', 'test source loaded');
     get('extract-component').click();
     await waitFor(() => saved.has('extraction_proof-component.gspec'), 'extracted component downloaded');
     expect(get('cue-copy-status').value.includes('이벤트 일치') && get('cue-copy-status').value.includes('1/1'), 'extracted event and frame match');
-    return 'Skill workbench passed, including combat, domains, elemental silhouettes, and editable terrain particle traces.';
+    return { log: 'Skill workbench passed, including editable particle traces, material profiles, and PNG parity.',
+      archive: captureArchive ? btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join('')) : undefined };
   };
   for (let tries = 0; tries < 60; tries++) {
     const loaded = await cdp('Runtime.evaluate', { expression: 'document.readyState === "complete" && !!document.getElementById("example-picker")',
@@ -283,10 +359,15 @@ try {
     if (loaded.result?.result?.value) break;
     await setTimeout(100);
   }
-  const result = await cdp('Runtime.evaluate', { expression: '(' + check + ')()', returnByValue: true, awaitPromise: true });
+  const result = await cdp('Runtime.evaluate', { expression: '(' + check + ')(' + Boolean(materialArchive) + ')', returnByValue: true, awaitPromise: true });
   assert.ok(result.result, JSON.stringify(result.error));
   assert.ok(!result.result.exceptionDetails, result.result.exceptionDetails?.exception?.description);
-  console.log(result.result.result.value);
+  const { log, archive } = result.result.result.value;
+  if (materialArchive) {
+    await mkdir(dirname(resolve(materialArchive)), { recursive: true });
+    await writeFile(resolve(materialArchive), Buffer.from(archive, 'base64'));
+  }
+  console.log(log);
 } finally {
   socket?.close();
   browser?.kill();

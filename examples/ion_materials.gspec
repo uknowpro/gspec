@@ -106,6 +106,37 @@ pack ion_materials {
       height = 16
     }
   }
+  mask plasma_window {
+    width = 96
+    height = 96
+    feather = 8px
+    layer lens {
+      shape = ellipse
+      x = 22
+      y = 20
+      width = 53
+      height = 58
+    }
+  }
+  sprite edge_contour {
+    width = 96
+    height = 96
+    layer arc {
+      shape = polygon
+      points = "12,63 32,48 56,34 82,13 74,42 57,59 39,68 18,71"
+      fill = #7B99AD
+    }
+    layer cutting_edge {
+      shape = polygon
+      points = "15,61 33,46 55,33 82,13 70,32 49,44 29,59"
+      fill = #CCF4F8
+    }
+    layer warm_glint {
+      shape = polygon
+      points = "36,58 52,49 70,35 58,49 47,57"
+      fill = #BB8D89
+    }
+  }
   material polarity_rim {
     sprite = ion_core
     paletteFrom = origin
@@ -154,5 +185,49 @@ pack ion_materials {
     flashColor = #FFD8A0
     blink = 2Hz
     shine = 28%
+  }
+  material prismatic_breach {
+    sprite = ion_core
+    backdrop = bulkhead
+    normalMap = crown_normal
+    noise = interruption
+    effectMask = plasma_window
+    distortionMap = plasma_window
+    lightAngle = -58deg
+    spriteAngle = 26deg
+    depth = 81%
+    dissolve = 43%
+    dissolveAngle = 17deg
+    dissolvePhase = 71deg
+    dissolveRegion = interior
+    edgeWidth = 12%
+    edgeGlow = 138%
+    edgeColor = #FFD087
+    emissionColor = #91F6F4
+    emissionGain = 137%
+    glowBlend = screen
+    glowRate = 1.4Hz
+    glowPhase = 104deg
+    glowRegion = edge
+    outlinePosition = both
+    outlineWidth = 2px
+    outlineFeather = 0.8px
+    outlineColor = #27344F
+    refraction = 11px
+    refractionPasses = 3
+    refractionFeather = 12px
+    wave = 4px
+    waveRate = 1.25Hz
+    wavePhase = 18deg
+    waveRegion = interior
+    edgeRepair = 72%
+  }
+  material contrast_blade {
+    sprite = edge_contour
+    outlinePosition = both
+    outlineWidth = 2px
+    outlineFeather = 1px
+    outlineColor = #223956
+    edgeRepair = 100%
   }
 }

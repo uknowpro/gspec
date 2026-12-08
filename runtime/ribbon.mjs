@@ -7,7 +7,7 @@ const normal = (x, y) => {
 
 const between = ([ax, ay], [bx, by], t) => [ax + (bx - ax) * t, ay + (by - ay) * t];
 
-export function ribbonMesh(points, tail, head, { join = 'smooth', repeat = 0, headCap = 'cut', tailCap = 'cut', widthCurve, roll = 0 } = {}) {
+export function ribbonMesh(points, tail, head, { join = 'smooth', repeat = 0, headCap = 'cut', tailCap = 'cut', widthCurve, roll = 0, offset } = {}) {
   if (points.length < 2) return [];
   let length = 0;
   const distances = [0];
@@ -20,12 +20,12 @@ export function ribbonMesh(points, tail, head, { join = 'smooth', repeat = 0, he
     distances.push(length);
     return normal(dx, dy);
   });
-  const period = repeat && Math.max(repeat, length / 128);
+  const period = repeat && (offset == null ? Math.max(repeat, length / 128) : repeat);
   if (!length) return [];
   const sections = points.map(({ x, y }, i) => {
     const last = points.length - 1;
     const t = i / last;
-    const u = period ? (distances[i] - length) / period : t;
+    const u = period ? (distances[i] + (offset ?? -length)) / period : t;
     const width = widthCurve ? curveAt(widthCurve, t) : 1;
     const turn = roll * Math.sin(t * Math.PI) * 0.005;
     if (points[i].edge) {

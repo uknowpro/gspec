@@ -666,3 +666,11 @@ Set `particleWorld = true` to simulate a burst against game-supplied `particleSu
 On an attached emitter, `emitterSpacing` samples the traveled path and leaves each particle at the sampled point. `spread`, `emitterWidthCurve`, and `emitterCurvature` control sideways scatter. On secondary emission, use `spawnContact` to select the first contact, subsequent contacts, or both. `secondaryLimit` shares a timeline's budget across sources and immediate, delayed, and rebound emissions.
 
 Use the particle review to trace one particle and edit the cue's gravity. Weather layers can set `weatherDensityMin` and `weatherDensityMax` to clamp their active density between percentages. [Particle Contact Course](../examples/particle_contact_course.gspec)
+
+## Material composition
+
+Use `visual = grade` with `gradeScope = effect`, `character`, or `background` to set color grading for a group of layers. For a ribbon, `ribbonRepeat` uses pixels per repeat and `ribbonScroll` uses pixels per second. Scrolling ribbons retain their texture phase as the visible tail is trimmed. [Halo Composition Lab](../examples/halo_composition_lab.gspec)
+
+On a pack material, use one `effectMask` with separate wave, glow, and dissolve regions and phases. Each region can be `all`, `interior`, `edge`, or `padding`. `glowBlend = screen` preserves color in bright overlapping areas. Use `edgeRepair` to brighten contaminated partially transparent edges, and `lightAngle` and `spriteAngle` to set the angle of normal-map lighting.
+
+Use a separate `distortionMap` and `refractionFeather` for refraction. Choose one refraction pass or stack up to four passes inside a material. Unity URP Forward samples the camera's opaque texture. Godot reads the screen texture and can use a BackBufferCopy between separate screen-reading nodes. The export includes a transparent PNG fallback with normal alpha blending. [Ion Materials](../examples/ion_materials.gspec) · [Unity camera texture](https://docs.unity3d.com/6000.0/Documentation/Manual/urp/universalrp-asset.html) · [Godot screen-reading shaders](https://docs.godotengine.org/en/stable/tutorials/shaders/screen-reading_shaders.html)

@@ -15,7 +15,7 @@ public static class GSpecImport
     [Serializable] private sealed class Inventory { public string[] files; }
     [Serializable] private sealed class Pack { public int version; public string kind; public Inventory[] inventory; }
     [Serializable] private sealed class MaterialSpec { public Bake bake; public float refraction; }
-    [Serializable] private sealed class Bake { public string file; }
+    [Serializable] private sealed class Bake { public string file, fallback, blend; }
     [Serializable] private sealed class AudioSpec { public string wav; }
     [Serializable] private sealed class Skin { public Widget[] widgets; }
     [Serializable] private sealed class Widget { public string name; }
@@ -179,8 +179,8 @@ public static class GSpecImport
             }
             else
             {
-                var image = Resolve(path, descriptor.bake.file);
-                items.Add(Result(path, AssetDatabase.LoadAssetAtPath<Texture2D>(image), "baked-material", "The exported PNG represents the material in this pipeline."));
+                var image = Resolve(path, descriptor.bake.fallback ?? descriptor.bake.file);
+                items.Add(Result(path, AssetDatabase.LoadAssetAtPath<Texture2D>(image), "baked-material", "Use " + (descriptor.bake.blend ?? "normal") + " alpha blending."));
             }
         }
         else items.Add(new Item { source = path, mode = "descriptor", note = "Use the dedicated importer for this game asset." });

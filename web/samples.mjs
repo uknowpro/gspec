@@ -65,6 +65,8 @@ export const examples = {
     scene: 'range', origin: { x: 66, y: 113 }, poster: 565, clip: [150, 6580] },
   particle_contact_course: { title: '파티클 접촉 시험장', description: '타일, 회전 벽, 이동 발판, 물웅덩이에서 파편과 접촉 반응을 비교합니다.',
     scene: 'particle-course', origin: { x: 49, y: 57 }, poster: 790, clip: [180, 2710] },
+  halo_composition_lab: { title: '발광과 색보정', description: '리본 질감의 흐름과 카메라 확대에서 월드 광원·화면 광원을 비교합니다.',
+    scene: 'range', origin: { x: 168, y: 114 }, poster: 915, clip: [140, 1720] },
   ember_breath_kit: { title: '불꽃 브레스 애셋 팩', description: '브레스와 효과음, 아이콘, 시전 게이지, 절차적 텍스처를 묶고 색상을 함께 바꿉니다.', scene: 'range', poster: 490 },
   palette_foundry: { title: '공유 팔레트 공방', description: '팔레트를 다른 파일에서 가져오고, 스프라이트와 효과를 함께 바꿉니다.', scene: 'range', poster: 340 },
   prism_reef: { title: '프리즘 암초 텍스처', description: '움직이는 물빛과 회전하는 오브, 합성 텍스처의 개별 채널을 확인합니다.' },

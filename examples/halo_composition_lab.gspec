@@ -1,0 +1,170 @@
+gspec 1
+
+effect "halo_composition_lab" {
+  timeline {
+    length      = 2400ms
+    seed        = 1446407
+    visualLimit = 52
+  }
+
+  input "light_scroll" {
+    unit    = px/s
+    default = 68
+    min     = -200
+    max     = 200
+    label   = "Ribbon texture scroll"
+  }
+
+  motion "ion_trace" {
+    visible = false
+
+    pose {
+      at = 100ms
+      x  = -61px
+      y  = 12px
+    }
+
+    pose {
+      at = 420ms
+      x  = -26px
+      y  = -35px
+    }
+
+    pose {
+      at = 715ms
+      x  = 31px
+      y  = -24px
+    }
+
+    pose {
+      at = 1050ms
+      x  = 74px
+      y  = 10px
+    }
+
+    joint "trace_tip" {
+      x = 0px
+    }
+  }
+
+  cue "striped_charge" {
+    timing {
+      at       = 100ms
+      lifetime = 1320ms
+    }
+    placement {
+      target = attached
+      anchor = trace_tip
+    }
+    visual "ribbon" {
+      color          = #61D3CB
+      tailColor      = #5E4793
+      coreColor      = #F1FCB4
+      trailWidth     = 28px
+      tailWidth      = 6px
+      ribbonTime     = 515ms
+      ribbonRepeat   = 18px
+      ribbonScroll   = input.light_scroll
+      ribbonStyle    = energy
+      ribbonSpacing  = 2px
+      ribbonResample = true
+      bloom          = 10px
+      layer          = 1
+    }
+  }
+
+  cue "world_halo" {
+    timing {
+      at       = 130ms
+      lifetime = 1650ms
+    }
+    placement {
+      target  = origin
+      offsetX = -45px
+      offsetY = -9px
+    }
+    visual "light" {
+      color          = #6088D9
+      size           = 38px
+      lightIntensity = 86%
+      blend          = screen
+      layer          = 1
+    }
+  }
+
+  cue "screen_halo" {
+    timing {
+      at       = 130ms
+      lifetime = 1650ms
+    }
+    placement {
+      target  = screen
+      offsetX = 69px
+      offsetY = -11px
+    }
+    visual "light" {
+      color          = #D7839E
+      size           = 38px
+      lightIntensity = 81%
+      space          = screen
+      blend          = screen
+      layer          = 2
+    }
+  }
+
+  cue "background_grade" {
+    timing {
+      at       = 210ms
+      lifetime = 1400ms
+    }
+    visual "grade" {
+      gradeScope      = background
+      gradeHue        = 72deg
+      gradeSaturation = 68%
+      gradeBrightness = 91%
+      opacityCurve    = 0:0.15/0.31:1/0.71:0.78/1:0
+    }
+  }
+
+  cue "cast_grade" {
+    timing {
+      at       = 380ms
+      lifetime = 1120ms
+    }
+    visual "grade" {
+      gradeScope      = character
+      gradeHue        = -24deg
+      gradeSaturation = 128%
+      gradeBrightness = 113%
+    }
+  }
+
+  cue "effect_grade" {
+    timing {
+      at       = 620ms
+      lifetime = 890ms
+    }
+    visual "grade" {
+      gradeScope      = effect
+      gradeHue        = 37deg
+      gradeSaturation = 137%
+      gradeBrightness = 99%
+    }
+  }
+
+  camera {
+    at    = 100ms
+    scale = 100%
+  }
+
+  camera {
+    at    = 950ms
+    scale = 163%
+    ease  = smooth
+  }
+
+  camera {
+    at    = 1750ms
+    scale = 100%
+  }
+}
