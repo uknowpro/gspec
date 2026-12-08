@@ -9,6 +9,15 @@ const source = readFileSync(new URL('../examples/relay_console.gspec', import.me
 const pack = compileDocument(source);
 const skin = pack.skins.get('dashboard');
 
+test('the frosted HUD keeps its portrait, inventory charm and hazard shapes as separate localized assets', () => {
+  const kit = compileDocument(readFileSync(new URL('../examples/frost_field_kit.gspec', import.meta.url), 'utf8'));
+  const ui = kit.skins.get('field-hud');
+  assert.equal(widgetLabel(ui.widgets.portrait, 'ko'), '서리술사');
+  assert.equal(widgetLabel(ui.widgets.bag, 'en-US'), 'Frost charm');
+  assert.notEqual(ui.widgets.warning.sprite, ui.widgets.bag.sprite);
+  assert.deepEqual([kit.assets.get('portrait').image.width, kit.assets.get('charm').image.width], [112, 40]);
+});
+
 test('UI widgets bind five sprite states and optional motion and sounds independently', () => {
   assert.equal(Object.keys(skin.widgets).length, 11);
   const { activate, loader, warning, dialogue } = skin.widgets;

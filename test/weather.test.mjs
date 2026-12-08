@@ -11,6 +11,20 @@ import { sampleScene } from '../web/samples.mjs';
 const effect = parseSpec(await readFile(new URL('../examples/stormglass_weather.gspec', import.meta.url), 'utf8'));
 const scene = sampleScene(effect, 15);
 
+test('a blizzard retains deposited snow after the airborne layer has ended', async () => {
+  const spell = parseSpec(await readFile(new URL('../examples/frost_spell.gspec', import.meta.url), 'utf8'));
+  const plan = planRuntime(serializeRuntime(spell, { scene: sampleScene(spell, 15) }));
+  const drift = plan.events.find(({ name }) => name === 'crystal-drift');
+  const deposited = plan.events.find(({ name }) => name === 'settled-snow');
+  assert.equal(drift.time + drift.lifetime, 2420);
+  assert.equal(deposited.time + deposited.lifetime, 3180);
+  const time = 2680;
+  const ground = weatherFrame(deposited, plan, (time - deposited.time) / deposited.lifetime, time);
+  assert.equal(ground.points.length, 0);
+  assert.ok(ground.accumulation[0].height > 1);
+  assert.equal(weatherFrame(deposited, plan, 1, 3180).accumulation[0].height, 0);
+});
+
 test('weather depth, shelter, accumulation and render density remain consistent across a loop', () => {
   const runtime = serializeRuntime(effect, { scene });
   const plan = planRuntime(runtime);

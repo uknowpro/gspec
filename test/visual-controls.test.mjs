@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { particleStates } from '../runtime/particles.mjs';
+import { particleReport, particleSignals, particleStates } from '../runtime/particles.mjs';
 import { sampleMask } from '../runtime/mask.mjs';
 import { planRuntime, serializeRuntime } from '../runtime/runtime.mjs';
 import { parseSpec } from '../runtime/spec.mjs';
@@ -233,4 +233,20 @@ test('colored mask subtraction and contour weights exclude masked or interior pi
   assert.deepEqual(draw({ channel: 'blue' }), []);
   assert.notDeepEqual(draw({ channel: 'green', mode: 'edge' }), draw({ channel: 'green' }));
   assert.deepEqual(draw({ channel: 'green', threshold: 90 }), []);
+});
+
+test('particle reports keep repeated contacts in precise time and shrink a fragment at each bounce', () => {
+  const event = { visual: 'particles', seed: 7, amount: 1, size: 16, cone: 0, direction: 70,
+    speedMin: 100, gravity: 500, floor: 16, friction: 25, bounce: 72, lifetime: 900, contactScale: 60 };
+  const report = particleReport(event, 820);
+  const points = particleStates(event, 820 / event.lifetime);
+  assert.equal(report.emitted, 1);
+  assert.equal(report.live, points.length);
+  assert.ok(report.contacts.length >= 2);
+  assert.equal(report.contacts[0].at, particleSignals(event)[0].at);
+  assert.deepEqual(report.contacts.map(({ hit }) => hit), report.contacts.map((_, index) => index + 1));
+  assert.ok(report.contacts.every(({ force, at }, index) => !index || force < report.contacts[index - 1].force && at > report.contacts[index - 1].at));
+  const adjacent = report.contacts.filter(({ at }) => at <= 820).length;
+  assert.equal(points[0].scale, 0.6 ** adjacent);
+  assert.deepEqual(particleReport(event, 820), report);
 });

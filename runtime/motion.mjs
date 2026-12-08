@@ -124,7 +124,7 @@ export function motionPoseAt(motion, wall, local = activeMotionTime(motion, wall
   const transition = motion.blends?.find(({ start, end }) => wall >= start && wall < end);
   if (!transition) return pose;
   const { from, duration } = transition;
-  const mix = easings.smooth(Math.max(0, Math.min(1, (local - transition.localStart) / duration)));
+  const mix = local <= transition.localStart ? 0 : duration ? easings.smooth(Math.min(1, (local - transition.localStart) / duration)) : 1;
   const angle = ((pose.angle - from.angle) % 360 + 540) % 360 - 180;
   return { ...pose, x: from.x + (pose.x - from.x) * mix, y: from.y + (pose.y - from.y) * mix,
     angle: from.angle + angle * mix, scale: from.scale + (pose.scale - from.scale) * mix };

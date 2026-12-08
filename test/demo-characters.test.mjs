@@ -4,9 +4,9 @@ import test from 'node:test';
 import { demoCue, demoFrame, demoPhase, demoPlacement, demoSettings } from '../runtime/demo-character.mjs';
 import { planTimeline } from '../runtime/timeline.mjs';
 import { parseSpec } from '../runtime/spec.mjs';
-import { atlasStates, readFrameAtlas } from '../web/atlas-import.mjs';
+import { atlasPageNames, atlasStates, combineAtlasDocuments, readFrameAtlas } from '../web/atlas-import.mjs';
 import { sampleScene } from '../web/samples.mjs';
-import { validateSpritePackage } from '../web/sprite-project.mjs';
+import { spriteFileSelection, validateSpritePackage } from '../web/sprite-project.mjs';
 import { spriteFromUnity } from '../web/unity-inspector.mjs';
 
 test('character preview settings round-trip without merging the two roles', () => {
@@ -49,12 +49,18 @@ test('a flipped cropped frame preserves its foot while mirroring the hand', () =
 });
 
 test('built-in character packages share the normal GSpec sprite schema', () => {
-  const names = ['storm-summoner', 'shield-knight', 'star-ranger', 'forest-courier'];
+  const names = ['storm-summoner', 'shield-knight', 'star-ranger', 'forest-courier', 'frost-weaver', 'orbit-drone'];
   for (const name of names) {
     const path = `sprite-samples/${name}.sprite.json`;
     const pack = validateSpritePackage(JSON.parse(readFileSync(new URL('../' + path, import.meta.url))));
     assert.deepEqual(pack.clip.frames.map(({ id }) => id), ['idle', 'charge', 'action', 'recovery'], path);
     assert(pack.clip.frames.every(({ anchors, pivot }) => anchors.foot[0] === pivot[0] && anchors.foot[1] === pivot[1]), path);
+    if (pack.origin?.format === 'ImageGen') {
+      assert.equal(pack.images.length, 1);
+      assert.equal(pack.clip.frames.length, 4);
+      assert(pack.clip.frames.every(({ anchors, width, height }) => Object.values(anchors)
+        .every(([x, y]) => x >= 0 && x <= width && y >= 0 && y <= height)));
+    }
     const effect = parseSpec(['gspec 1', 'effect sprite_demo {', 'timeline length=1s', demoCue(path), '}'].join('\n'));
     assert.equal(effect.cues[0].sprite, path);
   }
@@ -86,8 +92,38 @@ test('Aseprite array and TexturePacker hash preserve trim, pivots, and frame tim
   assert.equal(fromAseprite.playback, 'pingpong');
   assert.deepEqual(fromAseprite.frames.map(({ x, duration, pivot }) => [x, duration, pivot]), [[6, 135, [2, 8]], [0, 75, [2, 8]]]);
   assert.deepEqual(fromTexturePacker.frames.map(({ x, duration, pivot }) => [x, duration, pivot]), [[0, 75, [3, 11]], [6, 135, [3, 11]]]);
-  assert.throws(() => readFrameAtlas({ meta, frames: { move: { ...cell, rotated: true } } }, [page], 'tex', undefined, 24), /rotated/);
+  const rotated = readFrameAtlas({ meta, frames: { move: { ...cell, rotated: true } } }, [page], 'tex', undefined, 24);
+  assert.equal(rotated.frames[0].rotation, 'cw');
+  assert.deepEqual(rotated.frames[0].pivot, [3, 11]);
   assert.throws(() => readFrameAtlas(aseprite, [page], 'ase', 'gone', 24), /tag/);
+});
+
+test('multipack atlas order follows the JSON page names and reports missing metadata or wrong rotation', () => {
+  const frame = (rotated) => ({ filename: 'same', frame: { x: 1, y: 0, w: 4, h: 2 },
+    rotated, spriteSourceSize: { x: 0, y: 1, w: 4, h: 2 }, sourceSize: { w: 4, h: 4 }, duration: 42 });
+  const json = (image, frames, related) => ({ meta: { image, related_multi_packs: [related], size: { w: 6, h: 4 } }, frames });
+  const documents = [{ name: 'atlas-0.json', value: json('last.png', [frame(true)], 'atlas-1.json') },
+    { name: 'atlas-1.json', value: json('first.png', { same: frame(false) }, 'atlas-0.json') }];
+  assert.throws(() => combineAtlasDocuments(documents.slice(0, 1)), /atlas-1\.json/);
+  const value = combineAtlasDocuments(documents);
+  assert.deepEqual(atlasPageNames(value), ['last.png', 'first.png']);
+  const pages = [{ width: 6, height: 4 }, { width: 6, height: 4 }];
+  const clip = readFrameAtlas(value, pages, 'test', undefined, 24);
+  assert.deepEqual(clip.frames.map(({ page, id, duration, rotation }) => [page, id, duration, rotation]),
+    [[0, 'same', 42, 'cw'], [1, 'same-frame-2', 42, undefined]]);
+  assert.throws(() => readFrameAtlas(value, [{ width: 7, height: 4 }, pages[1]], 'test', undefined, 24), /last\.png/);
+  value.textures[0].frames[0].rotationDirection = 'upside-down';
+  assert.throws(() => readFrameAtlas(value, pages, 'test', undefined, 24), /rotation.*same/);
+});
+
+test('sprite file selection describes drop and picker inputs in playback order', () => {
+  const files = [{ name: 'Frame 10.png' }, { name: 'Frame 2.PNG' }, { name: 'Walk Pack.sprite.json' }];
+  const selection = spriteFileSelection(files);
+  assert.deepEqual(selection.ordered.map(({ name }) => name), ['Frame 2.PNG', 'Frame 10.png', 'Walk Pack.sprite.json']);
+  assert.equal(selection.name, 'walk_pack');
+  assert.equal(selection.images, 2);
+  assert.equal(selection.manifests, 1);
+  assert.throws(() => spriteFileSelection([{ name: 'clip.wav' }]), /clip\.wav.*PNG, JSON, \.tres or \.yy/);
 });
 
 test('Unity converts sprite clips and distinguishes unresolved GUIDs from sub-sprite IDs', () => {

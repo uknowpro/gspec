@@ -8,6 +8,24 @@ effect "refracted_breath" {
     particleLimit = 380
   }
 
+  scene "breath-lab" {
+    background = stage
+
+    cast "caster" {
+      sceneRole = caster
+      character = sprite-samples/storm-summoner.sprite.json
+      anchor    = mouth
+      socket    = nozzle
+      align     = anchor
+    }
+
+    cast "defender" {
+      sceneRole = target
+      character = sprite-samples/shield-knight.sprite.json
+      flip      = true
+    }
+  }
+
   input "medium" {
     type    = choice
     default = flame
@@ -76,9 +94,10 @@ effect "refracted_breath" {
   }
 
   motion "emitter" {
-    color = #CABFD9
-    size  = 9px
-    layer = 2
+    visible = false
+    color   = #CABFD9
+    size    = 9px
+    layer   = 2
 
     pose {
       at = 0ms
@@ -138,6 +157,26 @@ effect "refracted_breath" {
     visual "glow" {
       color = #FA8A5B
       size  = 24px
+    }
+  }
+
+  cue "breath-intake" {
+    timing {
+      at       = 0ms
+      sync     = marker.charge
+      lifetime = 270ms
+    }
+    audio "whoosh" {
+      filter = lowpass
+      cutoff = 680Hz
+      gain   = 19%
+      mute   = input.silent
+
+      envelope {
+        attack    = 93ms
+        release   = 25ms
+        gainCurve = 0:0.05/0.32:0.28/0.8:1/1:0.2
+      }
     }
   }
 

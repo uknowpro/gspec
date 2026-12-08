@@ -122,6 +122,10 @@ export function spriteEditor({ element, store, onChange, onSave, onOpen }) {
   function refresh() {
     panel.hidden = !record;
     if (!record) return;
+    const origin = record.data.origin;
+    const sourceLabel = find('[data-sprite-origin]');
+    sourceLabel.hidden = !origin;
+    sourceLabel.textContent = origin ? [origin.format, origin.file, origin.animation, ...origin.notes ?? []].filter(Boolean).join(' · ') : '';
     const clip = resolveSpriteEdit(record.data.clip, edit);
     list.replaceChildren(...clip.frames.map(({ duration }, i) => new Option(`${i + 1} · ${duration.toFixed(2)} ms`, i)));
     list.value = String(selected);

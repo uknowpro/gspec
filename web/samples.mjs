@@ -52,6 +52,7 @@ export const examples = {
   motion_route_lab: { title: '루트 이동과 방향 전환', description: '독립 포즈와 루트 궤적을 편집하고, 방향 전환과 정지에 효과를 맞춥니다.', scene: 'range', poster: 765 },
   survey_walk: { title: '탐사 로봇 걸음 클립', description: '시트 프레임의 노출 시간과 발 접촉 지점을 편집하고, 루트 이동과 제자리 걸음을 비교합니다.', scene: 'relay', poster: 505 },
   courier_steps: { title: '숲 배달부의 발걸음', description: '숲길에서 카툰 캐릭터의 걸음과 접지 소리를 재생하고 시연 캐릭터를 바꿔 봅니다.', scene: 'woodland', poster: 660 },
+  patrol_scene: { title: '숲길 순찰', description: '같은 캐릭터를 여러 배역에 배치하고 코드 장면 두 가지를 비교합니다.', scene: 'woodland', poster: 680 },
   survey_fixtures: { title: '탐사 모션 팩', description: '스프라이트 시트로 만든 걸음과 생성 스프라이트를 쓰는 밸브 점검 모션을 함께 엽니다.' },
   field_operator: { title: '탐사 로봇 상태와 장비', description: '플랫포머, 퍼즐, 슈팅 입력을 바꿔 이동과 피격을 비교하고 같은 손 접점에 장비를 연결합니다.', scene: 'relay', poster: 720 },
   parameter_lab: { title: '팔레트와 파라미터 실험실', description: '벡터·색상 세트·커브를 공유하고, 하나의 강도로 빛과 파편 크기를 바꿉니다.', scene: 'range', poster: 638 },
@@ -69,12 +70,16 @@ export const examples = {
   relay_score: { title: '중계소의 적응형 음악', description: '음악과 시각 효과가 같은 박자를 따르고, 상황에 따라 다음 박이나 마디에서 반주가 바뀝니다.', scene: 'relay', poster: 8540 },
   jingle_signals: { title: '성공·실패·보상 징글', description: '6/8박자에서 같은 음계와 반주를 쓰는 세 가지 징글을 비교합니다.' },
   prism_repeater: { title: '프리즘 연사', description: '빛의 연사, 유리 파편, 발사 뒤 잔광을 확인합니다.', scene: 'range', poster: 610 },
+  drone_range: { title: '궤도 드론 사격장', description: '드론의 총구와 탄도, 방패의 피격 시점을 비교합니다.', scene: 'range', poster: 580 },
+  twin_drone_range: { title: '쌍발 드론 훈련', description: '두 드론이 회전하는 편대에서 번갈아 발사하는 시각과 총구 위치를 따로 확인합니다.', scene: 'range', poster: 570 },
   aurora_bastion: { title: '오로라 결계', description: '안전한 출입구를 남기고 주문의 예고, 파동과 잔류를 비교합니다.', scene: 'range', poster: 1395 },
   dusk_rainline: { title: '황혼의 비 전선', description: '월드 좌표를 따라 구름, 빗줄기, 물결이 차례로 지나갑니다.', scene: 'weather', poster: 2050 },
   soft_ui_sound: { title: 'UI 효과음 모음', description: '탐색, 승인, 거절, 완료 효과음을 재질과 강도를 바꿔 비교합니다.', scene: 'puzzle', poster: 610 },
   relay_intercept: { title: '중계소 펄스 전환', description: '드론이 착지해 에너지 펄스를 반사하면 중계 장치 네 곳에 차례로 신호가 켜집니다.', scene: 'relay', poster: 1775, material: 'metal' },
   inspection_cycle: { title: '점검 드론', description: '이벤트와 속도 조건에 따라 대기·접근·스캔 모션을 전환합니다.', scene: 'relay', poster: 890 },
   recovery_drill: { title: '드론 복구 훈련', description: '방어, 반동, 전력 손실, 전송 성공에 서로 다른 모션·빛·소리를 연결합니다.', scene: 'relay', poster: 732 },
+  air_recovery: { title: '공중 충격과 착지', description: '이동, 이륙, 공중 피격, 착지의 전이와 서로 다른 히트스톱을 확인합니다.', scene: 'relay', poster: 824 },
+  frost_field_kit: { title: '서리술사의 초상과 아이템', description: '초상 프레임, 장비 아이콘, 형태가 다른 위험 표시를 개별 에셋으로 내보냅니다.' },
   pressure_front: { title: '압력 전선', description: '부채꼴 경보가 넓은 압력 파동으로 바뀌고 카메라와 잔류 입자가 뒤따릅니다.', scene: 'relay', poster: 1205 },
   landing_profile: { title: '착지 실험실', description: '흙과 물에서 발자국·착지·급정지에 반응하는 파편과 소리를 비교합니다.', scene: 'terrain', poster: 1075, material: 'dirt' },
   fire_breath_collection: { title: '불꽃 브레스 네 가지', description: '짧은 분사, 지속 분사, 왕복 훑기, 바닥에 남는 잔불을 같은 시퀀스에서 비교합니다.', scene: 'range', poster: 975 },
@@ -233,6 +238,8 @@ export function sampleScene(effect, origin, inputs = {}) {
       bounceMaterials: { metal: { restitution: 0.76, deflection: 10 } },
     }),
     ...(scene === 'weather' && { worldBounds: { x: -180, y: 0, width: 720, height: 200 } }),
+    ...(effect.name === 'frost_spell' && { worldBounds: { x: -52, y: 0, width: 464, height: 200 },
+      weatherSurfaces: [{ x: 16, y: 163, width: 328, height: 6, kind: 'ground' }] }),
     ...(effect.name === 'stormglass_weather' && {
       anchors: { gust: { x: 51, y: 118 } },
       effectAreas: { shelter: [{ x: 112, y: 85, width: 71, height: 59 }] },
@@ -249,6 +256,9 @@ export function sampleScene(effect, origin, inputs = {}) {
     ...(effect.name === 'pressure_front' && { anchors: { bank: { x: 195, y: 96 } } }),
     ...(effect.name === 'inspection_cycle' && { motionSignals: [
       { event: 'approach', at: 300, speed: 75 }, { event: 'scan', at: 570 }, { event: 'reset', at: 1530 },
+    ] }),
+    ...(effect.name === 'air_recovery' && { motionSignals: [
+      { event: 'run', at: 140, speed: 95 }, { event: 'jump', at: 530 }, { event: 'contact', at: 783 }, { event: 'land', at: 1110 },
     ] }),
     ...(effect.name === 'recovery_drill' && { motionSignals: [
       { event: 'brace', at: 370 }, { event: 'deflect', at: 650 }, { event: 'reset', at: 1080 },

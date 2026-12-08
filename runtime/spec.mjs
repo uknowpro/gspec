@@ -6,6 +6,7 @@ import { soundRooms } from './sound-space.mjs';
 import { musicModes, musicTiming, musicVoices, readScoreNote, readScorePattern } from './score.mjs';
 import { clipPlayback } from './motion-clip.mjs';
 import { actorDirections } from './actor-rig.mjs';
+import { demoSpritePath } from './demo-character.mjs';
 import { colorValue, convertParameter, declareInput, inputTypes, inputUnits, readCurve, readInputValue, reference, resolveParameters } from './parameters.mjs';
 
 const ranges = {
@@ -89,6 +90,7 @@ const ranges = {
   offset: [-120000, 120000, 'ms'],
   x: [-4096, 4096, 'px'],
   y: [-4096, 4096, 'px'],
+  elevation: [0, 4096, 'px'],
   angle: [-360, 360, 'deg'],
   scale: [1, 400, '%'],
   frame: [1, 4096, ''],
@@ -130,6 +132,8 @@ const ranges = {
   smearStretch: [100, 400, '%'],
   stride: [1, 4096, 'px'],
   blendTime: [0, 2000, 'ms'],
+  blendHold: [0, 2000, 'ms'],
+  exitAt: [0, 120000, 'ms'],
   enterAt: [0, 120000, 'ms'],
   occurrence: [1, 64, ''],
   fps: [1, 240, ''],
@@ -204,6 +208,7 @@ const ranges = {
   vortexStrength: [-6000, 6000, 'px/s'],
   surfaceAngle: [-180, 180, 'deg'],
   contactEmit: [0, 32, ''],
+  contactScale: [0, 100, '%'],
   expireEmit: [0, 32, ''],
   sparkLife: [10, 1500, 'ms'],
   edgeLight: [0, 100, '%'],
@@ -270,7 +275,7 @@ const beamFields = ['beamFrom', 'beamTo', 'beamRange', 'beamMode', 'beamBounces'
   'beamPulse', 'beamPulseRate', 'beamMaterialRules'];
 const breathFields = ['breathSweep', 'sweepMode', 'breathCone', 'breathTipWidth', 'breathPulses', 'breathDensity', 'breathProfile', 'breathCollision'];
 const weatherFields = ['weatherKind', 'weatherCount', 'weatherSpeed', 'weatherLength', 'weatherWind',
-  'weatherGust', 'weatherGustPeriod', 'weatherEdgeFade', 'weatherDensity', 'weatherVariation', 'weatherAccumulation', 'weatherFogHeight', 'weatherWorld', 'weatherSplash'];
+  'weatherGust', 'weatherGustPeriod', 'weatherEdgeFade', 'weatherDensity', 'weatherVariation', 'weatherAccumulation', 'weatherDepositCurve', 'weatherFogHeight', 'weatherWorld', 'weatherSplash'];
 const feedbackFields = ['flashRepeat', 'flashRecovery', 'washKind', 'washWidth', 'decalKind', 'decalWidth', 'decalDepth',
   'decalGroup', 'decalLimit', 'decalFade', 'screenKind', 'screenAmount', 'space'];
 const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness', 'trailLength', 'bloom', 'text', 'glyphOrder', 'glyphMotion', 'glyphSpacing',
@@ -300,7 +305,7 @@ const sharedFields = ['at', 'offset', 'every', 'everyJitter', 'count', 'target',
   'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority', 'throughWalls', 'throughLevels', 'tileMaterial', 'speaker', 'onState', 'onPhase', 'stopWithState', 'follow'];
 const cueSettings = [...sharedFields, ...visualFields, ...audioFields];
 const extendedParticleFields = ['emitterTime', 'emitterCurve', 'particleLife', 'vortexX', 'vortexY', 'vortexVX', 'vortexVY',
-  'vortexRadius', 'vortexStrength', 'surfaceAngle', 'surfaceMode', 'contactEmit', 'expireEmit', 'sparkLife',
+  'vortexRadius', 'vortexStrength', 'surfaceAngle', 'surfaceMode', 'contactEmit', 'contactScale', 'expireEmit', 'sparkLife',
   'drag', 'windX', 'windY', 'speedBias', 'particleHeading', 'surfaceResponses', 'lodCoverage',
   'particleScaleCurve', 'particleOpacityCurve', 'particleSpinCurve', 'particleColorCurve',
   'pixelSnap', 'edgeLight', 'maskChannel', 'maskMode', 'maskWith', 'maskOp', 'maskThreshold', 'flashFallback'];
@@ -373,30 +378,36 @@ const parameters = {
   bus: ['audioGroup', 'gain', 'mute', 'ceiling', 'voiceLimit'],
   machine: ['initial'],
   state: ['name', 'motion', 'lock'],
-  transition: ['fromState', 'toState', 'when', 'minSpeed', 'buffer', 'windows', 'priority', 'blendTime', 'enterAt'],
+  transition: ['fromState', 'toState', 'when', 'minSpeed', 'buffer', 'windows', 'priority', 'blendTime', 'blendHold', 'exitAt', 'enterAt'],
   camera: ['at', 'sync', 'offset', 'x', 'y', 'scale', 'angle', 'color', 'opacity', 'ease', 'cameraGroup', 'weight'],
   caption: ['at', 'sync', 'offset', 'text', 'speaker', 'duration', 'captionPosition'],
   segment: ['cue', 'at', 'length', 'active'],
+  scene: ['name', 'background'],
+  cast: ['name', 'sceneName', 'sceneRole', 'character', 'x', 'y', 'scale', 'angle', 'flip', 'anchor', 'socket', 'align', 'anchorClock', 'elevation', 'actionMarker'],
 };
 
 const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'priority', 'frame', 'layer', 'echoCount', 'impactSparks', 'burstSize', 'ribbonSamples', 'occurrence', 'fps', 'contactEmit', 'expireEmit']);
 for (const field of ['beamBounces', 'beamBranches', 'breathPulses', 'weatherCount', 'flashRepeat', 'decalLimit', 'takeCount',
   'sampleLoopIn', 'sampleLoopOut', 'sampleLoopFade', 'sectionBars', 'alternateEvery', 'transpose', 'loopFrom', 'loopTo', 'repeat', 'cel']) integerSettings.add(field);
 const repeatable = new Set(['input', 'derive', 'require', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'root', 'phase',
-  'field', 'motionmark', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'caption', 'segment', 'pattern', 'cel', 'clipmark', 'equipment', 'actorview', 'outfit']);
-const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'root', 'marker', 'flight', 'impact']);
+  'field', 'motionmark', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'caption', 'segment', 'pattern', 'cel', 'clipmark', 'equipment', 'actorview', 'outfit', 'scene', 'cast']);
+const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'root', 'marker', 'flight', 'impact', 'cast']);
 const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playback', 'facing', 'flightPath', 'splitBy', 'emission', 'density',
   'beamMode', 'chainRule', 'sweepMode', 'breathProfile', 'ribbonStyle', 'surfaceMode', 'particleHeading', 'maskChannel', 'maskMode', 'maskOp', 'flashFallback', 'soundMaterial', 'audioClock', 'sampleChannels',
   'echoMode', 'echoClock', 'echoFadeClock', 'echoHold', 'echoFade', 'echoSpace', 'stencilMode', 'waveMerge', 'weatherKind',
   'washKind', 'decalKind', 'screenKind', 'space', 'lightRole', 'soundStage', 'textureStage', 'footwear', 'surfaceState', 'stepPhase', 'propAction', 'audioSpace']);
 const colorFields = new Set(['color', 'endColor', 'tailColor', 'coreColor', 'echoTint', 'echoEndTint']);
 const curveFields = new Set(['sizeCurve', 'opacityCurve', 'gainCurve', 'flightSpeedCurve', 'branchSpeedCurve', 'emitterCurve', 'stressCurve',
-  'particleScaleCurve', 'particleOpacityCurve', 'particleSpinCurve', 'particleColorCurve', 'weatherDensity', 'flashRecovery',
+  'particleScaleCurve', 'particleOpacityCurve', 'particleSpinCurve', 'particleColorCurve', 'weatherDensity', 'weatherDepositCurve', 'flashRecovery',
   'attackCurve', 'bodyCurve', 'tailCurve', 'toneCurve', 'noiseCurve', 'resonanceCurve', 'textureCurve',
   'distanceGainCurve', 'distanceCutoffCurve', 'distanceWidthCurve', 'ambientCurve']);
 const booleanSettings = new Set(['loop', 'sampleLoop', 'sampleResume', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow', 'flightOnly',
   'orient', 'tileResponse', 'pixelSnap', 'removeDC', 'breathCollision', 'clipArea', 'weatherWorld', 'weatherSplash', 'visible']);
 const enumValues = {
+  background: ['stage', 'none'],
+  sceneRole: ['caster', 'target', 'ally'],
+  align: ['foot', 'anchor'],
+  anchorClock: ['pose', 'action'],
   visible: ['true', 'false'],
   loop: ['true', 'false'],
   sampleLoop: ['true', 'false'],
@@ -460,7 +471,7 @@ const enumValues = {
   role: ['contact', 'receiver', 'sensor'],
   channel: ['motion', 'visual', 'camera', 'audio'],
   pitchMode: ['follow', 'keep'],
-  facing: ['absolute', 'relative', 'surface'],
+  facing: ['absolute', 'relative', 'surface', 'socket'],
   contact: ['any', ...contactKinds],
   overlap: ['stack', 'restart', 'ignore'],
   glyphMotion: ['rise', 'bounce', 'scatter'],
@@ -495,6 +506,8 @@ const enumValues = {
   ease: ['linear', 'in', 'out', 'smooth', 'step'],
 };
 const optional = {
+  scene: { background: 'stage' },
+  cast: { x: 0, y: 0, scale: 100, angle: 0, flip: false, anchor: 'hand', align: 'foot', anchorClock: 'pose', elevation: 0 },
   timeline: { loop: false, seed: 1 },
   preset: { variant: 'base', inputs: {} },
   template: { tags: [] },
@@ -550,7 +563,7 @@ export function effectBlockFields(block, parent) {
   const kind = block === 'cue' && parent === 'variant' ? 'override' : block;
   const scope = specScopes[parent];
   return {
-    keys: scope && Object.hasOwn(scope, kind) ? scope[kind] : Object.hasOwn(parameters, kind) ? parameters[kind] : [],
+    keys: scope && Object.hasOwn(scope, kind) ? scope[kind] : Object.hasOwn(parameters, kind) ? parameters[kind].filter((key) => key !== 'sceneName') : [],
     children: [...(Object.hasOwn(specScopes, kind) ? Object.keys(specScopes[kind]) : []),
       ...(Object.hasOwn(blockChildren, kind) ? blockChildren[kind] : [])],
   };
@@ -597,6 +610,10 @@ export function resolveFields(item, lookup) {
     }
   }
   return result;
+}
+
+export function resolveDemoScenes(effect, lookup) {
+  return effect.demoScenes?.map(({ cast, ...scene }) => ({ ...scene, cast: cast.map((member) => resolveFields(member, lookup)) }));
 }
 
 export function resolveCueValues(cue, inputs) {
@@ -654,7 +671,7 @@ export function variantCues(effect, name) {
 }
 
 function parseValue(key, value, line, column, allowReference = false, fps = 60) {
-  const invalid = (message) => new SpecError(line, message, column);
+  const invalid = (message) => new SpecError(line, message, column, column + (value.split('\n', 1)[0]?.length ?? 1));
   if (key === 'facings') {
     if (!['4', '8'].includes(value)) throw invalid('Use four or eight viewing directions.');
     return Number(value);
@@ -727,6 +744,10 @@ function parseValue(key, value, line, column, allowReference = false, fps = 60) 
   if (key === 'sprite' || key === 'maskWith' || key === 'areaStencil') {
     if (/^(sprites|sprite-samples|pack-sprites)\/[A-Za-z][\w-]{0,63}\.sprite\.json$/.test(value)) return value;
     throw invalid('sprite에는 sprites/<이름>.sprite.json을 입력하세요.');
+  }
+  if (key === 'character') {
+    if (demoSpritePath(value)) return value;
+    throw invalid('Choose a project-relative GSpec sprite package for the character.');
   }
   if (key === 'launch' || key === 'land') {
     if (/^@[a-z][\w-]*$/i.test(value)) return value;
@@ -828,7 +849,7 @@ function parseValue(key, value, line, column, allowReference = false, fps = 60) 
     catch (error) { throw invalid(error.message); }
     return value;
   }
-  if (['name', 'variant', 'cue', 'when', 'anchor', 'mirrorAnchor', 'speaker', 'motion', 'initial', 'fromState', 'toState', 'onState', 'onPhase',
+  if (['name', 'sceneName', 'variant', 'cue', 'when', 'anchor', 'socket', 'actionMarker', 'mirrorAnchor', 'speaker', 'motion', 'initial', 'fromState', 'toState', 'onState', 'onPhase',
     'extends', 'startSignal', 'stopSignal', 'damageArea', 'visualArea', 'decalGroup', 'cancelSignal', 'skipSignal', 'cameraGroup',
     'slot', 'equipmentSlot', 'viewSet', 'spawnFrom', 'partSlot', 'tintChannel'].includes(key)) {
     if (/^[a-z][\w-]*$/i.test(value)) return value;
@@ -933,6 +954,7 @@ export function parseSpec(source) {
   const equipment = new Map();
   const actorViews = new Map();
   const outfits = new Map();
+  const scenes = new Map();
   for (const { name: command, line, assignments } of commands) {
     const expected = command !== 'use' && Object.hasOwn(parameters, command) ? parameters[command] : undefined;
     if (!expected) throw new SpecError(line, `지원하는 명령은 ${Object.keys(parameters).join(', ')}입니다. 입력값: ${command}`);
@@ -949,7 +971,12 @@ export function parseSpec(source) {
       if (!expected.includes(key)) throw new SpecError(number, `${command}에 ${key} 설정은 없습니다.` + closestSetting(key, expected), column);
       if (declarations.has(key)) throw new SpecError(number, `${key}는 한 번만 설정하세요. 최초 선언은 ${declarations.get(key)}행에 있습니다.`, column);
       declarations.set(key, number);
-      values[key] = parseValue(key, value, number, source ? source.start + 1 : column + key.length + 1, parameterCommands.has(command), fps);
+      try {
+        values[key] = parseValue(key, value, number, source ? source.start + 1 : column + key.length + 1, parameterCommands.has(command), fps);
+      } catch (error) {
+        if (error instanceof SpecError && source && !source.endLine) error.endColumn = source.end + 1;
+        throw error;
+      }
     }
 
     const resolved = { ...optional[command], ...values };
@@ -961,11 +988,28 @@ export function parseSpec(source) {
       music: ['bpm', 'rootNote'], pattern: ['name', 'instrument', 'notes'],
       motionclip: ['motion'], cel: ['frame', 'exposure'], clipmark: ['name', 'cel'],
       equipment: ['name', 'slot', 'sprite'], actorview: ['name', 'viewSet', 'viewDirection'], outfit: ['name'],
-      flight: ['motion', 'launch', 'land', 'flightSpeed'], field: ['name', 'activeFor'], bus: ['audioGroup'] }[command] ?? expected;
+      flight: ['motion', 'launch', 'land', 'flightSpeed'], field: ['name', 'activeFor'], bus: ['audioGroup'],
+      scene: ['name'], cast: ['name', 'sceneName', 'sceneRole', 'character'] }[command] ?? expected;
     const missing = required.filter((key) => !Object.hasOwn(resolved, key));
     if (missing.length) throw new SpecError(line, `${missing.join(', ')} 값을 입력하세요.`);
 
-    if (command === 'input' || command === 'derive') {
+    const location = (key, message) => {
+      const item = assignments.find(({ word }) => word.startsWith(key + '='));
+      return new SpecError(item?.line ?? line, message, item?.source ? item.source.start + 1 : item?.column,
+        item?.source ? item.source.end + 1 : undefined);
+    };
+    if (command === 'scene') {
+      if (scenes.has(resolved.name)) throw location('name', 'Duplicate scene: ' + resolved.name);
+      if (scenes.size >= 12) throw new SpecError(line, 'Declare up to 12 preview scenes.');
+      scenes.set(resolved.name, { ...resolved, cast: [], line });
+    } else if (command === 'cast') {
+      const { sceneName, character: sprite, sceneRole: role, ...fields } = resolved;
+      const scene = scenes.get(sceneName);
+      if (!scene) throw new SpecError(line, 'Declare cast inside a scene block.');
+      if (scene.cast.some(({ name }) => name === fields.name)) throw location('name', 'Duplicate cast member: ' + fields.name);
+      if (scene.cast.length >= 24) throw new SpecError(line, 'Declare up to 24 cast members per scene.');
+      scene.cast.push({ ...fields, sprite, role, line });
+    } else if (command === 'input' || command === 'derive') {
       const { name, ...settings } = resolved;
       if (Object.hasOwn(inputs, name) || derived.has(name)) throw new SpecError(line, '이미 정의된 입력입니다: ' + name);
       if (command === 'derive') {
@@ -1049,6 +1093,16 @@ export function parseSpec(source) {
     }
   }
 
+  if (scenes.size) {
+    effect.demoScenes = [...scenes.values()];
+    for (const { cast } of effect.demoScenes) for (const { socket, actionMarker, line } of cast) {
+      if (socket && !joints.has(socket)) throw new SpecError(line, 'Unknown preview socket: ' + socket);
+      if (actionMarker && !markers.has(actionMarker) && !motionMarks.has(actionMarker) && !clipMarks.some(({ name }) => name === actionMarker)) {
+        throw new SpecError(line, 'Unknown preview action marker: ' + actionMarker);
+      }
+    }
+    if (!effect.timeline) resolveDemoScenes(effect, resolveParameters(effect));
+  }
   if (effect.actor || equipment.size || actorViews.size || outfits.size ||
       [...motions.values()].some(({ partJoints, viewSet, equipmentSlot, partSlot, tintChannel }) => partJoints || viewSet || equipmentSlot || partSlot || tintChannel)) {
     if (!motions.size) throw new SpecError(footer.number, 'Actor declarations need at least one motion.');
@@ -1155,6 +1209,7 @@ export function parseSpec(source) {
     let defaults;
     try { defaults = resolveParameters(effect); }
     catch (error) { throw new SpecError(effect.derived?.[0]?.line ?? header.number, error.message); }
+    resolveDemoScenes(effect, defaults);
     function validateScope(item) {
       if (item.onState && !states.has(item.onState)) throw new SpecError(item.line, `레이어에 사용할 상태를 찾을 수 없습니다: ${item.onState}`);
       if (item.onPhase && !phases.has(item.onPhase)) throw new SpecError(item.line, `레이어에 사용할 모션 구간을 찾을 수 없습니다: ${item.onPhase}`);

@@ -1,5 +1,5 @@
 import { synthStageSamples } from '../runtime/audio.mjs';
-import { auditSound } from '../runtime/audio-processing.mjs';
+import { auditionGain, auditSound } from '../runtime/audio-processing.mjs';
 import { designedLength } from '../runtime/sound-design.mjs';
 import { footwearKinds, soundSurfaces, surfaceCoverage } from '../runtime/sound-materials.mjs';
 
@@ -9,6 +9,7 @@ const surfaceLabel = { stone: '돌', metal: '금속', wood: '나무', dirt: '흙
 
 export function synthInspector(element, { rate, apply, stopTimeline }) {
   const picker = element.querySelector('select');
+  const matchLevel = element.querySelector('[data-level-match]');
   const wave = element.querySelector('canvas');
   const result = element.querySelector('output');
   const [audition, save] = element.querySelectorAll('button');
@@ -104,9 +105,13 @@ export function synthInspector(element, { rate, apply, stopTimeline }) {
       const node = audio.createBufferSource();
       current = node;
       node.buffer = buffer;
-      node.connect(audio.destination);
+      const volume = audio.createGain();
+      volume.gain.value = matchLevel.checked ? auditionGain(voice, rate) : 1;
+      node.connect(volume);
+      volume.connect(audio.destination);
       node.onended = () => {
         node.disconnect();
+        volume.disconnect();
         if (current === node) current = undefined;
       };
       node.start();
@@ -114,6 +119,7 @@ export function synthInspector(element, { rate, apply, stopTimeline }) {
   }
 
   picker.addEventListener('change', () => { stop(); draw(); });
+  matchLevel.addEventListener('change', stop);
   element.addEventListener('toggle', () => { if (element.open) draw(); else stop(); });
   audition.addEventListener('click', play);
   save.addEventListener('click', () => { if (playable) apply(picker.value); });

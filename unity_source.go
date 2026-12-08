@@ -69,12 +69,10 @@ var (
 	unityEventName     = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_-]{0,63}$`)
 )
 
-func unityFileText(files fs.FS, name string, limit int64) string {
-	info, err := fs.Stat(files, name)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > limit {
-		return ""
-	}
-	file, err := files.Open(name)
+type unityOpen func(string) (io.ReadCloser, error)
+
+func unityFileText(open unityOpen, name string, limit int64) string {
+	file, err := open(name)
 	if err != nil {
 		return ""
 	}
@@ -239,6 +237,32 @@ func unityClipEvents(text string) []unityClipEvent {
 }
 
 func inspectUnity(files fs.FS, selected string) (unityInventory, error) {
+	var names []string
+	err := fs.WalkDir(files, "Assets", func(name string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.Type().IsRegular() && !strings.HasSuffix(name, ".meta") {
+			names = append(names, name)
+		}
+		return nil
+	})
+	if err != nil {
+		return unityInventory{}, fmt.Errorf("read Unity Assets: %w", err)
+	}
+	return inspectUnityInputs(names, selected, func(name string) (io.ReadCloser, error) {
+		info, err := fs.Stat(files, name)
+		if err != nil {
+			return nil, err
+		}
+		if !info.Mode().IsRegular() {
+			return nil, fs.ErrInvalid
+		}
+		return files.Open(name)
+	})
+}
+
+func inspectUnityInputs(names []string, selected string, open unityOpen) (unityInventory, error) {
 	inventory := unityInventory{Assets: make([]unityAsset, 0)}
 	if selected != "" {
 		if _, err := projectPath(selected); err != nil || !strings.HasPrefix(selected, "Assets/") {
@@ -246,33 +270,27 @@ func inspectUnity(files fs.FS, selected string) (unityInventory, error) {
 		}
 	}
 	guids := make(map[string]string)
-	err := fs.WalkDir(files, "Assets", func(name string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if !entry.Type().IsRegular() || strings.HasSuffix(name, ".meta") {
-			return nil
-		}
+	for _, name := range names {
 		kind := map[string]string{".png": "sprite", ".prefab": "prefab", ".anim": "clip", ".mat": "material",
 			".asset": "data", ".spriteatlas": "atlas", ".spriteatlasv2": "atlas"}[strings.ToLower(path.Ext(name))]
-		meta := unityFileText(files, name+".meta", 256<<10)
+		meta := unityFileText(open, name+".meta", 256<<10)
 		guid := unityGUID.FindStringSubmatch(meta)
 		if len(guid) > 0 {
 			guids[guid[1]] = name
 		}
 		if kind == "" || (selected != "" && selected != name) {
-			return nil
+			continue
 		}
 		if len(inventory.Assets) >= 20000 {
 			inventory.Truncated = true
-			return nil
+			continue
 		}
 		asset := unityAsset{Path: name, Kind: kind}
 		if len(guid) > 0 {
 			asset.GUID = guid[1]
 		}
 		if kind == "sprite" {
-			if file, err := files.Open(name); err == nil {
+			if file, err := open(name); err == nil {
 				size, err := png.DecodeConfig(io.LimitReader(file, 64<<10))
 				file.Close()
 				if err == nil {
@@ -285,7 +303,7 @@ func inspectUnity(files fs.FS, selected string) (unityInventory, error) {
 				}
 			}
 		} else {
-			content := unityFileText(files, name, 2<<20)
+			content := unityFileText(open, name, 2<<20)
 			seen := make(map[string]bool)
 			for _, item := range unityGUID.FindAllStringSubmatch(content, 1024) {
 				if item[1] != strings.Repeat("0", 32) && !seen[item[1]] {
@@ -328,10 +346,6 @@ func inspectUnity(files fs.FS, selected string) (unityInventory, error) {
 			}
 		}
 		inventory.Assets = append(inventory.Assets, asset)
-		return nil
-	})
-	if err != nil {
-		return inventory, fmt.Errorf("read Unity Assets: %w", err)
 	}
 	if selected != "" && len(inventory.Assets) == 0 {
 		return inventory, fs.ErrNotExist
@@ -354,17 +368,38 @@ func inspectUnity(files fs.FS, selected string) (unityInventory, error) {
 
 func runUnityInspect(args []string, output io.Writer) error {
 	if len(args) != 2 && len(args) != 3 || len(args) > 0 && args[0] != "inspect" {
-		return errors.New("usage: gspec unity inspect project [Assets/path]")
+		return errors.New("usage: gspec unity inspect project-or-package [Assets/path]")
 	}
+	source := ""
+	if len(args) == 3 {
+		source = args[2]
+	}
+	if strings.EqualFold(path.Ext(args[1]), ".unitypackage") {
+		file, err := os.Open(args[1])
+		if err != nil {
+			return err
+		}
+		defer file.Close()
+		data, err := io.ReadAll(io.LimitReader(file, unityPackageCompressed+1))
+		if err != nil {
+			return err
+		}
+		index, err := indexUnityPackage(data)
+		if err != nil {
+			return err
+		}
+		inventory, err := inspectUnityPackage(data, index, source)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(output).Encode(inventory)
+	}
+
 	root, err := os.OpenRoot(args[1])
 	if err != nil {
 		return err
 	}
 	defer root.Close()
-	source := ""
-	if len(args) == 3 {
-		source = args[2]
-	}
 	inventory, err := inspectUnity(root.FS(), source)
 	if err != nil {
 		return err

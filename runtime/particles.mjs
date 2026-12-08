@@ -81,7 +81,7 @@ function births(count, duration, curve) {
 
 export function preciseParticles(event) {
   return Boolean(event.impactSparks || event.contactEmit || event.expireEmit || event.emitterTime || event.emitterCurve ||
-    event.particleLife || event.observedParticles || event.surfaceMode === 'vanish');
+    event.particleLife || event.observedParticles || event.surfaceMode === 'vanish' || event.contactScale !== undefined);
 }
 
 function spinProgress(curve, progress) {
@@ -99,10 +99,10 @@ function spinProgress(curve, progress) {
   return table[index] + (table[index + 1] - table[index]) * (progress * steps - index);
 }
 
-export function particleStates(event, t, collect) {
+export function particleStates(event, t, collect, traceAll = false) {
   const { size, seed, amount = 17, cone = 360, direction = 0, lifetime = 280, gravity, speedMin, speedMax, lifeSpread = 0, spin = 0,
     floor, bounce = 0, friction = 0, impactSparks = 0, endScale, endColor, endOpacity,
-    swirl = 0, swirlRate = 2.4, contactEmit = 0, expireEmit = 0, speedBias = 0, windX = 0, windY = 0,
+    swirl = 0, swirlRate = 2.4, contactEmit = 0, contactScale = 100, expireEmit = 0, speedBias = 0, windX = 0, windY = 0,
     particleScaleCurve, particleOpacityCurve, particleSpinCurve, particleColorCurve } = event;
   const random = seededRandom(seed);
   const particles = [];
@@ -162,12 +162,13 @@ export function particleStates(event, t, collect) {
     }
     if (collect) {
       let contact;
-      const end = position(lifespan, (remaining, x, force) => {
-        if (contact) return;
+      const end = position(lifespan, (remaining, x, force, vx, hit) => {
+        if (contact && !traceAll) return;
         contact = true;
-        collect({ ...rotate({ x, y: floor }), kind: 'collision', at: emit[index] + lifespan * particleLife - remaining * 1000, force });
+        collect({ ...rotate({ x, y: floor }), kind: 'collision', at: emit[index] + lifespan * particleLife - remaining * 1000, force,
+          ...(traceAll && { particle: index, hit: hit + 1 }) });
       });
-      if (end) collect({ ...end, kind: 'expired', at: emit[index] + lifespan * particleLife });
+      if (end) collect({ ...end, kind: 'expired', at: emit[index] + lifespan * particleLife, ...(traceAll && { particle: index }) });
       continue;
     }
     if (local >= lifespan) {
@@ -178,7 +179,9 @@ export function particleStates(event, t, collect) {
       }
       continue;
     }
-    const onContact = impactSparks || contactEmit ? (elapsed, x, force, vx, hit) => {
+    let contacts = 0;
+    const onContact = impactSparks || contactEmit || contactScale !== 100 ? (elapsed, x, force, vx, hit) => {
+      contacts++;
       const start = sparks.length;
       const salt = seed ^ Math.imul(index + 1, 0x9e3779b1) ^ Math.imul(hit + 1, 0x85ebca6b);
       if (impactSparks) emitSparks(sparks, elapsed, x, floor, force, vx, size, impactSparks, salt, sparkDuration);
@@ -190,12 +193,12 @@ export function particleStates(event, t, collect) {
     const progress = local / lifespan;
     const length = size * (0.05 + sizeVariation * 0.18) * (1 - local);
     const scale = (endScale === undefined ? 1 : 1 + (endScale / 100 - 1) * progress) *
-      (particleScaleCurve ? curveAt(particleScaleCurve, progress) : 1);
+      (particleScaleCurve ? curveAt(particleScaleCurve, progress) : 1) * (contactScale / 100) ** contacts;
     const opacity = (endOpacity === undefined ? 1 : 1 + (endOpacity / 100 - 1) * progress) *
       (particleOpacityCurve ? curveAt(particleOpacityCurve, progress) : 1);
     const rotation = particleSpinCurve ? lifespan * particleLife * spinProgress(particleSpinCurve, progress) : age;
     particles.push({ ...point, length: length * scale, angle: angle + spin * radians * rotation / 1000, index,
-      ...((endScale !== undefined || particleScaleCurve) && { scale }),
+      ...((endScale !== undefined || particleScaleCurve || contactScale !== 100) && { scale }),
       ...(endColor && { color: mixColor(event.color, endColor, particleColorCurve ? Math.min(1, curveAt(particleColorCurve, progress)) : progress) }),
       ...((endOpacity !== undefined || particleOpacityCurve) && { alpha: Math.min(1, opacity) }),
     });
@@ -203,8 +206,16 @@ export function particleStates(event, t, collect) {
   return sparks.length ? particles.concat(sparks) : particles;
 }
 
-export function particleSignals(event) {
+export function particleSignals(event, allContacts = false) {
   const signals = [];
-  particleStates(event, 1, (signal) => signals.push(signal));
+  particleStates(event, 1, (signal) => signals.push(signal), allContacts);
   return signals;
+}
+
+export function particleReport(event, age) {
+  const { amount = 17, lifetime = 280, emitterCurve, emitterTime } = event;
+  const emitted = births(amount, emitterTime ?? (emitterCurve ? lifetime / 2 : 0), emitterCurve).filter((at) => at <= age).length;
+  const live = age < 0 || age >= lifetime ? [] : particleStates(event, age / lifetime);
+  const contacts = particleSignals(event, true).filter(({ kind }) => kind === 'collision').sort((a, b) => a.at - b.at);
+  return { emitted, amount, live: live.length, contacts };
 }

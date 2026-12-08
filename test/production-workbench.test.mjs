@@ -99,5 +99,5 @@ test('Unity sprite conversion preserves exposure gaps, loop and per-frame pivots
   assert.equal(result.playback, 'loop');
   assert.deepEqual(result.markers.map(({ name, frame, time }) => [name, frame, time]), [['Footstep', 1, 220], ['Spark', 1, 414]]);
   assert.deepEqual(result.frames.map(({ id, duration, pivot }) => [id, duration, pivot]),
-    [['unity-key-0', 220, [4, 12]], ['unity-key-1', 350, [8, 6]], ['unity-key-2', 80, [4, 12]]]);
+    [['unity-sheet-42-key-0', 220, [4, 12]], ['unity-sheet-43-key-1', 350, [8, 6]], ['unity-sheet-42-key-2', 80, [4, 12]]]);
 });

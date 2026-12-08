@@ -90,6 +90,7 @@ effect "particle_foundry" {
         vortexRadius   = 80px
         vortexStrength = input.torsion
         contactEmit    = 3
+        contactScale   = 82%
         expireEmit     = 4
         sparkLife      = 140ms
         edgeLight      = 68%

@@ -20,7 +20,11 @@ export function planMotionStates(machine, states, transitions, signals, duration
   const switchTo = (transition, at) => {
     if (at > start) addSpan(at);
     entry = { ...(transition.enterAt > 0 && { enterAt: transition.enterAt }),
-      ...(transition.blendTime > 0 && { blendTime: transition.blendTime, fromMotion: current.motion }) };
+      ...((transition.blendTime > 0 || transition.blendHold > 0) && {
+        blendTime: transition.blendTime ?? 0, fromMotion: current.motion,
+        ...(transition.blendHold > 0 && { blendHold: transition.blendHold }),
+        ...(transition.exitAt !== undefined && { exitAt: transition.exitAt }),
+      }) };
     current = byName.get(transition.to);
     start = at;
   };
@@ -76,7 +80,11 @@ export function activeMotionTime(motion, time) {
   if (motion.intervals && !span) return undefined;
   const parent = activeParentPart(motion, time);
   if (motion.parents?.length && !parent) return undefined;
-  if (!span && parent) return parent.local;
+  if (!span && parent) {
+    const hold = motion.holds?.find(({ at, end }) => time >= at && time < end);
+    const frozen = hold && activeParentPart(motion, hold.at);
+    return frozen?.motion === parent.motion ? frozen.local : parent.local;
+  }
   const start = span?.start ?? 0;
   const hold = motion.holds?.find(({ at, end }) => at >= start && time >= at && time < end);
   return (hold?.at ?? time) - start + (span?.enterAt ?? 0);

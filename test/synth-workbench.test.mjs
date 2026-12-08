@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { decodePCM16Wav, mixTimelineChannels, synthStageSamples } from '../runtime/audio.mjs';
-import { auditSound } from '../runtime/audio-processing.mjs';
+import { audibleEnergy, auditionGain, auditSound, lowBandOverlap } from '../runtime/audio-processing.mjs';
+import { audioLandmarks, audioMarkerOffsets, audioOnsets } from '../runtime/quality.mjs';
 import { planRuntime, serializeRuntime } from '../runtime/runtime.mjs';
 import { parseSpec } from '../runtime/spec.mjs';
 
@@ -45,4 +46,22 @@ test('voice diagnostics distinguish silence, hard cuts, clipping and high-band e
   assert.equal(auditSound(cut, rate).sharpEnd, true);
   const fade = Float32Array.from({ length: 480 }, (_, index) => Math.sin(Math.PI * index / 479) * 0.4);
   assert.equal(auditSound(fade, rate).sharpEnd, false);
+});
+
+test('audition level matching, low-band buses and exact audio landmarks retain separate units', () => {
+  const low = Float32Array.from({ length: rate / 2 }, (_, i) => Math.sin(i * Math.PI * 2 * 55 / rate) * 0.45);
+  const soft = low.map((value) => value * 0.5);
+  const gain = auditionGain(low, rate);
+  assert.ok(Math.abs(audibleEnergy({ left: low.map((value) => value * gain) }, rate) - 0.08) < 0.001);
+  assert.ok(Math.abs(auditionGain(soft, rate) - gain * 2) < 0.001);
+  assert.equal(lowBandOverlap(new Map([['fx', { left: low }]]), rate).length, 0);
+  const report = lowBandOverlap(new Map([['fx', { left: low }], ['ambience', { left: soft }]]), rate);
+  assert.deepEqual(report[0].stems.map(({ name }) => name), ['fx', 'ambience']);
+  const impulse = new Float32Array(rate / 2);
+  impulse[2400] = 0.25;
+  impulse[2401] = 0.55;
+  impulse[4800] = 0.2;
+  assert.deepEqual(audioLandmarks(impulse), { first: 2400, last: 4800, peak: 2401, amplitude: impulse[2401] });
+  assert.deepEqual(audioMarkerOffsets([{ name: 'cast', timeMs: 103 }, { name: 'unused', timeMs: 400 }],
+    audioOnsets(impulse, null, rate)), [{ name: 'cast', timeMs: 103, onsetMs: 100, offsetMs: -3 }]);
 });

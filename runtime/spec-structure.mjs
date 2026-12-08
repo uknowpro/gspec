@@ -4,8 +4,9 @@ export const blockLabels = {
   input: 'name', derive: 'name', require: 'name', cue: 'name', marker: 'name', motion: 'name', preset: 'name',
   field: 'name', phase: 'name', joint: 'name', zone: 'name', motionmark: 'name', state: 'name',
   use: 'as', bus: 'audioGroup', clock: 'channel', key: 'property', pattern: 'name', clipmark: 'name', actorview: 'name', equipment: 'name', outfit: 'name',
+  scene: 'name', cast: 'name',
 };
-const named = ['input', 'derive', 'require', 'marker', 'motion', 'preset', 'field', 'phase', 'joint', 'zone', 'motionmark', 'state', 'use', 'bus', 'clock', 'pattern', 'clipmark', 'actorview', 'equipment', 'outfit'];
+const named = ['input', 'derive', 'require', 'marker', 'motion', 'preset', 'field', 'phase', 'joint', 'zone', 'motionmark', 'state', 'use', 'bus', 'clock', 'pattern', 'clipmark', 'actorview', 'equipment', 'outfit', 'scene', 'cast'];
 export const blockChildren = {
   motion: ['pose', 'root', 'phase', 'joint', 'zone', 'motionmark', 'flight'],
   cue: ['key', 'segment'],
@@ -13,6 +14,7 @@ export const blockChildren = {
   machine: ['state', 'transition'],
   motionclip: ['cel', 'clipmark'],
   music: ['pattern'],
+  scene: ['cast'],
 };
 
 export function closestSetting(value, candidates) {
@@ -238,7 +240,8 @@ export function readStructure(lines, header, commandsAllowed, scopes, SpecError)
       if (kind === 'variant' && child === 'cue') {
         block(current, 'override', fragment, implicit('name', id, row));
       } else if (Object.hasOwn(blockChildren, kind) && blockChildren[kind].includes(child)) {
-        const owner = (kind === 'motion' || kind === 'cue') && implicit(kind, id, row);
+        const owner = kind === 'scene' ? implicit('sceneName', id, row)
+          : (kind === 'motion' || kind === 'cue') && implicit(kind, id, row);
         if (owner && !id) throw problem(current, 'Name the ' + kind + ' before declaring a ' + child + ' block.');
         block(current, child, fragment, owner);
       } else {
@@ -281,6 +284,7 @@ export function readStructure(lines, header, commandsAllowed, scopes, SpecError)
     const header = heading.exec(row.text.trim());
     if (header) {
       const [, kind, fragment] = header;
+      if (kind === 'cast') throw problem(row, 'Declare cast inside a scene block.');
       if (!Object.hasOwn(commandsAllowed, kind)) throw problem(row, 'Unknown block: ' + kind + '.' + closestSetting(kind, Object.keys(commandsAllowed)));
       block(row, kind, fragment);
       continuation = undefined;

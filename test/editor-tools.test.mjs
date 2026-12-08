@@ -9,6 +9,8 @@ test('locates diagnostic columns and completes command positions', () => {
   assert.equal(offsetAt('effect x {\n  cue at=0ms\n}', 2, 7), 17);
   assert.deepEqual(completionAt('  ti', 4), { start: 2, end: 4, value: 'timeline ' });
   assert.equal(completionAt('  cue shape=ti', 14), null);
+  const cast = 'effect patrol {\n  scene field {\n    cast guide {\n      sceneRole = al';
+  assert.deepEqual(completionAt(cast, cast.length), { start: cast.length - 2, end: cast.length, value: 'ally' });
 });
 
 test('completes sibling blocks and leaves collection, string and comment content intact', () => {

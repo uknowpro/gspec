@@ -154,3 +154,42 @@ export function audibleEnergy(mix, rate) {
   }
   return total ? Math.sqrt(energy / total) : 0;
 }
+
+export function auditionGain(samples, rate, target = 0.08, ceiling = 0.88) {
+  const { peak } = waveformStats(samples);
+  const energy = audibleEnergy({ left: samples }, rate);
+  if (!energy || !peak) return 1;
+  return Math.min(4, ceiling / peak, target / energy);
+}
+
+export function lowBandOverlap(stems, rate, { cutoff = 160, windowMs = 75, minimumRms = 0.032 } = {}) {
+  if (stems.size < 2) return [];
+  const width = Math.max(1, Math.round(rate * windowMs / 1000));
+  const alpha = 1 - Math.exp(-tau * Math.min(cutoff, rate / 3) / rate);
+  const tracks = [...stems].map(([name, { left, right }]) => ({ name, left, right, lowLeft: 0, lowRight: 0 }));
+  const length = Math.max(...tracks.map(({ left }) => left.length));
+  const windows = [];
+  for (let start = 0; start < length; start += width) {
+    const end = Math.min(length, start + width);
+    const active = [];
+    for (const track of tracks) {
+      let energy = 0;
+      const channels = track.right ? 2 : 1;
+      for (let index = start; index < end; index++) {
+        track.lowLeft += ((track.left[index] ?? 0) - track.lowLeft) * alpha;
+        energy += track.lowLeft ** 2;
+        if (track.right) {
+          track.lowRight += ((track.right[index] ?? 0) - track.lowRight) * alpha;
+          energy += track.lowRight ** 2;
+        }
+      }
+      const rms = Math.sqrt(energy / ((end - start) * channels));
+      if (rms >= minimumRms) active.push({ name: track.name, rms });
+    }
+    if (active.length > 1) {
+      active.sort((a, b) => b.rms - a.rms);
+      windows.push({ startMs: start * 1000 / rate, endMs: end * 1000 / rate, stems: active });
+    }
+  }
+  return windows;
+}

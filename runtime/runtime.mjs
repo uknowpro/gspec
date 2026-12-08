@@ -9,7 +9,7 @@ const v3Cue = (cue) => ['force', 'fire', 'frost', 'lightning', 'breakage', 'fric
   ['ribbon', 'flame', 'smear', 'beam', 'weather', 'hitwash', 'decal', 'screen', 'letters'].includes(cue.visual)
   || ['mask', 'annulus', 'front', 'chain'].includes(cue.target) || ['drive', 'soundStage', 'sampleCrossfade', 'sampleChannels', 'sampleRepeat', 'emission', 'density',
     'tileResponse', 'areaInclude', 'areaExclude', 'areaStencil', 'waveGroup', 'waveMerge', 'breathSweep', 'emitterTime', 'emitterCurve', 'particleLife',
-    'vortexStrength', 'surfaceAngle', 'surfaceMode', 'contactEmit', 'expireEmit', 'spawnFrom', 'maskChannel', 'maskMode', 'maskWith',
+    'vortexStrength', 'surfaceAngle', 'surfaceMode', 'contactEmit', 'contactScale', 'expireEmit', 'spawnFrom', 'maskChannel', 'maskMode', 'maskWith',
     'drag', 'windX', 'windY', 'speedBias', 'particleHeading', 'surfaceResponses', 'lodCoverage',
     'particleScaleCurve', 'particleOpacityCurve', 'particleSpinCurve', 'particleColorCurve',
     'pixelSnap', 'edgeLight', 'flashFallback', 'soundMaterial', 'resonanceMix', 'impactScale', 'crackle', 'stressCurve',

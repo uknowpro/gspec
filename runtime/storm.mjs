@@ -301,7 +301,7 @@ function paintImpact(context, strike, age, sparks, color) {
   }
 }
 
-export function drawStorm(canvas, effect, layout, time, { transparent = false, screenStrength = 1, demo } = {}) {
+export function drawStorm(canvas, effect, layout, time, { transparent = false, screenStrength = 1, showActor = true, demo } = {}) {
   if (!transparent && (!backdrop || backdrop.width !== canvas.width || backdrop.height !== canvas.height)) backdrop = makeSky(canvas);
   const context = canvas.getContext('2d');
   const color = effect.pulse.color;
@@ -326,7 +326,7 @@ export function drawStorm(canvas, effect, layout, time, { transparent = false, s
 
   const x = layout.origin * tile + 6;
   const y = ground[layout.origin];
-  if (!transparent && !demo?.overrides('caster')) {
+  if (!transparent && showActor && !demo?.overrides('caster')) {
     paintSummoner(context, x, y, charge * (active ? Math.exp(-(time - layout.first) * 3) : 1), recent.length > 0, color);
   }
   context.globalCompositeOperation = transparent ? 'source-over' : 'screen';

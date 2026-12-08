@@ -1,0 +1,232 @@
+gspec 1
+
+effect "air_recovery" {
+  timeline {
+    length = 2100ms
+    seed   = 81
+  }
+
+  actor {
+    facings = 4
+  }
+
+  motion "idle" {
+    sprite = sprite-samples/survey-walker.sprite.json
+    size   = 40px
+
+    pose {
+      at = 0ms
+    }
+
+    joint "idle_aerial" {
+      y = -12px
+    }
+  }
+
+  motion "run" {
+    sprite         = sprite-samples/survey-walker.sprite.json
+    size           = 40px
+    stride         = 26px
+    speedReference = 95px/s
+
+    pose {
+      at = 0ms
+    }
+
+    root {
+      at = 0ms
+    }
+
+    root {
+      at = 530ms
+      x  = 56px
+    }
+
+    joint "run_aerial" {
+      y = -12px
+    }
+  }
+
+  motion "lift" {
+    sprite = sprite-samples/survey-walker.sprite.json
+    size   = 40px
+
+    pose {
+      at    = 0ms
+      x     = 41px
+      angle = -10deg
+    }
+
+    pose {
+      at    = 270ms
+      x     = 72px
+      y     = -31px
+      angle = 7deg
+    }
+
+    joint "lift_aerial" {
+      y = -12px
+    }
+  }
+
+  motion "stagger" {
+    sprite = sprite-samples/survey-walker.sprite.json
+    size   = 40px
+
+    pose {
+      at    = 0ms
+      x     = 68px
+      y     = -26px
+      angle = -22deg
+    }
+
+    pose {
+      at    = 270ms
+      x     = 81px
+      y     = -2px
+      angle = 14deg
+    }
+
+    joint "stagger_aerial" {
+      y = -12px
+    }
+  }
+
+  motion "settle" {
+    sprite = sprite-samples/survey-walker.sprite.json
+    size   = 40px
+
+    pose {
+      at    = 0ms
+      x     = 81px
+      scale = 84%
+    }
+
+    pose {
+      at    = 230ms
+      x     = 86px
+      scale = 100%
+    }
+
+    joint "settle_aerial" {
+      y = -12px
+    }
+  }
+
+  motion "antenna" {
+    size       = 6px
+    color      = #C3E4FF
+    layer      = 1
+    partJoints = idle_aerial,run_aerial,lift_aerial,stagger_aerial,settle_aerial
+
+    pose {
+      at = 0ms
+    }
+
+    pose {
+      at    = 150ms
+      x     = -5px
+      angle = -40deg
+    }
+
+    pose {
+      at    = 280ms
+      angle = 2deg
+    }
+  }
+
+  machine {
+    initial = idle
+
+    state "idle" {
+      motion = idle
+    }
+
+    state "move" {
+      motion = run
+    }
+
+    state "air" {
+      motion = lift
+    }
+
+    state "hit" {
+      motion = stagger
+    }
+
+    state "recovery" {
+      motion = settle
+    }
+
+    transition {
+      fromState = idle
+      toState   = move
+      when      = run
+    }
+
+    transition {
+      fromState = move
+      toState   = air
+      when      = jump
+      blendTime = 90ms
+    }
+
+    transition {
+      fromState = air
+      toState   = hit
+      when      = contact
+      blendTime = 80ms
+      blendHold = 32ms
+      exitAt    = 210ms
+      enterAt   = 17ms
+    }
+
+    transition {
+      fromState = hit
+      toState   = recovery
+      when      = land
+      blendTime = 60ms
+    }
+  }
+
+  impact {
+    at      = 12ms
+    hold    = 62ms
+    onState = hit
+    actors  = stagger:62ms,antenna:96ms
+  }
+
+  cue "air-hit" {
+    timing {
+      at       = 0ms
+      onState  = hit
+      lifetime = 260ms
+    }
+    placement {
+      target = attached
+      anchor = stagger_aerial
+    }
+    visual "ring" {
+      color = #F0B483
+      size  = 19px
+    }
+    audio "impact" {
+      gain = 35%
+    }
+  }
+
+  cue "landing" {
+    timing {
+      at       = 15ms
+      onState  = recovery
+      lifetime = 280ms
+    }
+    placement {
+      target = attached
+      anchor = settle_aerial
+    }
+    audio "step" {
+      gain = 40%
+    }
+  }
+}

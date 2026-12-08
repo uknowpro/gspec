@@ -1,8 +1,8 @@
-import { resolveFields, resolveMarkerTimes, resolveMotionFields, variantCues } from './spec.mjs';
+import { resolveDemoScenes, resolveFields, resolveMarkerTimes, resolveMotionFields, variantCues } from './spec.mjs';
 import { eventSeed } from './game-event.mjs';
 import { curveAt, reference, resolveParameters } from './parameters.mjs';
 import { indexTerrainTiles, propagationPoints } from './terrain-wave.mjs';
-import { easings, motionPoint, planMotions } from './motion.mjs';
+import { easings, motionPoint, planMotions, worldMotionPose } from './motion.mjs';
 import { clockElapsed, planClocks, wallDuration } from './clocks.mjs';
 import { activeMotionTime, planMotionStates, plannedTransitionWindows } from './motion-state.mjs';
 import { addMotionMarkers, defineMotionBlends, planMotionPhases } from './motion-details.mjs';
@@ -318,7 +318,15 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
           break;
         }
         if ((attachedMotion?.flightSpan || attachedMotion?.parents) && activeMotionTime(attachedMotion, time) === undefined) continue;
-        const targetFacing = cue.facing === 'surface' && target.normal ? Math.atan2(target.normal.y, target.normal.x) * 180 / Math.PI : facing;
+        let targetFacing = facing;
+        if (cue.facing === 'surface' && target.normal) targetFacing = Math.atan2(target.normal.y, target.normal.x) * 180 / Math.PI;
+        if (cue.facing === 'socket' && attachedMotion) {
+          const local = activeMotionTime(attachedMotion, time);
+          if (local !== undefined) {
+            const pose = worldMotionPose(attachedMotion, time, local, context.anchors);
+            targetFacing = pose.angle + (pose.flip ? 180 : 0);
+          }
+        }
         const radians = targetFacing * Math.PI / 180;
         const offsetX = (cue.offsetX ?? 0) * Math.cos(radians) - (cue.offsetY ?? 0) * Math.sin(radians);
         const offsetY = (cue.offsetX ?? 0) * Math.sin(radians) + (cue.offsetY ?? 0) * Math.cos(radians);
@@ -456,6 +464,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const weatherScene = visualEvents.some(({ visual }) => visual === 'weather') ? { worldBounds: context.worldBounds, surfaces: context.weatherSurfaces } : undefined;
   const wardrobe = effect.actor && actorWardrobe(effect, context);
   return { duration: length, loop: loop && !interruption, width: context.width, height: context.height, events: scheduled, impacts,
+    ...(effect.demoScenes?.length && { demoScenes: resolveDemoScenes(effect, lookup) }),
     ...(interruption && { interruption }), ...(captions.length && { captions }), ...(score && { music: score.data }),
     ...(effect.actor && { actor: { facing: facingFor(context.direction, effect.actor.facings), facings: effect.actor.facings,
       coverage: actorCoverage(effect.actor.facings, effect.actorViews, motions), equipment: effect.equipment ?? [], initial: effect.machine?.initial,

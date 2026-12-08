@@ -63,8 +63,9 @@
           </details>
           <details id="unity-inspector" hidden>
             <summary>Unity 소스 인벤토리</summary>
-              <p>연결한 프로젝트의 PNG Sprite와 스프라이트 교체 AnimationClip을 가져옵니다.</p>
+              <p>Unity 프로젝트 또는 선택한 패키지에서 PNG Sprite와 스프라이트 교체 AnimationClip을 가져옵니다.</p>
             <button type="button" class="button subtle compact" data-unity-scan>Assets 검색</button>
+              <label>Unity 패키지 <input type="file" accept=".unitypackage" data-unity-package></label>
             <label>검색 <input type="search" data-unity-filter></label>
             <label>파일 <select data-unity-list></select></label>
             <output data-unity-details></output>
@@ -92,7 +93,8 @@
           <summary>스프라이트 가져오기</summary>
           <form id="sprite-import" class="inspector-settings">
             <label>이름 <input name="name" maxlength="64" placeholder="blast" required></label>
-            <label>PNG·JSON 파일 <input name="files" type="file" accept=".png,.json" multiple required></label>
+            <label>PNG·JSON·TRES·YY 파일 <input name="files" type="file" accept=".png,.json,.tres,.yy" multiple required></label>
+            <label>시연 역할 <select name="role"><option value="">파일만 가져오기</option><option value="caster">시전자</option><option value="target">피격 대상</option></select></label>
             <label>FPS <input name="fps" type="number" min="1" max="120" value="24" required></label>
             <label>시트 열 <input name="columns" type="number" min="1" max="64" value="1" required></label>
             <label>시트 행 <input name="rows" type="number" min="1" max="64" value="1" required></label>
@@ -101,6 +103,7 @@
             <label hidden>아틀라스 상태 <select name="state"></select></label>
             <label><input name="replace" type="checkbox"> 같은 이름의 원본 교체</label>
             <button class="button outline compact" type="submit">가져오기</button>
+            <button class="button subtle compact" id="sprite-import-cancel" type="button">선택 비우기</button>
           </form>
           <div id="sprite-import-preview" hidden>
             <canvas class="sprite-preview" id="import-frames" width="480" height="170" aria-label="첫 프레임과 마지막 프레임의 기준점 미리보기"></canvas>
@@ -124,6 +127,7 @@
               <button class="button subtle compact" type="submit">열기</button>
             </form>
             <div data-edit-panel hidden>
+              <output data-sprite-origin hidden></output>
               <canvas class="sprite-preview" data-sprite-preview width="560" height="150" aria-label="어두운 배경과 밝은 배경의 스프라이트 합성 비교"></canvas>
               <output data-alpha-check></output>
               <output data-frame-difference-value hidden></output>
@@ -401,10 +405,32 @@
         </div>
         <details class="effect-inspector demo-characters" id="demo-characters">
           <summary>시연 캐릭터</summary>
+          <div class="inspector-settings">
+            <label data-demo-scene-choice hidden>코드 장면 <select data-demo-scene></select></label>
+            <button class="button subtle compact" data-demo-write-scene type="button">현재 배치를 장면 코드로 추가</button>
+          </div>
+          <form class="inspector-settings" data-demo-scene-fields hidden>
+            <label>배역 <select name="member"></select></label>
+            <label>스프라이트 <input name="sprite" required></label>
+            <label>역할 <select name="role"><option value="caster">시전자</option><option value="target">피격 대상</option><option value="ally">동료</option></select></label>
+            <label>크기 (%) <input name="scale" type="number" min="1" max="400" step="any" required></label>
+            <label>X (px) <input name="x" type="number" min="-4096" max="4096" step="any" required></label>
+            <label>Y (px) <input name="y" type="number" min="-4096" max="4096" step="any" required></label>
+            <label>회전 (°) <input name="angle" type="number" min="-360" max="360" step="any" required></label>
+            <label>높이 (px) <input name="elevation" type="number" min="0" max="4096" step="any" required></label>
+            <label>앵커 <input name="anchor" list="demo-scene-anchors" required pattern="[A-Za-z][A-Za-z0-9_-]*"></label>
+            <datalist id="demo-scene-anchors"></datalist>
+            <label>정렬 <select name="align"><option value="foot">발 기준</option><option value="anchor">효과 지점에 앵커 맞춤</option></select></label>
+            <label>앵커 좌표 <select name="anchorClock"><option value="pose">현재 자세</option><option value="action">시전·착탄 순간</option></select></label>
+            <label><input name="flip" type="checkbox"> 좌우 반전</label>
+            <button class="button subtle compact" type="submit">코드에 적용</button>
+          </form>
+          <output data-demo-anchor-info hidden></output>
           <div class="inspector-settings demo-character-actions">
             <label>역할 <select data-demo-role><option value="caster">시전자</option><option value="target">피격 대상</option></select></label>
             <label>캐릭터 <select data-demo-sprite></select></label>
-            <button class="button subtle compact" data-demo-import type="button">캐릭터 가져오기</button>
+            <canvas data-demo-thumbnail width="80" height="60" aria-label="선택한 캐릭터 자세" hidden></canvas>
+            <button class="button subtle compact" data-demo-import type="button" title="PNG·JSON·TRES·YY 파일을 끌어 놓거나 눌러서 선택하세요.">캐릭터 가져오기 · 파일 드롭</button>
             <button class="button subtle compact" data-demo-reset type="button">기본값 복구</button>
             <button class="button subtle compact" data-demo-undo type="button" disabled>교체 취소</button>
           </div>
@@ -413,12 +439,15 @@
             <label>X (px) <input name="x" type="number" min="-240" max="240" value="0"></label>
             <label>Y (px) <input name="y" type="number" min="-240" max="240" value="0"></label>
             <label>회전 (°) <input name="angle" type="number" min="-180" max="180" value="0"></label>
-            <label>앵커 <select name="anchor"><option value="hand">손</option><option value="mouth">입</option><option value="muzzle">총구</option></select></label>
+            <label>앵커 <select name="anchor"><option value="hand">손</option><option value="mouth">입</option><option value="muzzle">총구</option><option value="origin">기원</option><option value="foot">발</option></select></label>
             <label><input name="flip" type="checkbox"> 좌우 반전</label>
           </form>
           <div class="inspector-settings">
             <label><input data-demo-guides type="checkbox"> 발·앵커 표시</label>
+            <label>캡처 위치 (ms) <input data-demo-snapshot-time type="number" min="0" step="1" placeholder="현재 위치"></label>
+            <label><input data-demo-snapshot-meta type="checkbox"> 캡처 정보 JSON</label>
             <button class="button subtle compact" data-demo-snapshot type="button">장면 PNG</button>
+            <button class="button subtle compact" data-demo-effect-snapshot type="button">효과 PNG</button>
             <button class="button subtle compact" data-demo-cue type="button">GSpec 코드 보기</button>
             <button class="button subtle compact" data-demo-settings type="button">배치 JSON 보기</button>
             <button class="button subtle compact" data-demo-apply type="button">배치 JSON 적용</button>
@@ -483,6 +512,7 @@
               </select>
             </label>
             <label>배경 이미지 <input id="local-background" type="file" accept="image/png,image/jpeg,image/webp"></label>
+            <label id="local-background-floor-field" hidden>이미지 바닥선 (px) <input id="local-background-floor" type="number" min="0" step="1" placeholder="기본 배치"></label>
             <output id="background-status" role="status"></output>
             <label><input type="checkbox" id="contrast-outline" disabled> 대비 윤곽</label>
             <label>첫 효과 색상 <input type="color" id="effect-color" value="#76efff" disabled></label>
@@ -819,7 +849,16 @@
             <button class="button subtle compact" id="measure-preview" type="button">미리보기 성능 비교</button>
             <output id="performance-results" class="effect-metrics" role="status"></output>
             <button class="button subtle compact" id="save-audio-recipe" type="button" disabled>사운드 레시피 JSON 저장</button>
+            <button class="button subtle compact" id="low-band-check" type="button">저음이 겹치는 구간</button>
+            <output id="low-band-results" class="effect-metrics" role="status"></output>
             <button class="button subtle compact" id="save-timing" type="button" hidden>타이밍 CSV 저장</button>
+          </details>
+          <details id="particle-review" class="audio-diagnostics" hidden>
+            <summary>파티클 방출 및 충돌</summary>
+            <label>발생 레이어 <select id="particle-review-event"></select></label>
+            <button class="button subtle compact" id="particle-review-run" type="button">현재 위치 계측</button>
+            <output id="particle-review-counts" class="effect-metrics" role="status"></output>
+            <ol id="particle-review-contacts"></ol>
           </details>
           <details id="sample-trim" class="audio-diagnostics" hidden>
             <summary>WAV 파형과 반복 구간</summary>
@@ -844,6 +883,7 @@
               <option value="full">전체</option><option value="attack">첫 타격</option><option value="body">본체</option><option value="tail">잔향</option>
             </select></label>
             <canvas width="480" height="76" aria-label="선택한 합성음 구간의 파형"></canvas>
+            <label><input type="checkbox" data-level-match> 재생 음량 맞춤</label>
             <output role="status"></output>
             <button type="button" class="button subtle compact" disabled>구간 듣기</button>
             <button type="button" class="button subtle compact" disabled>선택 큐에 적용</button>

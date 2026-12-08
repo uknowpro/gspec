@@ -1,0 +1,85 @@
+gspec 1
+
+pack "frost_field_kit" {
+  input "accent" {
+    type    = color
+    default = #95D9E6
+  }
+
+  sprite "portrait" {
+    width  = 112
+    height = 112
+    layer "field" {
+      shape  = rect
+      x      = 0
+      y      = 0
+      width  = 112
+      height = 112
+      radius = 12
+      fill   = #172635
+    }
+    layer "head" {
+      x      = 8
+      y      = 8
+      width  = 96
+      height = 96
+      png    = "sprite-samples/frost-portrait.png"
+    }
+    layer "frame" {
+      shape   = rect
+      x       = 1
+      y       = 1
+      width   = 110
+      height  = 110
+      radius  = 12
+      outline = 2px
+      fill    = $accent
+    }
+  }
+
+  sprite "charm" {
+    width  = 40
+    height = 40
+    layer "cut" {
+      shape  = polygon
+      points = "20,3 34,18 25,36 15,36 6,18"
+      fill   = $accent
+    }
+    layer "face" {
+      shape  = polygon
+      points = "20,9 25,21 20,32 14,21"
+      fill   = #214663
+    }
+  }
+
+  sprite "hazard" {
+    width  = 40
+    height = 40
+    layer "warning" {
+      shape  = polygon
+      points = "20,4 37,34 3,34"
+      fill   = #F3AA6D
+    }
+    layer "mark" {
+      shape  = line
+      points = "20,14 20,23"
+      thickness = 3px
+      fill   = #293343
+    }
+  }
+
+  ui "field-hud" {
+    icon portrait {
+      sprite = portrait
+      labels = "en:Frost Weaver|ko:서리술사|ar:ناسج الصقيع"
+    }
+    icon bag {
+      sprite = charm
+      labels = "en:Frost charm|ko:서리 부적|ar:تميمة الصقيع"
+    }
+    icon warning {
+      sprite = hazard
+      labels = "en:Hazard nearby|ko:주변에 위험 구역|ar:خطر قريب"
+    }
+  }
+}

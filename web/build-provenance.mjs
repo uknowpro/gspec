@@ -1,5 +1,7 @@
 import { componentImports } from '../runtime/components.mjs';
 import { isPackDocument, packDependencies, packPNGReferences } from '../runtime/pack.mjs';
+import { readSpecCommands } from '../runtime/spec.mjs';
+import { buildFingerprint } from './export-assets.mjs';
 import { packMedia } from './pack-preview.mjs';
 
 const utf8 = new TextEncoder();
@@ -34,15 +36,35 @@ export function buildTrace(source, document, pack, read, settings, metadata = {}
   const media = [...links.audio, ...links.sprites].filter((name) => !name.startsWith('pack-sprites/'));
   if (pack) media.push(...packPNGReferences(pack));
   const attribution = [...pack?.assetMetadata ?? []].flatMap(([asset, { license, origin }]) => license || origin ? [{ asset, license, origin }] : []);
+  let authoring;
+  if (metadata.effect?.demoScenes?.length) {
+    const { name, commands } = readSpecCommands(source);
+    authoring = {
+      effect: { name, commands: commands.filter((command) => !['scene', 'cast'].includes(command.name))
+        .map((command) => [command.name, ...command.assignments.map(({ word }) => word)]) },
+      cast: metadata.effect.demoScenes.map(({ line, cast, ...scene }) => ({
+        ...scene, cast: cast.map(({ line, ...member }) => member),
+      })),
+    };
+  }
   return { version: 1, source: path, preset: settings.preset || undefined, profile: metadata.profile,
     ...(attribution.length && { attribution }),
-    options: metadata.options, sources, media: [...new Set(media)].sort() };
+    ...(authoring && { authoring }), options: metadata.options, sources, media: [...new Set(media)].sort() };
 }
 
 export async function buildGuide(trace, snapshot, readMedia) {
   if (!trace) return [];
   const sourceList = [...trace.sources.keys()];
   const files = [];
+  let digests;
+  if (trace.authoring) {
+    const [effect, cast] = await Promise.all([
+      buildFingerprint(trace.authoring.effect, sourceList.filter((path) => path !== trace.source)
+        .map((path) => textFile(path, trace.sources.get(path)))),
+      buildFingerprint(trace.authoring.cast, []),
+    ]);
+    digests = { effect, cast };
+  }
   if (snapshot) {
     for (const [path, source] of trace.sources) files.push(textFile('source/' + path, source));
     for (const path of trace.media) {
@@ -54,7 +76,8 @@ export async function buildGuide(trace, snapshot, readMedia) {
   }
   const provenance = { version: trace.version, source: trace.source, preset: trace.preset, profile: trace.profile,
     options: trace.options, attribution: trace.attribution, dependencies: sourceList.filter((path) => path !== trace.source),
-    media: trace.media, ...(snapshot && { sourceFiles: [...sourceList, ...trace.media].map((path) => 'source/' + path) }) };
+    media: trace.media, ...(digests && { digests }),
+    ...(snapshot && { sourceFiles: [...sourceList, ...trace.media].map((path) => 'source/' + path) }) };
   files.push(textFile('gspec-provenance.json', JSON.stringify(provenance, null, 2)));
   return files;
 }

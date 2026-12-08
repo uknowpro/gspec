@@ -713,7 +713,7 @@ function drawAreaGuides(context, plan, milliseconds) {
 export function drawCueEffects(canvas, plan, milliseconds, {
   transparent = false, anchors, sprites, camera, shake = true, flashStrength = 1, showZones = false, showAreas = false,
   view, onlyVisual, projectView = false, profile, visibility,
-  countParticles, bakeCamera = false,
+  countParticles, bakeCamera = false, drawCast,
 } = {}) {
   const context = canvas.getContext('2d');
   context.save();
@@ -769,8 +769,17 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     drawables.push({ ...item, sprite, frame, layer: (event.layer ?? (event.lightRole === 'background' ? -8 : 0)) + (frame?.layer ?? 0) });
   }
   if (drawables.some(({ layer }) => layer !== 0)) drawables.sort((a, b) => a.layer - b.layer);
+  let cast = drawCast;
+  const compositeCast = () => {
+    context.save();
+    clipForeground(context, plan, 0, view, viewport);
+    cast(context);
+    context.restore();
+    cast = undefined;
+  };
   for (const drawable of drawables) {
     const { motion, event, age, layer, particlePoints, sprite, frame } = drawable;
+    if (cast && layer > 0) compositeCast();
     if (motion) {
       context.save();
       clipForeground(context, plan, layer, view, viewport);
@@ -925,6 +934,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
       : adjusted, t, plan, particlePoints, profile === 'balanced' && event.visual === 'particles' ? 0 : blurCap);
     context.restore();
   }
+  if (cast) compositeCast();
   if (showZones) for (const { role, x, y, radius } of motionZonesAt(plan, motionTime, anchors)) {
     context.strokeStyle = { contact: '#ffbc8d', receiver: '#86ded1', sensor: '#c4abff' }[role];
     context.lineWidth = 1.5;

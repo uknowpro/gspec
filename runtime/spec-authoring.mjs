@@ -51,7 +51,8 @@ function nestDeclarations(commands) {
   const groups = new Map();
   const motions = new Map(nodes.filter(({ type }) => type === 'motion').map((node) => [node.label, node]));
   const cues = new Map(nodes.filter(({ type, label }) => type === 'cue' && label).map((node) => [node.label, node]));
-  const singular = Object.keys(blockChildren).filter((type) => type !== 'cue' && type !== 'motion');
+  const scenes = new Map(nodes.filter(({ type }) => type === 'scene').map((node) => [node.label, node]));
+  const singular = Object.keys(blockChildren).filter((type) => !['cue', 'motion', 'scene'].includes(type));
   const containers = new Map(nodes.filter(({ type }) => singular.includes(type)).map((node) => [node.type, node]));
   return nodes.flatMap((node) => {
     const { type, fields } = node;
@@ -71,9 +72,10 @@ function nestDeclarations(commands) {
     if (type === 'cue') groupCue(node);
     const relation = Object.keys(blockChildren).find((kind) => blockChildren[kind].includes(type));
     const parent = relation === 'motion' ? motions.get(fields.get('motion')?.value) :
-      relation === 'cue' ? cues.get(fields.get('cue')?.value) : containers.get(relation);
+      relation === 'cue' ? cues.get(fields.get('cue')?.value) : relation === 'scene' ? scenes.get(fields.get('sceneName')?.value) : containers.get(relation);
     if (!parent) return [node];
     if (relation === 'motion' || relation === 'cue') fields.delete(relation);
+    if (relation === 'scene') fields.delete('sceneName');
     parent.children.push(node);
     return [];
   });

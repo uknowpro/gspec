@@ -1,0 +1,70 @@
+gspec 1
+
+effect "patrol_scene" {
+  timeline {
+    length = 1400ms
+    seed   = 81
+  }
+
+  scene "woodland" {
+    background = stage
+
+    cast "courier" {
+      sceneRole = caster
+      character = sprite-samples/forest-courier.sprite.json
+      x         = -20px
+      scale     = 120%
+    }
+
+    cast "spotter" {
+      sceneRole = ally
+      character = sprite-samples/forest-courier.sprite.json
+      x         = -61px
+      scale     = 77%
+    }
+
+    cast "knight" {
+      sceneRole = target
+      character = sprite-samples/shield-knight.sprite.json
+      x         = 20px
+      flip      = true
+    }
+  }
+
+  scene "silhouettes" {
+    background = none
+
+    cast "courier" {
+      sceneRole = caster
+      character = sprite-samples/forest-courier.sprite.json
+      x         = -20px
+      scale     = 120%
+    }
+
+    cast "knight" {
+      sceneRole = target
+      character = sprite-samples/shield-knight.sprite.json
+      x         = 20px
+      flip      = true
+    }
+  }
+
+  marker "cast" {
+    at = 610ms
+  }
+
+  cue "signal" {
+    timing {
+      at       = 0ms
+      sync     = marker.cast
+      lifetime = 530ms
+    }
+    visual "ring" {
+      color = #F7D477
+      size  = 38px
+    }
+    audio "bell" {
+      gain = 15%
+    }
+  }
+}

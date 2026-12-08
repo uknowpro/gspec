@@ -45,3 +45,27 @@ export function audioPeaks(left, right, rate, { threshold = 0.025, windowMs = 10
   return bins.flatMap(({ sample, amplitude }, index) => amplitude >= threshold && amplitude > (bins[index - 1]?.amplitude ?? 0) &&
     amplitude >= (bins[index + 1]?.amplitude ?? 0) ? [sample / rate] : []);
 }
+
+export function audioLandmarks(left, right, threshold = 0.025) {
+  let first, last, peak;
+  let amplitude = 0;
+  for (let sample = 0; sample < left.length; sample++) {
+    const current = Math.max(Math.abs(left[sample]), Math.abs(right?.[sample] ?? 0));
+    if (current > amplitude) { amplitude = current; peak = sample; }
+    if (current < threshold) continue;
+    first ??= sample;
+    last = sample;
+  }
+  return { first, last, peak, amplitude };
+}
+
+export function audioMarkerOffsets(markers, onsets, maximumMs = 120) {
+  return markers.flatMap(({ name, timeMs }) => {
+    const next = onsets.findIndex((onset) => onset >= timeMs);
+    const upper = next < 0 ? undefined : onsets[next];
+    const lower = next < 0 ? onsets.at(-1) : onsets[next - 1];
+    const best = upper === undefined || lower !== undefined && timeMs - lower < upper - timeMs ? lower : upper;
+    if (best === undefined || Math.abs(best - timeMs) > maximumMs) return [];
+    return [{ name, timeMs, onsetMs: best, offsetMs: Number((best - timeMs).toFixed(3)) }];
+  });
+}

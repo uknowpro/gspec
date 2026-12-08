@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { eventAudioDuration } from '../runtime/audio.mjs';
-import { motionPoint } from '../runtime/motion.mjs';
+import { motionPoint, motionPoseAt } from '../runtime/motion.mjs';
 import { activeMotionTime } from '../runtime/motion-state.mjs';
 import { parseSpec } from '../runtime/spec.mjs';
 import { planRuntime, serializeRuntime } from '../runtime/runtime.mjs';
@@ -29,6 +29,25 @@ effect aimed {
 }`;
 const scene = { origin: { x: 20, y: 100 }, target: { x: 220, y: 100 } };
 const pivot = { x: 0, y: 0 };
+
+test('the formation switches ports at 64 ms intervals and captures each rotating muzzle', () => {
+  const effect = parseSpec(readFileSync(new URL('../examples/twin_drone_range.gspec', import.meta.url), 'utf8'));
+  const context = sampleScene(effect, 15);
+  const plan = planTimeline(effect, context);
+  const motion = plan.motionByName.get('formation');
+  const shots = plan.events.filter(({ name }) => name.endsWith('-flare'));
+  assert.deepEqual(shots.map(({ time }) => time), [420, 484, 548, 612, 676, 740]);
+  for (const [index, event] of shots.entries()) {
+    const port = index % 2 ? 'lower' : 'upper';
+    const point = motionPoint(motion, event.time, plan.joints.get(port + '-port'));
+    assert.equal(event.name, port + '-flare');
+    assert.equal(event.facingOffset, motionPoseAt(motion, event.time).angle);
+    assert.deepEqual([event.x, event.y], [point.x, point.y]);
+  }
+  const native = planRuntime(JSON.parse(JSON.stringify(serializeRuntime(effect, { scene: context }))));
+  assert.deepEqual(native.events.filter(({ name }) => name.endsWith('-flare')).map(({ x, y, facingOffset }) => [x, y, facingOffset]),
+    shots.map(({ x, y, facingOffset }) => [x, y, facingOffset]));
+});
 
 test('spiral routes, pass-through contacts, and independently timed child shots survive export', () => {
   const fx = parseSpec(source

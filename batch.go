@@ -286,6 +286,7 @@ func executeBatchJobs(parent context.Context, projectPath string, jobs []batchJo
 	command := exec.CommandContext(ctx, browser, "--headless=new", "--disable-gpu", "--disable-background-networking", "--disable-component-update",
 		"--disable-extensions", "--disable-sync", "--no-first-run", "--no-default-browser-check", "--user-data-dir="+profile, url)
 	command.Stderr = diagnostics
+	command.WaitDelay = 2 * time.Second
 	if err := command.Start(); err != nil {
 		return fmt.Errorf("start batch browser: %w", err)
 	}

@@ -1,0 +1,151 @@
+gspec 1
+
+effect "twin_drone_range" {
+  timeline {
+    length = 1650ms
+    seed   = 58
+  }
+
+  scene "crossfire" {
+    background = stage
+
+    cast "upper" {
+      sceneRole    = caster
+      character    = sprite-samples/orbit-drone.sprite.json
+      anchor       = muzzle
+      socket       = upper-port
+      align        = anchor
+      actionMarker = upper-shot
+    }
+
+    cast "lower" {
+      sceneRole    = ally
+      character    = sprite-samples/orbit-drone.sprite.json
+      scale        = 82%
+      anchor       = muzzle
+      socket       = lower-port
+      align        = anchor
+      actionMarker = lower-shot
+    }
+
+    cast "target" {
+      sceneRole    = target
+      character    = sprite-samples/shield-knight.sprite.json
+      actionMarker = impact
+      flip         = true
+    }
+  }
+
+  motion "formation" {
+    visible = false
+
+    pose {
+      at    = 0ms
+      angle = -10deg
+    }
+
+    pose {
+      at    = 900ms
+      x     = 26px
+      angle = 11deg
+    }
+
+    joint "upper-port" {
+      x = 16px
+      y = -22px
+    }
+
+    joint "lower-port" {
+      x = 13px
+      y = 22px
+    }
+  }
+
+  marker "upper-shot" {
+    at = 420ms
+  }
+
+  marker "lower-shot" {
+    sync   = marker.upper-shot
+    offset = 64ms
+  }
+
+  marker "impact" {
+    sync   = marker.upper-shot
+    offset = 168ms
+  }
+
+  cue "upper-flare" {
+    timing {
+      at       = 0ms
+      sync     = marker.upper-shot
+      every    = 128ms
+      count    = 3
+      lifetime = 78ms
+    }
+    placement {
+      target = attached
+      anchor = upper-port
+      follow = false
+      facing = socket
+    }
+    visual "flash" {
+      flashShape    = directional
+      flashFallback = outline
+      color         = #A7F3FF
+      size          = 26px
+    }
+    audio "mechanism" {
+      pitch = 192Hz
+      gain  = 29%
+      pan   = -18%
+    }
+  }
+
+  cue "lower-flare" {
+    timing {
+      at       = 0ms
+      sync     = marker.lower-shot
+      every    = 128ms
+      count    = 3
+      lifetime = 78ms
+    }
+    placement {
+      target = attached
+      anchor = lower-port
+      follow = false
+      facing = socket
+    }
+    visual "flash" {
+      flashShape    = directional
+      flashFallback = outline
+      color         = #FFC479
+      size          = 21px
+    }
+    audio "mechanism" {
+      pitch = 163Hz
+      gain  = 25%
+      pan   = 20%
+    }
+  }
+
+  cue "contact" {
+    timing {
+      at       = 0ms
+      sync     = marker.impact
+      every    = 64ms
+      count    = 6
+      lifetime = 200ms
+    }
+    placement {
+      target = impact
+    }
+    visual "ring" {
+      color = #EDD0A3
+      size  = 21px
+    }
+    audio "impact" {
+      gain = 18%
+    }
+  }
+}

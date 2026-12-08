@@ -1,6 +1,8 @@
-import { normalizeSprite, resolveSpriteEdit } from '../runtime/sprites.mjs';
+import { normalizeSprite, resolveSpriteEdit, spriteLimits } from '../runtime/sprites.mjs';
 import { isSpriteGenStrip, readSpriteGenAtlas, readSpriteGenStrip, spriteGenStates } from './sprite-gen.mjs';
-import { isFrameAtlas, readFrameAtlas } from './atlas-import.mjs';
+import { atlasPageNames, combineAtlasDocuments, isFrameAtlas, readFrameAtlas } from './atlas-import.mjs';
+import { packAtlas } from './export-assets.mjs';
+import { engineSpriteDescriptor, isEngineSprite } from './engine-sprite-import.mjs';
 
 const packageSize = 32 * 1024 * 1024;
 const numericOrder = new Intl.Collator('en', { numeric: true });
@@ -8,6 +10,18 @@ const numericOrder = new Intl.Collator('en', { numeric: true });
 export function spritePath(name) {
   if (!/^[a-z][\w-]{0,63}$/i.test(name)) throw new Error('Use a sprite name beginning with a letter, with up to 64 letters, digits, hyphens or underscores.');
   return `sprites/${name}.sprite.json`;
+}
+
+export function spriteFileSelection(files) {
+  const unsupported = files.find(({ name }) => !/\.(?:png|json|tres|yy)$/i.test(name));
+  if (unsupported) throw new Error('Unsupported character file: ' + unsupported.name + '. Select PNG, JSON, .tres or .yy.');
+  const manifest = files.filter(({ name }) => !/\.png$/i.test(name)).sort((a, b) => numericOrder.compare(a.name, b.name));
+  if (manifest.length > 1 && manifest.some(({ name }) => isEngineSprite(name))) throw new Error('Select exactly one .tres or .yy descriptor.');
+  const images = files.filter(({ name }) => /\.png$/i.test(name)).sort((a, b) => numericOrder.compare(a.name, b.name));
+  const ordered = [...images, ...manifest];
+  let name = (manifest[0] ?? images[0])?.name.replace(/(?:\.sprite)?\.[^.]+$/i, '').replace(/[^a-z0-9_-]+/gi, '_').toLowerCase() ?? '';
+  if (!/^[a-z]/.test(name)) name = 'character' + (name ? '-' + name : '');
+  return { ordered, name: name.slice(0, 64), manifests: manifest.length, images: images.length };
 }
 
 export function replaceSpriteSource(previous, incoming) {
@@ -67,7 +81,17 @@ export function validateSpritePackage(data) {
   if (clip.pages.reduce((area, page) => area + page.width * page.height, 0) > 32_000_000
     || data.images.reduce((size, image) => size + image.length, 0) > packageSize) throw new Error('Sprite package is too large.');
   resolveSpriteEdit(clip, data.edit);
-  return { version: 1, clip, images: [...data.images], ...(data.edit && { edit: data.edit }) };
+  let origin;
+  if (data.origin !== undefined) {
+    const { format, file, animation, notes = [] } = data.origin ?? {};
+    const validText = (value, limit) => typeof value === 'string' && value.length > 0 && value.length <= limit && !/[\x00-\x1f]/.test(value);
+    if (!validText(format, 40) || !validText(file, 512) || (animation !== undefined && !validText(animation, 256))
+      || !Array.isArray(notes) || notes.length > 12 || !notes.every((note) => validText(note, 512))) {
+      throw new Error('Invalid sprite import source.');
+    }
+    origin = { format, file, ...(animation && { animation }), ...(notes.length && { notes: [...notes] }) };
+  }
+  return { version: 1, clip, images: [...data.images], ...(data.edit && { edit: data.edit }), ...(origin && { origin }) };
 }
 
 export function readPng(file) {
@@ -135,21 +159,72 @@ export function sliceSpriteSheet({ width, height, data }, fps, gutter = 2) {
   return frames;
 }
 
+async function normalizeAtlasRotation(clip, inputImages, inputFiles) {
+  const rotating = clip.frames.flatMap((frame, index) => frame.rotation ? [{ index, width: frame.width, height: frame.height }] : []);
+  if (!rotating.length) return { clip, images: inputImages };
+  const upright = packAtlas(clip.name + '-upright', rotating, 0, spriteLimits.dimension);
+  const frames = [...clip.frames];
+  const pages = [];
+  const images = [];
+  for (const page of new Set(clip.frames.filter(({ rotation }) => !rotation).map(({ page }) => page))) {
+    const next = pages.length;
+    pages.push(clip.pages[page]);
+    images.push(inputImages[page]);
+    clip.frames.forEach((frame, index) => { if (!frame.rotation && frame.page === page) frames[index] = { ...frame, page: next }; });
+  }
+  if (pages.length + upright.length > spriteLimits.pages || [...pages, ...upright].reduce((area, { width, height }) => area + width * height, 0) > 32_000_000) {
+    throw new RangeError('Upright atlas pages exceed the sprite package size limits.');
+  }
+  const bitmaps = new Map();
+  try {
+    for (const { width, height, frames: members } of upright) {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext('2d');
+      context.imageSmoothingEnabled = false;
+      for (const { index, x, y } of members) {
+        const { rotation, ...frame } = clip.frames[index];
+        const { page, x: left, y: top, width: frameWidth, height: frameHeight } = frame;
+        if (!bitmaps.has(page)) bitmaps.set(page, await createImageBitmap(inputFiles[page]));
+        context.save();
+        const clockwise = rotation === 'cw';
+        context.translate(x + (clockwise ? 0 : frameWidth), y + (clockwise ? frameHeight : 0));
+        context.rotate(clockwise ? -Math.PI / 2 : Math.PI / 2);
+        context.drawImage(bitmaps.get(page), left, top, frameHeight, frameWidth, 0, 0, frameHeight, frameWidth);
+        context.restore();
+        frames[index] = { ...frame, page: pages.length, x, y };
+      }
+      pages.push({ width, height });
+      images.push(canvas.toDataURL('image/png').split(',')[1]);
+    }
+  } finally {
+    for (const bitmap of bitmaps.values()) bitmap.close();
+  }
+  return { clip: { ...clip, pages, frames }, images };
+}
+
 export async function importSpriteFiles(files, { name, fps = 24, state, columns = 1, rows = 1, autoSlice = false, gutter = 2 } = {}) {
   spritePath(name);
   if (!files.length || files.reduce((size, file) => size + file.size, 0) > 23 * 1024 * 1024) throw new Error('Select files under 23 MiB in total.');
-  const manifests = files.filter(({ name }) => /\.json$/i.test(name));
-  if (manifests.length > 1) throw new Error('Select one JSON descriptor at a time.');
-  const metadata = manifests[0] ? JSON.parse(await manifests[0].text()) : null;
+  const selection = spriteFileSelection(files);
+  const manifests = selection.ordered.slice(selection.images);
+  const [descriptor] = manifests;
+  const external = descriptor && isEngineSprite(descriptor.name) ? engineSpriteDescriptor(descriptor.name, await descriptor.text(), fps).plan(state) : null;
+  const documents = external ? [] : await Promise.all(manifests.map(async (file) => ({ name: file.name, value: JSON.parse(await file.text()) })));
+  const metadata = documents.length ? combineAtlasDocuments(documents) : null;
   if (metadata?.clip && metadata?.images) return validateSpritePackage({ ...metadata, clip: { ...metadata.clip, name } });
-  const pngs = files.filter(({ name }) => /\.png$/i.test(name)).sort((a, b) => numericOrder.compare(a.name, b.name));
+  const pngs = selection.ordered.slice(0, selection.images);
   if (!pngs.length || pngs.length > 64 || !Number.isFinite(fps) || fps < 1 || fps > 120) throw new Error('Select up to 64 PNGs at 1–120 FPS.');
-  const pageNames = isFrameAtlas(metadata) ? [metadata.meta.image]
-    : metadata?.game_input ? [metadata.game_input] : metadata?.pages?.every((page) => page.file) ? metadata.pages.map(({ file }) => file) : null;
+  const pageNames = external?.files ?? (isFrameAtlas(metadata) ? atlasPageNames(metadata)
+    : metadata?.game_input ? [metadata.game_input] : metadata?.pages?.every((page) => page.file) ? metadata.pages.map(({ file }) => file) : null);
+  if (pageNames && new Set(pngs.map(({ name }) => name)).size !== pngs.length) {
+    throw new Error('Select just one PNG for each atlas page name.');
+  }
   const matchingFiles = pageNames ? pageNames.map((file) => pngs.find(({ name }) => name === file)) : pngs;
   const missing = matchingFiles.findIndex((file) => !file);
   if (missing >= 0) throw new Error(`A PNG named by the descriptor is missing: ${pageNames[missing]}.`);
-  if (autoSlice && (metadata || matchingFiles.length !== 1)) throw new RangeError('자동 분할에는 JSON 없이 PNG 시트 한 장을 선택하세요.');
+  if (autoSlice && (metadata || external || matchingFiles.length !== 1)) throw new RangeError('자동 분할에는 PNG 시트 한 장을 선택하세요.');
   const pages = [];
   const images = [];
   let detected;
@@ -169,9 +244,13 @@ export async function importSpriteFiles(files, { name, fps = 24, state, columns 
     } finally { bitmap.close(); }
     images.push(await readPng(file));
   }
+  if (external) return validateSpritePackage({ version: 1, clip: external.clip(name, pages), images, origin: external.origin });
   if (isSpriteGenStrip(metadata)) return validateSpritePackage({ version: 1, clip: readSpriteGenStrip(metadata, pages, name), images });
   if (spriteGenStates(metadata).length) return validateSpritePackage({ version: 1, clip: readSpriteGenAtlas(metadata, pages, name, state), images });
-  if (isFrameAtlas(metadata)) return validateSpritePackage({ version: 1, clip: readFrameAtlas(metadata, pages, name, state, fps), images });
+  if (isFrameAtlas(metadata)) {
+    const clip = readFrameAtlas(metadata, pages, name, state, fps);
+    return validateSpritePackage({ version: 1, ...await normalizeAtlasRotation(clip, images, matchingFiles) });
+  }
   const grid = columns !== 1 || rows !== 1;
   if (grid && (metadata || pages.length !== 1)) throw new RangeError('격자 분할에는 JSON 없이 PNG 시트 한 장을 선택하세요.');
   const fallbackFrames = detected ?? (grid ? spriteGrid(pages[0].width, pages[0].height, columns, rows, fps)
@@ -187,6 +266,15 @@ export function spriteStore(hasProject) {
   return {
     retain(paths) {
       for (const path of cache.keys()) if (!paths.has(path)) cache.delete(path);
+    },
+    async exists(path) {
+      if (cache.has(path)) return true;
+      if (!hasProject()) return false;
+      const response = await fetch(endpoint(path));
+      await response.body?.cancel();
+      if (response.status === 404) return false;
+      if (!response.ok) throw new Error(`Could not check the sprite path: ${path}.`);
+      return true;
     },
     async save(path, value, etag) {
       const data = validateSpritePackage(value);

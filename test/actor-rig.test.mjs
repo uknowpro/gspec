@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { planEngineEvent } from '../runtime/engine-plan.mjs';
-import { motionPoint, motionZonesAt } from '../runtime/motion.mjs';
+import { motionPoint, motionPoseAt, motionZonesAt, poseAt } from '../runtime/motion.mjs';
+import { activeMotionTime } from '../runtime/motion-state.mjs';
+import { planTimeline } from '../runtime/timeline.mjs';
 import { planRuntime, serializeRuntime } from '../runtime/runtime.mjs';
 import { parseSpec } from '../runtime/spec.mjs';
 import { normalizeSprite } from '../runtime/sprites.mjs';
@@ -14,6 +16,25 @@ const paths = new Set([...(effect.motions ?? []), ...effect.equipment, ...effect
 const spriteClips = Object.fromEntries([...paths].map((path) => [path, normalizeSprite(JSON.parse(read(path)).clip)]));
 const payload = serializeRuntime(effect, { spriteClips });
 const shooter = sampleScene(effect, 15, { scene_type: 'shooter' });
+
+test('air recovery blends from an authored exit pose and lets attached parts finish hitstop independently', () => {
+  const recovery = parseSpec(read('examples/air_recovery.gspec'));
+  const scene = sampleScene(recovery, 15);
+  const plan = planTimeline(recovery, scene);
+  assert.deepEqual(plan.states.map(({ state }) => state), ['idle', 'move', 'air', 'hit', 'recovery']);
+  const [lift, stagger, antenna] = ['lift', 'stagger', 'antenna'].map((name) => plan.motionByName.get(name));
+  for (const at of [783, 798]) {
+    const pose = motionPoseAt(stagger, at);
+    const exit = poseAt(lift, 210);
+    assert.deepEqual([pose.x, pose.y, pose.angle], [exit.x, exit.y, exit.angle]);
+  }
+  assert.equal(activeMotionTime(antenna, 883), activeMotionTime(antenna, 795));
+  assert.ok(activeMotionTime(stagger, 883) > activeMotionTime(stagger, 795));
+  assert.ok(activeMotionTime(antenna, 892) > activeMotionTime(antenna, 883));
+  const loaded = planRuntime(JSON.parse(JSON.stringify(serializeRuntime(recovery, { scene }))));
+  assert.deepEqual(loaded.states, plan.states);
+  assert.deepEqual(loaded.events.map(({ name, time }) => [name, time]), [['air-hit', 783], ['landing', 1125]]);
+});
 
 test('state transitions retain equipment attachment and cancel queued effects and sound', () => {
   const source = planEngineEvent(payload, { scene: shooter, sampleAtMs: 810 });

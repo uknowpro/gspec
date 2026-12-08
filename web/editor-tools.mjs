@@ -1,4 +1,4 @@
-import { effectBlockFields, effectSections, effectStatements, readSpecCommands, specScopes } from '../runtime/spec.mjs';
+import { effectBlockFields, effectField, effectSections, effectStatements, readSpecCommands, specScopes } from '../runtime/spec.mjs';
 import { authoredStatement, formatEffectBlocks } from '../runtime/spec-authoring.mjs';
 import { formatPackBlocks } from '../runtime/pack.mjs';
 import { sourceRows } from '../runtime/spec-structure.mjs';
@@ -69,17 +69,25 @@ export function diagnosticEndColumn(text, { line, column, endColumn = column }) 
 }
 
 export function completionAt(text, cursor) {
-  const word = /[a-z][\w]*$/i.exec(text.slice(0, cursor))?.[0] ?? '';
+  const word = /[a-z][\w-]*$/i.exec(text.slice(0, cursor))?.[0] ?? '';
   const start = cursor - word.length;
   const lineStart = text.lastIndexOf('\n', start - 1) + 1;
-  if (!word || text.slice(lineStart, start).trim()) return null;
+  if (!word) return null;
+  const prefix = text.slice(lineStart, start);
+  const setting = /^\s*(\w+)\s*=\s*$/.exec(prefix);
+  if (!setting && prefix.trim()) return null;
   const stack = blockContext(text, cursor);
   if (!stack) return null;
-  const suffix = /^\w*/.exec(text.slice(cursor))[0];
+  const suffix = /^[\w-]*/.exec(text.slice(cursor))[0];
   const end = cursor + suffix.length;
   if (/^[ \t]*(?:=|\{)/.test(text.slice(end))) return null;
   const owner = stack.at(-1);
   const context = owner && owner !== 'effect' && owner !== 'pack' ? effectBlockFields(owner, stack.at(-2)) : undefined;
+  if (setting) {
+    const [, key] = setting;
+    const option = context?.keys.includes(key) && effectField(key, owner).choices?.find((value) => value !== word && value.startsWith(word));
+    return option ? { start, end, value: option } : null;
+  }
   const children = context?.children ?? statementNames;
   const option = children.find((name) => name !== word && name.startsWith(word));
   if (option) return { start, end, value: option + ' ' };

@@ -76,8 +76,11 @@ export function weatherFrame(event, plan, progress, time, view, detail = 'author
     points.push({ x, y, depth, length: length * (0.35 + depth * 0.9) * jitter, opacity, angle: phase + seconds * depth,
       trailX: windAt * depth * jitter * 0.032, trailY: velocity * 0.044 });
   }
+  const height = event.weatherDepositCurve
+    ? 8 * Math.max(0, Math.min(1, curveAt(event.weatherDepositCurve, progress)))
+    : Math.min(8, seconds * Math.max(0, density) * (1 + Math.abs(wind) / 160));
   const accumulation = deposits ? surfaces.filter(({ kind }) => ['ground', 'roof', 'ledge'].includes(kind))
-    .map(({ x, y, width }) => ({ x, y, width, height: deposits * Math.min(8, seconds * Math.max(0, density) * (1 + Math.abs(wind) / 160)) })) : [];
+    .map(({ x, y, width }) => ({ x, y, width, height: deposits * height })) : [];
   return { points, contacts, accumulation };
 }
 

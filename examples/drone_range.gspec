@@ -1,0 +1,134 @@
+gspec 1
+
+effect "drone_range" {
+  timeline {
+    length = 1750ms
+    seed   = 27
+  }
+
+  scene "range" {
+    background = stage
+
+    cast "drone" {
+      sceneRole   = caster
+      character   = sprite-samples/orbit-drone.sprite.json
+      scale       = 89%
+      anchor      = muzzle
+      align       = anchor
+      anchorClock = action
+    }
+
+    cast "defender" {
+      sceneRole = target
+      character = sprite-samples/shield-knight.sprite.json
+      flip      = true
+      x         = 16px
+    }
+  }
+
+  marker "trigger" {
+    at = 485ms
+  }
+
+  input "silent_hover" {
+    type    = boolean
+    default = false
+    group   = Audio
+  }
+
+  cue "suspension" {
+    timing {
+      at       = 35ms
+      lifetime = 1480ms
+    }
+    audio "mechanism" {
+      soundStage = body
+      audioGroup = ambience
+      pitch      = 88Hz
+      gain       = 21%
+      mute       = input.silent_hover
+
+      envelope {
+        attack  = 210ms
+        release = 190ms
+      }
+    }
+  }
+
+  cue "charge-coil" {
+    timing {
+      at       = 238ms
+      lifetime = 220ms
+    }
+    audio "bell" {
+      pitch = 327Hz
+      gain  = 17%
+
+      envelope {
+        attack  = 49ms
+        release = 73ms
+      }
+    }
+  }
+
+  cue "ion-flare" {
+    timing {
+      at       = 0ms
+      sync     = marker.trigger
+      count    = 3
+      every    = 62ms
+      lifetime = 90ms
+    }
+    visual "flash" {
+      flashShape    = directional
+      flashFallback = outline
+      color         = #AFFAFF
+      size          = 23px
+      opacity       = 73%
+    }
+    audio "mechanism" {
+      gain = 27%
+    }
+  }
+
+  cue "ion-tracer" {
+    timing {
+      at       = 0ms
+      sync     = marker.trigger
+      count    = 3
+      every    = 62ms
+      lifetime = 180ms
+    }
+    placement {
+      target = impact
+    }
+    visual "tracer" {
+      color       = #7DEAFF
+      thickness   = 2px
+      trailLength = 48px
+      bloom       = 8px
+    }
+  }
+
+  cue "shield-contact" {
+    timing {
+      at       = 0ms
+      sync     = marker.trigger
+      offset   = 105ms
+      count    = 3
+      every    = 62ms
+      lifetime = 260ms
+    }
+    placement {
+      target = impact
+    }
+    visual "ring" {
+      color   = #FFC784
+      size    = 21px
+      opacity = 66%
+    }
+    audio "impact" {
+      gain = 23%
+    }
+  }
+}

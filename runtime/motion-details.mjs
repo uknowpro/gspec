@@ -1,14 +1,15 @@
-import { motionPoseAt } from './motion.mjs';
+import { motionPoseAt, poseAt } from './motion.mjs';
 
 export function defineMotionBlends(visits, motions) {
-  for (const { start, end, enterAt = 0, motion, fromMotion, blendTime } of visits) {
-    if (!blendTime || start <= 0) continue;
+  for (const { start, end, enterAt = 0, motion, fromMotion, blendTime = 0, blendHold = 0, exitAt } of visits) {
+    if ((!blendTime && !blendHold) || start <= 0) continue;
     const previous = motions.get(fromMotion);
     const next = motions.get(motion);
-    const pose = previous && motionPoseAt(previous, start - 1e-6);
+    const pose = previous && (exitAt === undefined ? motionPoseAt(previous, start - 1e-6) : poseAt(previous, exitAt));
     if (!pose || !next) continue;
-    const from = { ...pose, x: pose.x + previous.origin.x - next.origin.x, y: pose.y + previous.origin.y - next.origin.y };
-    (next.blends ??= []).push({ start, end: Math.min(end, start + blendTime), duration: blendTime, localStart: enterAt, from });
+    const from = { ...pose, x: pose.x + (previous.origin.x - next.origin.x), y: pose.y + (previous.origin.y - next.origin.y) };
+    (next.blends ??= []).push({ start, end: Math.min(end, start + blendHold + blendTime), duration: blendTime,
+      localStart: enterAt + blendHold, from });
   }
 }
 

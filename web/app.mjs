@@ -4,10 +4,11 @@ import { cinematicDuration, drawCinematic } from '../runtime/cinematic.mjs';
 import { drawStorm, planStorm, stormOrigin } from '../runtime/storm.mjs';
 import { projectEditor } from './project-ui.mjs';
 import { unityInspector } from './unity-inspector.mjs';
-import { planTimeline } from '../runtime/timeline.mjs';
+import { impactAt, planTimeline, visibilityAt } from '../runtime/timeline.mjs';
+import { particleReport } from '../runtime/particles.mjs';
 import { drawCueEffects, projectWorldView } from '../runtime/visuals.mjs';
 import { decodePCM16Wav, mixTimelineChannels } from '../runtime/audio.mjs';
-import { auditSound, mixedBusStats, sampleChannels, snapSampleIndex, stereoFoldReport, waveformStats } from '../runtime/audio-processing.mjs';
+import { auditSound, lowBandOverlap, mixedBusStats, sampleChannels, snapSampleIndex, stereoFoldReport, waveformStats } from '../runtime/audio-processing.mjs';
 import { audioLoopMetadata, inspectLoop, sampleWindow } from '../runtime/sample-loop.mjs';
 import { scoreAlignment } from '../runtime/score.mjs';
 import { motionSpriteDefinitions } from '../runtime/actor-rig.mjs';
@@ -22,7 +23,7 @@ import { namedPreset, runtimeMarkers, serializeRuntime } from '../runtime/runtim
 import { formatInputValue, readInputValue, reference as parameterReference, resolveParameters } from '../runtime/parameters.mjs';
 import { componentContract, componentImports, expandedSource, extractComponent, inspectDependencyLock, isolateCues, missingComponentPaths, parseComposedSpec, projectBundleFiles } from '../runtime/components.mjs';
 import { drawSampleScene, examples, sampleScene } from './samples.mjs';
-import { decodeSpritePages, importSpriteFiles, readPng, replaceSpriteSource, spritePath, spriteStore } from './sprite-project.mjs';
+import { decodeSpritePages, importSpriteFiles, readPng, replaceSpriteSource, spriteFileSelection, spritePath, spriteStore } from './sprite-project.mjs';
 import { spriteGenStates } from './sprite-gen.mjs';
 import { resolveSpriteEdit } from '../runtime/sprites.mjs';
 import { spriteEditor } from './sprite-editor.mjs';
@@ -38,7 +39,7 @@ import { referenceVideo } from './reference-video.mjs';
 import { busMeters } from './bus-meters.mjs';
 import { alignComparisonAudio, matchComparisonAudio } from './comparison.mjs';
 import { comparePixels, markerDependencies, motionReadout, pathEditor, placementSettings, unprojectPreviewPoint } from './authoring.mjs';
-import { audioOnsets, audioPeaks } from '../runtime/quality.mjs';
+import { audioLandmarks, audioMarkerOffsets, audioOnsets, audioPeaks } from '../runtime/quality.mjs';
 import { formatPackBlocks, isPackDocument, packDependencies, parsePack, renamePackAsset, renamePackImports } from '../runtime/pack.mjs';
 import { formatPackSource, packFieldHint, packVersionPreview } from '../runtime/pack-authoring.mjs';
 import { catalogItems } from '../runtime/pack-catalog.mjs';
@@ -56,8 +57,11 @@ import { synthInspector } from './synth-inspector.mjs';
 import { exportOutfitAtlas } from './outfit-atlas.mjs';
 import { demoPhase } from '../runtime/demo-character.mjs';
 import { demoCharacters } from './demo-characters.mjs';
+import { appendDemoScene, editDemoCast } from './demo-scene-source.mjs';
 import { atlasStates } from './atlas-import.mjs';
-import { motionPoseAt } from '../runtime/motion.mjs';
+import { engineSpriteDescriptor, isEngineSprite } from './engine-sprite-import.mjs';
+import { motionPoint, motionPoseAt, worldMotionPose } from '../runtime/motion.mjs';
+import { activeMotionTime } from '../runtime/motion-state.mjs';
 
 const get = (id) => document.getElementById(id);
 const pageParameters = new URLSearchParams(window.location.search);
@@ -169,13 +173,13 @@ const sampleGroups = {
   production: ['제작 예제', ['frost_gate_workbench', 'expedition_wardrobe', 'torchtrap_room']],
   pack: ['멀티 자산', ['ember_breath_kit', 'thunder_kit', 'palette_foundry', 'prism_reef', 'furnace_seal', 'ion_materials', 'bastion_tiles', 'aurora_switchyard', 'walkway_control', 'relay_tokens', 'relay_console', 'survey_fixtures', 'particle_pressure']],
   impact: ['충돌', ['surface_response', 'ground_impact', 'projectile_lab', 'material_lab', 'counter_step', 'mine_resonance', 'load_test']],
-  projectile: ['투사체', ['prism_repeater', 'flight_corridor', 'flight_response_lab', 'guided_fireball', 'guided_fire_arrow', 'projectile_lab', 'range_patterns', 'shooter_ricochet']],
+  projectile: ['투사체', ['prism_repeater', 'drone_range', 'twin_drone_range', 'flight_corridor', 'flight_response_lab', 'guided_fireball', 'guided_fire_arrow', 'projectile_lab', 'range_patterns', 'shooter_ricochet']],
   breath: ['브레스', ['flame_breath_spell', 'refracted_breath', 'ember_breath_kit', 'fieldcraft_lab']],
   area: ['광역', ['aurora_bastion', 'faultline_watch', 'fieldcraft_lab', 'frost_spell', 'flame_breath_spell', 'storm_patterns', 'pressure_front', 'thunder_domain', 'violet_rift', 'arc_circuit', 'crowd_pulse', 'mine_resonance']],
   environment: ['환경', ['stormglass_weather', 'beacon_director', 'dusk_rainline', 'snowfall_environment', 'after_the_rain', 'load_test', 'window_hours']],
-  interface: ['UI 피드백', ['relay_console', 'soft_ui_sound', 'reward_reveal', 'puzzle_chain', 'screen_alert', 'board_feedback', 'window_hours']],
+  interface: ['UI 피드백', ['relay_console', 'frost_field_kit', 'soft_ui_sound', 'reward_reveal', 'puzzle_chain', 'screen_alert', 'board_feedback', 'window_hours']],
   audio: ['효과음', ['harmonic_workbench', 'contact_studio', 'valve_gallery', 'reservoir_loop', 'relay_score', 'jingle_signals', 'soft_ui_sound', 'surface_audio_lab', 'mix_bridge_lab', 'element_sound_lab', 'projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
-  motion: ['모션', ['courier_steps', 'survey_walk', 'survey_fixtures', 'field_operator', 'motion_trace_lab', 'motion_route_lab', 'platform_contacts', 'relay_intercept', 'signal_relay', 'inspection_cycle', 'recovery_drill', 'landing_profile', 'counter_step', 'range_patterns']],
+  motion: ['모션', ['courier_steps', 'patrol_scene', 'survey_walk', 'survey_fixtures', 'field_operator', 'motion_trace_lab', 'motion_route_lab', 'platform_contacts', 'relay_intercept', 'signal_relay', 'inspection_cycle', 'recovery_drill', 'landing_profile', 'counter_step', 'range_patterns']],
 };
 get('example-category').replaceChildren(new Option('전체', ''), ...Object.entries(sampleGroups).map(([key, [label]]) => new Option(label, key)));
 const examplePageSize = 14;
@@ -279,15 +283,40 @@ const characters = batchMode ? null : demoCharacters(get('demo-characters'), {
   canStore: projectFiles.hasProject,
   change: storeDemoCharacters,
   render,
-  openImport() {
-    get('sprite-panel').open = true;
-    get('sprite-import').elements.files.focus();
+  openImport: openCharacterImport,
+  writeScene(settings, paths) {
+    const result = appendDemoScene(source.value, settings, paths);
+    applyEffectEdit(result.source);
+    return result.name;
   },
-  snapshot() {
+  editCast(scene, entry, previous) {
+    applyEffectEdit(editDemoCast(source.value, scene, entry, previous));
+  },
+  snapshot(effectOnly = false, at, includeMeta = false) {
     if (!valid || !effect) return;
-    const name = `${effect.name}-scene.png`;
-    terrain.toBlob((image) => {
-      if (image) download(image, 'image/png', name);
+    const name = `${effect.name}-${effectOnly ? 'effect' : 'scene'}`;
+    const time = timeline && at !== undefined ? Math.min(timeline.duration, at) / 1000 : position;
+    const frame = effectOnly || at !== undefined ? document.createElement('canvas') : terrain;
+    if (frame !== terrain) {
+      frame.width = terrain.width;
+      frame.height = terrain.height;
+      const options = { transparent: true, sprites: spriteAssets };
+      if (!effectOnly && timeline) drawPreview(frame, timeline, time);
+      else if (timeline) drawCueEffects(frame, timeline, time * 1000, options);
+      else if (storm) drawStorm(frame, effect, storm, time, options);
+      else if (effect.cinematic) drawCinematic(frame, effect, time, origin, options);
+      else drawTerrain(frame, effect.pulse, time, origin, options);
+    }
+    const camera = !effectOnly && timeline ? previewCamera(timeline, time) : undefined;
+    const scene = characters.scene();
+    const metadata = { version: 1, effect: effect.name, ...(scene && !effectOnly && { scene: scene.name }),
+      timeMs: Number((time * 1000).toFixed(3)), width: frame.width, height: frame.height,
+      ...(camera?.key && { camera: { x: camera.key.x * camera.strength, y: camera.key.y * camera.strength,
+        scale: camera.scale, angle: (camera.key.angle ?? 0) * camera.strength } }) };
+    frame.toBlob((image) => {
+      if (!image) return;
+      download(image, 'image/png', name + '.png');
+      if (includeMeta) download(JSON.stringify(metadata, null, 2), 'application/json', name + '.json');
     });
   },
 });
@@ -316,6 +345,14 @@ function applyPackEdit(revised) {
   if (!valid) throw new Error('코드 오류를 수정한 뒤 적용하세요.');
   if (revised === source.value) return;
   parsePack(revised, (path) => componentSources.get(path));
+  source.value = revised;
+  source.dispatchEvent(new Event('input'));
+}
+
+function applyEffectEdit(revised) {
+  if (!valid) throw new Error('코드 오류를 수정한 뒤 적용하세요.');
+  if (revised === source.value) return;
+  editorSpec(revised);
   source.value = revised;
   source.dispatchEvent(new Event('input'));
 }
@@ -451,10 +488,12 @@ const sequenceEditor = spriteEditor({
   },
 });
 const spriteImportForm = get('sprite-import');
+const cancelSpriteImport = get('sprite-import-cancel');
 const unitySources = unityInspector(get('unity-inspector'), {
   canInspect: projectFiles.hasProject,
   saveSprite(path, data) { return sprites.save(path, data); },
   assignPreview: characters ? (path) => characters.assign(path) : undefined,
+  downloadPackage(data, name) { download(JSON.stringify(data), 'application/json', name); },
   downloadDraft(text, filename) { download(text, 'text/plain', filename); },
   async openSprite(path) {
     get('sprite-panel').open = true;
@@ -469,9 +508,39 @@ const unitySources = unityInspector(get('unity-inspector'), {
 });
 let importPreviewVersion = 0;
 
+function openCharacterImport(role, items) {
+  const form = spriteImportForm;
+  const field = form.elements.files;
+  if (form.querySelector('[type=submit]').disabled) return;
+  get('sprite-panel').open = true;
+  form.elements.role.value = role;
+  if (items) {
+    try {
+      const selection = spriteFileSelection(items);
+      const transfer = new DataTransfer();
+      for (const file of selection.ordered) transfer.items.add(file);
+      field.files = transfer.files;
+      form.elements.name.value = selection.name;
+      form.elements.replace.checked = false;
+      field.dispatchEvent(new Event('change'));
+    } catch (error) {
+      field.value = '';
+      field.dispatchEvent(new Event('change'));
+      get('sprite-status').value = error.message;
+    }
+  }
+  field.focus();
+}
+
+function importOptions(form, name) {
+  const { fps, state, columns, rows, autoSlice, gutter } = form.elements;
+  return { name, fps: Number(fps.value), state: state.value || undefined, columns: columns.valueAsNumber, rows: rows.valueAsNumber,
+    autoSlice: autoSlice.checked, gutter: gutter.valueAsNumber };
+}
+
 async function updateImportPreview() {
   const version = ++importPreviewVersion;
-  const { files, fps, state, columns, rows, autoSlice, gutter } = spriteImportForm.elements;
+  const { files, role } = spriteImportForm.elements;
   const panel = get('sprite-import-preview');
   const info = get('sprite-import-info');
   const canvas = get('import-frames');
@@ -481,13 +550,15 @@ async function updateImportPreview() {
   info.value = '프레임 확인 중';
   const isCurrent = () => version === importPreviewVersion;
   try {
-    const data = await importSpriteFiles([...files.files], { name: 'preview', fps: Number(fps.value), state: state.value || undefined,
-      columns: columns.valueAsNumber, rows: rows.valueAsNumber, autoSlice: autoSlice.checked, gutter: gutter.valueAsNumber });
+    const selection = spriteFileSelection([...files.files]);
+    const target = role.selectedOptions[0]?.textContent;
+    const data = await importSpriteFiles(selection.ordered, importOptions(spriteImportForm, 'preview'));
+    const kind = data.origin?.format ?? (selection.manifests ? '시트 JSON' : selection.images > 1 ? 'PNG 시퀀스' : 'PNG 이미지');
     if (!isCurrent()) return;
     const preview = await drawImportPreview(canvas, data, isCurrent);
     if (!isCurrent()) return;
     canvas.hidden = false;
-    info.value = `${preview}\n${[...files.files].map(({ name }) => name).join(', ')}`;
+    info.value = `${preview}\n${kind} · ${target}\n${selection.ordered.map(({ name }) => name).join(', ')}`;
   } catch (error) {
     if (isCurrent()) info.value = `미리보기 오류 · ${error.message}`;
   }
@@ -495,15 +566,23 @@ async function updateImportPreview() {
 
 spriteImportForm.elements.files.addEventListener('change', async (event) => {
   const field = event.target;
-  const manifest = [...field.files].find(({ name }) => /\.json$/i.test(name));
+  const manifest = [...field.files].find(({ name }) => /\.(json|tres|yy)$/i.test(name));
   const picker = field.form.elements.state;
   const version = ++importPreviewVersion;
   picker.replaceChildren();
   picker.parentElement.hidden = true;
+  if (manifest || field.files.length > 1) {
+    field.form.elements.columns.value = '1';
+    field.form.elements.rows.value = '1';
+    field.form.elements.autoSlice.checked = false;
+  }
+  get('sprite-status').value = '';
   try {
     if (manifest && manifest.size <= 1024 * 1024) {
-      const data = JSON.parse(await manifest.text());
-      const states = [...spriteGenStates(data), ...atlasStates(data)];
+      const content = await manifest.text();
+      const data = isEngineSprite(manifest.name) ? null : JSON.parse(content);
+      const states = isEngineSprite(manifest.name) ? engineSpriteDescriptor(manifest.name, content).states
+        : [...spriteGenStates(data), ...atlasStates(data)];
       if (version !== importPreviewVersion) return;
       picker.replaceChildren(...states.map((name) => new Option(name)));
       picker.parentElement.hidden = !states.length;
@@ -513,9 +592,16 @@ spriteImportForm.elements.files.addEventListener('change', async (event) => {
   }
   if (version === importPreviewVersion) updateImportPreview();
 });
-for (const key of ['fps', 'state', 'columns', 'rows', 'autoSlice', 'gutter']) {
+for (const key of ['fps', 'state', 'columns', 'rows', 'autoSlice', 'gutter', 'role']) {
   spriteImportForm.elements[key].addEventListener('change', updateImportPreview);
 }
+cancelSpriteImport.addEventListener('click', () => {
+  const { files, role } = spriteImportForm.elements;
+  files.value = '';
+  role.value = '';
+  files.dispatchEvent(new Event('change'));
+  files.focus();
+});
 
 get('sprite-import').addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -524,12 +610,16 @@ get('sprite-import').addEventListener('submit', async (event) => {
   const submit = form.querySelector('button[type=submit]');
   if (submit.disabled) return;
   submit.disabled = true;
+  cancelSpriteImport.disabled = true;
+  form.elements.files.disabled = true;
   try {
     const name = form.elements.name.value.trim();
     const path = spritePath(name);
-    const incoming = await importSpriteFiles([...form.elements.files.files], { name, fps: Number(form.elements.fps.value), state: form.elements.state.value,
-      columns: form.elements.columns.valueAsNumber, rows: form.elements.rows.valueAsNumber,
-      autoSlice: form.elements.autoSlice.checked, gutter: form.elements.gutter.valueAsNumber });
+    const role = form.elements.role.value;
+    const documentKey = projectFiles.documentKey();
+    const workspace = projectFiles.workspaceKey();
+    if (!form.elements.replace.checked && await sprites.exists(path)) throw new Error(`같은 이름의 스프라이트가 있습니다 · ${path}`);
+    const incoming = await importSpriteFiles([...form.elements.files.files], importOptions(form, name));
     const before = form.elements.replace.checked ? await sprites.load(path, { refresh: projectFiles.hasProject() }) : undefined;
     const { data, lost, added } = before ? replaceSpriteSource(before.data, incoming) : { data: incoming, lost: 0, added: 0 };
     const asset = await decodeSpritePages(data);
@@ -550,11 +640,15 @@ get('sprite-import').addEventListener('submit', async (event) => {
     get('sprite-use').disabled = !valid || !timeline;
     get('sprite-use-demo').disabled = !characters;
     if (!projectFiles.hasProject()) download(JSON.stringify(data), 'application/json', path.split('/').at(-1));
-    output.value = `${path} · ${asset.clip.frames.length}프레임${lost || added ? ` · 편집 조정 ${lost} · 새 원본 ${added}` : ''}`;
+    const applied = role && documentKey === projectFiles.documentKey() && workspace === projectFiles.workspaceKey()
+      && await characters?.assign(path, role);
+    output.value = `${path} · ${asset.clip.frames.length}프레임${applied ? ' · 시연에 적용됨' : ''}${lost || added ? ` · 편집 조정 ${lost} · 새 원본 ${added}` : ''}`;
   } catch (error) {
     output.value = error.message;
   } finally {
     submit.disabled = false;
+    cancelSpriteImport.disabled = false;
+    form.elements.files.disabled = false;
   }
 });
 get('sprite-use-demo').addEventListener('click', () => {
@@ -655,11 +749,15 @@ function drawWaveform() {
 
   context.stroke();
   if (get('show-audio-onsets').checked) {
-    if (!onsetCache.has(left)) onsetCache.set(left, { onsets: audioOnsets(left, right, sampleRate), left: auditSound(left, sampleRate),
+    if (!onsetCache.has(left)) onsetCache.set(left, { onsets: audioOnsets(left, right, sampleRate), landmarks: audioLandmarks(left, right),
+      left: auditSound(left, sampleRate),
       ...(right && { right: auditSound(right, sampleRate) }) });
-    const { onsets, left: metrics, right: stereo } = onsetCache.get(left);
+    const { onsets, landmarks, left: metrics, right: stereo } = onsetCache.get(left);
+    const sampleTimes = (values) => values.filter((value) => value !== undefined).map((sample) => sample / sampleRate);
     for (const [times, color, from, to] of [[markerSnapTimes, '#DCC4FF', height / 2, height],
-      [onsets.map((time) => time / 1000), '#FFD793', 0, height / 2]]) {
+      [onsets.map((time) => time / 1000), '#FFD793', 0, height / 2],
+      [sampleTimes([landmarks.first, landmarks.last]), '#99E5E2', 0, height],
+      [sampleTimes([landmarks.peak]), '#FFC397', 0, height]]) {
       context.strokeStyle = color;
       context.beginPath();
       for (const time of times) {
@@ -670,9 +768,14 @@ function drawWaveform() {
       context.stroke();
     }
     const display = (value) => value > 0 ? (20 * Math.log10(value)).toFixed(1) + ' dBFS' : '−∞ dBFS';
+    const point = (sample) => `${(sample * 1000 / sampleRate).toFixed(2)}ms (샘플 ${sample})`;
+    const deltas = audioMarkerOffsets(timeline?.markers ?? [], onsets).slice(0, 4).map(({ name, offsetMs }) =>
+      `${name} ${offsetMs > 0 ? '+' : ''}${offsetMs}ms`);
     report.value = `어택 ${onsets.length}개${onsets.length ? ` · 첫 어택 ${onsets[0]}ms` : ''} · 피크 ${display(Math.max(metrics.peak, stereo?.peak ?? 0))}` +
       ` · RMS ${display(Math.max(metrics.rms, stereo?.rms ?? 0))}${metrics.sharpStart || stereo?.sharpStart ? ' · 급격한 시작' : ''}` +
-      (metrics.sharpEnd || stereo?.sharpEnd ? ' · 급격한 종료' : '');
+      (metrics.sharpEnd || stereo?.sharpEnd ? ' · 급격한 종료' : '') +
+      (landmarks.first === undefined ? '' : ` · 시작 ${point(landmarks.first)} · 끝 ${point(landmarks.last)} · 최대 ${point(landmarks.peak)}`) +
+      (deltas.length ? ' · 마커 대비 ' + deltas.join(', ') : '');
   }
 }
 
@@ -794,7 +897,7 @@ function drawPreview(canvas, plan, time = position, focus = 'all', profile = get
   const projectView = Boolean(view && plan.worldField);
   let stats;
   if (projectView) drawPreviewBackground(target, time);
-  else stats = drawPreviewScene(target, plan, camera.strength, time, view, onlyVisual, profile, false, flash);
+  else stats = drawPreviewScene(target, plan, camera.strength, time, view, onlyVisual, profile, false, flash, canvas === terrain);
   if (outline) {
     const context = canvas.getContext('2d');
     const color = get('preview-background').value === 'light' ? '#142033' : '#BBF6F0';
@@ -824,7 +927,7 @@ function drawPreview(canvas, plan, time = position, focus = 'all', profile = get
     }
     context.drawImage(target, x, y, width * scale, height * scale);
     context.restore();
-    if (projectView) stats = drawPreviewScene(canvas, plan, strength, time, view, onlyVisual, profile, projectView, flash);
+    if (projectView) stats = drawPreviewScene(canvas, plan, strength, time, view, onlyVisual, profile, projectView, flash, canvas === terrain);
     context.fillStyle = key.color;
     context.globalAlpha = key.opacity / 100 * strength;
     context.fillRect(0, 0, width, height);
@@ -850,33 +953,79 @@ function drawPreviewBackground(canvas, time) {
   context.restore();
 }
 
-function drawPreviewScene(canvas, plan, screenStrength, time, view, onlyVisual, profile, projectView, flash) {
-  if (!transparent && !projectView) drawPreviewBackground(canvas, time);
-  const stats = drawCueEffects(canvas, plan, time * 1000, { transparent, sprites: spriteAssets,
-    shake: screenStrength, flashStrength: flash, showZones: get('show-zones').checked,
-    showAreas: get('show-areas').checked, view, onlyVisual, projectView, profile });
-  if (!transparent && characters) {
-    const context = canvas.getContext('2d');
+function drawPreviewScene(canvas, plan, screenStrength, time, view, onlyVisual, profile, projectView, flash, inspectCast) {
+  const scene = characters?.scene();
+  const clear = transparent || scene?.background === 'none';
+  if (!clear && !projectView) drawPreviewBackground(canvas, time);
+  function paintActors(context, transformed = false) {
     const contact = plan.flight?.landing ?? previewScene.impact;
     const milliseconds = time * 1000;
-    const action = plan.flight?.launch ?? plan.markers?.find(({ name }) => ['trigger', 'cast', 'release'].includes(name))?.timeMs ?? plan.events[0]?.time ?? 0;
+    const action = plan.flight?.launch ?? plan.markers?.find(({ name }) => ['trigger', 'cast', 'release', 'ignite', 'first_pulse'].includes(name))?.timeMs ?? plan.events[0]?.time ?? 0;
     const impact = plan.flight?.end ?? action;
     const route = plan.motionByName?.get('demo_route');
     const travel = route && motionPoseAt(route, milliseconds);
-    const rangerReady = effect.name === 'prism_repeater' && characters.usingDefault('caster');
+    const rangerReady = !scene && effect.name === 'prism_repeater' && characters.usingDefault('caster');
     const casterPose = travel && milliseconds < plan.duration - 180
       ? (Math.floor(milliseconds / 210) % 2 ? 'action' : 'charge')
       : travel ? 'recovery' : demoPhase(milliseconds, action);
     const tooClose = Math.abs(contact.x - previewScene.origin.x) < 24 && Math.abs(contact.y - previewScene.origin.y) < 18;
     context.save();
-    context.setTransform(canvas.width / plan.width, 0, 0, canvas.height / plan.height, 0, 0);
-    if (projectView) projectWorldView(context, plan, view);
-    characters.paint(context, 'target', contact.x + (tooClose ? 34 : 0), Math.min(plan.height - 5, contact.y + 14),
-      milliseconds, demoPhase(milliseconds, impact));
-    characters.paint(context, 'caster', previewScene.origin.x + (travel?.x ?? 0) - (rangerReady ? 15 : 0),
-      Math.min(plan.height - 5, previewScene.origin.y + (rangerReady ? 28 : 14) + (travel?.y ?? 0)), milliseconds, casterPose);
+    if (!transformed) {
+      context.setTransform(canvas.width / plan.width, 0, 0, canvas.height / plan.height, 0, 0);
+      if (projectView) projectWorldView(context, plan, view);
+    }
+    const target = { x: contact.x + (tooClose ? 34 : 0), y: Math.min(plan.height - 5, contact.y + 14) };
+    const caster = { x: previewScene.origin.x + (travel?.x ?? 0) - (rangerReady ? 15 : 0),
+      y: Math.min(plan.height - 5, previewScene.origin.y + (rangerReady ? 28 : 14) + (travel?.y ?? 0)) };
+    const floor = get('local-background-floor').valueAsNumber;
+    if (get('preview-background').value === 'local' && Number.isFinite(floor)) {
+      const y = Math.min(plan.height, floor);
+      caster.y = y + (travel?.y ?? 0);
+      target.y = y;
+      if (get('show-origin').checked) {
+        context.save();
+        context.setLineDash([4, 3]);
+        context.strokeStyle = '#89f3d6';
+        context.beginPath();
+        context.moveTo(0, y);
+        context.lineTo(plan.width, y);
+        context.stroke();
+        context.restore();
+      }
+    }
+    if (scene) {
+      const atAction = route && motionPoseAt(route, action);
+      const originAt = (pose) => ({ x: previewScene.origin.x + (pose?.x ?? 0), y: previewScene.origin.y + (pose?.y ?? 0) });
+      const anchors = { caster: originAt(travel), target: contact };
+      const reference = { caster: originAt(atAction), target: contact };
+      const socket = (name, at) => {
+        const joint = plan.joints?.get(name);
+        const motion = joint && plan.motionByName.get(joint.motion);
+        const local = motion && activeMotionTime(motion, at);
+        if (local === undefined) return undefined;
+        const { angle, flip } = worldMotionPose(motion, at, local, previewScene.anchors);
+        return { ...motionPoint(motion, at, joint, previewScene.anchors), angle, flip };
+      };
+      let inspection;
+      if (inspectCast) {
+        inspection = context.getTransform();
+        if (view && !projectView) {
+          inspection.translateSelf(plan.width / 2, plan.height / 2).rotateSelf(view.angle)
+            .scaleSelf(view.scale, view.scale).translateSelf(-plan.width / 2 - view.x, -plan.height / 2 - view.y);
+        }
+      }
+      characters.paintCast(context, { caster, target, anchors, reference, socket, markers: plan.markers }, milliseconds, action, impact, casterPose, inspection);
+    } else {
+      characters.paint(context, 'target', target.x, target.y, milliseconds, demoPhase(milliseconds, impact));
+      characters.paint(context, 'caster', caster.x, caster.y, milliseconds, casterPose);
+    }
     context.restore();
   }
+  const stats = drawCueEffects(canvas, plan, time * 1000, { transparent: clear, sprites: spriteAssets,
+    shake: screenStrength, flashStrength: flash, showZones: get('show-zones').checked,
+    showAreas: get('show-areas').checked, view, onlyVisual, projectView, profile,
+    drawCast: !transparent && scene ? (context) => paintActors(context, true) : undefined });
+  if (!transparent && characters && !scene) paintActors(canvas.getContext('2d'));
   if (get('show-origin').checked) {
     const context = canvas.getContext('2d');
     const sprite = plan.events.find((event) => event.id.startsWith(`${selectedCue}:`) && event.visual === 'sprite'
@@ -929,17 +1078,29 @@ function updatePeak() {
   get('peak-value').textContent = peak ? `${(20 * Math.log10(peak)).toFixed(1)} dBFS` : '−∞ dBFS';
 }
 
+get('low-band-check').addEventListener('click', () => {
+  if (!timeline || preparingAudio) return;
+  const output = get('low-band-results');
+  const rate = 11025;
+  const mixer = mixTimelineChannels(timeline, rate, audioAssets, { includeGroupStems: true });
+  const overlaps = lowBandOverlap(mixer.groupStems ?? new Map(), rate);
+  output.value = overlaps.length ? overlaps.slice(0, 5).map(({ startMs, endMs, stems }) =>
+    `${Math.round(startMs)}–${Math.round(endMs)}ms · ${stems.map(({ name }) => name).join(', ')}`).join(' | ')
+    : '160Hz 아래 대역에서 큰 신호가 겹치는 버스 구간이 없습니다.';
+});
+
 function render() {
   let phase = '지형 미리보기';
   const metrics = get('effect-metrics');
-  const customBackdrop = !timeline && !transparent && localBackground && get('preview-background').value === 'local';
+  const scene = characters?.scene();
+  const customBackdrop = !timeline && !transparent && scene?.background !== 'none' && localBackground && get('preview-background').value === 'local';
   const legacyCanvas = customBackdrop ? previewBuffer : terrain;
   if (customBackdrop) {
     if (legacyCanvas.width !== terrain.width) legacyCanvas.width = terrain.width;
     if (legacyCanvas.height !== terrain.height) legacyCanvas.height = terrain.height;
     drawPreviewBackground(terrain, position);
   }
-  const legacyTransparent = Boolean(transparent || customBackdrop);
+  const legacyTransparent = Boolean(transparent || customBackdrop || scene?.background === 'none');
   const showActor = !characters?.overrides('caster');
   get('audio-diagnostics').hidden = !timeline;
   if (timeline) {
@@ -960,7 +1121,7 @@ function render() {
     phase = timeline.loop ? '반복 타임라인' : '이펙트 타임라인';
   } else if (storm) {
     drawStorm(legacyCanvas, effect, storm, position, { transparent: legacyTransparent, screenStrength: screenEffectStrength(),
-      demo: characters });
+      demo: scene ? undefined : characters, showActor: !scene });
     if (position < storm.first) phase = '전하 축적';
     else if (position < storm.last + 0.16) phase = '광역 낙뢰';
     else phase = position < storm.lastArrival + effect.pulse.duration / 1000 ? '지면 전류' : '잔광';
@@ -980,7 +1141,7 @@ function render() {
     context.drawImage(previewBuffer, 0, 0);
     context.restore();
   }
-  if (!timeline && (!storm || customBackdrop) && !transparent && effect && characters) {
+  if (!timeline && (!storm || customBackdrop || scene) && !transparent && effect && characters) {
     const context = terrain.getContext('2d');
     const target = Math.max(0, Math.min(ground.length - 1, origin + (origin + 4 < ground.length ? 4 : -4)));
     const milliseconds = position * 1000;
@@ -988,8 +1149,15 @@ function render() {
     const pose = demoPhase(milliseconds, action);
     context.save();
     context.setTransform(terrain.width / 360, 0, 0, terrain.height / 200, 0, 0);
-    characters.paint(context, 'target', target * tile + 6, ground[target], milliseconds, demoPhase(milliseconds, action + 110));
-    characters.paint(context, 'caster', origin * tile + 6, ground[origin], milliseconds, pose);
+    const targetPoint = { x: target * tile + 6, y: ground[target] };
+    const caster = { x: origin * tile + 6, y: ground[origin] };
+    if (scene) {
+      characters.paintCast(context, { caster, target: targetPoint, anchors: { caster, target: targetPoint } },
+        milliseconds, action, action + 110, pose, context.getTransform());
+    } else {
+      characters.paint(context, 'target', targetPoint.x, targetPoint.y, milliseconds, demoPhase(milliseconds, action + 110));
+      characters.paint(context, 'caster', caster.x, caster.y, milliseconds, pose);
+    }
     context.restore();
   }
   const badge = get('stage-phase');
@@ -1065,7 +1233,43 @@ async function measurePreview() {
   }
 }
 
+let particleReviewPlan;
+function refreshParticleReview() {
+  if (particleReviewPlan === timeline) return;
+  particleReviewPlan = timeline;
+  const events = timeline?.events.filter(({ visual }) => visual === 'particles') ?? [];
+  const review = get('particle-review');
+  review.hidden = events.length === 0;
+  const select = get('particle-review-event');
+  const previous = select.value;
+  const limit = events.slice(0, 160);
+  select.replaceChildren(...limit.map((event) => new Option((event.name ?? '파티클') + ' · ' + Math.round(event.time) + 'ms', event.id)));
+  if (limit.some(({ id }) => id === previous)) select.value = previous;
+  get('particle-review-counts').value = events.length > limit.length ? '처음 160개 발생 표시' : '';
+  get('particle-review-contacts').replaceChildren();
+}
+
+get('particle-review-run').addEventListener('click', () => {
+  const id = get('particle-review-event').value;
+  const event = timeline?.events.find((item) => id === item.id);
+  if (!event || event.visual !== 'particles') return;
+  const wall = position * 1000;
+  const impact = impactAt(timeline, wall);
+  const matches = visibilityAt(timeline, impact.time, timeline.camera, wall, undefined,
+    { countParticles: true, profile: get('preview-profile').value });
+  const frame = matches.visible.find(({ event: item }) => item.id === id);
+  const report = particleReport(event, frame?.age ?? impact.time - event.time);
+  const drawn = frame ? frame.particlePoints?.length ?? frame.event.amount ?? 17 : 0;
+  get('particle-review-counts').value = `방출 ${report.emitted}/${report.amount} · 활성 입자와 파편 ${report.live} · 렌더 ${drawn} · 접촉 ${report.contacts.length}`;
+  get('particle-review-contacts').replaceChildren(...report.contacts.slice(0, 12).map(({ x, y, at, hit, particle, force }) => {
+    const row = document.createElement('li');
+    row.textContent = `${(event.time + at).toFixed(2)}ms · 입자 ${particle + 1} · 접촉 ${hit} · 발생점 기준 (${x.toFixed(1)}, ${y.toFixed(1)}) px · 충격 ${force.toFixed(1)}`;
+    return row;
+  }));
+});
+
 function updateTimeline() {
+  refreshParticleReview();
   const cinematic = effect?.cinematic;
   const visualDuration = timeline ? timeline.duration / 1000 : storm?.duration ?? (cinematic ? cinematicDuration(effect, origin) : effect ? pulseDuration(effect.pulse, origin) : 0);
   duration = Math.max(visualDuration, (samples?.length ?? 0) / sampleRate);
@@ -1208,6 +1412,7 @@ get('authoring-measure').addEventListener('click', () => {
   const result = timeline && Number.isFinite(x) && Number.isFinite(y) && motionReadout(timeline, pathPanel.elements.motion.value, position * 1000, { x, y });
   const point = (values) => `${values.x.toFixed(1)}, ${values.y.toFixed(1)}`;
   get('authoring-readout').value = result ? [`피벗 ${point(result)} · 차이 ${point(result.offset)} px`,
+    `발 접점 ${point(result.foot)} · 루트 변위 ${point(result.root)} px`,
     ...result.trails.map(({ name, count, gap }) => `${name ?? '잔상'} ${count}개 · 평균 간격 ${gap.toFixed(1)} px`)].join(' | ') : '모션과 기준점을 선택하세요.';
 });
 get('authoring-reference').addEventListener('change', async (event) => {
@@ -1531,6 +1736,7 @@ function prepareScene(draft = effect, nextOrigin = origin, fetchSprites = true) 
 function refreshPreview(fetchSprites = true) {
   stopPlayback();
   prepareScene(effect, origin, fetchSprites);
+  restoreDemoCharacters();
   updateTimeline();
   showMarkerTime();
   updateControls();
@@ -3996,6 +4202,7 @@ get('stage').addEventListener('click', (event) => {
   const frame = timeline ?? { width: 360, height: 200 };
   const point = unprojectPreviewPoint({ x: frame.width * (event.clientX - bounds.left) / bounds.width,
     y: frame.height * (event.clientY - bounds.top) / bounds.height }, frame, timeline && previewCamera(timeline));
+  if (!transparent && characters?.selectTarget(point)) return;
   const mode = get('edit-cue-placement').elements.mode.value;
   if (timeline && mode !== 'scene' && get('cue-authoring').open && !get('layer-panel').hidden) {
     const cue = variantCues(effect, activeVariant)[selectedCue];
@@ -4051,6 +4258,7 @@ function setBackground(background) {
   transparent = !['scene', 'local'].includes(background);
   if (!transparent) opaqueBackground = background;
   get('preview-background').value = background;
+  get('local-background-floor-field').hidden = background !== 'local';
   get('contrast-outline').disabled = !transparent || !timeline;
   get('transparent-preview').setAttribute('aria-pressed', String(transparent));
   get('stage-frame').toggleAttribute('data-transparent', transparent);
@@ -4061,6 +4269,7 @@ function setBackground(background) {
 get('contrast-outline').addEventListener('change', render);
 get('transparent-preview').addEventListener('click', () => setBackground(transparent ? opaqueBackground : 'checker'));
 get('preview-background').addEventListener('change', (event) => setBackground(event.target.value));
+get('local-background-floor').addEventListener('input', render);
 get('local-background').addEventListener('change', async (event) => {
   const file = event.target.files[0];
   if (!file) return;
@@ -4307,7 +4516,10 @@ function restoreDemoCharacters(force = false) {
   if (!characters || !effect) return;
   const key = projectFiles.documentKey();
   const values = workspacePreferences()?.demoCharacters?.[key];
-  void characters.restore(`${projectFiles.workspaceKey()}:${key}`, effect.name, values, force);
+  const scope = `${projectFiles.workspaceKey()}:${key}`;
+  void characters.restore(scope, effect.name, values, force);
+  characters.syncScenes(scope + ':' + effect.name, timeline?.demoScenes ?? effect.demoScenes ?? []);
+  characters.snapshotDuration(timeline?.duration);
 }
 
 function rememberDocument() {

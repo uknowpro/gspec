@@ -2,7 +2,7 @@ import { spriteFrameAt } from './sprites.mjs';
 
 export const demoRoles = ['caster', 'target'];
 export const demoPhases = ['idle', 'charge', 'action', 'recovery'];
-export const demoAnchorNames = ['hand', 'muzzle', 'mouth'];
+export const demoAnchorNames = ['hand', 'muzzle', 'mouth', 'origin', 'foot'];
 
 export function demoSpritePath(value) {
   return typeof value === 'string' && /^(?:sprites|sprite-samples)\/[a-z][\w-]{0,63}\.sprite\.json$/i.test(value);
@@ -48,7 +48,8 @@ export function demoFrame(asset, time, phase) {
 
 export function demoPlacement(frame, slot, x, y, scale) {
   const flip = slot.flip !== frame.flipX;
-  const foot = [x + slot.x, y + slot.y];
+  const shadow = [x + slot.x, y + slot.y];
+  const foot = [shadow[0], shadow[1] - (slot.elevation ?? 0)];
   const factor = scale * slot.scale / 100;
   const angle = slot.angle * Math.PI / 180;
   const cosine = Math.cos(angle), sine = Math.sin(angle);
@@ -58,24 +59,36 @@ export function demoPlacement(frame, slot, x, y, scale) {
     return [foot[0] + dx * cosine - dy * sine, foot[1] + dx * sine + dy * cosine];
   };
   const anchors = {
+    origin: frame.pivot,
+    foot: frame.pivot,
     hand: [frame.width * .73, frame.height * .43],
     muzzle: [frame.width * .92, frame.height * .38],
     mouth: [frame.width * .66, frame.height * .27],
     ...frame.anchors,
   };
-  return { foot, factor, flip, angle, anchors: Object.fromEntries(Object.entries(anchors).map(([name, point]) => [name, shift(point)])) };
+  const anchor = Object.hasOwn(anchors, slot.anchor) ? slot.anchor : 'origin';
+  return { foot, shadow, factor, flip, angle, anchor, pixels: anchors[anchor],
+    anchors: Object.fromEntries(Object.entries(anchors).map(([name, point]) => [name, shift(point)])) };
+}
+
+export function alignedDemoPlacement(frame, slot, x, y, scale) {
+  const placement = demoPlacement(frame, slot, x, y, scale);
+  if (slot.align !== 'anchor') return placement;
+  const reference = slot.referenceFrame ? demoPlacement(slot.referenceFrame, slot, x, y, scale) : placement;
+  const [ax, ay] = reference.anchors[reference.anchor];
+  return demoPlacement(frame, slot, x + reference.shadow[0] - ax, y + reference.shadow[1] - ay, scale);
 }
 
 export function paintDemoCharacter(context, asset, slot, x, y, time, phase, { guides = false } = {}) {
   const frame = demoFrame(asset, time, phase);
   if (!frame) return undefined;
   const span = asset.size ?? Math.max(1, ...asset.clip.frames.map(({ height }) => height));
-  const placement = demoPlacement(frame, slot, x, y, 42 / span);
-  const { foot: [fx, fy], factor, flip, angle, anchors } = placement;
+  const placement = alignedDemoPlacement(frame, slot, x, y, 42 / span);
+  const { foot: [fx, fy], shadow: [sx, sy], factor, flip, angle, anchor, anchors } = placement;
   context.save();
   context.fillStyle = '#061224a0';
   context.beginPath();
-  context.ellipse(fx, fy + .5, 11 * slot.scale / 100, 2 * slot.scale / 100, 0, 0, Math.PI * 2);
+  context.ellipse(sx, sy + .5, 11 * slot.scale / 100, 2 * slot.scale / 100, 0, 0, Math.PI * 2);
   context.fill();
   context.translate(fx, fy);
   if (asset.pixelArt) context.imageSmoothingEnabled = false;
@@ -88,7 +101,8 @@ export function paintDemoCharacter(context, asset, slot, x, y, time, phase, { gu
     context.save();
     context.lineWidth = .75;
     context.font = '7px system-ui';
-    for (const [name, [ax, ay]] of [['foot', [fx, fy]], [slot.anchor, anchors[slot.anchor]]]) {
+    for (const name of new Set(['foot', anchor])) {
+      const [ax, ay] = anchors[name];
       context.strokeStyle = context.fillStyle = name === 'foot' ? '#b9f2ce' : '#fff1a7';
       context.beginPath();
       context.moveTo(ax - 3, ay);
@@ -97,6 +111,16 @@ export function paintDemoCharacter(context, asset, slot, x, y, time, phase, { gu
       context.lineTo(ax, ay + 3);
       context.stroke();
       context.fillText(name, ax + 4, ay - 3);
+    }
+    if (slot.referenceFrame && slot.referenceFrame !== frame) {
+      const reference = alignedDemoPlacement(slot.referenceFrame, slot, x, y, 42 / span);
+      const [ax, ay] = reference.anchors[reference.anchor];
+      const [bx, by] = anchors[anchor];
+      context.strokeStyle = '#73c9ff';
+      context.beginPath();
+      context.moveTo(ax, ay);
+      context.lineTo(bx, by);
+      context.stroke();
     }
     context.restore();
   }

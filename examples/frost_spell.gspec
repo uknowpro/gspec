@@ -8,6 +8,26 @@ effect "frost_spell" {
     particleLimit = 740
   }
 
+  scene "frost-weaver" {
+    background = stage
+
+    cast "mage" {
+      sceneRole   = caster
+      character   = sprite-samples/frost-weaver.sprite.json
+      scale       = 136%
+      anchor      = hand
+      align       = anchor
+      anchorClock = action
+    }
+
+    cast "knight" {
+      sceneRole = target
+      character = sprite-samples/shield-knight.sprite.json
+      x         = 15px
+      flip      = true
+    }
+  }
+
   input "travel_speed" {
     default = 1600
     min     = 130
@@ -55,6 +75,66 @@ effect "frost_spell" {
 
   marker "impact" {
     at = 800ms
+  }
+
+  cue "snow-veil" {
+    timing {
+      at       = 580ms
+      lifetime = 1700ms
+    }
+    placement {
+      target = screen
+    }
+    visual "weather" {
+      weatherKind      = fog
+      weatherCount     = 9
+      weatherWind      = -48px/s
+      weatherFogHeight = 45%
+      color            = #80A1C9
+      opacity          = 28%
+      layer            = -8
+    }
+  }
+
+  cue "crystal-drift" {
+    timing {
+      at       = 720ms
+      lifetime = 1700ms
+    }
+    placement {
+      target = screen
+    }
+    visual "weather" {
+      weatherKind    = snow
+      weatherCount   = 60
+      weatherWorld   = true
+      weatherWind    = -145px/s
+      weatherGust    = 65px/s
+      weatherDensity = 0:0.12/0.2:1.3/0.56:0.72/1:0.001
+      color          = #EAF5FF
+      opacity        = 47%
+      layer          = 6
+    }
+  }
+
+  cue "settled-snow" {
+    timing {
+      at       = 800ms
+      lifetime = 2380ms
+    }
+    placement {
+      target = screen
+    }
+    visual "weather" {
+      weatherKind         = snow
+      weatherWorld        = true
+      weatherDensity      = 0:0/1:0
+      weatherAccumulation = 38%
+      weatherDepositCurve = 0:0/0.28:0.71/0.68:0.92/0.88:0.74/1:0
+      color               = #B9D9F4
+      opacity             = 67%
+      layer               = -3
+    }
   }
 
   motion "front" {
@@ -193,6 +273,46 @@ effect "frost_spell" {
       iceCrystal = 83%
       gain       = 50%
       mute       = input.silent
+    }
+  }
+
+  cue "near-gust" {
+    timing {
+      at       = 580ms
+      lifetime = 1100ms
+    }
+    audio "whoosh" {
+      audioGroup = ambience
+      filter     = lowpass
+      cutoff     = 1650Hz
+      pan        = -21%
+      gain       = 24%
+      mute       = input.silent
+
+      envelope {
+        attack  = 190ms
+        release = 330ms
+      }
+    }
+  }
+
+  cue "distant-wind" {
+    timing {
+      at       = 740ms
+      lifetime = 1750ms
+    }
+    audio "whoosh" {
+      audioGroup = ambience
+      filter     = lowpass
+      cutoff     = 380Hz
+      pan        = 26%
+      gain       = 16%
+      mute       = input.silent
+
+      envelope {
+        attack  = 420ms
+        release = 490ms
+      }
     }
   }
 

@@ -170,6 +170,10 @@ func run(args []string, output, diagnostics io.Writer) error {
 func editorHandler() http.Handler {
 	vorbis := vorbisHandler()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/unity-package" {
+			serveUnityPackage(w, r)
+			return
+		}
 		if r.URL.Path == "/api/audio/vorbis" {
 			vorbis.ServeHTTP(w, r)
 			return

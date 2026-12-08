@@ -559,20 +559,32 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     previewUiState('focus');
     if (!get('play').disabled) { stop(); get('play').click(); }
   });
+  let gamepadFrame;
   uiControl.addEventListener('focus', () => {
     previewUiState('focus');
+    if (!navigator.getGamepads) return;
+    cancelAnimationFrame(gamepadFrame);
     let down = false;
+    let ready = false;
     function checkGamepad() {
       if (document.activeElement !== uiControl || uiControl.hidden || get('ui-controls').hidden) return;
-      const pressed = navigator.getGamepads?.().some((pad) => pad?.buttons[0]?.pressed) ?? false;
-      if (pressed && !down) previewUiState('pressed');
-      if (!pressed && down) uiControl.click();
+      let pads;
+      try { pads = Array.from(navigator.getGamepads()).filter(Boolean); }
+      catch { return; }
+      const pressed = pads.some((pad) => pad.buttons[0]?.pressed);
+      if (pressed && !down && ready) previewUiState('pressed');
+      if (!pressed && down && ready && pads.length) uiControl.click();
+      if (down && !pads.length) previewUiState('focus');
+      if (!pressed) ready = true;
       down = pressed;
-      requestAnimationFrame(checkGamepad);
+      gamepadFrame = requestAnimationFrame(checkGamepad);
     }
-    requestAnimationFrame(checkGamepad);
+    gamepadFrame = requestAnimationFrame(checkGamepad);
   });
-  uiControl.addEventListener('blur', () => previewUiState('normal'));
+  uiControl.addEventListener('blur', () => {
+    cancelAnimationFrame(gamepadFrame);
+    previewUiState('normal');
+  });
   for (const key of ['material-dissolve', 'material-background']) get(key).addEventListener('input', () => paint());
   get('terrain-view').addEventListener('change', () => { get('terrain-info').value = ''; paint(); });
   get('terrain-region').addEventListener('change', () => { terrainCorner = undefined; });

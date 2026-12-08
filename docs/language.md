@@ -587,6 +587,12 @@ Use `target=chain` with `chainRange` for the maximum hop and `chainRule=nearest|
 
 The editor shows motion, camera, visual, and sound tracks. A mixed cue uses separate visual and sound tracks so its audio delay is visible. Choose a camera key on its track to edit its time. Moving a marker-bound camera key adjusts its offset from the marker. When marker snapping is enabled, seeking within 20 ms of a marker lands on that marker before applying frame snapping.
 
+The waveform diagnostics show the first and last audible samples, peak sample, and nearby marker offsets in milliseconds. Use level matching in the synthesis inspector to compare attack, body, and tail playback at a common target level within the peak limit. The low-band bus report shows the time windows where at least two buses have energy above the threshold under 160 Hz.
+
+Particle diagnostics list the emitted and visible particle counts at the playhead and the first contact times and positions relative to the emitter. Set `contactScale = 82%` inside a particle block to retain 82% of the previous scale after each contact. The authoring preview can compare the same emitter at a fixed time under different render profiles.
+
+Use `weatherDepositCurve` to control the height of deposited snow across a weather cue's lifetime. The curve is independent of the airborne density curve. An accumulation layer with zero airborne density can stay visible after the snow has stopped.
+
 In side-by-side comparison, choose the full preview, afterimages, flashes, camera, or audio. Listen to either side while keeping the same playhead and marker alignment. These controls affect preview playback. Export uses the selected variant, inputs, and full mix.
 
 The contrast outline adds a light or dark edge around timeline effects on the transparent preview backgrounds. It helps reveal soft flashes and glows on bright backgrounds. Exported frames keep the authored pixels.

@@ -75,6 +75,7 @@ export function motionReadout(plan, name, time, pivot) {
   const hit = impactAt(plan, time);
   const motionTime = hit.motionTime ?? hit.time;
   const point = motionPoint(motion, motionTime, { x: 0, y: 0 });
+  const foot = motionPoint(motion, motionTime, { x: 0, y: 0, anchor: 'foot' });
   const trails = visibilityAt(plan, hit.time, plan.camera, time, 'afterimage').visible.flatMap(({ event }) => {
     if (event.motion !== name) return [];
     const echoes = customAfterimage(event) ? afterimagesAt(plan, event, motion, time).map(({ time }) => time)
@@ -83,7 +84,8 @@ export function motionReadout(plan, name, time, pivot) {
     const spacing = poses.slice(1).map((pose, index) => Math.hypot(pose.x - poses[index].x, pose.y - poses[index].y));
     return [{ name: event.name, count: poses.length, gap: spacing.reduce((sum, value) => sum + value, 0) / Math.max(1, spacing.length) }];
   });
-  return { x: point.x, y: point.y, offset: { x: point.x - pivot.x, y: point.y - pivot.y }, trails };
+  return { x: point.x, y: point.y, offset: { x: point.x - pivot.x, y: point.y - pivot.y },
+    foot, root: { x: point.x - motion.origin.x, y: point.y - motion.origin.y }, trails };
 }
 
 export function pathEditor(canvas, commit) {

@@ -1,6 +1,7 @@
 import { readPng, spritePath, validateSpritePackage } from './sprite-project.mjs';
 
 const endpoint = '/api/project/unity';
+const packageEndpoint = '/api/unity-package';
 
 export function spriteFromUnity(asset, inventory, name) {
   const assets = new Map(inventory.filter(({ kind }) => kind === 'sprite').map((item) => [item.guid, item]));
@@ -17,7 +18,8 @@ export function spriteFromUnity(asset, inventory, name) {
   const frames = textures.flatMap((texture, page) => {
     const units = texture.sprites ?? [{ id: '21300000', name: texture.path, rect: [0, 0, texture.width, texture.height], pivot: [.5, .5] }];
     return units.map(({ id, rect: [x, y, width, height], pivot: [px, py] }, index) => ({
-      page, x, y, width, height, pivot: [px * width, py * height], duration: 1, id: 'texture-' + page + '-sprite-' + index,
+      page, x, y, width, height, pivot: [px * width, py * height], duration: 1,
+      id: texture.guid && id ? `unity-${texture.guid}-${id}-${index}` : 'texture-' + page + '-sprite-' + index,
       unityID: id,
     }));
   });
@@ -32,7 +34,7 @@ export function spriteFromUnity(asset, inventory, name) {
       const end = keys[index + 1]?.atMs ?? (asset.lengthMs > current.atMs ? asset.lengthMs : current.atMs + finalStep);
       const duration = end - (index ? current.atMs : 0);
       if (duration < 1) throw new RangeError('클립 키 시간이 겹치거나 GSpec의 최소 표시 시간보다 짧습니다.');
-      return { ...found, id: 'unity-key-' + index, duration: Number(duration.toFixed(6)) };
+      return { ...found, id: `unity-${current.guid}-${current.id}-key-${index}`, duration: Number(duration.toFixed(6)) };
     });
     const starts = [];
     let length = 0;
@@ -47,7 +49,7 @@ export function spriteFromUnity(asset, inventory, name) {
     ...(usesAnimation && { playback: asset.loop ? 'loop' : 'hold' }) }, textures };
 }
 
-export function unityInspector(element, { canInspect, saveSprite, downloadDraft, openSprite, assignPreview }) {
+export function unityInspector(element, { canInspect, saveSprite, downloadDraft, downloadPackage, openSprite, assignPreview }) {
   const get = (name) => element.querySelector('[data-unity-' + name + ']');
   const listing = get('list');
   const filter = get('filter');
@@ -55,11 +57,15 @@ export function unityInspector(element, { canInspect, saveSprite, downloadDraft,
   const details = get('details');
   const convert = get('convert');
   const preview = get('preview');
+  const scan = get('scan');
+  const packageField = get('package');
   const nameField = get('name');
   let assets = [];
   let request = 0;
   let selection;
   let workspace;
+  let archive;
+  let reading;
   function fill() {
     const query = filter.value.toLowerCase().trim();
     const matches = assets.filter(({ path, kind }) => (path + ' ' + kind).toLowerCase().includes(query));
@@ -70,20 +76,41 @@ export function unityInspector(element, { canInspect, saveSprite, downloadDraft,
     convert.disabled = true;
     preview.disabled = true;
   }
-  get('scan').addEventListener('click', async () => {
-    if (!canInspect()) return;
+  async function inventoryFrom(file) {
     const current = ++request;
     const target = workspace;
-    status.value = 'Unity Assets 검색 중';
+    reading?.abort();
+    const controller = new AbortController();
+    reading = controller;
+    archive = undefined;
+    assets = [];
+    fill();
+    status.value = file ? `${file.name} 확인 중` : 'Unity Assets 검색 중';
     try {
-      const response = await fetch(endpoint);
+      const response = await fetch(file ? packageEndpoint : endpoint, file ? {
+        method: 'POST', body: file, signal: controller.signal, headers: { 'Content-Type': 'application/octet-stream' },
+      } : { signal: controller.signal });
       if (!response.ok) throw new Error((await response.text()).trim());
       const inventory = await response.json();
       if (current !== request || target !== workspace) return;
+      archive = file;
       assets = inventory.assets;
       fill();
-      status.value = inventory.truncated ? '처음 20,000개 파일 표시' : '';
+      status.value = [file?.name, inventory.truncated && '처음 20,000개 파일 표시'].filter(Boolean).join(' · ');
     } catch (error) { if (current === request) status.value = error.message; }
+    finally { if (reading === controller) reading = undefined; }
+  }
+
+  scan.addEventListener('click', () => {
+    if (!canInspect()) return;
+    packageField.value = '';
+    void inventoryFrom();
+  });
+  packageField.addEventListener('change', () => {
+    const file = packageField.files[0];
+    if (!file) return;
+    if (!/\.unitypackage$/i.test(file.name)) { status.value = '.unitypackage 파일을 선택하세요.'; return; }
+    void inventoryFrom(file);
   });
   filter.addEventListener('input', fill);
   listing.addEventListener('change', () => {
@@ -94,6 +121,7 @@ export function unityInspector(element, { canInspect, saveSprite, downloadDraft,
     details.value = [...selection.supported ?? [], ...selection.notes ?? [],
       ...(selection.sprites?.length ? [selection.sprites.length + '개 영역'] : []),
       ...(selection.animation?.length ? [selection.animation.length + '개 프레임 키'] : []),
+      ...(archive ? [archive.name] : []),
       ...(selection.references ?? []).map((guid) => selection.referencePaths?.[guid] ?? guid)].join('\n');
     convert.disabled = !(selection.draft || selection.width || selection.animation?.length);
     preview.disabled = !assignPreview || !(selection.width || selection.animation?.length);
@@ -109,24 +137,41 @@ export function unityInspector(element, { canInspect, saveSprite, downloadDraft,
     convert.disabled = true;
     preview.disabled = true;
     const target = workspace;
+    const current = request;
+    const file = archive;
+    const isCurrent = () => target === workspace && current === request;
     try {
       const name = nameField.value;
       const path = spritePath(name);
       const { clip, textures } = spriteFromUnity(asset, assets, name);
-      const images = await Promise.all(textures.map(async ({ path }) => {
-        const response = await fetch('/api/project/image?path=' + encodeURIComponent(path));
+      let images;
+      if (file) {
+        const query = new URLSearchParams();
+        for (const item of textures) query.append('image', item.path);
+        const response = await fetch(packageEndpoint + '?' + query, { method: 'POST', body: file,
+          headers: { 'Content-Type': 'application/octet-stream' } });
         if (!response.ok) throw new Error((await response.text()).trim());
-        return readPng(await response.blob());
-      }));
-      if (target !== workspace) return;
-      await saveSprite(path, validateSpritePackage({ version: 1, clip, images }));
-      if (target !== workspace) return;
+        const pixels = await response.json();
+        images = textures.map(({ path }) => pixels[path]);
+      } else {
+        images = await Promise.all(textures.map(async ({ path }) => {
+          const response = await fetch('/api/project/image?path=' + encodeURIComponent(path));
+          if (!response.ok) throw new Error((await response.text()).trim());
+          return readPng(await response.blob());
+        }));
+      }
+      if (!isCurrent()) return;
+      const origin = { format: 'Unity', file: file ? `${file.name} / ${asset.path}` : asset.path };
+      const data = validateSpritePackage({ version: 1, clip, images, origin });
+      await saveSprite(path, data);
+      if (!isCurrent()) return;
+      if (!canInspect()) downloadPackage(data, path.split('/').at(-1));
       status.value = `${asset.path} → ${path}`;
       await openSprite(path);
-      if (toPreview && target === workspace) await assignPreview(path);
-    } catch (error) { if (target === workspace) status.value = error.message; }
+      if (toPreview && isCurrent()) await assignPreview(path);
+    } catch (error) { if (isCurrent()) status.value = error.message; }
     finally {
-      if (selection === asset && target === workspace) {
+      if (selection === asset && isCurrent()) {
         convert.disabled = false;
         preview.disabled = !assignPreview;
       }
@@ -136,10 +181,14 @@ export function unityInspector(element, { canInspect, saveSprite, downloadDraft,
   preview.addEventListener('click', () => void convertSelection(true));
   return {
     update(key) {
-      element.hidden = !canInspect();
+      element.hidden = false;
+      scan.hidden = !canInspect();
       if (key === workspace) return;
       workspace = key;
       request++;
+      reading?.abort();
+      archive = undefined;
+      packageField.value = '';
       assets = [];
       fill();
       status.value = '';

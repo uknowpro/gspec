@@ -270,6 +270,7 @@ summary { min-height: 27px; align-content: center; }
 .demo-characters input[type="number"] { width: 70px; }
 .demo-characters textarea { width: 100%; min-width: 0; }
 .demo-characters output { display: block; font-size: 12px; }
+.demo-characters .is-drop-target { outline: 2px solid var(--violet); outline-offset: 2px; }
 [data-pack] .demo-characters { display: none; }
 .audio-meter { margin-inline-start: auto; display: flex; gap: 5px; align-items: center; }
 .audio-meter meter { width: 53px; }
