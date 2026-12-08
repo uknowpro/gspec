@@ -1,5 +1,6 @@
 import { curveAt } from './parameters.mjs';
 import { contactVoice } from './sound-materials.mjs';
+import { effortLengths, effortVoice, soundBursts } from './sound-effort.mjs';
 
 const tau = 2 * Math.PI;
 
@@ -8,6 +9,7 @@ const lengths = {
   frost: [0.10, 0.33, 0.64], lightning: [0.06, 0.25, 0.85],
   breakage: [0.11, 0.43, 0.74], friction: [0.08, 0.48, 0.85], step: [0.055, 0.16, 0.3], flyby: [0.13, 0.46, 0.86],
   mechanism: [0.20, 0.35, 0.46],
+  ...effortLengths,
 };
 
 const materials = {
@@ -54,6 +56,8 @@ export function designedVoice(event, rate) {
   const tone = 1 - Math.exp(-tau * (460 + 1200 * color) / rate);
   const partials = event.partials ?? [];
   const naturalContact = contactVoice(event, rate);
+  const effort = effortVoice(event, rate, stages);
+  const bursts = !effort && soundBursts(event, rate, tailLength);
   const strength = (curve, level, ratio) => (level ?? 100) / 100 * (curve ? curveAt(curve, Math.min(1, ratio)) : 1);
   return (time, noise, pitch) => {
     low += (noise - low) * damping;
@@ -81,7 +85,8 @@ export function designedVoice(event, rate) {
     let attack;
     let body;
     let tail;
-    if (naturalContact) [attack, body, tail] = naturalContact(time, noise);
+    if (effort) [attack, body, tail] = effort(time, noise, pitch);
+    else if (naturalContact) [attack, body, tail] = naturalContact(time, noise);
     else switch (audio) {
       case 'force':
         attack = fast * (crunch * (0.22 + 0.30 * color) + mid * 0.35);
@@ -153,6 +158,10 @@ export function designedVoice(event, rate) {
       attack *= stress;
       body *= stress;
       tail *= stress;
+    }
+    if (bursts) {
+      const burst = bursts(time, noise);
+      tail += burst * (audio === 'frost' ? Math.sin(phase * 2.91) * 0.27 + crunch * 0.34 : mid * 0.48 + crunch * 0.61) * decay;
     }
     if (resonanceMix || event.resonanceCurve) {
       const level = strength(event.resonanceCurve, resonanceMix ?? 50, time / bodyLength);

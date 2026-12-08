@@ -9,8 +9,8 @@ import { particleReport, particleTrace } from '../runtime/particles.mjs';
 import { spatialPlacement } from '../runtime/spatial-stage.mjs';
 import { engineStageCoordinates } from '../runtime/engine-units.mjs';
 import { drawCueEffects, projectWorldView } from '../runtime/visuals.mjs';
-import { decodePCM16Wav, mixTimelineChannels, previewFallbackSound } from '../runtime/audio.mjs';
-import { auditSound, lowBandOverlap, mixedBusStats, sampleChannels, snapSampleIndex, stereoFoldReport, waveformStats } from '../runtime/audio-processing.mjs';
+import { decodePCM16Wav, mixTimelineChannels, previewFallbackSound, voicePreviewSamples } from '../runtime/audio.mjs';
+import { auditSound, compareTimbre, lowBandOverlap, mixedBusStats, sampleChannels, snapSampleIndex, soundFingerprint, speakerBand, stereoFoldReport, waveformStats } from '../runtime/audio-processing.mjs';
 import { audioLoopMetadata, inspectLoop, sampleWindow } from '../runtime/sample-loop.mjs';
 import { scoreAlignment } from '../runtime/score.mjs';
 import { scorePreview } from './score-preview.mjs';
@@ -181,7 +181,7 @@ const sampleGroups = {
   area: ['광역', ['violet_enclosure', 'water_glacier', 'elemental_proving_ground', 'particle_contact_course', 'halo_composition_lab', 'projected_depth_course', 'aurora_bastion', 'faultline_watch', 'fieldcraft_lab', 'particle_emitter_study', 'frost_spell', 'flame_breath_spell', 'storm_patterns', 'pressure_front', 'thunder_domain', 'violet_rift', 'arc_circuit', 'crowd_pulse', 'mine_resonance']],
   environment: ['환경', ['stormglass_weather', 'beacon_director', 'dusk_rainline', 'snowfall_environment', 'after_the_rain', 'load_test', 'window_hours']],
   interface: ['UI 피드백', ['relay_console', 'frost_field_kit', 'soft_ui_sound', 'reward_reveal', 'puzzle_chain', 'screen_alert', 'board_feedback', 'window_hours']],
-  audio: ['효과음', ['harmonic_workbench', 'contact_studio', 'shield_impact', 'valve_gallery', 'reservoir_loop', 'relay_score', 'jingle_signals', 'soft_ui_sound', 'surface_audio_lab', 'mix_bridge_lab', 'element_sound_lab', 'projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
+  audio: ['효과음', ['sound_palette_lab', 'harmonic_workbench', 'contact_studio', 'shield_impact', 'valve_gallery', 'reservoir_loop', 'relay_score', 'jingle_signals', 'soft_ui_sound', 'surface_audio_lab', 'mix_bridge_lab', 'element_sound_lab', 'projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
   motion: ['모션', ['courier_steps', 'patrol_scene', 'mixed_patrol_scene', 'ranger_split_rig', 'survey_walk', 'survey_fixtures', 'field_operator', 'motion_trace_lab', 'motion_route_lab', 'platform_contacts', 'relay_intercept', 'signal_relay', 'inspection_cycle', 'recovery_drill', 'landing_profile', 'counter_step', 'range_patterns']],
 };
 get('example-category').replaceChildren(new Option('전체', ''), ...Object.entries(sampleGroups).map(([key, [label]]) => new Option(label, key)));
@@ -828,7 +828,8 @@ get('audio-scrub-play').addEventListener('click', async () => {
     for (const [index, input] of [left, right].entries()) {
       if (!input) continue;
       const samples = buffer.getChannelData(index);
-      samples.set(input.subarray(start, start + length));
+      const excerpt = input.subarray(start, start + length);
+      samples.set(get('audio-scrub-speaker').checked ? speakerBand(excerpt, sampleRate) : excerpt);
       for (let i = 0; i < fade; i++) {
         const ramp = i / fade;
         samples[i] *= ramp;
@@ -1193,6 +1194,56 @@ get('low-band-check').addEventListener('click', () => {
   output.value = overlaps.length ? overlaps.slice(0, 5).map(({ startMs, endMs, stems }) =>
     `${Math.round(startMs)}–${Math.round(endMs)}ms · ${stems.map(({ name }) => name).join(', ')}`).join(' | ')
     : '160Hz 아래 대역에서 큰 신호가 겹치는 버스 구간이 없습니다.';
+});
+
+get('sound-palette-review').addEventListener('click', () => {
+  if (!timeline || preparingAudio) return;
+  const result = get('sound-palette-report');
+  result.replaceChildren();
+  const rate = 11025;
+  const events = timeline.events.filter(({ audio, mute }) => audio !== 'none' && !mute);
+  const measurements = new Map();
+  const inspect = (event) => {
+    if (measurements.has(event)) return measurements.get(event);
+    const wave = voicePreviewSamples(event, rate, audioAssets);
+    const compact = speakerBand(wave, rate);
+    const { peak, highShare } = auditSound(wave, rate);
+    const onset = audioOnsets(wave, null, rate, { threshold: Math.max(.007, peak * .18) })[0];
+    const metrics = { peak, highShare, onset, small: auditSound(compact, rate).rms, fingerprint: soundFingerprint(wave, rate) };
+    measurements.set(event, metrics);
+    return metrics;
+  };
+  const add = (summary) => {
+    const item = document.createElement('li');
+    item.textContent = summary;
+    result.append(item);
+  };
+  const groups = new Map([['fx', '스킬'], ['ambience', '환경'], ['ui', 'UI'], ['voice', '음성'], ['music', '음악']]);
+  for (const [group, name] of groups) {
+    const samples = [...new Map(events.filter(({ audioGroup }) => audioGroup === group).map((event) => [event.name ?? event.audio, event])).values()].slice(0, 10);
+    for (const event of samples) {
+      const { peak, onset, highShare, small } = inspect(event);
+      add(`${name} · ${event.name ?? event.audio} · 어택 ${onset === undefined ? '—' : Math.round(onset) + 'ms'} · 피크 ${Math.round(peak * 100)}% · 고역 ${Math.round(highShare * 100)}% · 소형 스피커 RMS ${Math.round(small * 100)}%`);
+    }
+  }
+  const cues = new Map();
+  for (const event of events) {
+    const key = event.name ?? event.id.split(':')[0];
+    if (!cues.has(key)) cues.set(key, []);
+    cues.get(key).push(event);
+  }
+  const repeated = [...cues.values()].sort((a, b) => b.length - a.length)[0]?.slice(0, 48) ?? [];
+  if (repeated.length > 1) {
+    let previous;
+    const close = [];
+    for (const event of repeated) {
+      const { fingerprint } = inspect(event);
+      if (previous && compareTimbre(previous, fingerprint) < .12) close.push(Math.round(event.time + (event.delay ?? 0)));
+      previous = fingerprint;
+    }
+    add(`${repeated[0].name ?? repeated[0].audio} · ${repeated.length}회 검사 · 음색이 가까운 연속 재생 ${close.length}회${close.length ? ' · ' + close.slice(0, 12).join(', ') + 'ms' : ''}`);
+  }
+  if (!result.children.length) add('측정할 소리가 없습니다.');
 });
 
 function render() {
@@ -3260,12 +3311,13 @@ function exportLayout(suffix = '') {
     return value;
   };
   const authoredFrames = values.get('frameTimesMs')?.trim();
-  const clip = motionExport(timeline, values.get('clipTiming') === 'on' && !authoredFrames);
+  const audioOnly = channels === 'audio';
+  const clip = audioOnly ? {} : motionExport(timeline, values.get('clipTiming') === 'on' && !authoredFrames);
   const layout = layoutFrames({
     name: [outputName(), channels === 'both' ? '' : channels, sceneCast && `cast-${sceneCast}`, suffix].filter(Boolean).join('--'), width, height, duration,
     fps: Number(values.get('fps')), mode: values.get('mode'), trim: values.get('trim') === 'on',
     padding: Number(values.get('padding')), alphaThreshold: Number(values.get('alphaThreshold')), matte: values.get('matte')?.trim() || undefined,
-    measure: values.get('measure') === 'on',
+    measure: values.get('measure') === 'on', audioOnly,
     frameTimesMs: authoredFrames ? authoredFrames.split(',').map((time) => time.trim() ? Number(time) : NaN) : clip.frameTimesMs,
     pivot: { x: pivotValue('pivotX', Math.round(pivot.x / (timeline?.width ?? 360) * width)),
       y: pivotValue('pivotY', Math.round(pivot.y / (timeline?.height ?? 200) * height)) },

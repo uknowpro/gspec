@@ -11,7 +11,11 @@ const maxPixels = 128_000_000;
 const encoder = new TextEncoder();
 
 export function layoutFrames({ name, width, height, fps, duration, mode, pivot, trim = false, frameTimesMs, measure = false,
-  padding = 0, alphaThreshold = 0, matte, texture = false }) {
+  padding = 0, alphaThreshold = 0, matte, texture = false, audioOnly = false }) {
+  if (audioOnly) {
+    if (!/^[a-z][\w-]*$/i.test(name) || !Number.isFinite(duration) || duration <= 0) throw new RangeError('Provide an output name and duration.');
+    return { version: 1, name, fps, width, height, durationMs: Math.round(duration * 1000), pivot, measure, pages: [], frames: [] };
+  }
   const minSide = texture ? 1 : 16;
   if (![width, height, fps].every(Number.isInteger) || width < minSide || height < minSide || width > 2048
     || height > 2048 || fps < 1 || fps > 120 || !Number.isFinite(duration) || duration <= 0) {

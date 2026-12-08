@@ -156,6 +156,15 @@ const ranges = {
   textureGain: [0, 150, '%'],
   textureGrain: [6, 160, 'ms'],
   textureTune: [-24, 24, 'st'],
+  sampleAttackSpan: [1, 600, 'ms'],
+  sampleAttackTune: [-24, 24, 'st'],
+  chargeLevel: [0, 100, '%'],
+  pulseRate: [1, 100, 'Hz'],
+  duelMod: [0, 100, '%'],
+  burstRate: [0, 240, 'Hz'],
+  stereoSpread: [0, 100, '%'],
+  stormDirect: [0, 160, '%'],
+  stormReflections: [0, 160, '%'],
   minSpeed: [0, 6000, 'px/s'],
   lock: [0, 120000, 'ms'],
   buffer: [0, 3000, 'ms'],
@@ -359,7 +368,9 @@ const audioFields = ['audio', 'audioGroup', 'gain', 'gainCurve', 'gainJitter', '
   'sampleLoopIn', 'sampleLoopOut', 'sampleLoopFade', 'sampleReleaseAt', 'sampleResume', 'ambientCurve',
   'attackLevel', 'bodyLevel', 'tailLevel', 'attackSpan', 'bodySpan', 'tailSpan', 'attackCurve', 'bodyCurve', 'tailCurve',
   'toneMix', 'noiseMix', 'toneCurve', 'noiseCurve', 'resonanceCurve', 'partials',
-  'textureSample', 'textureStage', 'textureGain', 'textureGrain', 'textureTune', 'textureCurve',
+  'textureSample', 'textureStage', 'textureGain', 'textureGrain', 'textureTune', 'textureCurve', 'textureRegions',
+  'sampleAttackSpan', 'sampleAttackTune', 'strikeTone', 'waterTone', 'windTone', 'toxicTone', 'chargeLevel', 'pulseRate', 'duelMod',
+  'burstRate', 'burstCurve', 'stereoSpread', 'stormDirect', 'stormReflections',
   'soundMaterial', 'resonanceMix', 'impactScale', 'impactReference', 'stressCurve', 'crackle', 'electricHum', 'iceCrystal', 'iceAir', 'doppler', 'scrape',
   'footwear', 'surfaceState', 'stepSpeed', 'stepWeight', 'stepPhase', 'contactForce', 'propAction', 'takeCount', 'takeSpread',
   'trimSnap', 'removeDC', 'noiseGate', 'eqLow', 'eqHigh', 'compression', 'compressAt', 'occlusion', 'occlusionCutoff', 'audioClock',
@@ -401,7 +412,7 @@ export const specScopes = {
   audio: {
     envelope: ['attack', 'delay', 'release', 'gainCurve'],
     sample: ['sample', 'sampleSet', 'sampleStart', 'sampleEnd', 'sampleLoop', 'sampleCrossfade', 'sampleChannels', 'sampleRepeat',
-      'sampleLoopIn', 'sampleLoopOut', 'sampleLoopFade', 'sampleReleaseAt', 'sampleResume', 'trimSnap', 'tune'],
+      'sampleLoopIn', 'sampleLoopOut', 'sampleLoopFade', 'sampleReleaseAt', 'sampleResume', 'trimSnap', 'tune', 'sampleAttackSpan', 'sampleAttackTune'],
   },
 };
 specScopes.override = specScopes.cue;
@@ -465,13 +476,14 @@ const repeatable = new Set(['input', 'derive', 'require', 'cue', 'variant', 'pre
   'field', 'motionmark', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'caption', 'segment', 'pattern', 'cel', 'clipmark', 'equipment', 'actorview', 'outfit', 'scene', 'cast']);
 const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'root', 'marker', 'flight', 'impact', 'cast']);
 const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playback', 'facing', 'flightPath', 'splitBy', 'emission', 'density', 'weatherShelterRule',
+  'strikeTone', 'waterTone', 'windTone', 'toxicTone',
   'beamMode', 'chainRule', 'sweepMode', 'breathProfile', 'ribbonStyle', 'ribbonJoin', 'surfaceMode', 'particleHeading', 'maskChannel', 'maskMode', 'maskOp', 'flashFallback', 'soundMaterial', 'audioClock', 'sampleChannels',
   'echoMode', 'echoClock', 'echoFadeClock', 'echoHold', 'echoFade', 'echoSpace', 'stencilMode', 'waveMerge', 'weatherKind',
   'washKind', 'decalKind', 'screenKind', 'space', 'lightRole', 'soundStage', 'textureStage', 'footwear', 'surfaceState', 'stepPhase', 'propAction', 'audioSpace']);
 const colorFields = new Set(['color', 'endColor', 'tailColor', 'coreColor', 'echoTint', 'echoEndTint']);
 const curveFields = new Set(['sizeCurve', 'opacityCurve', 'gainCurve', 'flightSpeedCurve', 'branchSpeedCurve', 'emitterCurve', 'densityCurve', 'stressCurve',
   'particleScaleCurve', 'particleOpacityCurve', 'particleSpinCurve', 'particleColorCurve', 'weatherDensity', 'weatherDepositCurve', 'flashRecovery',
-  'attackCurve', 'bodyCurve', 'tailCurve', 'toneCurve', 'noiseCurve', 'resonanceCurve', 'textureCurve',
+  'attackCurve', 'bodyCurve', 'tailCurve', 'toneCurve', 'noiseCurve', 'resonanceCurve', 'textureCurve', 'burstCurve',
   'distanceGainCurve', 'distanceCutoffCurve', 'distanceWidthCurve', 'ambientCurve', 'beamWidthCurve', 'ribbonWidthCurve',
   'flameCoreProfile', 'flameRimProfile', 'vortexProfile', 'emitterWidthCurve', 'depthCurve', 'heightCurve']);
 const booleanSettings = new Set(['loop', 'sampleLoop', 'sampleResume', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow', 'flightOnly', 'plant', 'stitch',
@@ -589,7 +601,12 @@ const enumValues = {
   requires: ['anchor'],
   density: ['even', 'center', 'edge'],
   emission: ['steady', 'single', 'pulse'],
-  audio: ['none', 'impact', 'thunder', 'bell', 'rain', 'whoosh', 'sample', 'force', 'fire', 'frost', 'lightning', 'breakage', 'friction', 'step', 'flyby', 'mechanism'],
+  audio: ['none', 'impact', 'thunder', 'bell', 'rain', 'whoosh', 'sample', 'force', 'fire', 'frost', 'lightning', 'breakage', 'friction', 'step', 'flyby', 'mechanism',
+    'blade', 'charge', 'energy', 'water', 'wind', 'toxicity', 'storm'],
+  strikeTone: ['thin', 'heavy', 'scrape'],
+  waterTone: ['drop', 'wave'],
+  windTone: ['gust', 'breeze'],
+  toxicTone: ['acid', 'shade'],
   soundStage: ['full', 'attack', 'body', 'tail'],
   textureStage: ['attack', 'body', 'tail'],
   sampleChannels: ['mono', 'stereo', 'left', 'right', 'swap', 'side'],
@@ -903,6 +920,13 @@ function parseValue(key, value, line, column, allowReference = false, fps = 60) 
     const list = value.split(',');
     if (list.length > 16) throw invalid('sampleSet에는 최대 16개의 WAV 경로를 입력하세요.');
     return list.map((item) => parseValue('sample', item, line, column));
+  }
+  if (key === 'textureRegions') {
+    const windows = value.split(',').map((range) => /^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)ms$/.exec(range));
+    if (windows.length > 16 || windows.some((range) => !range || Number(range[1]) >= Number(range[2]) || Number(range[2]) > 120000)) {
+      throw invalid('Provide up to 16 increasing WAV spans such as 80-125ms,213-260ms.');
+    }
+    return windows.map(([, from, to]) => [Number(from), Number(to)]);
   }
   if (key === 'duckGroups') {
     const groups = value.split(',');
@@ -1449,6 +1473,11 @@ export function parseSpec(source) {
       if (resolved.sampleCrossfade > 0 && (resolved.audio !== 'sample' || !resolved.sampleLoop)) {
         throw new SpecError(cue.line, 'sampleCrossfade에는 audio=sample과 sampleLoop=true가 필요합니다.');
       }
+      if ((resolved.sampleAttackSpan != null || resolved.sampleAttackTune != null) &&
+          (resolved.audio !== 'sample' || !resolved.sampleAttackSpan || resolved.sampleLoop)) {
+        throw new SpecError(cue.line, 'Set sampleAttackSpan on a one-shot WAV to split attack and tail tuning.');
+      }
+      if (resolved.textureRegions && !resolved.textureSample) throw new SpecError(cue.line, 'Texture regions need a texture WAV.');
       if ((resolved.sampleLoopIn != null || resolved.sampleLoopOut != null || resolved.sampleLoopFade != null ||
         resolved.sampleReleaseAt != null || resolved.sampleResume) && (resolved.audio !== 'sample' || !resolved.sampleLoop)) {
         throw new SpecError(cue.line, 'Sample-frame loop controls require audio=sample and sampleLoop=true.');

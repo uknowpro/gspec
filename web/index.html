@@ -913,6 +913,7 @@
             <output id="effect-metrics" class="effect-metrics" aria-live="off"></output>
             <label><input type="checkbox" id="show-audio-onsets"> 파형에 어택과 공유 마커 표시</label>
             <label>재생 구간 <select id="audio-scrub-window"><option value="80">80 ms</option><option value="200" selected>200 ms</option><option value="400">400 ms</option><option value="800">800 ms</option></select></label>
+            <label><input type="checkbox" id="audio-scrub-speaker"> 소형 스피커 대역</label>
             <button class="button subtle compact" id="audio-scrub-play" type="button" disabled>현재 위치 듣기</button>
             <output id="audio-onset-report" class="effect-metrics" aria-live="off"></output>
             <button class="button subtle compact" id="measure-preview" type="button">미리보기 성능 비교</button>
@@ -920,6 +921,8 @@
             <button class="button subtle compact" id="save-audio-recipe" type="button" disabled>사운드 레시피 JSON 저장</button>
             <button class="button subtle compact" id="low-band-check" type="button">저음이 겹치는 구간</button>
             <output id="low-band-results" class="effect-metrics" role="status"></output>
+            <button class="button subtle compact" id="sound-palette-review" type="button">분류별 음색·반복 검사</button>
+            <ul id="sound-palette-report" aria-live="polite"></ul>
             <button class="button subtle compact" id="save-timing" type="button" hidden>타이밍 CSV 저장</button>
           </details>
           <details id="particle-review" class="audio-diagnostics" hidden>

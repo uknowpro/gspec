@@ -5,7 +5,7 @@ import { designedLength, designedVoice } from './sound-design.mjs';
 import { sampleChannels, voiceProcessor } from './audio-processing.mjs';
 import { grainTexture } from './sound-texture.mjs';
 import { roomReflections } from './sound-space.mjs';
-import { readSample, sampleWindow } from './sample-loop.mjs';
+import { readSample, sampleAttackPlayback, sampleWindow } from './sample-loop.mjs';
 import { scoreOscillator } from './score.mjs';
 
 const tau = Math.PI * 2;
@@ -18,7 +18,8 @@ function oscillator(frequency, time) {
 function voiceSeconds(event, source, clock, start) {
   const speed = 2 ** (((event.tune ?? 0) + (event.pitchOffset ?? 0)) / 12);
   const window = source && sampleWindow(event, source);
-  const sourceDuration = source ? window.length / source.rate / speed : event.audio === 'score' ? event.lifetime / 1000
+  const playback = source && sampleAttackPlayback(event, speed);
+  const sourceDuration = source ? playback?.duration(window.length / source.rate) ?? window.length / source.rate / speed : event.audio === 'score' ? event.lifetime / 1000
     : designedLength(event) ?? voiceLength[event.audio] ?? 0;
   const remaining = (event.activeFor ?? event.lifetime) - (event.delay ?? 0);
   const stateTime = event.stateEnd === undefined ? Infinity : clockElapsed(clock, start, event.stateEnd);
@@ -42,6 +43,7 @@ function makeVoice(event, rate, source, seconds, samples = source?.samples, subt
   const release = (event.release ?? 7.14) / 1000;
   const filterCoefficient = 1 - Math.exp(-tau * (event.cutoff ?? 1800) / rate);
   const window = source && sampleWindow(event, source);
+  const playback = source && sampleAttackPlayback(event, speed);
   const resumed = source && event.sampleLoop ? (event.sampleElapsed ?? 0) * source.rate * speed / 1000 : 0;
   const releaseAt = event.sampleReleaseAt == null ? Infinity : event.sampleReleaseAt / 1000;
   const designed = !source && designedVoice(event, rate);
@@ -57,7 +59,7 @@ function makeVoice(event, rate, source, seconds, samples = source?.samples, subt
     const fade = Math.min(1, attack ? time / attack : 1, release ? (seconds - time) / release : 1);
     let value;
     if (source) {
-      const position = time * source.rate * speed;
+      const position = playback ? playback.position(time) * source.rate : time * source.rate * speed;
       const released = Math.max(0, (time - releaseAt) * source.rate * speed);
       value = readSample(samples, window, position, event.sampleLoop, resumed, released);
       if (subtract) value = (value - readSample(subtract, window, position, event.sampleLoop, resumed, released)) / 2;
@@ -129,7 +131,8 @@ function sampleTakes(event, assets) {
 }
 
 function mixedVoice(event, rate, takes, seconds, texture, right = false) {
-  if (!takes.length) return makeVoice(event, rate, undefined, seconds, undefined, undefined, texture);
+  if (!takes.length) return makeVoice(event.stereoSpread ? { ...event, sideChannel: right ? 1 : -1 } : event, rate,
+    undefined, seconds, undefined, undefined, texture);
   const tracks = takes.map(({ source, weight, seconds: length }) => {
     const channels = sampleChannels(event, source);
     return { samples: makeVoice(event, rate, source, length, right ? channels.second ?? channels.main : channels.main,
@@ -141,16 +144,28 @@ function mixedVoice(event, rate, takes, seconds, texture, right = false) {
   return mixed;
 }
 
-function withReflections(voice, taps, rate, right = false) {
+export function voicePreviewSamples(event, rate, assets = new Map(), maximumMs = 600) {
+  const local = { ...event, time: 0, delay: 0, stateEnd: undefined };
+  const takes = sampleTakes(local, assets).map((take) => ({ ...take,
+    seconds: Math.min(maximumMs / 1000, voiceSeconds(local, take.source, undefined, 0)),
+  }));
+  if (local.audio === 'sample' && !takes.length) return new Float32Array();
+  const seconds = takes.length ? Math.max(...takes.map((take) => take.seconds))
+    : Math.min(maximumMs / 1000, voiceSeconds(local, undefined, undefined, 0));
+  return mixedVoice(local, rate, takes, seconds, assets.get(local.textureSample));
+}
+
+function withReflections(voice, taps, rate, right = false, storm = voice) {
   if (!taps || !voice.length) return voice;
   const combined = new Float32Array(voice.length + taps.at(-1)[0]);
   combined.set(voice);
-  const cutoff = 1 - Math.exp(-tau * 1850 / rate);
-  for (const [delay, amount, bias] of taps) {
+  for (const [delay, amount, bias, filter = 1850, cloud] of taps) {
+    const source = cloud ? storm : voice;
+    const cutoff = 1 - Math.exp(-tau * filter / rate);
     const gain = amount * (right ? 2 - bias : bias);
     let filtered = 0;
-    for (let index = 0; index < voice.length; index++) {
-      filtered += (voice[index] - filtered) * cutoff;
+    for (let index = 0; index < source.length; index++) {
+      filtered += (source[index] - filtered) * cutoff;
       combined[index + delay] += filtered * gain;
     }
   }
@@ -165,7 +180,7 @@ export function eventAudioDuration(event, assets = new Map(), plan) {
   const start = event.time + (event.delay ?? 0);
   const clock = audioClock(event, plan);
   const dry = takes.length ? Math.max(...takes.map(({ source }) => voiceSeconds(event, source, clock, start))) : voiceSeconds(event, undefined, clock, start);
-  const tail = dry && (roomReflections(event.placement, 1000)?.at(-1)[0] ?? 0);
+  const tail = dry && (roomReflections(event.placement, 1000, event)?.at(-1)[0] ?? 0);
   const duration = audioWallDuration(event, clock, start, dry * 1000 + tail, plan);
   return Math.max(0, Math.min(duration, (event.stateEnd ?? Infinity) - start));
 }
@@ -218,7 +233,8 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), {
       ...(includeStems && { stems: new Map() }), ...(includeGroupStems && { groupStems: new Map() }) };
   }
   const output = new Float32Array(Math.round(plan.duration * rate / 1000));
-  const right = audible.some((event) => event.pan || event.placement?.room || sampleTakes(event, assets).some(({ source }) => sampleChannels(event, source).second))
+  const right = audible.some((event) => event.pan || event.placement?.room || event.stereoSpread || event.stormReflections
+    || sampleTakes(event, assets).some(({ source }) => sampleChannels(event, source).second))
     ? new Float32Array(output.length) : null;
   const width = Math.max(1, Math.round(rate * 0.005));
   const occupancy = new Uint8Array(Math.ceil(output.length / width));
@@ -251,14 +267,15 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), {
     const takes = sources.map((take) => ({ ...take, seconds: voiceSeconds(event, take.source, clock, startMs) }));
     const seconds = takes.length ? Math.max(...takes.map((take) => take.seconds)) : voiceSeconds(event, undefined, clock, startMs);
     if (!seconds) continue;
-    const taps = roomReflections(event.placement, rate);
+    const taps = roomReflections(event.placement, rate, event);
     const tail = (taps?.at(-1)[0] ?? 0) * 1000 / rate;
     const duration = Math.min(audioWallDuration(event, clock, startMs, seconds * 1000 + tail, plan), (event.stateEnd ?? Infinity) - startMs);
     const length = Math.round(duration * rate / 1000);
     const count = plan.loop ? length : Math.min(length, output.length - start);
     if (count <= 0 || !output.length) continue;
     const local = (time) => Math.max(0, Math.min(count, Math.ceil((event.time + time) * rate / 1000 - start - 1e-8)));
-    const spans = event.segments ? event.segments.filter(({ active }) => active)
+    const audioSegments = event.segments?.filter(({ sprite }) => !sprite);
+    const spans = audioSegments?.length ? audioSegments.filter(({ active }) => active)
       .map(({ at, length }) => [local(at), local(at + length)]).filter(([from, to]) => to > from) : [[0, count]];
     if (!spans.length) continue;
     const rangeList = spans.flatMap(([from, to]) => {
@@ -325,10 +342,12 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), {
   for (const { event, spans, count, start, takes, seconds, clock, taps } of accepted) {
     const texture = assets.get(event.textureSample);
     const dry = mixedVoice(event, rate, takes, seconds, texture);
-    const secondDry = takes.some(({ source }) => sampleChannels(event, source).second)
+    const secondDry = event.stereoSpread || takes.some(({ source }) => sampleChannels(event, source).second)
       ? mixedVoice(event, rate, takes, seconds, texture, true) : undefined;
-    const voice = withReflections(dry, taps, rate);
-    const secondVoice = secondDry || taps ? withReflections(secondDry ?? dry, taps, rate, true) : undefined;
+    const storm = event.audio === 'storm' && event.stormReflections && event.stormDirect != null && event.stormDirect !== 100
+      ? mixedVoice({ ...event, stormDirect: 100 }, rate, takes, seconds, texture) : dry;
+    const voice = withReflections(dry, taps, rate, false, storm);
+    const secondVoice = secondDry || taps ? withReflections(secondDry ?? dry, taps, rate, true, storm) : undefined;
     const groupName = audioGroupName(event);
     const tracks = [stems?.get(stemName(event)), groupStems?.get(groupName)].filter(Boolean);
     const groupMix = limited.get(groupName);

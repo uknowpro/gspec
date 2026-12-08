@@ -21,6 +21,30 @@ export function sampleWindow(event, source) {
   return { start, end, length, crossfade, sustain, loopIn: sustain ? loopIn : start, loopOut: sustain ? loopOut : end };
 }
 
+export function sampleAttackPlayback(event, sustainSpeed) {
+  if (!event.sampleAttackSpan) return undefined;
+  const hold = event.sampleAttackSpan / 1000;
+  const ramp = 0.008;
+  const attackSpeed = 2 ** ((event.sampleAttackTune ?? 0) / 12);
+  const slope = (sustainSpeed - attackSpeed) / ramp;
+  const attackEnd = hold * attackSpeed;
+  const rampEnd = attackEnd + ramp * (attackSpeed + sustainSpeed) / 2;
+  return {
+    position(time) {
+      if (time <= hold) return time * attackSpeed;
+      const local = time - hold;
+      if (local < ramp) return attackEnd + local * (attackSpeed + slope * local / 2);
+      return rampEnd + (local - ramp) * sustainSpeed;
+    },
+    duration(length) {
+      if (length <= attackEnd) return length / attackSpeed;
+      if (length >= rampEnd) return hold + ramp + (length - rampEnd) / sustainSpeed;
+      const distance = length - attackEnd;
+      return hold + 2 * distance / (attackSpeed + Math.sqrt(attackSpeed ** 2 + 2 * slope * distance));
+    },
+  };
+}
+
 function interpolate(samples, position, end, next = 0) {
   const index = Math.floor(position);
   const blend = position - index;

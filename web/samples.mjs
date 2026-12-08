@@ -75,6 +75,8 @@ export const examples = {
   genre_field_guide: { title: '장르별 이펙트 실전집', description: '슈팅·격투·RPG부터 리듬·퍼즐·탐험까지 실제 플레이 상황을 시연합니다.' },
   rig_contact_lab: { title: '캐릭터 접촉 시험장', description: '양손 충전, 달리기와 타격, 장비 교체와 다른 체형의 피격 앵커를 확인합니다.',
     scene: 'range', origin: { x: 80, y: 127 }, poster: 620, clip: [90, 2200] },
+  sound_palette_lab: { title: '효과음 팔레트 시험장', description: '검격, 충전, 에너지포와 날씨를 비교하고 소형 스피커 대역과 반복 음색을 검사합니다.',
+    scene: 'range', origin: { x: 90, y: 122 }, poster: 1730, clip: [180, 3250] },
   ember_breath_kit: { title: '불꽃 브레스 애셋 팩', description: '브레스와 효과음, 아이콘, 시전 게이지, 절차적 텍스처를 묶고 색상을 함께 바꿉니다.', scene: 'range', poster: 490 },
   palette_foundry: { title: '공유 팔레트 공방', description: '팔레트를 다른 파일에서 가져오고, 스프라이트와 효과를 함께 바꿉니다.', scene: 'range', poster: 340 },
   prism_reef: { title: '프리즘 암초 텍스처', description: '움직이는 물빛과 회전하는 오브, 합성 텍스처의 개별 채널을 확인합니다.' },
@@ -452,6 +454,13 @@ export function sampleScene(effect, origin, inputs = {}) {
     impact,
     ...(effect.name === 'combat_exchange' && combatSample(inputs, impact)),
     ...(effect.name === 'energy_arena' && energyArenaScene()),
+    ...(effect.name === 'sound_palette_lab' && {
+      beamDuel: { start: 5050, stop: 5930, fade: 180, left: { x: 68, y: 106 }, right: { x: 286, y: 106 }, samples: [
+        { at: 5050, leftPower: 60, rightPower: 60 }, { at: 5270, leftPower: 115, rightPower: 19 },
+        { at: 5520, leftPower: 32, rightPower: 110 }, { at: 5790, leftPower: 105, rightPower: 32 },
+        { at: 5930, leftPower: 80, rightPower: 40 },
+      ] },
+    }),
     ...(effect.name === 'violet_enclosure' && violetEnclosureScene(inputs)),
     ...(effect.name === 'elemental_proving_ground' && elementalScene(inputs.chain_style ?? effect.inputs.chain_style.default)),
     ...(effect.name === 'particle_contact_course' && particleCourse()),

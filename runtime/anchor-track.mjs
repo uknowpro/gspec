@@ -54,7 +54,7 @@ export function planBeamDuel(duel, duration) {
     const lean = power ? (leftPower - rightPower) / power : 0;
     const split = 0.5 + lean * 0.44;
     return { at, ...(point ?? { x: duel.left.x + (duel.right.x - duel.left.x) * split,
-      y: duel.left.y + (duel.right.y - duel.left.y) * split }), pressure: Math.min(1, power / 140) };
+      y: duel.left.y + (duel.right.y - duel.left.y) * split }), pressure: Math.min(1, power / 140), balance: split * 2 - 1 };
   });
   return { start: duel.start, stop, end, points, anchorTracks: {
     'duel-left': [{ ...duel.left, at: duel.start }],

@@ -162,6 +162,43 @@ export function auditionGain(samples, rate, target = 0.08, ceiling = 0.88) {
   return Math.min(4, ceiling / peak, target / energy);
 }
 
+export function speakerBand(samples, rate) {
+  const high = 1 - Math.exp(-tau * 320 / rate);
+  const low = 1 - Math.exp(-tau * Math.min(3950, rate * .40) / rate);
+  let bass = 0, secondBass = 0, mid = 0;
+  return samples.map((sample) => {
+    bass += (sample - bass) * high;
+    secondBass += (sample - bass - secondBass) * high;
+    mid += (sample - bass - secondBass - mid) * low;
+    return mid;
+  });
+}
+
+export function soundFingerprint(samples, rate) {
+  const band = (cutoff) => 1 - Math.exp(-tau * cutoff / rate);
+  const lower = band(240), upper = band(Math.min(2700, rate / 3));
+  const size = Math.max(1, Math.round(rate * .03));
+  const shape = new Float32Array(24);
+  let low = 0, mid = 0, energy = 0;
+  for (let i = 0; i < Math.min(samples.length, size * 8); i++) {
+    const point = samples[i];
+    low += (point - low) * lower;
+    mid += (point - mid) * upper;
+    const slot = Math.floor(i / size) * 3;
+    shape[slot] += low ** 2;
+    shape[slot + 1] += (mid - low) ** 2;
+    shape[slot + 2] += (point - mid) ** 2;
+    energy += low ** 2 + (mid - low) ** 2 + (point - mid) ** 2;
+  }
+  return { shape, energy };
+}
+
+export function compareTimbre(first, second) {
+  if (!first.energy || !second.energy) return first.energy || second.energy ? 1 : 0;
+  const fraction = first.shape.reduce((sum, energy, i) => sum + Math.sqrt(energy * second.shape[i] / (first.energy * second.energy)), 0);
+  return Math.sqrt(Math.max(0, 1 - fraction));
+}
+
 export function lowBandOverlap(stems, rate, { cutoff = 160, windowMs = 75, minimumRms = 0.032 } = {}) {
   if (stems.size < 2) return [];
   const width = Math.max(1, Math.round(rate * windowMs / 1000));

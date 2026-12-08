@@ -1,5 +1,6 @@
 import { sweepRectangle } from './geometry.mjs';
 import { curveAt } from './parameters.mjs';
+import { stormRange } from './sound-effort.mjs';
 
 export const soundRooms = ['dry', 'room', 'cave', 'outdoor'];
 
@@ -39,9 +40,17 @@ export function soundPlacement(cue, scene, listener, source) {
   };
 }
 
-export function roomReflections(placement, rate) {
+export function roomReflections(placement, rate, event) {
   const taps = reflections[placement?.room];
-  if (!taps) return undefined;
-  return taps.map(([seconds, amount], index) => [Math.max(1, Math.round(seconds * rate)), amount * placement.send,
-    index % 2 === 0 ? 0.81 : 1.19]);
+  const room = taps?.map(([seconds, amount], index) => [Math.max(1, Math.round(seconds * rate)), amount * placement.send,
+    index % 2 === 0 ? 0.81 : 1.19]) ?? [];
+  if (event?.audio === 'storm' && event.stormReflections > 0) {
+    const range = stormRange(event);
+    const spread = 1 + 1.6 * range;
+    const gain = event.stormReflections / 100;
+    for (const [seconds, level, pan] of [[0.075, 0.23, 0.67], [0.152, 0.20, 1.24], [0.267, 0.12, 0.87], [0.385, 0.08, 1.34]]) {
+      room.push([Math.max(1, Math.round(rate * seconds * spread)), gain * level * (0.6 + 0.4 * range), pan, 1200 - 690 * range, true]);
+    }
+  }
+  return room.length ? room.sort(([a], [b]) => a - b) : undefined;
 }

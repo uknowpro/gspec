@@ -551,6 +551,9 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
           ...((cue.onState || cue.onPhase || cue.field) && { stateStart: span.start }),
           ...((cue.stopWithState || cue.flightOnly || cue.field || cue.attackPhase || cue.duringDuel) && { stateEnd: span.end }),
           ...(cue.duringDuel && { duelFadeStart: beamDuel.stop, duelFadeEnd: beamDuel.end }),
+          ...(cue.duringDuel && cue.duelMod && { duelSound: beamDuel.points.map(({ at, balance }) => ({
+            at: Math.sign(at - time) * clockElapsed(cue.audioClock === 'wall' ? undefined : clocks.audio, Math.min(at, time), Math.max(at, time)), balance,
+          })).filter(({ at }, index, points) => index === points.length - 1 || at < points[index + 1].at) }),
           ...(tracked && { trackedAttachment: true, startSpan: attachment.span }),
           ...(span.crossing && { domainCrossing: span.crossing }),
           ...(cue.onElementContact && { elementContact: contact }),

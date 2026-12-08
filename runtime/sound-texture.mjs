@@ -16,24 +16,33 @@ export function grainTexture(event, source, rate) {
   const hop = Math.round(grain / 2);
   const speed = (source.rate / rate) * 2 ** ((event.textureTune ?? 0) / 12);
   const maximumStart = Math.max(1, samples.length - Math.ceil(grain * speed));
+  const regions = event.textureRegions?.map(([start, end]) => [Math.min(samples.length, Math.round(start * source.rate / 1000)),
+    Math.min(samples.length, Math.round(end * source.rate / 1000))]).filter(([start, end]) => end - start > 1);
+  if (regions && !regions.length) return undefined;
   const window = Float32Array.from({ length: grain }, (_, index) => Math.sin(Math.PI * (index + 0.5) / grain) ** 2);
   let previousGrain = -1, head = 0, tail = 0;
-  function value(position) {
-    const index = Math.floor(position) % samples.length;
+  function sourceWindow(index) {
+    if (!regions) return [0, samples.length, grainOffset(event.seed, index, maximumStart)];
+    const [start, end] = regions[Math.floor(grainOffset(event.seed ^ 0x172741ec, index, regions.length))];
+    return [start, end, grainOffset(event.seed, index, Math.max(1, end - start - Math.ceil(grain * speed)))];
+  }
+  function value([left, right, offset], age) {
+    const position = offset + age * speed;
+    const index = left + Math.floor(position) % (right - left);
     const fraction = position - Math.floor(position);
-    return samples[index] + (samples[(index + 1) % samples.length] - samples[index]) * fraction;
+    return samples[index] + (samples[index + 1 === right ? left : index + 1] - samples[index]) * fraction;
   }
   return (sample, progress) => {
     const index = Math.floor(sample / hop);
     if (index !== previousGrain) {
-      head = grainOffset(event.seed, index, maximumStart);
-      tail = grainOffset(event.seed, index - 1, maximumStart);
+      head = sourceWindow(index);
+      tail = sourceWindow(index - 1);
       previousGrain = index;
     }
     const local = sample - index * hop;
     const priorAge = local + hop;
-    const active = value(head + local * speed) * window[local];
-    const previous = priorAge < grain ? value(tail + priorAge * speed) * window[priorAge] : 0;
+    const active = value(head, local) * window[local];
+    const previous = priorAge < grain ? value(tail, priorAge) * window[priorAge] : 0;
     const defaultShape = stage === 'attack' ? (1 - progress) ** 5
       : stage === 'body' ? Math.sin(Math.PI * progress) : progress ** 0.48 * (1 - progress);
     const blend = event.textureCurve ? curveAt(event.textureCurve, progress) : defaultShape;

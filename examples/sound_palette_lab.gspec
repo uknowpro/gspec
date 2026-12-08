@@ -1,0 +1,494 @@
+gspec 1
+
+effect "sound_palette_lab" {
+  timeline {
+    length     = 27100ms
+    fps        = 60
+    seed       = 617349
+    voiceLimit = 14
+  }
+
+  input "strike_style" {
+    type    = choice
+    default = thin
+    choices = thin,heavy,scrape
+  }
+
+  input "strike_hit" {
+    default = 94
+    min     = 0
+    max     = 160
+    unit    = %
+  }
+
+  input "strike_air" {
+    default = 74
+    min     = 0
+    max     = 160
+    unit    = %
+  }
+
+  input "strike_ring" {
+    default = 61
+    min     = 0
+    max     = 160
+    unit    = %
+  }
+
+  preset "thin_blade" {
+    inputs = strike_style:thin,strike_hit:94,strike_air:73,strike_ring:114
+  }
+
+  preset "heavy_maul" {
+    inputs = strike_style:heavy,strike_hit:137,strike_air:47,strike_ring:24
+  }
+
+  preset "friction_cut" {
+    inputs = strike_style:scrape,strike_hit:53,strike_air:131,strike_ring:59
+  }
+
+  marker "contact" {
+    at = 260ms
+  }
+
+  marker "launch" {
+    at = 2740ms
+  }
+
+  marker "duel" {
+    at = 5050ms
+  }
+
+  marker "repeat" {
+    at = 21500ms
+  }
+
+  cue "contact" {
+    timing {
+      at = 260ms
+    }
+    visual "arc" {
+      size  = 48px
+      color = #ACD6E5
+    }
+    audio "blade" {
+      strikeTone     = input.strike_style
+      pitch          = 478Hz
+      gain           = 70%
+      attackLevel    = input.strike_hit
+      bodyLevel      = input.strike_air
+      tailLevel      = input.strike_ring
+      textureSample  = examples/media/mineral_grit.wav
+      textureRegions = 15-40ms,77-117ms
+      textureStage   = body
+      textureGain    = 19%
+      textureGrain   = 18ms
+    }
+  }
+
+  cue "short_charge" {
+    timing {
+      at       = 1160ms
+      lifetime = 285ms
+    }
+    visual "glow" {
+      size  = 42px
+      color = #92DDF4
+    }
+    audio "charge" {
+      chargeLevel = 19%
+      pitch       = 194Hz
+      attackSpan  = 80ms
+      bodySpan    = 250ms
+      tailSpan    = 220ms
+      gain        = 69%
+    }
+  }
+
+  cue "deep_charge" {
+    timing {
+      at       = 1750ms
+      lifetime = 800ms
+    }
+    visual "glow" {
+      size  = 74px
+      color = #AD81FD
+    }
+    audio "charge" {
+      chargeLevel = 100%
+      pitch       = 200Hz
+      attackSpan  = 80ms
+      bodySpan    = 780ms
+      tailSpan    = 530ms
+      gain        = 66%
+    }
+  }
+
+  cue "beam_launch" {
+    timing {
+      at       = 2740ms
+      lifetime = 700ms
+    }
+    visual "tracer" {
+      size      = 125px
+      direction = 0deg
+      thickness = 8px
+      color     = #99F1FF
+    }
+    audio "energy" {
+      soundStage = attack
+      pitch      = 403Hz
+      gain       = 72%
+    }
+  }
+
+  cue "beam_body" {
+    timing {
+      at       = 2750ms
+      lifetime = 620ms
+    }
+    audio "energy" {
+      soundStage = body
+      pulseRate  = 9Hz
+      pitch      = 242Hz
+      bodySpan   = 600ms
+      gain       = 60%
+    }
+  }
+
+  cue "beam_end" {
+    timing {
+      at       = 3230ms
+      lifetime = 900ms
+    }
+    audio "energy" {
+      soundStage = tail
+      tailSpan   = 860ms
+      pitch      = 135Hz
+      gain       = 46%
+    }
+  }
+
+  cue "burn_flash" {
+    timing {
+      at       = 3860ms
+      lifetime = 500ms
+    }
+    visual "flame" {
+      size  = 84px
+      color = #FFA953
+    }
+    audio "fire" {
+      burstRate  = 137Hz
+      burstCurve = 0:1/0.12:1/0.6:0.12/1:0
+      crackle    = 48%
+      tailSpan   = 480ms
+      gain       = 67%
+    }
+  }
+
+  cue "ember_bed" {
+    timing {
+      at       = 4440ms
+      lifetime = 760ms
+    }
+    audio "fire" {
+      burstRate  = 33Hz
+      burstCurve = 0:0.16/0.28:0.62/0.7:1/1:0.1
+      crackle    = 38%
+      tailSpan   = 730ms
+      gain       = 70%
+    }
+  }
+
+  cue "duel_left" {
+    timing {
+      at         = 0ms
+      duringDuel = true
+      lifetime   = 1200ms
+    }
+    visual "beam" {
+      beamFrom  = duel-left
+      beamTo    = duel-contact
+      beamMode  = pass
+      thickness = 16px
+      color     = #83F6EC
+    }
+  }
+
+  cue "duel_right" {
+    timing {
+      at         = 0ms
+      duringDuel = true
+      lifetime   = 1200ms
+    }
+    visual "beam" {
+      beamFrom  = duel-right
+      beamTo    = duel-contact
+      beamMode  = pass
+      thickness = 16px
+      color     = #BE88FF
+    }
+  }
+
+  cue "duel_pressure" {
+    timing {
+      at         = 0ms
+      duringDuel = true
+      lifetime   = 1450ms
+    }
+    placement {
+      target = attached
+      anchor = duel-contact
+    }
+    audio "energy" {
+      soundStage = body
+      bodySpan   = 1500ms
+      pitch      = 215Hz
+      pulseRate  = 6Hz
+      duelMod    = 88%
+      gain       = 67%
+    }
+  }
+
+  cue "thin_ice" {
+    timing {
+      at       = 6280ms
+      lifetime = 290ms
+    }
+    placement {
+      target = impact
+    }
+    visual "crystal" {
+      color = #C4EDFF
+      size  = 29px
+    }
+    audio "frost" {
+      attackSpan = 56ms
+      bodySpan   = 160ms
+      tailSpan   = 250ms
+      burstRate  = 31Hz
+      pitch      = 642Hz
+      gain       = 68%
+    }
+  }
+
+  cue "fracture_ice" {
+    timing {
+      at       = 6790ms
+      lifetime = 760ms
+    }
+    placement {
+      target = impact
+    }
+    visual "crystal" {
+      color = #8285EA
+      size  = 73px
+    }
+    audio "frost" {
+      attackSpan = 113ms
+      bodySpan   = 320ms
+      tailSpan   = 800ms
+      burstRate  = 113Hz
+      burstCurve = 0:1/0.6:0.9/1:0.12
+      pitch      = 362Hz
+      gain       = 66%
+    }
+  }
+
+  cue "rain_drop" {
+    timing {
+      at       = 7820ms
+      lifetime = 280ms
+    }
+    audio "water" {
+      waterTone  = drop
+      pitch      = 630Hz
+      bodySpan   = 200ms
+      tailSpan   = 220ms
+      burstRate  = 13Hz
+      gain       = 73%
+      audioGroup = ambience
+    }
+  }
+
+  cue "tidal_surge" {
+    timing {
+      at       = 8360ms
+      lifetime = 860ms
+    }
+    visual "ring" {
+      size  = 105px
+      color = #4968AF
+    }
+    audio "water" {
+      waterTone  = wave
+      pitch      = 118Hz
+      bodySpan   = 670ms
+      tailSpan   = 850ms
+      burstRate  = 110Hz
+      gain       = 76%
+      audioGroup = ambience
+    }
+  }
+
+  cue "wasteland_wind" {
+    timing {
+      at       = 9550ms
+      lifetime = 1220ms
+    }
+    audio "wind" {
+      windTone     = gust
+      stereoSpread = 74%
+      bodySpan     = 950ms
+      tailSpan     = 1170ms
+      gain         = 83%
+      audioGroup   = ambience
+    }
+  }
+
+  cue "warm_breeze" {
+    timing {
+      at       = 10880ms
+      lifetime = 1040ms
+    }
+    audio "wind" {
+      windTone     = breeze
+      stereoSpread = 23%
+      bodySpan     = 860ms
+      tailSpan     = 970ms
+      gain         = 85%
+      audioGroup   = ambience
+    }
+  }
+
+  cue "acid_vapor" {
+    timing {
+      at       = 12030ms
+      lifetime = 980ms
+    }
+    visual "glow" {
+      size  = 61px
+      color = #8EF08B
+    }
+    audio "toxicity" {
+      toxicTone = acid
+      burstRate = 55Hz
+      pitch     = 175Hz
+      gain      = 65%
+    }
+  }
+
+  cue "dust_shadow" {
+    timing {
+      at       = 13220ms
+      lifetime = 1130ms
+    }
+    visual "glow" {
+      size  = 55px
+      color = #754595
+    }
+    audio "toxicity" {
+      toxicTone = shade
+      burstRate = 16Hz
+      pitch     = 129Hz
+      gain      = 65%
+    }
+  }
+
+  cue "close_thunder" {
+    timing {
+      at       = 14510ms
+      lifetime = 2120ms
+    }
+    placement {
+      target = impact
+    }
+    visual "bolt" {
+      size  = 120px
+      color = #C5D8FF
+    }
+    audio "storm" {
+      thunderDistance  = 25px
+      stormDirect      = 118%
+      stormReflections = 42%
+      tailSpan         = 1340ms
+      gain             = 75%
+      audioGroup       = ambience
+    }
+  }
+
+  cue "far_thunder" {
+    timing {
+      at       = 16540ms
+      lifetime = 4000ms
+    }
+    placement {
+      target = impact
+    }
+    visual "bolt" {
+      size  = 120px
+      color = #8B91BA
+    }
+    audio "storm" {
+      thunderDistance  = 448px
+      stormDirect      = 48%
+      stormReflections = 110%
+      tailSpan         = 1400ms
+      gain             = 72%
+      audioGroup       = ambience
+    }
+  }
+
+  cue "trim_tuned" {
+    timing {
+      at       = 20710ms
+      lifetime = 510ms
+    }
+    audio "sample" {
+      gain       = 57%
+      audioGroup = ui
+
+      sample {
+        sample           = examples/media/mineral_grit.wav
+        sampleAttackSpan = 42ms
+        sampleAttackTune = 0st
+        tune             = -7st
+      }
+    }
+  }
+
+  cue "strike_rotation" {
+    timing {
+      at          = 21500ms
+      count       = 32
+      every       = 136ms
+      everyJitter = 14ms
+      lifetime    = 200ms
+    }
+    audio "blade" {
+      strikeTone  = input.strike_style
+      pitch       = 418Hz
+      pitchJitter = 3st
+      takeCount   = 8
+      takeSpread  = 92%
+      gainJitter  = 9%
+      gain        = 58%
+      attackSpan  = 73ms
+      bodySpan    = 160ms
+      tailSpan    = 160ms
+    }
+  }
+
+  cue "ui_confirm" {
+    timing {
+      at       = 26360ms
+      lifetime = 380ms
+    }
+    audio "bell" {
+      pitch      = 596Hz
+      audioGroup = ui
+      gain       = 48%
+    }
+  }
+}

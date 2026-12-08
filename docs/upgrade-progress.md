@@ -141,3 +141,12 @@ For an activated Unity Editor with URP, place the extracted archive in `Assets/G
 | 186–188 | Tests verify foot alignment at a join and across contact intervals at two playback rates. A separate strike parameter changes the cue time. |
 | 189–192 | The cast picker reports each built-in style, native frame dimensions, and anchor defaults. The actor matrix reports six placeholder directions, and tests verify the alternate mirrored weapon. Chromium shows a measured head, hand, foot, and weapon reach comparison. |
 | 193–195 | Tests replace the visual only inside its segment and preserve cue timing. Chromium applies trim, palette, and flip together, compares the original pixels, verifies the saved recipe, and inspects an alternate character aligned at the hit position. |
+
+## 14 Sound synthesis and timbre
+
+| Items | Verification |
+| --- | --- |
+| 196–199 | Tests independently remove the three parts of each weapon preset, distinguish short and deep charge, compare the three energy bands, and verify pulse modulation against the moving duel center after a runtime round trip. |
+| 200–205 | Tests measure the effects of fire and ice burst density, distinguish drop and wave and both toxic textures, verify stereo wind, and isolate the first audible reflected thunder arrival with the direct channel turned down. |
+| 206–209 | Tests analyze 32 weapon takes, render grains only from two selected source spans, preserve the opening WAV samples while tuning the tail, and retain distinguishable attack and launch audio in the small-speaker frequency band. A regression check confirms that a sprite-only interval preserves the underlying sound. |
+| 210 | Chromium displays attack, peak, high-frequency energy, and small-speaker level across skill, environment, and UI presets. It verifies that changing the weapon preset changes the report and exports a WAV archive. |

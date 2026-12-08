@@ -61,7 +61,8 @@ try {
         if (value) return value;
         await new Promise((done) => setTimeout(done, 45));
       }
-      throw new Error('Timed out: ' + label + ' · ' + get('effect-title')?.textContent + ' · ' + get('status-text')?.textContent);
+      throw new Error('Timed out: ' + label + ' · ' + get('effect-title')?.textContent + ' · ' + get('status-text')?.textContent
+        + (get('export-status')?.value ? ' · ' + get('export-status').value : ''));
     };
     const change = (control, value) => {
       control.value = value;
@@ -520,13 +521,42 @@ try {
     const savedSprite = JSON.parse(await saved.get('anchor-proof.sprite.json').text());
     expect(savedSprite.edit.frames[0].flipX && savedSprite.edit.frames[0].palette['#FF0000'] === '#0044FF'
       && savedSprite.edit.frames[1].anchors.blade_tip && savedSprite.clip.frames[0].width === 12, 'sprite changes persist as a recipe with immutable frames');
+    change(get('example-category'), 'audio');
+    change(get('example-picker'), 'sound_palette_lab');
+    await waitFor(() => get('effect-title').textContent.includes('효과음 팔레트') && !get('export-assets').disabled, 'sound palette sample with Foley loaded');
+    const review = get('sound-palette-report');
+    get('sound-palette-review').click();
+    expect(review.textContent.includes('스킬 · contact') && review.textContent.includes('환경 · warm_breeze')
+      && review.textContent.includes('UI · trim_tuned') && review.textContent.includes('32회 검사')
+      && review.textContent.includes('소형 스피커 RMS'), 'palette comparison and repeated take ranges reported');
+    const before = review.firstElementChild.textContent;
+    change(get('preset-picker'), 'heavy_maul');
+    await waitFor(() => get('preset-status').value.includes('heavy_maul'), 'heavy preset loaded');
+    get('sound-palette-review').click();
+    expect(review.firstElementChild.textContent !== before, 'preset changes the measured strike');
+    await waitFor(() => !get('export-assets').disabled, 'preset source media ready');
+    get('export-assets').click();
+    change(form.elements.channels, 'audio');
+    form.elements.channels.dispatchEvent(new Event('input', { bubbles: true }));
+    if (form.elements.stems.checked) form.elements.stems.click();
+    await waitFor(() => !get('export-run').disabled, 'audio export ready');
+    get('export-run').click();
+    await waitFor(() => get('export-status').value.includes('내보내기 완료') || get('export-status').value && !get('export-run').disabled, 'sound palette export finished');
+    const paletteZip = [...saved.entries()].find(([name]) => name.startsWith('sound_palette_lab') && name.endsWith('.zip'));
+    expect(paletteZip, get('export-status').value);
+    const wavArchive = await paletteZip[1].arrayBuffer();
+    const waveFiles = new Uint8Array(wavArchive);
+    const riff = waveFiles.findIndex((value, i) => value === 82 && waveFiles[i + 1] === 73 && waveFiles[i + 2] === 70 && waveFiles[i + 3] === 70
+      && waveFiles[i + 8] === 87 && waveFiles[i + 9] === 65 && waveFiles[i + 10] === 86 && waveFiles[i + 11] === 69);
+    expect(riff > 0 && new DataView(wavArchive).getUint32(riff + 4, true) > 48000, 'archive contains rendered WAV audio');
+    if (get('export-cancel').closest('dialog').open) get('export-cancel').click();
     get('source').value = 'gspec 1\neffect "extraction_proof" {\n  timeline length=650ms\n  cue name=ring at=200ms visual=ring lifetime=200ms\n}';
     get('source').dispatchEvent(new Event('input', { bubbles: true }));
     await waitFor(() => get('effect-title').textContent === 'extraction_proof', 'test source loaded');
     get('extract-component').click();
     await waitFor(() => saved.has('extraction_proof-component.gspec'), 'extracted component downloaded');
     expect(get('cue-copy-status').value.includes('이벤트 일치') && get('cue-copy-status').value.includes('1/1'), 'extracted event and frame match');
-    return { log: 'Skill workbench passed, including rig retargeting and non-destructive sprite edits.',
+    return { log: 'Skill workbench passed, including the sound review, weapon presets, and WAV archive.',
       archive: captureArchive ? btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join('')) : undefined };
   };
   for (let tries = 0; tries < 60; tries++) {
