@@ -189,6 +189,11 @@ const ranges = {
   repeat: [1, 32, ''],
   exposure: [1, 120000, 'ms'],
   speedReference: [1, 6000, 'px/s'],
+  upperArm: [1, 1024, 'px'],
+  forearm: [1, 1024, 'px'],
+  reachX: [-1024, 1024, 'px'],
+  reachY: [-1024, 1024, 'px'],
+  cycleRate: [10, 400, '%'],
   floor: [0, 4096, 'px'],
   bounce: [0, 95, '%'],
   friction: [0, 100, '%'],
@@ -422,15 +427,15 @@ const parameters = {
   marker: ['name', 'at', 'sync', 'offset', 'beat'],
   music: ['bpm', 'meter', 'rootNote', 'mode', 'initial', 'sectionBars'],
   pattern: ['name', 'instrument', 'notes', 'alternate', 'alternateEvery', 'transpose', 'musicStates', 'gain', 'pan', 'gate'],
-  motion: ['name', 'target', 'anchor', 'sprite', 'size', 'color', 'layer', 'playback', 'flip', 'visible', 'stride', 'partJoints', 'equipmentSlot', 'viewSet', 'speedReference', 'partSlot', 'tintChannel'],
+  motion: ['name', 'target', 'anchor', 'sprite', 'size', 'color', 'layer', 'playback', 'flip', 'visible', 'stride', 'partJoints', 'equipmentSlot', 'viewSet', 'speedReference', 'partSlot', 'tintChannel', 'footLock', 'reachTo', 'reachX', 'reachY', 'upperArm', 'forearm', 'elbowSide', 'cycleRate'],
   actor: ['facings'],
-  equipment: ['name', 'slot', 'sprite', 'hides', 'blocks'],
+  equipment: ['name', 'slot', 'sprite', 'mirrorSprite', 'hides', 'blocks'],
   outfit: ['name', 'extends', 'wear', 'swatches'],
-  actorview: ['name', 'viewSet', 'viewDirection', 'sprite', 'flip', 'layer', 'x', 'y'],
+  actorview: ['name', 'viewSet', 'viewDirection', 'poseFrom', 'sprite', 'flip', 'layer', 'x', 'y'],
   motionclip: ['motion', 'clipPlayback', 'loopFrom', 'loopTo'],
   cel: ['frame', 'exposure', 'repeat'],
   clipmark: ['name', 'cel', 'offset'],
-  pose: ['motion', 'at', 'sync', 'offset', 'x', 'y', 'angle', 'scale', 'frame', 'ease', 'layer'],
+  pose: ['motion', 'at', 'sync', 'offset', 'x', 'y', 'angle', 'scale', 'frame', 'ease', 'layer', 'plant', 'stitch'],
   root: ['motion', 'at', 'sync', 'offset', 'x', 'y', 'ease'],
   phase: ['name', 'motion', 'at', 'length'],
   field: ['name', 'at', 'sync', 'offset', 'warning', 'activeFor', 'linger', 'startSignal', 'stopSignal', 'damageArea', 'visualArea'],
@@ -448,7 +453,7 @@ const parameters = {
   camera: ['at', 'sync', 'offset', 'x', 'y', 'scale', 'angle', 'color', 'opacity', 'ease', 'cameraGroup', 'weight', 'cameraView',
     'frameFrom', 'frameTo', 'safeInset', 'cameraCut', 'focusAnchor', 'focusBlur', 'focusAperture'],
   caption: ['at', 'sync', 'offset', 'text', 'speaker', 'duration', 'captionPosition'],
-  segment: ['cue', 'at', 'length', 'active'],
+  segment: ['cue', 'at', 'length', 'active', 'sprite'],
   scene: ['name', 'background', 'cameraMode', 'cameraTarget', 'scale'],
   cast: ['name', 'sceneName', 'sceneRole', 'character', 'x', 'y', 'scale', 'angle', 'flip', 'anchor', 'socket', 'align', 'anchorClock', 'elevation', 'actionMarker', 'groundMode'],
 };
@@ -469,7 +474,7 @@ const curveFields = new Set(['sizeCurve', 'opacityCurve', 'gainCurve', 'flightSp
   'attackCurve', 'bodyCurve', 'tailCurve', 'toneCurve', 'noiseCurve', 'resonanceCurve', 'textureCurve',
   'distanceGainCurve', 'distanceCutoffCurve', 'distanceWidthCurve', 'ambientCurve', 'beamWidthCurve', 'ribbonWidthCurve',
   'flameCoreProfile', 'flameRimProfile', 'vortexProfile', 'emitterWidthCurve', 'depthCurve', 'heightCurve']);
-const booleanSettings = new Set(['loop', 'sampleLoop', 'sampleResume', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow', 'flightOnly',
+const booleanSettings = new Set(['loop', 'sampleLoop', 'sampleResume', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow', 'flightOnly', 'plant', 'stitch',
   'orient', 'tileResponse', 'pixelSnap', 'removeDC', 'breathCollision', 'clipArea', 'weatherWorld', 'weatherSplash', 'visible', 'ribbonResample', 'duringDuel', 'domainFollow',
   'conductive', 'particleWorld', 'depthShadow', 'surfaceTilt']);
 const enumValues = {
@@ -480,6 +485,8 @@ const enumValues = {
   align: ['foot', 'anchor'],
   anchorClock: ['pose', 'action'],
   visible: ['true', 'false'],
+  plant: ['true', 'false'],
+  stitch: ['true', 'false'],
   loop: ['true', 'false'],
   sampleLoop: ['true', 'false'],
   sampleResume: ['true', 'false'],
@@ -592,6 +599,8 @@ const enumValues = {
   instrument: musicVoices,
   clipPlayback,
   viewDirection: actorDirections,
+  poseFrom: actorDirections,
+  elbowSide: ['up', 'down'],
   blend: ['auto', 'normal', 'add', 'screen', 'multiply'],
   shape: ['streak', 'dot', 'square', 'ring'],
   flashShape: ['radial', 'directional'],
@@ -836,7 +845,7 @@ function parseValue(key, value, line, column, allowReference = false, fps = 60) 
     }
     return Object.fromEntries(entries);
   }
-  if (key === 'sprite' || key === 'maskWith' || key === 'areaStencil') {
+  if (key === 'sprite' || key === 'maskWith' || key === 'areaStencil' || key === 'mirrorSprite') {
     if (/^(sprites|sprite-samples|pack-sprites)\/[A-Za-z][\w-]{0,63}\.sprite\.json$/.test(value)) return value;
     throw invalid('sprite에는 sprites/<이름>.sprite.json을 입력하세요.');
   }
@@ -948,7 +957,7 @@ function parseValue(key, value, line, column, allowReference = false, fps = 60) 
     'extends', 'startSignal', 'stopSignal', 'damageArea', 'visualArea', 'decalGroup', 'cancelSignal', 'skipSignal', 'cameraGroup', 'cameraView',
     'frameFrom', 'frameTo', 'focusAnchor',
     'ribbonEdge', 'ribbonGroup', 'anchorTo', 'domain', 'spaceTrack', 'spaceMask',
-    'slot', 'equipmentSlot', 'viewSet', 'spawnFrom', 'partSlot', 'tintChannel'].includes(key)) {
+    'slot', 'equipmentSlot', 'viewSet', 'spawnFrom', 'partSlot', 'tintChannel', 'footLock', 'reachTo'].includes(key)) {
     if (/^[a-z][\w-]*$/i.test(value)) return value;
     throw invalid('name에는 영문으로 시작하는 식별자를 입력하세요.');
   }
@@ -1085,6 +1094,7 @@ export function parseSpec(source) {
       music: ['bpm', 'rootNote'], pattern: ['name', 'instrument', 'notes'],
       motionclip: ['motion'], cel: ['frame', 'exposure'], clipmark: ['name', 'cel'],
       equipment: ['name', 'slot', 'sprite'], actorview: ['name', 'viewSet', 'viewDirection'], outfit: ['name'],
+      segment: ['cue', 'at', 'length'],
       flight: ['motion', 'launch', 'land', 'flightSpeed'], field: ['name', 'activeFor'], bus: ['audioGroup'],
       scene: ['name'], cast: ['name', 'sceneName', 'sceneRole', 'character'] }[command] ?? expected;
     const missing = required.filter((key) => !Object.hasOwn(resolved, key));
@@ -1210,6 +1220,11 @@ export function parseSpec(source) {
     if (!motions.size) throw new SpecError(footer.number, 'Actor declarations need at least one motion.');
     effect.actor ??= { facings: 8 };
     effect.equipment = [...equipment.values()];
+    for (const view of actorViews.values()) {
+      if (!view.poseFrom) continue;
+      const source = actorViews.get(`${view.viewSet}:${view.poseFrom}`);
+      if (!source || source.poseFrom) throw new SpecError(view.line, 'A placeholder direction must name a directly authored direction in the same set.');
+    }
     effect.actorViews = [...actorViews.values()];
     if (outfits.size) {
       for (const outfit of outfits.values()) {
@@ -1584,6 +1599,10 @@ export function parseSpec(source) {
       if (motion.target === 'attached' && !motion.anchor) throw new SpecError(motion.line, 'target=attached에는 anchor가 필요합니다.');
       if (!posed.has(motion.name) && !flying.has(motion.name)) throw new SpecError(motion.line, '모션에는 pose 또는 flight가 필요합니다.');
       if (motion.stride != null && !motion.sprite) throw new SpecError(motion.line, 'stride에는 스프라이트 모션이 필요합니다.');
+      if (motion.footLock && (!motion.sprite || flying.has(motion.name))) throw new SpecError(motion.line, 'Foot locking needs an authored sprite motion.');
+      if (Boolean(motion.upperArm) !== Boolean(motion.forearm) || motion.upperArm && !motion.reachTo || motion.elbowSide && !motion.upperArm) {
+        throw new SpecError(motion.line, 'Two-bone reach needs a target and both bone lengths on the upper arm.');
+      }
     }
     for (const item of [...joints.values(), ...zones.values()]) {
       if (!motions.has(item.motion)) throw new SpecError(item.line, `모션을 찾을 수 없습니다: ${item.motion}`);
@@ -1668,10 +1687,12 @@ export function parseSpec(source) {
     const segmentEnds = new Map();
     for (const segment of segments.sort((a, b) => a.at - b.at)) {
       if (!namedCues.has(segment.cue)) throw new SpecError(segment.line, `구간 레이어를 찾을 수 없습니다: ${segment.cue}`);
-      if (segment.at < (segmentEnds.get(segment.cue) ?? 0) || segment.at + segment.length > 120000) {
+      if (segment.sprite && !segment.active) throw new SpecError(segment.line, 'A sprite replacement segment must be active.');
+      const kind = segment.cue + (segment.sprite ? ':sprite' : ':active');
+      if (segment.at < (segmentEnds.get(kind) ?? 0) || segment.at + segment.length > 120000) {
         throw new SpecError(segment.line, '같은 큐의 구간은 겹칠 수 없으며 전체 120초 이내여야 합니다.');
       }
-      segmentEnds.set(segment.cue, segment.at + segment.length);
+      segmentEnds.set(kind, segment.at + segment.length);
     }
     if (segments.length) effect.segments = segments;
     if (effect.machine || states.size || transitions.length) {

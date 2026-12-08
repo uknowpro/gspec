@@ -1,4 +1,5 @@
-import { inspectSpritePixels, resolveSpriteEdit, spriteClipTag, spriteEditFor, spriteFrameAt, spriteLimits, spritePixelDifference } from '../runtime/sprites.mjs';
+import { inspectSpritePixels, projectSpriteAnchor, resolveSpriteEdit, spriteClipTag, spriteEditFor, spriteFrameAt, spriteLimits, spritePalette, spritePixelDifference } from '../runtime/sprites.mjs';
+import { spritePicture } from '../runtime/sprite-paint.mjs';
 import { decodeSpritePages } from './sprite-project.mjs';
 
 export function spriteEditor({ element, store, onChange, onSave, onOpen }) {
@@ -17,6 +18,7 @@ export function spriteEditor({ element, store, onChange, onSave, onOpen }) {
   let preview;
   let previewAnimation;
   let comparison = false;
+  let anchorReview;
   const cropControls = [...panel.querySelectorAll('[data-crop]')];
   const surface = find('[data-sprite-preview]');
   const scratch = document.createElement('canvas');
@@ -44,7 +46,8 @@ export function spriteEditor({ element, store, onChange, onSave, onOpen }) {
         pixels.save();
         pixels.translate(half / 2, surface.height / 2);
         if (cel.flipX) pixels.scale(-1, 1);
-        pixels.drawImage(preview.images[cel.page], cel.x, cel.y, cel.width, cel.height,
+        const { image, x, y } = spritePicture(preview.images[cel.page], cel);
+        pixels.drawImage(image, x, y, cel.width, cel.height,
           -cel.pivot[0] * scale, -cel.pivot[1] * scale, cel.width * scale, cel.height * scale);
         pixels.restore();
         return pixels.getImageData(0, 0, half, surface.height).data;
@@ -69,7 +72,8 @@ export function spriteEditor({ element, store, onChange, onSave, onOpen }) {
         context.globalAlpha = opacity;
         context.globalCompositeOperation = composite;
         context.scale(cel.flipX ? -1 : 1, 1);
-        context.drawImage(preview.images[cel.page], cel.x, cel.y, cel.width, cel.height,
+        const { image, x, y } = spritePicture(preview.images[cel.page], cel);
+        context.drawImage(image, x, y, cel.width, cel.height,
           -cel.pivot[0] * scale, -cel.pivot[1] * scale, cel.width * scale, cel.height * scale);
         context.restore();
       };
@@ -144,6 +148,7 @@ export function spriteEditor({ element, store, onChange, onSave, onOpen }) {
     find('[data-flip]').checked = row.flipX ?? original.flipX;
     const crop = row.crop ?? [0, 0, original.width, original.height];
     cropControls.forEach((control, i) => { control.value = crop[i]; });
+    find('[data-frame-palette]').value = Object.entries(row.palette ?? original.palette ?? {}).map((pair) => pair.join(':')).join(', ');
     find('[data-sprite-blend]').value = clip.blend;
     find('[data-sprite-playback]').value = clip.playback;
     find('[data-loop-range]').hidden = clip.playback !== 'staged';
@@ -158,6 +163,11 @@ export function spriteEditor({ element, store, onChange, onSave, onOpen }) {
     anchorList.replaceChildren(new Option('선택', ''), ...Object.keys(anchors).filter((name) => anchors[name]).map((name) => new Option(name)));
     anchorList.value = anchors[chosen] ? chosen : '';
     find('[data-remove-anchor]').disabled = !anchorList.value;
+    const errors = find('[data-anchor-errors]');
+    const review = anchorReview?.edit === edit ? anchorReview.errors : [];
+    errors.replaceChildren(new Option(review.length ? '검토할 프레임' : '큰 오차 없음', ''), ...review.map(({ index, detail }) =>
+      new Option(`${index + 1} · ${detail}`, String(index))));
+    errors.disabled = !review.length;
     const onions = !comparison && find('[data-onion-skin]').checked ? [clip.frames[selected - 1], clip.frames[selected + 1]].filter(Boolean) : [];
     drawPreview(comparison ? original : clip.frames[selected], comparison ? record.data.clip.blend : clip.blend, onions,
       comparison ? record.data.clip.frames[row.source - 1] : clip.frames[selected - 1]);
@@ -172,8 +182,8 @@ export function spriteEditor({ element, store, onChange, onSave, onOpen }) {
   function change(mutator) {
     cancelAnimationFrame(previewAnimation);
     const next = structuredClone(edit);
-    const nextSelected = mutator(next) ?? selected;
     try {
+      const nextSelected = mutator(next) ?? selected;
       resolveSpriteEdit(record.data.clip, next);
       history.push({ edit, selected });
       if (history.length > 100) history.shift();
@@ -208,6 +218,7 @@ export function spriteEditor({ element, store, onChange, onSave, onOpen }) {
       selected = 0;
       tagPicker.value = '';
       comparison = false;
+      anchorReview = undefined;
       history.length = 0;
       find('[data-open-sprite]').elements.path.value = nextPath;
       message.value = nextPath;
@@ -273,6 +284,54 @@ export function spriteEditor({ element, store, onChange, onSave, onOpen }) {
   find('[data-apply-crop]').addEventListener('click', () => change((next) => {
     next.frames[selected].crop = cropControls.map((control) => Number(control.value));
   }));
+  find('[data-suggest-crop]').addEventListener('click', () => {
+    const frame = record.data.clip.frames[edit.frames[selected].source];
+    const { page, x, y, width, height } = frame;
+    if (width * height > 16_000_000) { message.value = '1,600만 픽셀 이하 프레임을 선택하세요.'; return; }
+    scratch.width = width;
+    scratch.height = height;
+    const context = scratch.getContext('2d', { willReadFrequently: true });
+    context.drawImage(preview.images[page], x, y, width, height, 0, 0, width, height);
+    const { crop } = inspectSpritePixels(context.getImageData(0, 0, width, height).data, width, height);
+    if (!crop) { message.value = '투명 프레임에 제안할 경계가 없습니다.'; return; }
+    cropControls.forEach((control, i) => { control.value = crop[i]; });
+    message.value = '경계를 확인한 뒤 자르기를 적용하세요.';
+  });
+  find('[data-apply-palette]').addEventListener('click', () => change((next) => {
+    const value = find('[data-frame-palette]').value.trim();
+    next.frames[selected].palette = value ? spritePalette(value) : {};
+  }));
+  find('[data-propagate-anchors]').addEventListener('click', () => {
+    const clip = resolveSpriteEdit(record.data.clip, edit);
+    const reference = clip.frames[selected];
+    const anchors = Object.entries(reference.anchors ?? {}).filter(([name]) => /hand|foot|heel|toe|blade|tip/i.test(name));
+    if (!anchors.length) { message.value = '기준 프레임에 손, 발 또는 검끝 부착점을 먼저 지정하세요.'; return; }
+    const errors = [];
+    const before = edit;
+    change((next) => {
+      clip.frames.forEach((frame, index) => {
+        if (index === selected) return;
+        const row = next.frames[index];
+        const [left, top] = row.crop ?? [0, 0];
+        const issues = [];
+        for (const [name, point] of anchors) {
+          const desired = projectSpriteAnchor(reference, frame, point);
+          const actual = frame.anchors?.[name];
+          const distance = actual ? Math.hypot(actual[0] - desired[0], actual[1] - desired[1])
+            : Math.hypot(Math.max(0, -desired[0], desired[0] - frame.width), Math.max(0, -desired[1], desired[1] - frame.height));
+          if (distance > Math.max(3, 0.12 * Math.max(frame.width, frame.height))) issues.push(`${name} ${distance.toFixed(1)}px`);
+          if (!actual && row.anchors?.[name] !== null) row.anchors = { ...row.anchors, [name]: [desired[0] + left, desired[1] + top] };
+        }
+        if (issues.length) errors.push({ index, detail: issues.join(', ') });
+      });
+    });
+    if (edit !== before) { anchorReview = { edit, errors }; refresh(); }
+  });
+  find('[data-anchor-errors]').addEventListener('change', (event) => {
+    if (event.target.value === '') return;
+    selected = Number(event.target.value);
+    refresh();
+  });
   find('[data-sprite-blend]').addEventListener('change', (e) => change((next) => { next.blend = e.target.value; }));
   find('[data-sprite-playback]').addEventListener('change', (e) => change((next) => {
     next.playback = e.target.value;

@@ -1,5 +1,6 @@
 import { impactAt, seededRandom, valueAt, visibilityAt } from './timeline.mjs';
 import { spriteFrameAt } from './sprites.mjs';
+import { spritePicture } from './sprite-paint.mjs';
 import { motionContactsAt, motionFacingAt, motionFrameAt, motionPoint, motionPoseAt, motionZonesAt, worldMotionPose } from './motion.mjs';
 import { clockElapsed } from './clocks.mjs';
 import { activeMotionTime } from './motion-state.mjs';
@@ -676,10 +677,10 @@ function paintLight(context, { size, color, bloom, lightIntensity, lightAngle, d
   if (amount > 1) light(context, color, size, amount - 1);
 }
 
-function visibleCel(asset, event, age, poseFrame) {
+function visibleCel(asset, event, age, poseFrame, duration = event.activeFor ?? event.lifetime) {
   if (!asset) return undefined;
   const clip = event.playback && event.playback !== 'inherit' ? { ...asset.clip, playback: event.playback } : asset.clip;
-  return poseFrame ? clip.frames[poseFrame - 1] : spriteFrameAt(clip, age, event.activeFor ?? event.lifetime);
+  return poseFrame ? clip.frames[poseFrame - 1] : spriteFrameAt(clip, age, duration);
 }
 
 const tintSurfaces = new WeakMap();
@@ -724,15 +725,16 @@ function tintSprite(context, image, frame, tint, wash, padding) {
 
 function drawSprite(context, asset, event, frame, tint, wash) {
   if (!frame) return;
-  const { page, x, y, width, height, pivot } = frame;
+  const { page, width, height, pivot } = frame;
   const scale = event.size / asset.extent;
   if (event.direction) context.rotate(event.direction * radians);
   if (frame.flipX) context.scale(-1, 1);
   context.imageSmoothingEnabled = false;
   const padding = wash?.kind === 'rim' ? Math.min(24, Math.max(1, Math.round(wash.width / scale))) : 0;
-  const image = tint ? tintSprite(context, asset.images[page], frame, tint, wash, padding) : asset.images[page];
+  const picture = tint ? { image: tintSprite(context, asset.images[page], frame, tint, wash, padding), x: 0, y: 0 }
+    : spritePicture(asset.images[page], frame);
   const span = width + padding * 2, depth = height + padding * 2;
-  context.drawImage(image, tint ? 0 : x, tint ? 0 : y, span, depth,
+  context.drawImage(picture.image, picture.x, picture.y, span, depth,
     -(pivot[0] + padding) * scale, -(pivot[1] + padding) * scale, span * scale, depth * scale);
 }
 
@@ -788,9 +790,17 @@ function drawMotion(context, { motion, pose, sprite, frame, time, local }, ancho
   }
   context.rotate(world.angle * radians);
   const scale = world.scale * scaleFactor;
-  context.scale((world.flip ? -1 : 1) * scale, scale);
+  context.scale((world.flip !== Boolean(motion.preMirrored) ? -1 : 1) * scale, scale);
   if (motion.sprite) {
     drawSprite(context, sprite, motion, frame, tint ?? motion.tint, wash);
+  } else if (motion.upperArm || motion.reachTo) {
+    context.strokeStyle = tint ?? motion.color;
+    context.lineCap = 'round';
+    context.lineWidth = motion.size;
+    context.beginPath();
+    context.moveTo(0, 0);
+    context.lineTo(motion.upperArm ?? motion.boneLength ?? motion.size, 0);
+    context.stroke();
   } else {
     const length = motion.size;
     if (wash?.kind === 'sweep') {
@@ -1044,7 +1054,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
   for (const item of stats.visible) {
     const { event, age } = item;
     const sprite = event.visual === 'sprite' ? sprites?.get(event.sprite) : undefined;
-    const frame = visibleCel(sprite, event, age);
+    const frame = visibleCel(sprite, event, item.spriteAge ?? age, undefined, item.spriteDuration);
     const spatial = event.space !== 'screen' ? spatialPlacement(plan, event, age, motionTime) : undefined;
     drawables.push({ ...item, sprite, frame, spatial, layer: (event.layer ?? (event.lightRole === 'background' ? -8 : 0)) + (frame?.layer ?? 0) });
   }

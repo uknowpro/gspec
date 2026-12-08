@@ -22,15 +22,15 @@ Generated from the parser and editor schema in `runtime/spec.mjs`.
 | `marker` | `name`, `at`, `sync`, `offset`, `beat` | — |
 | `music` | `bpm`, `meter`, `rootNote`, `mode`, `initial`, `sectionBars` | `pattern` |
 | `pattern` | `name`, `instrument`, `notes`, `alternate`, `alternateEvery`, `transpose`, `musicStates`, `gain`, `pan`, `gate` | — |
-| `motion` | `name`, `target`, `anchor`, `sprite`, `size`, `color`, `layer`, `playback`, `flip`, `visible`, `stride`, `partJoints`, `equipmentSlot`, `viewSet`, `speedReference`, `partSlot`, `tintChannel` | `pose`, `root`, `phase`, `joint`, `zone`, `motionmark`, `flight` |
+| `motion` | `name`, `target`, `anchor`, `sprite`, `size`, `color`, `layer`, `playback`, `flip`, `visible`, `stride`, `partJoints`, `equipmentSlot`, `viewSet`, `speedReference`, `partSlot`, `tintChannel`, `footLock`, `reachTo`, `reachX`, `reachY`, `upperArm`, `forearm`, `elbowSide`, `cycleRate` | `pose`, `root`, `phase`, `joint`, `zone`, `motionmark`, `flight` |
 | `actor` | `facings` | `actorview`, `equipment`, `outfit` |
-| `equipment` | `name`, `slot`, `sprite`, `hides`, `blocks` | — |
+| `equipment` | `name`, `slot`, `sprite`, `mirrorSprite`, `hides`, `blocks` | — |
 | `outfit` | `name`, `extends`, `wear`, `swatches` | — |
-| `actorview` | `name`, `viewSet`, `viewDirection`, `sprite`, `flip`, `layer`, `x`, `y` | — |
+| `actorview` | `name`, `viewSet`, `viewDirection`, `poseFrom`, `sprite`, `flip`, `layer`, `x`, `y` | — |
 | `motionclip` | `motion`, `clipPlayback`, `loopFrom`, `loopTo` | `cel`, `clipmark` |
 | `cel` | `frame`, `exposure`, `repeat` | — |
 | `clipmark` | `name`, `cel`, `offset` | — |
-| `pose` | `motion`, `at`, `sync`, `offset`, `x`, `y`, `angle`, `scale`, `frame`, `ease`, `layer` | — |
+| `pose` | `motion`, `at`, `sync`, `offset`, `x`, `y`, `angle`, `scale`, `frame`, `ease`, `layer`, `plant`, `stitch` | — |
 | `root` | `motion`, `at`, `sync`, `offset`, `x`, `y`, `ease` | — |
 | `phase` | `name`, `motion`, `at`, `length` | — |
 | `field` | `name`, `at`, `sync`, `offset`, `warning`, `activeFor`, `linger`, `startSignal`, `stopSignal`, `damageArea`, `visualArea` | — |
@@ -45,7 +45,7 @@ Generated from the parser and editor schema in `runtime/spec.mjs`.
 | `transition` | `fromState`, `toState`, `when`, `minSpeed`, `buffer`, `windows`, `priority`, `blendTime`, `blendHold`, `exitAt`, `enterAt` | — |
 | `camera` | `at`, `sync`, `offset`, `x`, `y`, `scale`, `angle`, `color`, `opacity`, `ease`, `cameraGroup`, `weight`, `cameraView`, `frameFrom`, `frameTo`, `safeInset`, `cameraCut`, `focusAnchor`, `focusBlur`, `focusAperture` | — |
 | `caption` | `at`, `sync`, `offset`, `text`, `speaker`, `duration`, `captionPosition` | — |
-| `segment` | `cue`, `at`, `length`, `active` | — |
+| `segment` | `cue`, `at`, `length`, `active`, `sprite` | — |
 | `scene` | `name`, `background`, `cameraMode`, `cameraTarget`, `scale` | `cast` |
 | `cast` | `name`, `sceneRole`, `character`, `x`, `y`, `scale`, `angle`, `flip`, `anchor`, `socket`, `align`, `anchorClock`, `elevation`, `actionMarker`, `groundMode` | — |
 | `cue / timing` | `at`, `sync`, `offset`, `count`, `every`, `everyJitter`, `lifetime`, `emission`, `burstSize`, `minTravel`, `overlap`, `onState`, `onPhase`, `stopWithState`, `field`, `fieldPhase`, `attackPhase`, `attackOutcome`, `duringDuel`, `onBeamContact`, `domain`, `onDomainCrossing`, `onElementContact`, `onSpatialContact`, `cameraView`, `flightOnly`, `priority`, `spawnFrom`, `spawnOn`, `spawnContact` | — |

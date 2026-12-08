@@ -38,7 +38,7 @@ export function normalizeSprite(value) {
   requireValue(Array.isArray(frames) && frames.length > 0 && frames.length <= spriteLimits.frames, 'frames');
   let total = 0;
   const normalizedFrames = frames.map((frame, i) => {
-    const { page, x, y, width, height, duration, pivot = [width / 2, height / 2], flipX = false, anchors, layer, id } = frame ?? {};
+    const { page, x, y, width, height, duration, pivot = [width / 2, height / 2], flipX = false, anchors, layer, id, palette } = frame ?? {};
     const sheet = Number.isInteger(page) && normalizedPages[page];
     const label = `frame ${i + 1}`;
     requireValue(sheet && dimension(width) && dimension(height) && Number.isInteger(x) && Number.isInteger(y)
@@ -50,7 +50,8 @@ export function normalizeSprite(value) {
     requireValue(layer === undefined || Number.isInteger(layer) && Math.abs(layer) <= 100, `${label} layer offset`);
     requireValue(id === undefined || typeof id === 'string' && /^[\w.-]{1,128}$/.test(id), `${label} ID`);
     return { page, x, y, width, height, pivot: point(pivot, `${label} pivot`), flipX, duration, start,
-      ...(anchors && { anchors: frameAnchors(anchors, label) }), ...(layer !== undefined && { layer }), ...(id !== undefined && { id }) };
+      ...(anchors && { anchors: frameAnchors(anchors, label) }), ...(layer !== undefined && { layer }), ...(id !== undefined && { id }),
+      ...(palette && { palette: spritePalette(palette) }) };
   });
   requireValue(total <= spriteLimits.duration, 'total duration');
   requireValue(Array.isArray(markers) && markers.length <= spriteLimits.frames, 'markers');
@@ -149,7 +150,7 @@ export function resolveSpriteEdit(clip, edit) {
       })) : undefined;
     return { ...original, x: x + left, y: y + top, width: cropWidth, height: cropHeight,
       pivot: [pivot[0] - left, pivot[1] - top], flipX: row.flipX ?? original.flipX, duration: row.duration ?? original.duration,
-      ...(anchors && { anchors }), ...(row.layer !== undefined && { layer: row.layer }) };
+      ...(anchors && { anchors }), ...(row.layer !== undefined && { layer: row.layer }), ...(row.palette && { palette: row.palette }) };
   });
   const markers = edit.frames.flatMap(({ source, markers: authored = [], hiddenMarkers = [] }, frame) => [
     ...clip.markers.filter((marker) => marker.frame === source && !authored.some(({ name }) => name === marker.name) && !hiddenMarkers.includes(marker.name))
@@ -179,10 +180,15 @@ export function inspectSpritePixels(rgba, width, height) {
   let alpha = 0;
   let weightedX = 0;
   let weightedY = 0;
+  let left = width, top = height, right = -1, bottom = -1;
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const a = rgba[(y * width + x) * 4 + 3];
       if (!a) continue;
+      left = Math.min(left, x);
+      top = Math.min(top, y);
+      right = Math.max(right, x);
+      bottom = Math.max(bottom, y);
       visible++;
       alpha += a;
       weightedX += (x + 0.5) * a;
@@ -191,7 +197,39 @@ export function inspectSpritePixels(rgba, width, height) {
       if (x === 0 || x === width - 1 || y === 0 || y === height - 1) edge++;
     }
   }
-  return { visible, soft, edge, ...(alpha && { center: [weightedX / alpha, weightedY / alpha] }) };
+  return { visible, soft, edge, ...(alpha && { center: [weightedX / alpha, weightedY / alpha], crop: [left, top, right - left + 1, bottom - top + 1] }) };
+}
+
+export function spritePalette(value) {
+  requireValue(typeof value === 'string' || value && typeof value === 'object' && !Array.isArray(value), 'palette');
+  const entries = typeof value === 'string' ? value.trim().split(/\s*,\s*/).map((pair) => pair.split(/\s*:\s*/)) : Object.entries(value);
+  const color = /^#[\da-f]{6}$/i;
+  requireValue(entries.length <= 16 && entries.every((pair) => pair.length === 2 && pair.every((shade) => color.test(shade))), 'palette (#rrggbb:#rrggbb)');
+  return Object.fromEntries(entries.map(([from, to]) => [from.toUpperCase(), to.toUpperCase()]));
+}
+
+export function recolorSpritePixels(data, palette) {
+  const replacements = new Map(Object.entries(palette).map(([from, to]) => [parseInt(from.slice(1), 16), parseInt(to.slice(1), 16)]));
+  for (let i = 0; i < data.length; i += 4) {
+    if (!data[i + 3]) continue;
+    const color = replacements.get((data[i] << 16) | (data[i + 1] << 8) | data[i + 2]);
+    if (color === undefined) continue;
+    data[i] = color >>> 16;
+    data[i + 1] = (color >>> 8) & 255;
+    data[i + 2] = color & 255;
+  }
+  return data;
+}
+
+export function projectSpriteAnchor(source, target, anchor) {
+  function axis(value, fromPivot, fromEnd, toPivot, toEnd) {
+    const before = value < fromPivot;
+    const fromSpan = before ? fromPivot : fromEnd - fromPivot;
+    const toSpan = before ? toPivot : toEnd - toPivot;
+    return Math.round((toPivot + (value - fromPivot) * (Math.max(1, toSpan) / Math.max(1, fromSpan))) * 10) / 10;
+  }
+  return [axis(anchor[0], source.pivot[0], source.width, target.pivot[0], target.width),
+    axis(anchor[1], source.pivot[1], source.height, target.pivot[1], target.height)];
 }
 
 export function spritePixelDifference(previous, current) {

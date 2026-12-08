@@ -173,7 +173,7 @@ const sampleGroups = {
     'counter_step', 'arc_circuit', 'guided_fireball', 'guided_fire_arrow']],
   kits: ['장르별 예제 팩', ['genre_field_guide', 'fire_breath_collection', 'blizzard_front_kit', 'ballistics_range_pack', 'platform_contacts_pack',
     'puzzle_board_pack', 'shifting_weather_pack', 'prop_interaction_pack']],
-  production: ['제작 예제', ['boss_camera_sequence', 'frost_gate_workbench', 'expedition_wardrobe', 'torchtrap_room']],
+  production: ['제작 예제', ['rig_contact_lab', 'boss_camera_sequence', 'frost_gate_workbench', 'expedition_wardrobe', 'torchtrap_room']],
   pack: ['멀티 자산', ['ember_breath_kit', 'thunder_kit', 'palette_foundry', 'prism_reef', 'furnace_seal', 'ion_materials', 'bastion_tiles', 'aurora_switchyard', 'walkway_control', 'relay_tokens', 'relay_console', 'survey_fixtures', 'particle_pressure']],
   impact: ['충돌', ['surface_response', 'rail_contact_particles', 'ground_impact', 'projectile_lab', 'material_lab', 'counter_step', 'mine_resonance', 'load_test']],
   projectile: ['투사체', ['prism_repeater', 'drone_range', 'twin_drone_range', 'drone_reload_loop', 'flight_corridor', 'flight_response_lab', 'guided_fireball', 'guided_fire_arrow', 'projectile_lab', 'range_patterns', 'shooter_ricochet']],
@@ -2001,8 +2001,9 @@ function refreshPreview(fetchSprites = true) {
 }
 
 async function loadSprites(generation) {
-  const paths = [...new Set([...(timeline?.events ?? []).map(({ sprite }) => sprite),
-    ...(comparisonTimeline?.events ?? []).map(({ sprite }) => sprite), ...(timeline?.motions ?? []).map(({ sprite }) => sprite), ...maskPaths(effect)].filter(Boolean))];
+  const eventPaths = (plan) => (plan?.events ?? []).flatMap(({ sprite, segments }) => [sprite, ...(segments ?? []).map((span) => span.sprite)]);
+  const paths = [...new Set([...eventPaths(timeline), ...eventPaths(comparisonTimeline),
+    ...(timeline?.motions ?? []).map(({ sprite }) => sprite), ...maskPaths(effect)].filter(Boolean))];
   const missing = paths.filter((path) => !spriteAssets.has(path));
   preparingSprites = Boolean(missing.length);
   get('sprite-errors').value = '';
@@ -2098,7 +2099,8 @@ function updateControls() {
   get('previous-frame').disabled = !valid;
   get('next-frame').disabled = !valid;
   get('effect-color').disabled = !valid || activeVariant !== 'base' || !explicitColor();
-  const missingSprite = timeline?.events.some(({ visual, sprite }) => visual === 'sprite' && !spriteAssets.has(sprite))
+  const missingSprite = timeline?.events.some(({ visual, sprite, segments }) => visual === 'sprite' && !spriteAssets.has(sprite)
+    || segments?.some(({ sprite: replacement }) => replacement && !spriteAssets.has(replacement)))
     || timeline?.motions?.some(({ sprite }) => sprite && !spriteAssets.has(sprite))
     || [...maskPaths(effect)].some((path) => path && !spriteAssets.has(path));
   get('export-assets').disabled = !valid || preparingAudio || preparingSprites || Boolean(missingSprite);

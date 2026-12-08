@@ -467,13 +467,66 @@ try {
     packExport.click();
     const shooterZip = await waitFor(() => saved.get('genre_field_guide--shooter.zip'), 'genre shooter archive downloaded');
     expect(shooterZip.size > 4000, 'shooter archive includes playable frames and game event data');
+    change(get('example-category'), 'production');
+    change(get('example-picker'), 'rig_contact_lab');
+    await waitFor(() => get('effect-title').textContent.includes('접촉 시험장') && !get('actor-preview').hidden, 'rig contact course ready');
+    await waitFor(() => document.querySelector('[data-actor-matrix]').textContent.includes('SW ← W'), 'placeholder directions shown');
+    const cast = await waitFor(() => [...document.querySelectorAll('#demo-characters select[name="member"]')]
+      .find((select) => [...select.options].some((option) => option.value === 'receiver')), 'retarget cast is loaded');
+    const guides = document.querySelector('[data-demo-guides]');
+    guides.checked = true;
+    guides.dispatchEvent(new Event('change', { bubbles: true }));
+    change(cast, 'receiver');
+    const compare = document.querySelector('[data-demo-retarget-report]');
+    await waitFor(() => !compare.hidden && compare.value.includes('무기 거리'), 'visible retarget head, hand, foot, reach report');
+    const original = document.createElement('canvas');
+    original.width = 36;
+    original.height = 12;
+    const proof = original.getContext('2d');
+    proof.fillStyle = '#FF0000';
+    for (const x of [0, 12, 24]) proof.fillRect(x + 2, 3, 7, 8);
+    const metadata = { version: 1, clip: { version: 1, name: 'anchor-proof', pages: [{ width: 36, height: 12 }],
+      frames: [0, 12, 24].map((x, index) => ({ page: 0, x, y: 0, width: 12, height: 12, duration: 80, pivot: [6, 11],
+        ...(index === 0 && { anchors: { hand: [9, 4], foot: [6, 10], blade_tip: [9, 3] } }),
+        ...(index === 2 && { anchors: { hand: [1, 10] } }) })) }, images: [original.toDataURL().split(',')[1]] };
+    const importer = get('sprite-import');
+    const data = new DataTransfer();
+    data.items.add(new File([JSON.stringify(metadata)], 'anchor-proof.sprite.json', { type: 'application/json' }));
+    importer.elements.files.files = data.files;
+    importer.elements.name.value = 'anchor-proof';
+    importer.requestSubmit();
+    await waitFor(() => get('sprite-status').value.includes('3프레임'), 'sprite package opened in clip editor');
+    const editor = (name) => document.querySelector('[data-' + name + ']');
+    editor('suggest-crop').click();
+    const crops = [...document.querySelectorAll('[data-crop]')].map(({ value }) => Number(value));
+    expect(crops.join(',') === '2,3,7,8', 'alpha trim includes irregular content and padding');
+    editor('apply-crop').click();
+    editor('frame-palette').value = '#FF0000:#0044FF';
+    editor('apply-palette').click();
+    editor('flip').checked = true;
+    editor('flip').dispatchEvent(new Event('change', { bubbles: true }));
+    const spritePixels = () => {
+      const canvas = editor('sprite-preview');
+      return canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    };
+    expect(spritePixels().some((b, i, pixels) => i % 4 === 2 && b === 255 && pixels[i - 1] === 68 && pixels[i - 2] === 0), 'palette visibly applies');
+    editor('compare-sprite').click();
+    expect(spritePixels().some((r, i, pixels) => i % 4 === 0 && r === 255 && !pixels[i + 1] && !pixels[i + 2]), 'original pixels are recoverable');
+    editor('compare-sprite').click();
+    editor('propagate-anchors').click();
+    expect(editor('anchor-errors').options.length === 2 && editor('anchor-errors').options[1].value === '2', 'only the authored outlier needs review');
+    editor('save-sprite').click();
+    await waitFor(() => editor('edit-status').value.includes('저장됨'), 'sprite edits saved');
+    const savedSprite = JSON.parse(await saved.get('anchor-proof.sprite.json').text());
+    expect(savedSprite.edit.frames[0].flipX && savedSprite.edit.frames[0].palette['#FF0000'] === '#0044FF'
+      && savedSprite.edit.frames[1].anchors.blade_tip && savedSprite.clip.frames[0].width === 12, 'sprite changes persist as a recipe with immutable frames');
     get('source').value = 'gspec 1\neffect "extraction_proof" {\n  timeline length=650ms\n  cue name=ring at=200ms visual=ring lifetime=200ms\n}';
     get('source').dispatchEvent(new Event('input', { bubbles: true }));
     await waitFor(() => get('effect-title').textContent === 'extraction_proof', 'test source loaded');
     get('extract-component').click();
     await waitFor(() => saved.has('extraction_proof-component.gspec'), 'extracted component downloaded');
     expect(get('cue-copy-status').value.includes('이벤트 일치') && get('cue-copy-status').value.includes('1/1'), 'extracted event and frame match');
-    return { log: 'Skill workbench passed, including eleven playable genre scenes and the shooter archive.',
+    return { log: 'Skill workbench passed, including rig retargeting and non-destructive sprite edits.',
       archive: captureArchive ? btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join('')) : undefined };
   };
   for (let tries = 0; tries < 60; tries++) {

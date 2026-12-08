@@ -783,7 +783,9 @@ function firstAtOrAfter(events, time) {
 }
 
 export function segmentActive(event, age) {
-  return !event.segments || event.segments.some(({ at, length, active }) => active && age >= at && age < at + length);
+  if (!event.segments) return true;
+  return event.segments.some(({ at, length, active, sprite }) => !sprite && active && age >= at && age < at + length)
+    || event.segments.every(({ sprite }) => sprite);
 }
 
 export function visibilityAt(plan, milliseconds, camera = plan.camera, stateTime = milliseconds, onlyVisual, { profile, viewport, countParticles } = {}) {
@@ -807,10 +809,13 @@ export function visibilityAt(plan, milliseconds, camera = plan.camera, stateTime
   let culled = 0;
   function collect(at, clockEvents = events, wall = false) {
     for (let index = firstAtOrAfter(clockEvents, at - window); index < clockEvents.length; index++) {
-      const event = clockEvents[index];
+      let event = clockEvents[index];
       const wallAge = at - event.time;
       if (wallAge < 0) break;
       if (Boolean(event.screenWall) !== wall) continue;
+      const replacement = event.segments?.find(({ at: start, length, sprite }) => sprite && wallAge >= start && wallAge < start + length);
+      if (replacement) event = { ...event, visual: 'sprite', sprite: replacement.sprite, spriteStart: event.time + replacement.at,
+        spriteEnd: event.time + replacement.at + replacement.length };
       if (onlyVisual && event.visual !== onlyVisual && !(onlyVisual === 'flash' && event.visual === 'hitwash')) continue;
       if (event.stateEnd !== undefined && at + (wall ? 0 : freeze) >= event.stateEnd) continue;
       if (event.visual !== 'none' && wallAge < (event.visualDuration ?? event.activeFor ?? event.lifetime) && segmentActive(event, wallAge)) {
@@ -819,7 +824,9 @@ export function visibilityAt(plan, milliseconds, camera = plan.camera, stateTime
         if (event.spaceMask && !spatialMaskAllows(plan, event, spatialPlacement(plan, event, age, at % plan.duration))) continue;
         if (budget.cull && (outsideDomain(event, at) || (!event.domain && event.visual !== 'beam' &&
           !event.trackedAttachment && outsideWorldViewport(event, viewport)))) culled++;
-        else result.push({ event, age });
+        else result.push({ event, age, ...(replacement && { spriteAge: wall ? at - event.spriteStart
+          : clockElapsed(plan.clocks?.visual, event.spriteStart, at, plan.loop ? plan.duration : undefined),
+          spriteDuration: wall ? replacement.length : clockElapsed(plan.clocks?.visual, event.spriteStart, event.spriteEnd, plan.loop ? plan.duration : undefined) }) });
       }
     }
   }

@@ -73,6 +73,8 @@ export const examples = {
   boss_camera_sequence: { title: '보스 카메라 시퀀스', description: '충전, 안전 프레임, 타격 정지와 충돌, 두 시점의 카메라 복귀를 비교합니다.',
     scene: 'camera-stage', origin: { x: 91, y: 116 }, poster: 1440, clip: [280, 2920] },
   genre_field_guide: { title: '장르별 이펙트 실전집', description: '슈팅·격투·RPG부터 리듬·퍼즐·탐험까지 실제 플레이 상황을 시연합니다.' },
+  rig_contact_lab: { title: '캐릭터 접촉 시험장', description: '양손 충전, 달리기와 타격, 장비 교체와 다른 체형의 피격 앵커를 확인합니다.',
+    scene: 'range', origin: { x: 80, y: 127 }, poster: 620, clip: [90, 2200] },
   ember_breath_kit: { title: '불꽃 브레스 애셋 팩', description: '브레스와 효과음, 아이콘, 시전 게이지, 절차적 텍스처를 묶고 색상을 함께 바꿉니다.', scene: 'range', poster: 490 },
   palette_foundry: { title: '공유 팔레트 공방', description: '팔레트를 다른 파일에서 가져오고, 스프라이트와 효과를 함께 바꿉니다.', scene: 'range', poster: 340 },
   prism_reef: { title: '프리즘 암초 텍스처', description: '움직이는 물빛과 회전하는 오브, 합성 텍스처의 개별 채널을 확인합니다.' },
@@ -507,6 +509,12 @@ export function sampleScene(effect, origin, inputs = {}) {
       anchors: { actor: { x: 98, y: 123 } }, outfit: 'survey', direction: 0, motionSpeed: 96,
       motionSignals: [{ at: 230, event: 'move', speed: 96 }, { at: 835, event: 'use' },
         { at: 1140, event: 'cancel' }, { at: 1480, event: 'mount', speed: 136 }, { at: 2200, event: 'dismount' }],
+    }),
+    ...(effect.name === 'rig_contact_lab' && {
+      origin: { x: 80, y: 127 }, impact: { x: 261, y: 105 }, motionSpeed: 100, outfit: 'field', direction: 0,
+      anchors: { orb: { x: 105, y: 100 } }, anchorTracks: { orb: [
+        { at: 0, x: 104, y: 105 }, { at: 450, x: 108, y: 98 }, { at: 860, x: 106, y: 95 }, { at: 1010, x: 111, y: 99 },
+      ] },
     }),
     ...(effect.name === 'refracted_breath' && {
       anchors: { prism: { x: 196, y: 95 } },

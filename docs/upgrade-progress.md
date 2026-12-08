@@ -131,3 +131,13 @@ For an activated Unity Editor with URP, place the extracted archive in `Assets/G
 | 172–175 | Tests compare three platform materials, check stealth footstep cutoff, distinguish ranked elemental presets, and enforce the defense particle budget. |
 | 176–179 | Tests compare timing and shapes at the rhythm bar, preserve puzzle piece centers, vary sports effort and direction, and rehearse four exploration interactions. |
 | 180 | Tests and Chromium replay all eleven scenes with the original and alternate performers and palettes. Chromium exports a shooter archive. A Linux x86-64 guest serves the project API, guide source, and camera runtime. |
+
+## 13 Characters, sprite editing, and motion
+
+| Items | Verification |
+| --- | --- |
+| 181–182 | Chromium imports a three-frame sheet with transparent padding. It proposes editable alpha bounds, propagates hand, foot, and blade-tip anchors, and lists the deliberately displaced frame for review. |
+| 183–185 | Tests keep a rotating socket at the same coordinates through a tool swap, preserve pose layer order, and measure each arm bone and hand contact on the moving charge orb. |
+| 186–188 | Tests verify foot alignment at a join and across contact intervals at two playback rates. A separate strike parameter changes the cue time. |
+| 189–192 | The cast picker reports each built-in style, native frame dimensions, and anchor defaults. The actor matrix reports six placeholder directions, and tests verify the alternate mirrored weapon. Chromium shows a measured head, hand, foot, and weapon reach comparison. |
+| 193–195 | Tests replace the visual only inside its segment and preserve cue timing. Chromium applies trim, palette, and flip together, compares the original pixels, verifies the saved recipe, and inspects an alternate character aligned at the hit position. |

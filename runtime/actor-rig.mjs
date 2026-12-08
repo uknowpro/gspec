@@ -1,7 +1,9 @@
 export const actorDirections = ['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne'];
 
 export function motionSpriteDefinitions(effect) {
-  return [...effect.motions ?? [], ...effect.equipment ?? [], ...effect.actorViews ?? []];
+  const equipment = effect.equipment ?? [];
+  return [...effect.motions ?? [], ...equipment, ...equipment.filter(({ mirrorSprite }) => mirrorSprite).map(({ mirrorSprite }) => ({ sprite: mirrorSprite })),
+    ...effect.actorViews ?? [], ...(effect.segments ?? []).filter(({ sprite }) => sprite)];
 }
 
 export function facingFor(angle = 0, count = 8) {
@@ -11,9 +13,14 @@ export function facingFor(angle = 0, count = 8) {
 }
 
 export function actorSprite(motion, direction, equipment, views, choices) {
-  const view = views?.find((entry) => entry.viewSet === motion.viewSet && entry.viewDirection === direction);
+  const requested = views?.find((entry) => entry.viewSet === motion.viewSet && entry.viewDirection === direction);
+  const source = requested?.poseFrom && views.find((entry) => entry.viewSet === motion.viewSet && entry.viewDirection === requested.poseFrom);
+  const view = source ? { ...source, ...requested } : requested;
   const gear = choices?.find((entry) => entry.slot === motion.equipmentSlot && entry.name === equipment?.[entry.slot]);
-  return { sprite: gear?.sprite ?? view?.sprite ?? motion.sprite, flip: view?.flip ?? motion.flip, layer: view?.layer ?? motion.layer,
+  const flip = view?.flip ?? motion.flip;
+  const alternate = flip && gear?.mirrorSprite;
+  return { sprite: alternate || gear?.sprite || view?.sprite || motion.sprite, flip, layer: view?.layer ?? motion.layer,
+    ...(alternate && { preMirrored: true }),
     ...(view?.x != null && { viewX: view.x }), ...(view?.y != null && { viewY: view.y }),
     ...(gear && { equipment: gear.name }) };
 }
@@ -49,5 +56,17 @@ export function actorCoverage(directions, views = [], motions = []) {
   return Object.fromEntries(sets.map((set) => [set, {
     directions: requested,
     missing: requested.filter((direction) => !views.some((view) => view.viewSet === set && view.viewDirection === direction)),
+    placeholders: Object.fromEntries(views.filter((view) => view.viewSet === set && view.poseFrom).map(({ viewDirection, poseFrom }) => [viewDirection, poseFrom])),
   }]));
+}
+
+export function twoBoneReach(shoulder, target, upper, lower, side = 1) {
+  const dx = target.x - shoulder.x, dy = target.y - shoulder.y;
+  const distance = Math.max(Math.abs(upper - lower) + 1e-6, Math.min(upper + lower, Math.hypot(dx, dy)));
+  const heading = Math.atan2(dy, dx);
+  const arc = Math.acos(Math.max(-1, Math.min(1, (upper * upper + distance * distance - lower * lower) / (2 * upper * distance))));
+  const shoulderAngle = heading + side * arc;
+  const elbow = { x: shoulder.x + Math.cos(shoulderAngle) * upper, y: shoulder.y + Math.sin(shoulderAngle) * upper };
+  const hand = { x: shoulder.x + Math.cos(heading) * distance, y: shoulder.y + Math.sin(heading) * distance };
+  return { elbow, hand };
 }

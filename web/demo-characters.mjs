@@ -1,4 +1,5 @@
-import { demoAnchorNames, demoCue, demoFrame, demoPhases, demoRoles, demoSettings, demoSlot, demoSpritePath, paintDemoCast, paintDemoCharacter } from '../runtime/demo-character.mjs';
+import { compareDemoAnchors, demoAnchorNames, demoCue, demoFrame, demoPhases, demoRoles, demoSettings, demoSlot, demoSpritePath, paintDemoCast, paintDemoCharacter } from '../runtime/demo-character.mjs';
+import { spritePicture } from '../runtime/sprite-paint.mjs';
 import { decodeSpritePages } from './sprite-project.mjs';
 
 const pathFor = (id) => `sprite-samples/${id}.sprite.json`;
@@ -10,7 +11,8 @@ const builtins = new Map([
   ['frost-weaver', '서리술사 · 빙결'],
   ['orbit-drone', '궤도 드론 · 사격'],
   ['survey-walker', '탐사 로봇 · 픽셀 아트'],
-].map(([id, title]) => [pathFor(id), { title, pixel: id === 'survey-walker' }]));
+].map(([id, title]) => [pathFor(id), { title, style: id === 'survey-walker' ? '픽셀 아트'
+  : ['storm-summoner', 'frost-weaver', 'shield-knight'].includes(id) ? '셀 셰이딩' : '카툰', pixel: id === 'survey-walker' }]));
 
 const defaults = new Map([
   ['thunder_domain', ['storm-summoner', 'shield-knight']],
@@ -31,6 +33,7 @@ async function readAsset(data, definition) {
   const asset = await decodeSpritePages(data);
   updateFrames(asset, asset.clip);
   asset.pixelArt = definition?.pixel === true;
+  asset.style = definition?.style;
   return asset;
 }
 
@@ -106,15 +109,20 @@ export function demoCharacters(element, { load, canStore, change, render, openIm
       : !asset.poses && !asset.pixelArt ? '단계 마커가 없어 클립 순서로 재생합니다.' : '';
     phaseStatus.hidden = !phaseStatus.value;
     thumbnail.hidden = !asset;
+    const profile = get('sprite-profile');
+    profile.hidden = !asset;
     if (!asset) return;
     const { width, height } = thumbnail;
     const frame = demoFrame(asset, 0, 'idle');
+    const point = (name) => frame.anchors?.[name]?.join(',') ?? '기본값';
+    profile.value = `${asset.style ?? '사용자'} · ${frame.width}×${frame.height}px · 머리 ${point('head')} · 손 ${point('hand')} · 발 ${point('foot')}`;
     const scale = Math.min((width - 8) / frame.width, (height - 8) / frame.height);
     const context = thumbnail.getContext('2d');
     context.clearRect(0, 0, width, height);
     context.imageSmoothingEnabled = !asset.pixelArt;
     const shownWidth = frame.width * scale, shownHeight = frame.height * scale;
-    context.drawImage(asset.images[frame.page], frame.x, frame.y, frame.width, frame.height,
+    const picture = spritePicture(asset.images[frame.page], frame);
+    context.drawImage(picture.image, picture.x, picture.y, frame.width, frame.height,
       (width - shownWidth) / 2, (height - shownHeight) / 2, shownWidth, shownHeight);
   }
   const choices = (value) => [
@@ -415,7 +423,9 @@ export function demoCharacters(element, { load, canStore, change, render, openIm
     paintCast(context, positions, inspection) {
       if (inspection) targetAnchors.clear();
       let inspected = false;
+      const placements = new Map();
       const inspect = inspection && ((item, placement) => {
+        placements.set(item.name, placement);
         if (item.role === 'target') targetAnchors.set(item.name, placement.anchors[placement.anchor]);
         if (item.name !== sceneForm.elements.member.value) return;
         inspected = true;
@@ -432,7 +442,18 @@ export function demoCharacters(element, { load, canStore, change, render, openIm
         if (anchorInfo.value !== label) anchorInfo.value = label;
       });
       paintDemoCast(context, scene?.cast ?? [], sceneAssets, positions, { guides: guides.checked, onPlacement: inspect || undefined });
-      if (inspection) anchorInfo.hidden = !inspected;
+      if (inspection) {
+        anchorInfo.hidden = !inspected;
+        const compare = get('retarget-report');
+        const reference = placements.get('reference') ?? placements.values().next().value;
+        const selected = placements.get(sceneForm.elements.member.value);
+        compare.hidden = !reference || !selected || reference === selected || !guides.checked;
+        if (!compare.hidden) {
+          const { points, reach } = compareDemoAnchors(reference, selected);
+          const delta = (n) => (n >= .05 ? '+' : '') + (Math.abs(n) < .05 ? '0.0' : n.toFixed(1));
+          compare.value = `기준 배역 대비 머리 ${points.head.map(delta).join(', ')} · 손 ${points.hand.map(delta).join(', ')} · 발 ${points.foot.map(delta).join(', ')} · 무기 거리 ${delta(reach)}px`;
+        }
+      }
     },
     async reload(path) {
       await Promise.all(demoRoles.filter((role) => slots[role].path === path)

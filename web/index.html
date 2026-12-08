@@ -182,9 +182,14 @@
                 <label>너비 <input data-crop type="number" min="1"></label>
                 <label>높이 <input data-crop type="number" min="1"></label>
                 <button data-apply-crop class="button subtle compact" type="button">자르기 적용</button>
+                <button data-suggest-crop class="button subtle compact" type="button">알파 경계 제안</button>
+                <label>팔레트 치환 <input data-frame-palette placeholder="#F9C461:#6DE0E3"></label>
+                <button data-apply-palette class="button subtle compact" type="button">팔레트 적용</button>
               </div>
               <details class="advanced-fields">
                 <summary>프레임 부착점</summary>
+                <button data-propagate-anchors class="button subtle compact" type="button">부착점 전파</button>
+                <label>오차 큰 프레임 <select data-anchor-errors aria-label="부착점 오차가 큰 프레임"></select></label>
                 <div class="inspector-settings">
                   <label>부착점 <select data-anchor-list></select></label>
                   <label>이름 <input data-anchor-name placeholder="tip" maxlength="64"></label>
@@ -449,12 +454,14 @@
             <button class="button subtle compact" type="submit">코드에 적용</button>
           </form>
           <output data-demo-anchor-info hidden></output>
+          <output data-demo-retarget-report hidden></output>
           <output data-demo-anchor-compatibility hidden aria-live="polite"></output>
           <div class="inspector-settings demo-character-actions">
             <label>역할 <select data-demo-role><option value="caster">시전자</option><option value="target">피격 대상</option></select></label>
             <label>캐릭터 <select data-demo-sprite></select></label>
             <canvas data-demo-thumbnail width="80" height="60" aria-label="선택한 캐릭터 자세" hidden></canvas>
             <output data-demo-phase-status aria-live="polite" hidden></output>
+            <output data-demo-sprite-profile hidden></output>
             <button class="button subtle compact" data-demo-import type="button" title="PNG·JSON·TRES·YY 파일을 끌어 놓거나 눌러서 선택하세요.">캐릭터 가져오기 · 파일 드롭</button>
             <button class="button subtle compact" data-demo-reset type="button">기본값 복구</button>
             <button class="button subtle compact" data-demo-undo type="button" disabled>교체 취소</button>

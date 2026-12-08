@@ -168,7 +168,7 @@ export function actorPreview(element, { apply, save, play, edit, moveMarkers, ba
     get('matrix').replaceChildren(...matrix.map(([name, view, clip, playback]) => {
       const row = document.createElement('div');
       row.textContent = name + ' · ' + view.directions.map((direction) =>
-        direction.toUpperCase() + (view.missing.includes(direction) ? ' 기본' : ' 정의됨')).join(' / ') +
+        direction.toUpperCase() + (view.missing.includes(direction) ? ' 기본' : view.placeholders[direction] ? ` ← ${view.placeholders[direction].toUpperCase()}` : ' 정의됨')).join(' / ') +
         (clip ? ' · ' + clip.frames.length + '프레임 · ' + playback : '');
       return row;
     }));

@@ -1,0 +1,491 @@
+gspec 1
+
+effect "rig_contact_lab" {
+  timeline {
+    length = 2370ms
+    fps    = 60
+    seed   = 3216
+  }
+
+  input "leg_cycle" {
+    type    = number
+    default = 100
+    min     = 25
+    max     = 190
+    unit    = %
+  }
+
+  input "strike_at" {
+    type    = number
+    default = 1370
+    min     = 1120
+    max     = 1640
+    unit    = ms
+  }
+
+  marker "release" {
+    at = 1010ms
+  }
+
+  marker "strike" {
+    at = input.strike_at
+  }
+
+  actor {
+    facings = 8
+
+    actorview "body_e" {
+      viewSet       = body
+      viewDirection = e
+      sprite        = sprite-samples/survey-walker.sprite.json
+    }
+
+    actorview "body_se" {
+      viewSet       = body
+      viewDirection = se
+      poseFrom      = e
+    }
+
+    actorview "body_s" {
+      viewSet       = body
+      viewDirection = s
+      poseFrom      = e
+    }
+
+    actorview "body_sw" {
+      viewSet       = body
+      viewDirection = sw
+      poseFrom      = w
+    }
+
+    actorview "body_w" {
+      viewSet       = body
+      viewDirection = w
+      sprite        = sprite-samples/survey-walker.sprite.json
+      flip          = true
+    }
+
+    actorview "body_nw" {
+      viewSet       = body
+      viewDirection = nw
+      poseFrom      = w
+    }
+
+    actorview "body_n" {
+      viewSet       = body
+      viewDirection = n
+      poseFrom      = w
+    }
+
+    actorview "body_ne" {
+      viewSet       = body
+      viewDirection = ne
+      poseFrom      = e
+    }
+
+    actorview "tool_e" {
+      viewSet       = tool
+      viewDirection = e
+      sprite        = sprite-samples/ember-arrow.sprite.json
+    }
+
+    actorview "tool_se" {
+      viewSet       = tool
+      viewDirection = se
+      poseFrom      = e
+    }
+
+    actorview "tool_s" {
+      viewSet       = tool
+      viewDirection = s
+      poseFrom      = e
+    }
+
+    actorview "tool_sw" {
+      viewSet       = tool
+      viewDirection = sw
+      poseFrom      = w
+    }
+
+    actorview "tool_w" {
+      viewSet       = tool
+      viewDirection = w
+      sprite        = sprite-samples/ember-arrow.sprite.json
+      flip          = true
+    }
+
+    actorview "tool_nw" {
+      viewSet       = tool
+      viewDirection = nw
+      poseFrom      = w
+    }
+
+    actorview "tool_n" {
+      viewSet       = tool
+      viewDirection = n
+      poseFrom      = w
+    }
+
+    actorview "tool_ne" {
+      viewSet       = tool
+      viewDirection = ne
+      poseFrom      = e
+    }
+
+    equipment "signal" {
+      slot         = tool
+      sprite       = sprite-samples/ember-arrow.sprite.json
+      mirrorSprite = sprite-samples/ice-spire.sprite.json
+    }
+
+    equipment "probe" {
+      slot         = tool
+      sprite       = sprite-samples/ice-spire.sprite.json
+      mirrorSprite = sprite-samples/ember-arrow.sprite.json
+    }
+
+    outfit "field" {
+      wear = tool:signal
+    }
+
+    outfit "ice" {
+      wear = tool:probe
+    }
+  }
+
+  motion "legs" {
+    viewSet        = body
+    sprite         = sprite-samples/survey-walker.sprite.json
+    size           = 62px
+    layer          = 4
+    footLock       = foot_left
+    playback       = loop
+    stride         = 62px
+    cycleRate      = input.leg_cycle
+    speedReference = 100px/s
+
+    pose {
+      at    = 0ms
+      frame = 1
+      plant = true
+    }
+
+    pose {
+      at    = 480ms
+      x     = 4px
+      frame = 2
+    }
+
+    pose {
+      at    = 880ms
+      x     = 6px
+      frame = 1
+    }
+
+    pose {
+      at    = 1010ms
+      x     = 10px
+      plant = false
+    }
+
+    pose {
+      at = 1190ms
+      x  = 25px
+    }
+
+    pose {
+      at    = 1345ms
+      x     = 49px
+      frame = 3
+    }
+
+    pose {
+      at     = 1346ms
+      x      = 0px
+      frame  = 4
+      stitch = true
+    }
+
+    pose {
+      at    = 1810ms
+      x     = 23px
+      plant = true
+    }
+
+    pose {
+      at = 2140ms
+      x  = 32px
+    }
+
+    pose {
+      at    = 2250ms
+      x     = 32px
+      plant = false
+    }
+
+    joint "shoulder_far" {
+      x = 0px
+      y = -24px
+    }
+
+    joint "shoulder_near" {
+      x = 8px
+      y = -23px
+    }
+
+    joint "grip" {
+      x = 5px
+      y = -31px
+    }
+  }
+
+  motion "far_upper" {
+    partJoints = shoulder_far
+    size       = 4px
+    color      = #597DA6
+    layer      = 1
+    upperArm   = 16px
+    forearm    = 14px
+    reachTo    = orb
+    reachX     = -8px
+    elbowSide  = up
+
+    pose {
+      at = 0ms
+    }
+
+    joint "far_elbow" {
+      x = 16px
+    }
+  }
+
+  motion "far_lower" {
+    partJoints = far_elbow
+    size       = 4px
+    color      = #597DA6
+    layer      = 1
+    reachTo    = orb
+
+    pose {
+      at = 0ms
+    }
+
+    joint "far_grasp" {
+      x = 14px
+    }
+  }
+
+  motion "near_upper" {
+    partJoints = shoulder_near
+    size       = 4px
+    color      = #9EDACD
+    layer      = 7
+    upperArm   = 16px
+    forearm    = 14px
+    reachTo    = orb
+    reachX     = 8px
+    elbowSide  = down
+
+    pose {
+      at = 0ms
+    }
+
+    joint "near_elbow" {
+      x = 16px
+    }
+  }
+
+  motion "near_lower" {
+    partJoints = near_elbow
+    size       = 4px
+    color      = #9EDACD
+    layer      = 7
+    reachTo    = orb
+
+    pose {
+      at = 0ms
+    }
+
+    joint "near_grasp" {
+      x = 14px
+    }
+  }
+
+  motion "blade" {
+    viewSet       = tool
+    equipmentSlot = tool
+    partJoints    = grip
+    sprite        = sprite-samples/ember-arrow.sprite.json
+    size          = 31px
+    layer         = 3
+
+    pose {
+      at    = 0ms
+      angle = -63deg
+      layer = -3
+    }
+
+    pose {
+      sync   = marker.strike
+      offset = -152ms
+      angle  = -118deg
+      layer  = -3
+    }
+
+    pose {
+      sync  = marker.strike
+      angle = 13deg
+      layer = 5
+    }
+
+    pose {
+      sync   = marker.strike
+      offset = 390ms
+      angle  = 59deg
+      layer  = 5
+    }
+
+    pose {
+      at    = 2220ms
+      angle = -39deg
+      layer = -3
+    }
+
+    joint "blade_contact" {
+      x = 14px
+    }
+  }
+
+  cue "orb" {
+    timing {
+      at       = 0ms
+      lifetime = 1120ms
+    }
+    placement {
+      target = attached
+      anchor = orb
+      follow = true
+    }
+    visual "glow" {
+      color = #55D4E2
+      size  = 31px
+      blend = add
+    }
+  }
+
+  cue "orb_shell" {
+    timing {
+      at       = 0ms
+      lifetime = 1080ms
+    }
+    placement {
+      target = attached
+      anchor = orb
+      follow = true
+    }
+    visual "ring" {
+      ringMode  = fixed
+      color     = #CBFCF1
+      size      = 14px
+      thickness = 1.5px
+    }
+  }
+
+  cue "glove_far" {
+    timing {
+      at       = 0ms
+      lifetime = 970ms
+    }
+    placement {
+      target = attached
+      anchor = far_grasp
+      follow = true
+    }
+    visual "glow" {
+      color = #96CDE5
+      size  = 8px
+      blend = add
+      layer = 2
+    }
+  }
+
+  cue "glove_near" {
+    timing {
+      at       = 0ms
+      lifetime = 970ms
+    }
+    placement {
+      target = attached
+      anchor = near_grasp
+      follow = true
+    }
+    visual "glow" {
+      color = #D1FFF0
+      size  = 8px
+      blend = add
+      layer = 8
+    }
+  }
+
+  cue "tool_sweep" {
+    timing {
+      at       = 0ms
+      sync     = marker.strike
+      lifetime = 460ms
+    }
+    placement {
+      target = attached
+      anchor = blade_contact
+      facing = socket
+      follow = true
+    }
+    visual "arc" {
+      color = #88EBDE
+      size  = 38px
+      layer = 8
+    }
+
+    segment {
+      at     = 80ms
+      length = 190ms
+      sprite = sprite-samples/steel-burst.sprite.json
+    }
+  }
+
+  cue "confirm_hit" {
+    timing {
+      at       = 0ms
+      sync     = marker.strike
+      lifetime = 390ms
+    }
+    placement {
+      target = impact
+    }
+    visual "ring" {
+      color = #E5B7A4
+      size  = 34px
+    }
+  }
+
+  scene "retarget" {
+    background = stage
+
+    cast "reference" {
+      sceneRole = ally
+      character = sprite-samples/shield-knight.sprite.json
+      x         = 124px
+      flip      = true
+      anchor    = hand
+    }
+
+    cast "receiver" {
+      sceneRole   = target
+      character   = sprite-samples/frost-weaver.sprite.json
+      scale       = 118%
+      align       = anchor
+      anchor      = head
+      anchorClock = action
+      flip        = true
+    }
+  }
+}

@@ -1,10 +1,11 @@
 import { spriteFrameAt } from './sprites.mjs';
+import { spritePicture } from './sprite-paint.mjs';
 import { motionPoint, motionPoseAt, worldMotionPose } from './motion.mjs';
 import { activeMotionTime } from './motion-state.mjs';
 
 export const demoRoles = ['caster', 'target'];
 export const demoPhases = ['idle', 'charge', 'action', 'recovery'];
-export const demoAnchorNames = ['hand', 'muzzle', 'mouth', 'origin', 'foot'];
+export const demoAnchorNames = ['hand', 'muzzle', 'mouth', 'origin', 'foot', 'head'];
 
 export function demoSpritePath(value) {
   return typeof value === 'string' && /^(?:sprites|sprite-samples)\/[a-z][\w-]{0,63}\.sprite\.json$/i.test(value);
@@ -127,6 +128,7 @@ export function demoPlacement(frame, slot, x, y, scale) {
     hand: [frame.width * .73, frame.height * .43],
     muzzle: [frame.width * .92, frame.height * .38],
     mouth: [frame.width * .66, frame.height * .27],
+    head: [frame.width * .52, frame.height * .17],
     ...frame.anchors,
   };
   const anchor = Object.hasOwn(anchors, slot.anchor) ? slot.anchor : 'origin';
@@ -140,6 +142,21 @@ export function alignedDemoPlacement(frame, slot, x, y, scale) {
   const reference = slot.referenceFrame ? demoPlacement(slot.referenceFrame, slot, x, y, scale) : placement;
   const [ax, ay] = reference.anchors[reference.anchor];
   return demoPlacement(frame, slot, x + reference.shadow[0] - ax, y + reference.shadow[1] - ay, scale);
+}
+
+export function compareDemoAnchors(reference, candidate) {
+  const local = (placement, name) => {
+    const point = placement.anchors[name];
+    return point && [point[0] - placement.shadow[0], point[1] - placement.shadow[1]];
+  };
+  const reach = (placement) => {
+    const [x, y] = local(placement, Object.keys(placement.anchors).find((name) => /(?:blade-?tip|weapon-?tip)/i.test(name)) ?? 'muzzle');
+    return Math.hypot(x, y);
+  };
+  return { points: Object.fromEntries(['head', 'hand', 'foot'].map((name) => {
+    const previous = local(reference, name), current = local(candidate, name);
+    return [name, [current[0] - previous[0], current[1] - previous[1]]];
+  })), reach: reach(candidate) - reach(reference) };
 }
 
 export function paintDemoCharacter(context, asset, slot, x, y, time, phase, { guides = false } = {}) {
@@ -157,7 +174,8 @@ export function paintDemoCharacter(context, asset, slot, x, y, time, phase, { gu
   if (asset.pixelArt) context.imageSmoothingEnabled = false;
   if (angle) context.rotate(angle);
   context.scale(flip ? -factor : factor, factor);
-  context.drawImage(asset.images[frame.page], frame.x, frame.y, frame.width, frame.height,
+  const picture = spritePicture(asset.images[frame.page], frame);
+  context.drawImage(picture.image, picture.x, picture.y, frame.width, frame.height,
     -frame.pivot[0], -frame.pivot[1], frame.width, frame.height);
   context.restore();
   if (guides) {

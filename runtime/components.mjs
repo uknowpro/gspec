@@ -366,7 +366,7 @@ export async function projectBundleFiles(effect, source, { readComponent, readSp
       const field = word.slice(0, equals);
       const value = word.slice(equals + 1);
       const local = command.name === 'use' && field === 'path' ? localParts.get(value)
-        : ['sprite', 'maskWith', 'areaStencil'].includes(field) || (command.name === 'cast' && field === 'character')
+        : ['sprite', 'mirrorSprite', 'maskWith', 'areaStencil'].includes(field) || (command.name === 'cast' && field === 'character')
           ? aliases.get(value) : undefined;
       if (!local) continue;
       const start = range?.start ?? column + equals;
