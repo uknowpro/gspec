@@ -201,18 +201,19 @@ export function insertStatement(source, statement) {
   return insertBefore(close.index, authoredStatement(statement, 1));
 }
 
-export function editSelectedCues(text, rows, field, amount, { relative = false } = {}) {
+export function editSelectedCues(text, rows, field, amount, { relative = false, ratio = false } = {}) {
   if (!rows.length || rows.some((row) => row.component)) throw new RangeError('직접 작성한 레이어를 선택하세요.');
   const moving = relative && field.key === 'at' ? new Set(rows.map(({ name }) => name).filter(Boolean)) : undefined;
+  if (ratio && field.key === 'at') throw new RangeError('시간 비율은 타임라인 재배치에서 조절하세요.');
   for (const row of [...rows].sort((a, b) => b.line - a.line)) {
     const parent = row.spawnFrom ?? (row.sync && !row.sync.startsWith('@') ? row.sync.split('.')[0] : undefined);
     if (moving?.has(parent)) continue;
     const key = relative && field.key === 'at' && row.sync ? 'offset' : field.key;
     const current = row[key] ?? (key === 'offset' ? 0 : undefined);
-    if (typeof current === 'string' && current.startsWith('$') || relative && !Number.isFinite(current)) {
+    if (typeof current === 'string' && current.startsWith('$') || (relative || ratio) && !Number.isFinite(current)) {
       throw new RangeError('입력에 연결된 값은 파라미터에서 조절하세요.');
     }
-    const value = Math.round((relative ? current + amount : amount) * 1e6) / 1e6;
+    const value = Math.round((ratio ? current * amount / 100 : relative ? current + amount : amount) * 1e6) / 1e6;
     const range = key === 'offset' ? [-120000, 120000] : [field.min, field.max];
     if (!Number.isFinite(value) || value < range[0] || value > range[1] || field.integer && !Number.isInteger(value)) {
       throw new RangeError(`${key}는 ${range[0]}–${range[1]}${field.unit ?? ''} 범위여야 합니다.`);

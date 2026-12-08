@@ -616,13 +616,75 @@ try {
     alias.elements.replacement.value = 'orbit';
     alias.requestSubmit();
     await waitFor(() => get('source').value.includes('orbit_ready') && get('recipe-report').value.includes('orbit 적용'), 'alias changes callers and keeps recipe valid');
+    get('reset').click();
+    change(get('example-picker'), 'editor_rehearsal');
+    await waitFor(() => get('source').value.includes('boundary_x') && !get('play').disabled, 'spatial editor example');
+    scrub(.7);
+    get('stage-handles').click();
+    const layer = get('stage-edit-layer');
+    const terrainCanvas = get('terrain');
+    const canvasData = layer.getContext('2d').getImageData(0, 0, layer.width, layer.height).data;
+    let handle, widest = 0;
+    const green = (x, y) => {
+      const i = 4 * (y * layer.width + x);
+      return canvasData[i] === 155 && canvasData[i + 1] === 244 && canvasData[i + 2] === 222 && canvasData[i + 3] === 255;
+    };
+    for (let y = 0; y < layer.height; y++) {
+      for (let x = 0; x < layer.width / 2;) {
+        if (!green(x, y)) { x++; continue; }
+        const first = x;
+        while (green(x, y)) x++;
+        if (x - first <= widest) continue;
+        widest = x - first;
+        handle = [(x + first) / 2 / layer.width, y / layer.height];
+      }
+    }
+    expect(handle && Number(layer.dataset.handles) >= 2, 'visible spatial handles');
+    const pointer = (type, dx = 0, dy = 0) => {
+      const bounds = terrainCanvas.getBoundingClientRect();
+      return get('stage').dispatchEvent(new PointerEvent(type, {
+        bubbles: true, pointerId: 42, button: 0,
+        clientX: bounds.left + handle[0] * bounds.width + dx,
+        clientY: bounds.top + handle[1] * bounds.height + dy,
+      }));
+    };
+    const editorSource = get('source');
+    const beforeDrag = editorSource.value;
+    pointer('pointerdown');
+    pointer('pointerup');
+    expect(get('stage-edit-result').value.includes('grip_origin'), 'preview handle locates the authored joint: ' + get('stage-edit-result').value);
+    pointer('pointerdown');
+    pointer('pointermove', 14, 10);
+    pointer('pointerup', 14, 10);
+    expect(editorSource.value !== beforeDrag && get('stage-edit-result').value.includes('위치 적용'),
+      'joint drag committed: ' + get('stage-edit-result').value);
+    expect(editorSource.value.includes('input.grip'), 'joint keeps the parameter reference');
+    get('undo-source').click();
+    await waitFor(() => editorSource.value === beforeDrag, 'one undo restores the two-axis drag');
+    get('stage-handles').click();
+    const range = get('preview-range').querySelector('form');
+    range.elements.start.value = '400';
+    range.elements.end.value = '700';
+    range.elements.context.value = '50';
+    range.requestSubmit();
+    await waitFor(() => range.querySelector('output').value.includes('350–750ms'), 'preview loop with padded context');
+    get('preview-range-clear').click();
+    editorSource.value = beforeDrag.replace('thickness', 'thicknes');
+    editorSource.dispatchEvent(new Event('input', { bubbles: true }));
+    await waitFor(() => !get('source-quick-fix').hidden, 'diagnostic offers a previewed edit');
+    expect(!get('play').disabled, 'last valid document remains playable');
+    get('apply-source-fix').click();
+    await waitFor(() => editorSource.value === beforeDrag && get('source-quick-fix').hidden, 'selected quick fix restores the valid source');
     get('source').value = 'gspec 1\neffect "extraction_proof" {\n  timeline length=650ms\n  cue name=ring at=200ms visual=ring lifetime=200ms\n}';
     get('source').dispatchEvent(new Event('input', { bubbles: true }));
     await waitFor(() => get('effect-title').textContent === 'extraction_proof', 'test source loaded');
     get('extract-component').click();
     await waitFor(() => saved.has('extraction_proof-component.gspec'), 'extracted component downloaded');
     expect(get('cue-copy-status').value.includes('이벤트 일치') && get('cue-copy-status').value.includes('1/1'), 'extracted event and frame match');
-    return { log: 'Skill workbench passed, including compact/expanded frame equality and component alias editing.',
+    get('reset').click();
+    change(get('example-category'), 'production');
+    get('example-picker').focus();
+    return { log: 'Skill workbench passed, including drag/Undo, diagnosis and padded preview looping.',
       archive: captureArchive ? btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join('')) : undefined };
   };
   for (let tries = 0; tries < 60; tries++) {
@@ -631,10 +693,75 @@ try {
     if (loaded.result?.result?.value) break;
     await setTimeout(100);
   }
-  const result = await cdp('Runtime.evaluate', { expression: '(' + check + ')(' + Boolean(materialArchive) + ')', returnByValue: true, awaitPromise: true });
+  const result = await cdp('Runtime.evaluate', { expression: process.env.GSPEC_EDITOR_KEYS_ONLY ? `(async () => {
+    const category = document.getElementById('example-category');
+    category.value = 'production';
+    category.dispatchEvent(new Event('change', { bubbles: true }));
+    document.getElementById('example-picker').focus();
+    return { log: 'Editor keyboard smoke passed.' };
+  })()` : '(' + check + ')(' + Boolean(materialArchive) + ')', returnByValue: true, awaitPromise: true });
   assert.ok(result.result, JSON.stringify(result.error));
   assert.ok(!result.result.exceptionDetails, result.result.exceptionDetails?.exception?.description);
   const { log, archive } = result.result.result.value;
+  async function evaluate(expression) {
+    const reply = await cdp('Runtime.evaluate', { expression, returnByValue: true });
+    assert.ok(!reply.result?.exceptionDetails, reply.result?.exceptionDetails?.exception?.description);
+    return reply.result?.result?.value;
+  }
+  async function expectBrowser(expression, message) {
+    for (let tries = 0; tries < 120; tries++) {
+      if (await evaluate(expression)) return;
+      await setTimeout(75);
+    }
+    throw new Error(message + ' · ' + await evaluate('document.getElementById("export-status")?.value ?? ""'));
+  }
+  async function press(key, code, windowsVirtualKeyCode, modifiers = 0) {
+    for (const type of ['keyDown', 'keyUp']) {
+      await cdp('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode, modifiers,
+        ...(type === 'keyDown' && modifiers === 0 && key === 'Enter' && { text: '\r' }) });
+    }
+  }
+  const move = await evaluate(`(() => {
+    const picker = document.activeElement;
+    return [...picker.options].findIndex(({ value }) => value === 'editor_rehearsal');
+  })()`);
+  assert.ok(move > 0, 'the 17th-stage sample is reachable in the production picker');
+  await press('Home', 'Home', 36);
+  for (let i = 0; i < move; i++) {
+    await evaluate('document.getElementById("example-picker").focus()');
+    await press('ArrowDown', 'ArrowDown', 40);
+    await setTimeout(80);
+  }
+  await expectBrowser('document.getElementById("effect-title").textContent.includes("공간 편집")', 'sample opened with the keyboard');
+  assert.equal(await evaluate(`(() => {
+    const exact = document.querySelector('input[type="number"][aria-label^="grip "]');
+    const panel = exact.closest('details');
+    if (panel) panel.open = true;
+    exact.focus();
+    return exact.value;
+  })()`), '20');
+  await press('a', 'KeyA', 65, 2);
+  await cdp('Input.insertText', { text: '32' });
+  await press('Tab', 'Tab', 9);
+  await expectBrowser('document.querySelector(\'input[type="number"][aria-label^="grip "]\').value === "32"', 'keyboard input remained applied');
+  await press('Enter', 'Enter', 13, 2);
+  await expectBrowser('document.getElementById("play-label").textContent === "일시정지"', 'keyboard starts preview');
+  await press('Enter', 'Enter', 13, 2);
+  await press('E', 'KeyE', 69, 9);
+  await expectBrowser('document.getElementById("export-dialog").open', 'keyboard opens the export dialog');
+  await evaluate('document.getElementById("export-form").elements.channels.focus()');
+  await press('Home', 'Home', 36);
+  await press('ArrowDown', 'ArrowDown', 40);
+  await expectBrowser('document.getElementById("export-form").elements.channels.value === "visual"', 'keyboard sets the export channel');
+  const exportButtonState = await evaluate(`(() => {
+    const button = document.getElementById("export-run");
+    button.focus();
+    return { focused: document.activeElement === button, disabled: button.disabled,
+      rejected: [...button.form.elements].filter((input) => !input.validity.valid).map((input) => input.name + '=' + input.value) };
+  })()`);
+  assert.deepEqual(exportButtonState, { focused: true, disabled: false, rejected: [] });
+  await press('Enter', 'Enter', 13);
+  await expectBrowser('document.getElementById("export-status").value.includes("내보내기 완료")', 'keyboard generates the asset archive');
   if (materialArchive) {
     await mkdir(dirname(resolve(materialArchive)), { recursive: true });
     await writeFile(resolve(materialArchive), Buffer.from(archive, 'base64'));

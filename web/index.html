@@ -65,6 +65,23 @@
               <pre data-base-source></pre>
             </details>
             <button id="project-reload-file" class="button subtle compact" type="button">디스크 내용 다시 열기</button>
+            <form id="project-merge-source">
+              <output role="status"></output>
+              <div data-merge-fields></div>
+              <button type="submit" class="button subtle compact">선택한 변경 병합</button>
+            </form>
+          </details>
+          <details id="project-source-recovery" hidden>
+            <summary>작업 복구</summary>
+            <div class="project-source-versions">
+              <details><summary>마지막 저장</summary><pre data-recovery-saved></pre></details>
+              <details><summary>자동 저장</summary><pre data-recovery-draft></pre></details>
+              <details><summary>현재 디스크</summary><pre data-recovery-disk></pre></details>
+            </div>
+            <div class="inspector-settings">
+              <label>복구할 버전 <select data-recovery-choice><option value="draft">자동 저장</option><option value="saved">마지막 저장</option><option value="disk">현재 디스크</option></select></label>
+              <button type="button" data-recovery-apply class="button subtle compact">편집기에 열기</button>
+            </div>
           </details>
           <details id="unity-inspector" hidden>
             <summary>Unity 소스 인벤토리</summary>
@@ -233,6 +250,14 @@
                 <button class="button subtle compact" id="add-pack-version" type="button" hidden><code>gspec 1</code> 헤더 추가</button>
                 <button class="button subtle compact" id="save-expanded-source" type="button" hidden>확장 코드 저장</button>
               </div>
+              <form class="inspector-settings" id="editor-shortcuts">
+                <label>공간 편집 위치 <input name="position" value="Alt+Shift+P" required></label>
+                <label>이전 프레임 <input name="previous" value="Shift+ArrowLeft" required></label>
+                <label>다음 프레임 <input name="next" value="Shift+ArrowRight" required></label>
+                <label>내보내기 <input name="export" value="Alt+Shift+E" required></label>
+                <button type="submit" class="button subtle compact">단축키 저장</button>
+                <output role="status"></output>
+              </form>
             </details>
             <button class="button subtle compact" id="reset" type="button">원본 복원</button>
           </div>
@@ -245,6 +270,14 @@
           <output id="source-match" aria-live="polite"></output>
         </form>
         <output class="pack-field-hint" id="pack-field-hint" hidden></output>
+        <output class="pack-field-hint" id="source-setting-hint" hidden></output>
+        <details id="source-quick-fix" class="source-outline" hidden>
+          <summary>자동 수정 미리보기</summary>
+          <div class="project-source-versions">
+            <pre data-fix-before></pre><pre data-fix-after></pre>
+          </div>
+          <button type="button" class="button subtle compact" id="apply-source-fix">이 수정 적용</button>
+        </details>
         <div class="editor">
           <pre class="gutter" id="gutter" aria-hidden="true"></pre>
           <div class="editor-content">
@@ -424,6 +457,7 @@
           <div class="stage-label"><span></span><strong id="stage-phase">지형 미리보기</strong></div>
           <button class="stage" id="stage" type="button" aria-label="지형 미리보기. 클릭하여 충돌 위치 이동">
             <canvas id="terrain" width="720" height="400" aria-hidden="true"></canvas>
+            <canvas id="stage-edit-layer" width="720" height="400" aria-hidden="true" hidden></canvas>
           </button>
           <figure id="comparison-stage" hidden>
             <canvas id="comparison-canvas" width="720" height="400" aria-hidden="true"></canvas>
@@ -438,11 +472,24 @@
           <button class="button primary" id="play" type="button" disabled><span class="play-icon" aria-hidden="true"></span><span id="play-label">재생</span></button>
           <button class="button subtle compact" id="loop-preview" type="button" aria-label="반복 재생" aria-pressed="false" disabled>반복</button>
           <button class="button subtle compact" id="reverse-preview" type="button" aria-label="역방향 재생" aria-pressed="false" disabled>역방향</button>
+          <button class="button subtle compact" id="stage-handles" type="button" aria-pressed="false">공간 편집</button>
           <label>속도 <select id="preview-rate"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
           <label>배율 <select id="preview-zoom"><option value="fit">맞춤</option><option value="1">100%</option><option value="2">200%</option></select></label>
           <label class="contrast-toggle"><input id="preview-monochrome" type="checkbox"> 흑백 미리보기</label>
           <label class="audio-meter" title="현재 재생 위치의 피크 레벨">피크 <meter id="peak-meter" min="0" max="1" low="0.5" high="0.9" optimum="0" value="0"></meter><span id="peak-value">−∞ dBFS</span></label>
         </div>
+        <output id="stage-edit-result" role="status"></output>
+        <details class="effect-inspector" id="preview-range">
+          <summary>선택 구간 재생</summary>
+          <form class="inspector-settings">
+            <label>시작 (ms) <input name="start" type="number" value="0" min="0" step="1" required></label>
+            <label>끝 (ms) <input name="end" type="number" value="1000" min="1" step="1" required></label>
+            <label>앞뒤 문맥 (ms) <input name="context" type="number" value="100" min="0" step="1" required></label>
+            <button type="submit" class="button subtle compact">이 구간 반복</button>
+            <button type="button" id="preview-range-clear" class="button subtle compact">전체로 복귀</button>
+            <output role="status"></output>
+          </form>
+        </details>
         <details class="effect-inspector demo-characters" id="demo-characters">
           <summary>시연 캐릭터</summary>
           <div class="inspector-settings">
@@ -776,7 +823,7 @@
           </form>
           <form id="edit-cue-values" class="timeline-tools" hidden>
             <label>속성 <select name="field"></select></label>
-            <label>방식 <select name="mode"><option value="set">값 설정</option><option value="relative">차이만큼 조절</option></select></label>
+            <label>방식 <select name="mode"><option value="set">값 설정</option><option value="relative">차이만큼 조절</option><option value="ratio">비율 조정 (%)</option></select></label>
             <label>값 <input type="number" name="value" step="any" required></label>
             <button class="button outline compact" type="submit">선택에 일괄 적용</button>
             <output id="cue-values-status" role="status"></output>
@@ -793,6 +840,8 @@
           <div class="inspector-settings">
             <label>레이어 <select id="cue-picker"></select></label>
             <label>분류 <select id="cue-group"><option value="">기본</option><option value="visual">시각</option><option value="audio">사운드</option><option value="timing">타이밍</option></select></label>
+            <label>속성 검색 <input type="search" id="cue-field-query" autocomplete="off"></label>
+            <select id="cue-field-matches" aria-label="검색한 속성" hidden></select>
             <button class="button subtle compact" id="cue-to-code" type="button">코드에서 열기</button>
             <button class="button subtle compact" id="copy-linked-cues" type="button">연결된 코드 복사</button>
             <label>구성요소 단계 <select id="extract-phase"><option value="impact">착탄</option><option value="cast">시전</option><option value="flight">비행</option><option value="tail">잔류</option></select></label>
@@ -804,6 +853,7 @@
             <label>변형 <select id="variant-picker"></select></label>
             <button class="button subtle compact" id="compare-variant" type="button" aria-pressed="false">기본과 나란히 비교</button>
             <label id="compare-alignment-field" hidden>비교 기준 <select id="compare-alignment"></select></label>
+            <label id="compare-camera-field" hidden><input type="checkbox" id="compare-camera-lock"> 왼쪽 카메라 공유</label>
             <label id="compare-preset-field" hidden>비교 프리셋 <select id="compare-preset"></select></label>
             <label id="compare-focus-field" hidden>비교 항목 <select id="compare-focus">
               <option value="all">전체</option><option value="afterimage">잔상</option><option value="flash">섬광</option>

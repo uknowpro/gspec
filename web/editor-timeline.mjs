@@ -81,7 +81,7 @@ function inactiveReason(cue, timeline) {
     scene?.event && '현재 입력 ' + scene.event].filter(Boolean).join(' · ');
 }
 
-export function drawLayerTracks({ tracks, markers, cues, timeline, duration, selection, folders, onFolder, onGroup, sprites, audioAssets, onCue, seek, onMarker, onCamera, onCueEdit, keyframes, onKeyEdit, onDuel }) {
+export function drawLayerTracks({ tracks, markers, cues, timeline, duration, selection, folders, onFolder, onGroup, sprites, audioAssets, onCue, seek, onMarker, onCamera, onCueEdit, keyframes, onKeyEdit, onDuel, differences }) {
   tracks.replaceChildren();
   markers.replaceChildren();
   if (!timeline || !duration) return [];
@@ -294,6 +294,8 @@ export function drawLayerTracks({ tracks, markers, cues, timeline, duration, sel
         const visits = layers.get(`${index}:${channel}`);
         const label = document.createElement('span');
         label.className = 'track-label';
+        const changed = differences?.get(index);
+        if (changed) label.dataset.cueChange = changed;
         const channelName = channel === 'visual' ? '시각' : channel === 'audio' ? '효과음' : '';
         if (channelName) {
           const dot = document.createElement('i');
@@ -308,7 +310,8 @@ export function drawLayerTracks({ tracks, markers, cues, timeline, duration, sel
         button.textContent = name;
         const title = channelName ? `${name} · ${channelName}` : name;
         const reason = !visits && inactiveReason(cue, timeline);
-        button.title = visits ? title : `${title} · 현재 입력에서 실행되지 않음${reason ? ' · ' + reason : ''}`;
+        button.title = (visits ? title : `${title} · 현재 입력에서 실행되지 않음${reason ? ' · ' + reason : ''}`) +
+          (changed ? ' · 비교에서 ' + ({ added: '추가', removed: '제외', keys: '키프레임 변경', changed: '값 변경' })[changed] : '');
         button.setAttribute('aria-label', button.title);
         button.addEventListener('click', (event) => {
           onCue(index, false, event.shiftKey);
@@ -363,6 +366,7 @@ export function drawLayerTracks({ tracks, markers, cues, timeline, duration, sel
             key.type = 'button';
             key.className = 'lane-marker cue-key-marker';
             key.dataset.cue = index;
+            if (changed === 'keys') key.dataset.keyChange = 'true';
             key.toggleAttribute('data-editable', Boolean(onKeyEdit && !entry.component));
             key.style.left = `clamp(0px, calc(${percent(time)}% - 6px), calc(100% - 12px))`;
             key.title = `${name} · ${entry.property} · ${Math.round(time)} ms`;

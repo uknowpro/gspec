@@ -1,3 +1,5 @@
+import { reconcileSource } from './editor-workspace.mjs';
+
 function endpoint(resource, path) {
   const url = new URL(`/api/project/${resource}`, window.location.origin);
   url.searchParams.set('path', path);
@@ -14,7 +16,7 @@ async function request(url, options) {
   return response;
 }
 
-export function projectEditor(source, loadSource, defaultSamplePath) {
+export function projectEditor(source, loadSource, defaultSamplePath, drafts = {}) {
   const controls = document.getElementById('project-controls');
   const selector = document.getElementById('project-files');
   const status = document.getElementById('project-status');
@@ -23,6 +25,8 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
   const tabs = document.getElementById('project-tabs');
   const search = document.getElementById('project-search');
   const conflict = document.getElementById('project-source-conflict');
+  const mergeForm = document.getElementById('project-merge-source');
+  const recovery = document.getElementById('project-source-recovery');
   const history = document.getElementById('project-export-history');
   const sessions = new Map();
   let project;
@@ -35,6 +39,8 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
   let busy = false;
   let tabState;
   let historyRequest = 0;
+  let diskVersion;
+  let recoveryVersion;
 
   async function refreshExportHistory() {
     if (!project || !history.open) return;
@@ -144,12 +150,45 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
     renderTabs();
   }
 
-  function showConflict(disk, path) {
+  function renderMerge() {
+    if (!diskVersion) return { manual: true, edits: [] };
+    const fields = mergeForm.querySelector('[data-merge-fields]');
+    const choices = new Map([...fields.querySelectorAll('select')].map(({ dataset, value }) => [dataset.field, value]).filter(([, value]) => value));
+    const result = reconcileSource(savedSource, source.value, diskVersion.text, choices);
+    fields.replaceChildren(...result.edits.map((edit) => {
+      const row = document.createElement('label');
+      row.textContent = `${edit.id} · 저장 ${edit.saved ?? '—'} · 편집 ${edit.draft ?? '—'} · 디스크 ${edit.disk ?? '—'}`;
+      if (edit.conflict) {
+        const select = document.createElement('select');
+        select.dataset.field = edit.id;
+        select.setAttribute('aria-label', edit.id);
+        select.replaceChildren(new Option('병합에 사용할 값 선택', ''), new Option('편집 값', 'draft'), new Option('디스크 값', 'disk'));
+        select.value = choices.get(edit.id) ?? '';
+        row.append(select);
+      }
+      return row;
+    }));
+    mergeForm.querySelector('output').value = result.manual ? '블록 구조를 비교해 편집할 버전을 선택하세요.' : `${result.edits.length}개 속성 변경`;
+    mergeForm.querySelector('button').disabled = Boolean(result.manual || result.unresolved);
+    return result;
+  }
+
+  function showConflict(disk, path, tag, format) {
+    diskVersion = { text: disk.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n'), revision: tag, format };
     conflict.hidden = false;
     conflict.querySelector('[data-local-source]').textContent = source.value;
-    conflict.querySelector('[data-disk-source]').textContent = disk.replace(/\r\n?/g, '\n');
+    conflict.querySelector('[data-disk-source]').textContent = diskVersion.text;
     conflict.querySelector('[data-base-source]').textContent = savedSource;
     announce(path + ' · 파일이 외부에서 변경되었습니다.', true);
+    renderMerge();
+  }
+
+  function showRecovery(path, disk) {
+    const record = drafts.read?.(path);
+    recovery.hidden = !path || !record || typeof record.saved !== 'string' || typeof record.draft !== 'string' || record.draft === disk;
+    if (recovery.hidden) { recoveryVersion = undefined; return; }
+    recoveryVersion = { ...record, disk };
+    for (const key of ['saved', 'draft', 'disk']) recovery.querySelector(`[data-recovery-${key}]`).textContent = recoveryVersion[key];
   }
 
   function encodedSource(text) {
@@ -193,7 +232,9 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
       markDirty();
       if (search.value && project) updateList();
       announce(path || project?.name || '');
-      if (useDraft && theirsChanged) showConflict(text, path);
+      if (useDraft && theirsChanged) showConflict(text, path, latest, { bom, newline });
+      if (!useDraft) showRecovery(path, text);
+      else recovery.hidden = true;
       return true;
     } catch (error) {
       announce(error.message, true);
@@ -221,6 +262,8 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
       savedSource = text;
       revision = response.headers.get('ETag') ?? '';
       conflict.hidden = true;
+      recovery.hidden = true;
+      drafts.write?.(path, undefined);
       capture();
       markDirty();
       if (!project.files.includes(path)) {
@@ -248,7 +291,8 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
       const response = await request(endpoint('file', path));
       if (path !== activePath || expected !== revision || response.headers.get('ETag') === revision) return;
       const text = await response.text();
-      if (path === activePath && expected === revision) showConflict(text, path);
+      const format = { bom: text.startsWith('\uFEFF') ? '\uFEFF' : '', newline: /\r\n|\n|\r/.exec(text)?.[0] ?? '\n' };
+      if (path === activePath && expected === revision) showConflict(text, path, response.headers.get('ETag') ?? '', format);
     } catch (error) {
       if (path === activePath && error.status === 404) announce(path + ' · 디스크에서 파일을 찾을 수 없습니다.', true);
     }
@@ -265,8 +309,31 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
   search.addEventListener('input', () => { if (project) updateList(); });
   source.addEventListener('input', () => {
     markDirty();
-    if (!conflict.hidden) conflict.querySelector('[data-local-source]').textContent = source.value;
+    if (activePath) drafts.write?.(activePath, dirty() ? { saved: savedSource, draft: source.value, revision } : undefined);
+    if (!conflict.hidden) { conflict.querySelector('[data-local-source]').textContent = source.value; renderMerge(); }
     else if (project) announce(dirty() ? '저장하지 않은 변경' : (activePath || project.name));
+  });
+  mergeForm.addEventListener('change', renderMerge);
+  mergeForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const result = renderMerge();
+    if (!diskVersion || result.unresolved || result.manual) return;
+    savedSource = diskVersion.text;
+    revision = diskVersion.revision;
+    sourceFormat = diskVersion.format;
+    conflict.hidden = true;
+    diskVersion = undefined;
+    source.value = result.text;
+    source.dispatchEvent(new Event('input'));
+    capture();
+  });
+  recovery.querySelector('[data-recovery-apply]').addEventListener('click', () => {
+    if (!recoveryVersion || !activePath) return;
+    source.value = recoveryVersion[recovery.querySelector('[data-recovery-choice]').value];
+    recovery.hidden = true;
+    recoveryVersion = undefined;
+    source.dispatchEvent(new Event('input'));
+    capture();
   });
   document.getElementById('project-save-as').addEventListener('click', () => openSaveAs(activePath || 'effect.gspec'));
   document.getElementById('project-reload-file').addEventListener('click', () => {

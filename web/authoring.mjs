@@ -12,6 +12,16 @@ export function unprojectPreviewPoint(point, { width, height }, camera) {
     y: (x * Math.sin(angle) + y * Math.cos(angle)) / scale + height / 2 + key.y * strength };
 }
 
+export function projectPreviewPoint(point, { width, height }, camera) {
+  if (!camera?.key) return point;
+  const { scale, strength, key } = camera;
+  const angle = (key.angle ?? 0) * strength * Math.PI / 180;
+  const x = (point.x - width / 2 - key.x * strength) * scale;
+  const y = (point.y - height / 2 - key.y * strength) * scale;
+  return { x: x * Math.cos(angle) - y * Math.sin(angle) + width / 2,
+    y: x * Math.sin(angle) + y * Math.cos(angle) + height / 2 };
+}
+
 export function placementSettings(point, event, mode) {
   const round = (value) => Math.round(value * 100) / 100;
   if (mode === 'direction') {

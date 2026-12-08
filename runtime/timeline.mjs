@@ -278,7 +278,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     }
     return flightOnly && flight ? [{ start: flight.launch, end: flight.end }] : fullTimeline;
   };
-  const joints = new Map((effect.joints ?? []).map((joint) => [joint.name, joint]));
+  const joints = new Map(motionFields.joints.map((joint) => [joint.name, joint]));
   const anchorsForPlan = { joints, motionByName, anchorScene };
   const spawnSources = new Set(definitions.map(({ spawnFrom }) => spawnFrom).filter(Boolean));
   const particleSources = new Map();

@@ -1,0 +1,173 @@
+gspec 1
+
+effect "editor_rehearsal" {
+  timeline {
+    length = 2700ms
+    fps    = 60
+    seed   = 31025
+  }
+
+  input "grip" {
+    default = 20
+    min     = -25
+    max     = 65
+    unit    = px
+  }
+
+  input "boundary_x" {
+    default = 0
+    min     = -80
+    max     = 40
+    unit    = px
+  }
+
+  input "charge_span" {
+    default = 72
+    min     = 35
+    max     = 175
+    unit    = px
+  }
+
+  marker "launch" {
+    at = 280ms
+  }
+
+  marker "contact" {
+    at = 1160ms
+  }
+
+  motion "caster" {
+    size  = 19px
+    color = #8EE9D8
+
+    pose {
+      at = 0ms
+    }
+
+    joint "grip_origin" {
+      x = input.grip
+      y = -20px
+    }
+  }
+
+  motion "beacon" {
+    target = impact
+    size   = 14px
+    color  = #EAC4AA
+
+    pose {
+      at = 0ms
+    }
+
+    joint "receiver" {
+      x = 0px
+      y = -6px
+    }
+  }
+
+  cue "beam_socket" {
+    timing {
+      at       = 0ms
+      sync     = marker.launch
+      lifetime = 1430ms
+    }
+    visual "beam" {
+      beamFrom  = grip_origin
+      beamTo    = receiver
+      beamMode  = pass
+      color     = #7AC7ED
+      thickness = 11px
+    }
+  }
+
+  cue "zone_outline" {
+    timing {
+      at       = 90ms
+      domain   = workshop
+      lifetime = 2200ms
+    }
+    placement {
+      offsetX = input.boundary_x
+    }
+    visual "boundary" {
+      color            = #A397F3
+      thickness        = 2px
+      boundaryDrawTime = 510ms
+    }
+  }
+
+  cue "contact_ring" {
+    timing {
+      at       = 0ms
+      sync     = marker.contact
+      lifetime = 840ms
+    }
+    placement {
+      target = impact
+    }
+    visual "ring" {
+      size  = 36px
+      color = #D8AD99
+    }
+  }
+
+  cue "charge_halo" {
+    timing {
+      at       = 200ms
+      lifetime = 1090ms
+    }
+    placement {
+      target = attached
+      anchor = grip_origin
+    }
+    visual "glow" {
+      size  = 55px
+      color = #82E0C3
+      blend = add
+    }
+    audio "charge" {
+      pitch = 239Hz
+      gain  = 38%
+    }
+
+    key "size" {
+      at    = 33ms
+      value = input.charge_span
+    }
+
+    key "size" {
+      at      = 340ms
+      formula = "input.charge_span * 0.55"
+    }
+  }
+
+  camera {
+    at    = 0ms
+    x     = 0px
+    y     = 0px
+    scale = 100%
+  }
+
+  camera {
+    at    = 1160ms
+    x     = 14px
+    y     = -4px
+    scale = 116%
+    ease  = smooth
+  }
+
+  camera {
+    at    = 2320ms
+    x     = 0px
+    y     = 0px
+    scale = 100%
+  }
+
+  preset "wide_charge" {
+    inputs = charge_span:130
+  }
+
+  preset "offset_zone" {
+    inputs = boundary_x:-30,grip:32
+  }
+}

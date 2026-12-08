@@ -166,3 +166,11 @@ For an activated Unity Editor with URP, place the extracted archive in `Assets/G
 | 226–231 | Tests follow inherited fields to both levels of a nested group, resolve shared colors and WAVs, pass typed curves and ranges through a component, reject inverted marker order and invalid key formulas, and preserve a source line across six repeated cues. |
 | 232–235 | Tests flag disabled dependencies by preset, check public contract members and revision compatibility, retain cycle and duplicate validation, and rewrite caller references and preset keys through an alias change. Chromium applies the rename in the editor. |
 | 236–240 | Chromium compares schedules and PCM and draws five pixel-identical frames from the compact and expanded recipes. The inspector downloads the input JSON Schema. The CLI previews two files in order and reports their proposed changes. Tests include invalid bounds with the source path, selected preset, and resolved parameter trace. |
+
+## 17 Source editing and visual placement
+
+| Items | Verification |
+| --- | --- |
+| 241–245 | The editor shows the active field's range and unit. Chromium selects a beam socket from the rendered canvas, drags it while keeping its typed input reference, restores both axes with one Undo, and keeps the last successful preview while a spelling error is present. |
+| 246–250 | Tests verify proportional edits, changed-key markers, shortcut collision checks, and camera projection round-trips. Chromium starts a padded rehearsal loop at 350–750 ms. Compare mode can use the left view's camera and existing time alignment. |
+| 251–255 | Chromium previews and applies a single diagnostic correction. The inspector can reveal and focus a search match inside advanced fields. Three-way merge tests cover disjoint and overlapping changes. Local drafts retain the saved text alongside the draft and show both with the current disk text. Chromium keyboard events open the sample, change a parameter, play the preview, choose a visual export, and create a ZIP. |

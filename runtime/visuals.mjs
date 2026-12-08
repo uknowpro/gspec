@@ -1096,6 +1096,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     if (event.visual === 'boundary') {
       context.save();
       if (screenDomain) context.setTransform(canvas.width / plan.width, 0, 0, canvas.height / plan.height, 0, 0);
+      if (event.offsetX || event.offsetY) context.translate(event.x - event.anchorX, event.y - event.anchorY);
       context.strokeStyle = valueAt(event, 'color', age, event.color);
       context.lineWidth = event.thickness ?? 2;
       context.lineCap = 'round';

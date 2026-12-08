@@ -489,7 +489,7 @@ for (const field of ['beamBounces', 'beamBranches', 'breathPulses', 'weatherCoun
   'sampleLoopIn', 'sampleLoopOut', 'sampleLoopFade', 'sampleLoopPhase', 'sampleExitPhase', 'sectionBars', 'alternateEvery', 'transpose', 'loopFrom', 'loopTo', 'repeat', 'cel', 'crystalBranches', 'revision']) integerSettings.add(field);
 const repeatable = new Set(['input', 'derive', 'require', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'root', 'phase',
   'field', 'motionmark', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'caption', 'segment', 'pattern', 'cel', 'clipmark', 'equipment', 'actorview', 'outfit', 'scene', 'cast', 'order']);
-const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'root', 'marker', 'flight', 'impact', 'cast']);
+const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'root', 'marker', 'flight', 'impact', 'cast', 'joint']);
 const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playback', 'facing', 'flightPath', 'splitBy', 'emission', 'density', 'weatherShelterRule',
   'strikeTone', 'waterTone', 'windTone', 'toxicTone',
   'beamMode', 'chainRule', 'sweepMode', 'breathProfile', 'ribbonStyle', 'ribbonJoin', 'surfaceMode', 'particleHeading', 'maskChannel', 'maskMode', 'maskOp', 'flashFallback', 'soundMaterial', 'audioClock', 'sampleChannels',
@@ -828,7 +828,8 @@ export function resolveMotionFields(effect, lookup, overrides) {
   return { markerTimes, poses: resolveTrack(effect.poses), roots: resolveTrack(effect.roots),
     motions: (effect.motions ?? []).map((item) => resolveFields(item, lookup)),
     ...(effect.motionclip && { timeline: effect.timeline, motionclip: effect.motionclip, cels: effect.cels }),
-    ...(effect.actor && { actor: effect.actor, equipment: effect.equipment, actorViews: effect.actorViews, joints: effect.joints, outfits: effect.outfits }) };
+    ...(effect.actor && { actor: effect.actor, equipment: effect.equipment, actorViews: effect.actorViews, outfits: effect.outfits }),
+    joints: (effect.joints ?? []).map((joint) => resolveFields(joint, lookup)) };
 }
 
 export function variantCues(effect, name) {
