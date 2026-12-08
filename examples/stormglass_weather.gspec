@@ -23,6 +23,14 @@ effect "stormglass_weather" {
     group   = Weather
   }
 
+  input "shelter_rule" {
+    type    = choice
+    default = union
+    choices = union,intersection
+    label   = "Shelter region rule"
+    group   = Weather
+  }
+
   input "wind" {
     default = -123
     min     = -360
@@ -94,10 +102,11 @@ effect "stormglass_weather" {
     }
     placement {
       target      = screen
-      areaExclude = shelter
+      areaExclude = shelter,awning
     }
     visual "weather" {
       weatherKind         = input.weather
+      weatherShelterRule  = input.shelter_rule
       weatherCount        = input.population
       weatherWorld        = true
       weatherWind         = input.wind
@@ -269,6 +278,10 @@ effect "stormglass_weather" {
 
   preset "low_motion_snow" {
     inputs = wind:-28,gust:8,mist:22,population:74,ground_snow:42
+  }
+
+  preset "overlapping_shelter" {
+    inputs = weather:snow,shelter_rule:intersection
   }
 
   preset "storm_rain" {

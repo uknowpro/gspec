@@ -226,6 +226,25 @@ test('the shooter previews the landing and matches the active collision guide to
   assert.equal(motionZonesAt(plan, plan.flight.end + 1).length, 0);
 });
 
+test('the same shooter samples side and overhead coordinates independently', () => {
+  const effect = parseSpec(readFileSync(new URL('../examples/shooter_ricochet.gspec', import.meta.url), 'utf8'));
+  const inputs = { preview_contact: 'clear' };
+  const side = sampleScene(effect, 15, inputs);
+  const overhead = sampleScene(effect, 15, { ...inputs, range_view: 'top' });
+  assert.equal(side.scene, 'range');
+  assert.equal(overhead.scene, 'range-top');
+  for (const view of [side, overhead]) {
+    const plan = planRuntime(serializeRuntime(effect, { scene: view, inputs }));
+    const launch = motionPoint(plan.motionByName.get('bullet'), plan.flight.launch, pivot);
+    assert.deepEqual([launch.x, launch.y], [view.origin.x, view.origin.y]);
+    assert.deepEqual(plan.flight.landing, view.impact);
+    const warning = plan.events.find(({ name }) => name === 'target-warning');
+    assert.deepEqual([warning.x, warning.y], [view.impact.x, view.impact.y]);
+  }
+  assert.ok(Math.abs(side.origin.y - side.impact.y) < 10);
+  assert.ok(overhead.origin.y - overhead.impact.y > 100);
+});
+
 test('homing remains identical before retargeting and turns at the authored rate afterward', () => {
   const effect = parseSpec(source.replace('flightPath=$route', 'flightPath=homing turnRate=320deg/s homingDelay=60ms'));
   const runtime = serializeRuntime(effect, { scene });

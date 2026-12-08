@@ -274,7 +274,7 @@ export const echoFields = ['echoMode', 'echoClock', 'echoFadeClock', 'echoHold',
 const beamFields = ['beamFrom', 'beamTo', 'beamRange', 'beamMode', 'beamBounces', 'beamBranches', 'beamBranchAt', 'beamBranchAngle',
   'beamPulse', 'beamPulseRate', 'beamMaterialRules'];
 const breathFields = ['breathSweep', 'sweepMode', 'breathCone', 'breathTipWidth', 'breathPulses', 'breathDensity', 'breathProfile', 'breathCollision'];
-const weatherFields = ['weatherKind', 'weatherCount', 'weatherSpeed', 'weatherLength', 'weatherWind',
+const weatherFields = ['weatherKind', 'weatherShelterRule', 'weatherCount', 'weatherSpeed', 'weatherLength', 'weatherWind',
   'weatherGust', 'weatherGustPeriod', 'weatherEdgeFade', 'weatherDensity', 'weatherVariation', 'weatherAccumulation', 'weatherDepositCurve', 'weatherFogHeight', 'weatherWorld', 'weatherSplash'];
 const feedbackFields = ['flashRepeat', 'flashRecovery', 'washKind', 'washWidth', 'decalKind', 'decalWidth', 'decalDepth',
   'decalGroup', 'decalLimit', 'decalFade', 'screenKind', 'screenAmount', 'space'];
@@ -392,7 +392,7 @@ for (const field of ['beamBounces', 'beamBranches', 'breathPulses', 'weatherCoun
 const repeatable = new Set(['input', 'derive', 'require', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'root', 'phase',
   'field', 'motionmark', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'caption', 'segment', 'pattern', 'cel', 'clipmark', 'equipment', 'actorview', 'outfit', 'scene', 'cast']);
 const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'root', 'marker', 'flight', 'impact', 'cast']);
-const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playback', 'facing', 'flightPath', 'splitBy', 'emission', 'density',
+const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playback', 'facing', 'flightPath', 'splitBy', 'emission', 'density', 'weatherShelterRule',
   'beamMode', 'chainRule', 'sweepMode', 'breathProfile', 'ribbonStyle', 'surfaceMode', 'particleHeading', 'maskChannel', 'maskMode', 'maskOp', 'flashFallback', 'soundMaterial', 'audioClock', 'sampleChannels',
   'echoMode', 'echoClock', 'echoFadeClock', 'echoHold', 'echoFade', 'echoSpace', 'stencilMode', 'waveMerge', 'weatherKind',
   'washKind', 'decalKind', 'screenKind', 'space', 'lightRole', 'soundStage', 'textureStage', 'footwear', 'surfaceState', 'stepPhase', 'propAction', 'audioSpace']);
@@ -428,6 +428,7 @@ const enumValues = {
   stencilMode: ['include', 'exclude'],
   clipArea: ['true', 'false'],
   weatherKind: ['rain', 'snow', 'dust', 'leaves', 'embers', 'fog'],
+  weatherShelterRule: ['union', 'intersection'],
   weatherWorld: ['true', 'false'],
   weatherSplash: ['true', 'false'],
   washKind: ['solid', 'rim', 'sweep'],

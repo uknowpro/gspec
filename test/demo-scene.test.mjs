@@ -4,6 +4,8 @@ import test from 'node:test';
 import { parseSpec } from '../runtime/spec.mjs';
 import { formatEffectBlocks } from '../runtime/spec-authoring.mjs';
 import { alignedDemoPlacement, demoGroundPoint, demoSlot } from '../runtime/demo-character.mjs';
+import { motionFrameAt, motionPoint, worldMotionPose } from '../runtime/motion.mjs';
+import { normalizeSprite } from '../runtime/sprites.mjs';
 import { planTimeline } from '../runtime/timeline.mjs';
 import { appendDemoScene, editDemoCast } from '../web/demo-scene-source.mjs';
 import { buildGuide, buildTrace } from '../web/build-provenance.mjs';
@@ -11,6 +13,48 @@ import { buildGuide, buildTrace } from '../web/build-provenance.mjs';
 const patrol = readFileSync(new URL('../examples/patrol_scene.gspec', import.meta.url), 'utf8');
 const plain = readFileSync(new URL('../examples/courier_steps.gspec', import.meta.url), 'utf8');
 const shape = ({ demoScenes }) => demoScenes?.map(({ line, cast, ...scene }) => ({ ...scene, cast: cast.map(({ line, ...member }) => member) }));
+
+test('ground and air cast members resolve independent root offsets in the same scene', () => {
+  const effect = parseSpec(readFileSync(new URL('../examples/mixed_patrol_scene.gspec', import.meta.url), 'utf8'));
+  const scene = (inputs) => planTimeline(effect, {}, inputs).demoScenes[0].cast;
+  const [scout, drone] = scene({});
+  const [movedScout, stillDrone] = scene({ walk_offset: 40 });
+  const [stillScout, raisedDrone] = scene({ hover_height: 62, hover_offset: 92 });
+  assert.deepEqual([scout.groundMode, drone.groundMode], ['surface', 'stage']);
+  assert.equal(movedScout.x, 40);
+  assert.deepEqual(stillDrone, drone);
+  assert.deepEqual(stillScout, scout);
+  assert.equal(raisedDrone.elevation, 62);
+  assert.equal(raisedDrone.x, 92);
+});
+
+test('the ranger walks with separate leg cels while the aiming layer follows its waist joint', () => {
+  const effect = parseSpec(readFileSync(new URL('../examples/ranger_split_rig.gspec', import.meta.url), 'utf8'));
+  const sprite = effect.motions[0].sprite;
+  const readSprite = (path) => JSON.parse(readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'));
+  const rig = readSprite(sprite);
+  assert.deepEqual(rig.images, readSprite('sprite-samples/star-ranger.sprite.json').images);
+  const clip = normalizeSprite(rig.clip);
+  const planFor = (inputs) => planTimeline(effect, { origin: { x: 95, y: 158 } }, inputs, { spriteClips: { [sprite]: clip } });
+  const point = (motion, time, anchor) => motionPoint(motion, time, { anchor, x: 0, y: 0 });
+  const plan = planFor({ aim_angle: -14 });
+  const [legs, torso] = plan.motions;
+  assert.deepEqual([160, 240, 410].map((time) => motionFrameAt(legs, time).id), ['step_closed', 'step_open', 'step_closed']);
+  assert.deepEqual([410, 485, 540].map((time) => motionFrameAt(torso, time).id), ['aim', 'aim', 'aim']);
+  for (const time of [160, 240, 410, 485, 540]) {
+    assert.deepEqual(point(legs, time, 'waist'), point(torso, time, 'waist'));
+  }
+  const time = 485;
+  assert.equal(worldMotionPose(torso, time, time).angle, -14);
+  const adjusted = planFor({ aim_angle: 14 });
+  assert.deepEqual(worldMotionPose(adjusted.motions[0], time, time), worldMotionPose(legs, time, time));
+  assert.ok(point(adjusted.motions[1], time, 'muzzle').y > point(torso, time, 'muzzle').y + 12);
+  const traveled = planFor({ aim_angle: -14, walk_distance: 147 });
+  assert.equal(worldMotionPose(traveled.motions[1], time, time).angle, -14);
+  assert.ok(point(traveled.motions[1], time, 'waist').x > point(torso, time, 'waist').x + 10);
+  const { x, y } = point(torso, time, 'muzzle');
+  assert.deepEqual(plan.events.map((event) => [event.time, event.x, event.y]), [[time, x, y]]);
+});
 
 test('preview anchor binding handles pose drift, grounded shadows and a missing named point', () => {
   const frame = { width: 20, height: 30, pivot: [10, 30], flipX: false, anchors: { foot: [10, 30], hand: [20, 16] } };

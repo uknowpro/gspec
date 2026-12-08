@@ -10,6 +10,7 @@ import { parsePack } from '../runtime/pack.mjs';
 import { planPackSequence, sequenceVisibility } from '../runtime/pack-runtime.mjs';
 import { drawCueEffects, ribbonPoints } from '../runtime/visuals.mjs';
 import { beamAt } from '../runtime/fields.mjs';
+import { sampleScene } from '../web/samples.mjs';
 import { beamPath, breathAxis } from '../runtime/beam-path.mjs';
 import { planEngineEvent } from '../runtime/engine-plan.mjs';
 import { opticsAt } from '../runtime/optics.mjs';
@@ -42,6 +43,21 @@ test('particle drag, material responses, lifecycle curves, and sequence budgets 
   const only = sequenceVisibility({ ...sequence, visualLimit: 2, particleLimit: 32 }, 370);
   assert.ok(only.groups.flatMap(({ visibility }) => visibility.visible).every(({ event }) => event.priority === 10));
   assert.equal(only.particles, 32);
+});
+
+test('the breath wall sound and residual mark share the reflected beam contact', async () => {
+  const effect = parseSpec(await readFile(new URL('../examples/refracted_breath.gspec', import.meta.url), 'utf8'));
+  const runtime = serializeRuntime(effect, { scene: sampleScene(effect, 15) });
+  const plan = planRuntime(runtime);
+  const beam = plan.events.find(({ name }) => name === 'refraction');
+  const residue = plan.events.find(({ name }) => name === 'wall-sizzle');
+  const hit = beamAt(plan, beam, residue.time).contacts.find(({ reflected, material }) => reflected && material === 'metal');
+  assert.ok(Math.hypot(hit.point.x - residue.x, hit.point.y - residue.y) < 0.001);
+  assert.equal(residue.time, beam.time + 24);
+  assert.equal(residue.audio, 'fire');
+  assert.ok(residue.pan > 0);
+  assert.equal(residue.visual, 'decal');
+  assert.equal(planRuntime(runtime, { inputs: { silent: true } }).events.find(({ name }) => name === 'wall-sizzle').mute, true);
 });
 
 test('breaths clip their moving plume and beams reflect, pass, and branch on live material data', async () => {

@@ -1,21 +1,23 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { drawCueEffects } from '../runtime/visuals.mjs';
+import { motionPoint } from '../runtime/motion.mjs';
+import { drawCueEffects, particleStates } from '../runtime/visuals.mjs';
 import { parseSpec } from '../runtime/spec.mjs';
 import { planRuntime, serializeRuntime } from '../runtime/runtime.mjs';
 import { planTimeline, visibilityAt } from '../runtime/timeline.mjs';
 
-function capture(plan, transparent, flashStrength, trace, view) {
+function capture(plan, transparent, flashStrength, trace, view, time = 105) {
   const calls = [];
   const gradient = { addColorStop() {} };
-  const methods = ['save', 'restore', 'setTransform', 'clearRect', 'translate', 'beginPath', 'rect', 'clip', 'ellipse', 'stroke', 'fillRect', 'moveTo', 'lineTo', 'rotate', 'quadraticCurveTo', 'createRadialGradient'];
+  const methods = ['save', 'restore', 'setTransform', 'clearRect', 'translate', 'beginPath', 'rect', 'clip', 'ellipse', 'stroke', 'fillRect', 'moveTo', 'lineTo', 'rotate', 'quadraticCurveTo', 'createRadialGradient', 'arc', 'fill', 'scale', 'closePath'];
   const context = Object.fromEntries(methods.map((method) => [method, (...args) => {
     assert.ok(args.every((arg) => typeof arg !== 'number' || Number.isFinite(arg)));
     calls.push(method);
     trace?.push([method, ...args]);
     return gradient;
   }]));
-  drawCueEffects({ width: 720, height: 400, getContext: () => context }, plan, 105, { transparent, flashStrength, view });
+  drawCueEffects({ width: 720, height: 400, getContext: () => context }, plan, time, { transparent, flashStrength, view });
   return calls;
 }
 
@@ -64,6 +66,31 @@ test('foreground masks clip only lower layers and follow their own parallax', ()
   assert.throws(() => planRuntime(payload, { event: { occluders: [{ ...event.occluders[0], width: -2 }] } }), /occluder/);
 });
 
+test('stuck particles travel on the platform while world residue stays behind its foreground mask', () => {
+  const effect = parseSpec(readFileSync(new URL('../examples/rail_contact_particles.gspec', import.meta.url), 'utf8'));
+  const start = { x: 67, y: 99 };
+  const plan = planTimeline(effect, { origin: start, occluders: [{ x: 55, y: 88, width: 35, height: 25, layer: -2 }] });
+  const pinned = plan.events.find(({ name }) => name === 'stuck_to_rail');
+  const world = plan.events.find(({ name }) => name === 'world_residue');
+  const trace = (time) => {
+    const records = [];
+    capture(plan, false, 1, records, undefined, time);
+    return records.filter(([name]) => ['clip', 'translate'].includes(name));
+  };
+  const joint = plan.joints.get('surface');
+  const rail = plan.motionByName.get('rail');
+  for (const t of [500, 1070]) {
+    const position = motionPoint(rail, t, joint);
+    const operations = trace(t);
+    assert.deepEqual(operations.slice(0, 2), [['clip', 'evenodd'], ['translate', world.x, world.y]]);
+    assert.ok(operations.some(([name, x, y]) => name === 'translate' && Math.hypot(x - position.x, y - position.y) < 1e-8));
+    const particles = particleStates(pinned, (t - pinned.time) / pinned.lifetime);
+    assert.equal(particles.length, 22);
+    assert.ok(particles.every(({ y }) => y === 13));
+  }
+  assert.ok(motionPoint(rail, 1070, joint).x > motionPoint(rail, 500, joint).x + 65);
+});
+
 test('the preview flash control can hide a flash while retaining other layers', () => {
   const plan = planTimeline(parseSpec(`effect preview {
     timeline length=1000ms
@@ -101,8 +128,6 @@ test('a directional flash points along the contact normal plus its authored angl
   const [[, origin], [, tip]] = trace.filter(([method]) => method === 'moveTo' || method === 'lineTo');
   assert.ok(origin < 0 && tip > Math.abs(origin) * 5);
 });
-import { particleStates } from '../runtime/visuals.mjs';
-
 test('particle controls are deterministic and affect speed, gravity and rotation', () => {
   const cue = planTimeline(parseSpec(`effect plume {
     timeline length=1000ms

@@ -405,6 +405,8 @@ Use `visual=weather` with `weatherKind=rain|snow|dust|leaves|embers|fog`. Weathe
 
 Exclude indoor areas with `areaExclude`. Add rectangular `weatherSurfaces` to the scene or game event and mark each `kind` as `water`, `roof`, `ground`, or `ledge`. Enable `weatherSplash` for rain contacts and `weatherAccumulation` for snow or dust. `weatherFogHeight` confines fog to the specified percentage of the view measured upward from its bottom. Add `thunderDistance` and `thunderSpeed` on an audio cue synced to a flash to delay the sound by distance divided by propagation speed in project coordinates. [Stormglass Weather](../examples/stormglass_weather.gspec)
 
+For a weather layer with several named exclusion regions, `weatherShelterRule = union` hides precipitation in any named region. `intersection` leaves a dry gap only where all of the named regions overlap.
+
 ## Designed sound layers
 
 Designed voices support separate `attackSpan`, `bodySpan`, and `tailSpan` durations and their matching level and curve fields. Use `soundStage` to isolate a component or inspect the three waveforms before applying a setting to the cue. Pitch keyframes can slide independently of the amplitude envelopes. Use `partials` such as `1:48%:146ms/2.04:21%:205ms` for ascending or inharmonic components with their own decay times.

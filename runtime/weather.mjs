@@ -31,11 +31,15 @@ export function weatherFrame(event, plan, progress, time, view, detail = 'author
   const wind = event.weatherWind ?? profile.wind;
   const verticalWind = event.windY ?? 0;
   const fogHeight = (event.weatherFogHeight ?? 75) / 100;
-  const shelter = (event.areaExclude ?? []).flatMap((name) => plan.areaShapes?.[name] ?? []);
+  const shelter = (event.areaExclude ?? []).map((name) => plan.areaShapes?.[name] ?? []);
   const included = (event.areaInclude ?? []).flatMap((name) => plan.areaShapes?.[name] ?? []);
   const field = plan.areaShapes?.[event.fieldVisualArea];
+  const sheltered = (point) => {
+    const covers = (shapes) => shapes.some((shape) => areaContains(shape, point));
+    return event.weatherShelterRule === 'intersection' ? shelter.length > 0 && shelter.every(covers) : shelter.some(covers);
+  };
   const permitted = (point) => (!event.fieldVisualArea || field?.some((shape) => areaContains(shape, point))) &&
-    (!event.areaInclude || included.some((shape) => areaContains(shape, point))) && !shelter.some((shape) => areaContains(shape, point));
+    (!event.areaInclude || included.some((shape) => areaContains(shape, point))) && !sheltered(point);
   const surfaces = plan.weatherScene?.surfaces ?? [];
   const deposits = (event.weatherAccumulation ?? 0) / 100;
   const seconds = plan.loop ? time / 1000 : progress * event.lifetime / 1000;

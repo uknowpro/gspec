@@ -98,6 +98,18 @@ test('changing wind direction preserves the authored sheltered area', () => {
   assert.notDeepEqual(east.points, west.points);
 });
 
+test('overlapping shelter regions support a union or just the common cover', () => {
+  const runtime = serializeRuntime(effect, { scene });
+  const union = planRuntime(runtime);
+  const intersection = planRuntime(runtime, { preset: 'overlapping_shelter' });
+  const frame = (plan) => weatherFrame(plan.events.find(({ name }) => name === 'drift'), plan, 0.5, 2600);
+  const shelter = (point) => union.areaShapes.shelter.some((shape) => areaContains(shape, point));
+  const awning = (point) => union.areaShapes.awning.some((shape) => areaContains(shape, point));
+  assert.ok(frame(union).points.every((point) => !shelter(point) && !awning(point)));
+  assert.ok(frame(intersection).points.every((point) => !(shelter(point) && awning(point))));
+  assert.ok(frame(intersection).points.some((point) => shelter(point) !== awning(point)));
+});
+
 test('rain builds water contact ripples and distance delays the rendered thunder cue', () => {
   const runtime = serializeRuntime(effect, { scene, preset: 'storm_rain' });
   const plan = planRuntime(runtime);

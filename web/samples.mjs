@@ -64,6 +64,7 @@ export const examples = {
   faultline_watch: { title: '지형 균열과 안전지대', description: '게임 신호로 광역을 시작·취소하고, 바닥 균열의 시각 범위와 타격 범위를 겹쳐 봅니다.', scene: 'mine', poster: 730 },
   particle_foundry: { title: '입자 주조 실험실', description: '방출 속도, 이동 소용돌이, 경사면의 반사와 마찰, 텍스처 가장자리 마스크를 비교합니다.', scene: 'range', poster: 772 },
   particle_emitter_study: { title: '입자 방출 도형', description: '점·선·원호·마스크 외곽을 나란히 놓고 원호의 중심과 가장자리 밀도를 조절합니다.', scene: 'terrain', poster: 490 },
+  rail_contact_particles: { title: '움직이는 발판의 잔여 입자', description: '발판에 붙은 금빛 파편과 월드에 남은 청록색 입자의 이동을 비교합니다.', scene: 'surface', poster: 970 },
   surface_audio_lab: { title: '재질·이동 효과음 실험실', description: '발걸음, 표면 마찰, 파열, 통과음, 전기와 얼음의 레이어를 들어 봅니다.', scene: 'surface', poster: 1010 },
   contact_studio: { title: '발걸음과 장비 작업실', description: '신발과 바닥을 바꾸고, 낮은 접촉음·재질별 파손음·장치가 열리고 닫히는 소리를 비교합니다.', scene: 'surface', poster: 135 },
   shield_impact: { title: '방패 방어와 파손', description: '철·나무·수정 방패가 공격을 막고 부서지는 소리를 재질별로 비교합니다.', scene: 'surface', poster: 160 },
@@ -82,6 +83,8 @@ export const examples = {
   inspection_cycle: { title: '점검 드론', description: '이벤트와 속도 조건에 따라 대기·접근·스캔 모션을 전환합니다.', scene: 'relay', poster: 890 },
   recovery_drill: { title: '드론 복구 훈련', description: '방어, 반동, 전력 손실, 전송 성공에 서로 다른 모션·빛·소리를 연결합니다.', scene: 'relay', poster: 732 },
   air_recovery: { title: '공중 충격과 착지', description: '이동, 이륙, 공중 피격, 착지의 전이와 서로 다른 히트스톱을 확인합니다.', scene: 'relay', poster: 824 },
+  mixed_patrol_scene: { title: '도보·공중 정찰', description: '지형에 접지한 정찰병과 별도 높이를 가진 드론의 루트 위치를 조절합니다.', scene: 'woodland', poster: 530 },
+  ranger_split_rig: { title: '레인저 보행·조준', description: '하체가 이동하는 동안 상체의 조준각과 총구에 붙은 이펙트를 따로 조절합니다.', scene: 'range', poster: 550 },
   frost_field_kit: { title: '서리술사의 초상과 아이템', description: '초상 프레임, 장비 아이콘, 형태가 다른 위험 표시를 개별 에셋으로 내보냅니다.' },
   pressure_front: { title: '압력 전선', description: '부채꼴 경보가 넓은 압력 파동으로 바뀌고 카메라와 잔류 입자가 뒤따릅니다.', scene: 'relay', poster: 1205 },
   landing_profile: { title: '착지 실험실', description: '흙과 물에서 발자국·착지·급정지에 반응하는 파편과 소리를 비교합니다.', scene: 'terrain', poster: 1075, material: 'dirt' },
@@ -120,7 +123,8 @@ const fireballContacts = {
 };
 
 export function sampleScene(effect, origin, inputs = {}) {
-  const scene = examples[effect.name]?.scene ?? 'terrain';
+  const fromAbove = effect.name === 'shooter_ricochet' && (inputs.range_view ?? effect.inputs?.range_view?.default) === 'top';
+  const scene = fromAbove ? 'range-top' : examples[effect.name]?.scene ?? 'terrain';
   const intercept = effect.name === 'relay_intercept';
   const fields = effect.name === 'fieldcraft_lab';
   const entities = intercept ? relayNodes : fields ? mineTiles.filter(({ row, col }) => row % 2 && col % 3 === 1)
@@ -130,7 +134,7 @@ export function sampleScene(effect, origin, inputs = {}) {
   })) : [4, 9, 17, 23, 27].map((index) => ({
     id: `target-${index}`, x: index * tile + 6, y: ground[index] - 12,
   }));
-  const impact = intercept ? { x: 205, y: 116 } : scene === 'relay' ? { x: 226, y: 92 } : scene === 'range' ? { x: 155 + origin * 6, y: 98 }
+  const impact = fromAbove ? { x: 268, y: 58 } : intercept ? { x: 205, y: 116 } : scene === 'relay' ? { x: 226, y: 92 } : scene === 'range' ? { x: 155 + origin * 6, y: 98 }
     : scene === 'mine' ? { x: origin * tile + 6, y: 119 } : { x: origin * tile + 6, y: 115 };
   const contactPreset = inputs.preview_contact ?? effect.inputs?.preview_contact?.default;
   const take = inputs.take ?? effect.inputs?.take?.default;
@@ -140,6 +144,10 @@ export function sampleScene(effect, origin, inputs = {}) {
     { at: 370, kind: 'pierce', point: { x: 121, y: 98 }, normal: { x: -1, y: 0 }, material: 'glass' },
     { at: 560, kind: 'bounce', point: { x: 181, y: 118 }, normal: { x: 0, y: -1 }, material: 'metal' },
     { at: 805, kind: 'impact', point: { x: 239, y: 67 }, normal: { x: 0, y: 1 }, material: 'stone' },
+  ] : fromAbove && contactPreset === 'bounce' ? [
+    { at: 540, kind: 'bounce', point: { x: 213, y: 90 }, normal: { x: -1, y: 0 }, material: 'metal' },
+  ] : fromAbove && contactPreset === 'pierce' ? [
+    { at: 460, kind: 'pierce', point: { x: 168, y: 116 }, material: 'glass' },
   ] : contactPreset === 'bounce' ? [
     { at: 560, kind: 'bounce', point: { x: 128, y: 145 }, normal: { x: 0, y: -1 } },
     { at: 994, kind: 'impact', point: { x: impact.x, y: impact.y } },
@@ -189,7 +197,7 @@ export function sampleScene(effect, origin, inputs = {}) {
         { at: 1140, event: 'cancel' }, { at: 1480, event: 'mount', speed: 136 }, { at: 2200, event: 'dismount' }],
     }),
     ...(effect.name === 'refracted_breath' && {
-      anchors: { prism: { x: 278, y: 95 } },
+      anchors: { prism: { x: 196, y: 95 } },
       beamObstacles: [{ x: 196, y: 65, width: 12, height: 57, material: 'metal' },
         { x: 145, y: 76, width: 8, height: 38, material: 'glass' },
         { x: 42, y: 32, width: 9, height: 60, material: 'stone' }],
@@ -251,7 +259,7 @@ export function sampleScene(effect, origin, inputs = {}) {
       weatherSurfaces: [{ x: 16, y: 163, width: 328, height: 6, kind: 'ground' }] }),
     ...(effect.name === 'stormglass_weather' && {
       anchors: { gust: { x: 51, y: 118 } },
-      effectAreas: { shelter: [{ x: 112, y: 85, width: 71, height: 59 }] },
+      effectAreas: { shelter: [{ x: 112, y: 85, width: 71, height: 59 }], awning: [{ x: 149, y: 76, width: 70, height: 49 }] },
       weatherSurfaces: [{ x: 107, y: 78, width: 81, height: 7, kind: 'roof' },
         { x: 45, y: 157, width: 146, height: 5, kind: 'ground' },
         { x: 198, y: 145, width: 119, height: 5, kind: 'water' },
@@ -280,7 +288,7 @@ export function sampleScene(effect, origin, inputs = {}) {
     ...(scene === 'board' && { boardLine, anchors: { cell: boardCell } }),
     ...(effect.name === 'platform_contacts' && { anchors: { actor: { x: impact.x, y: impact.y - 35 } } }),
     ...(scene === 'dialogue' && { sceneId: 'window_room', anchors: { left: { x: 87, y: 101 }, right: { x: 273, y: 101 } } }),
-    origin: intercept ? { x: 266, y: 55 } : scene === 'relay' ? { x: 66, y: 111 } : scene === 'range' ? { x: 60, y: 103 }
+    origin: fromAbove ? { x: 76, y: 169 } : intercept ? { x: 266, y: 55 } : scene === 'relay' ? { x: 66, y: 111 } : scene === 'range' ? { x: 60, y: 103 }
       : scene === 'crowd' ? { x: origin * tile + 6, y: 112 }
       : scene === 'puzzle' ? { x: 180 + (origin - 15) * tile, y: 102 }
       : scene === 'woodland' ? { x: 70, y: 118 }
@@ -376,6 +384,29 @@ function testChamber(canvas, preview) {
     rectangle(context, surface, x - 36, y, 72, 12);
     rectangle(context, '#8398a8', x - 35, y, 70, 1);
     for (let i = 0; i < 12; i++) rectangle(context, '#222d3e', x - 31 + 5 * i, y + 4 + i * 7 % 6, 2, 1);
+  }
+}
+
+function overheadRange(canvas, preview) {
+  const context = canvas.getContext('2d');
+  context.setTransform(canvas.width / 360, 0, 0, canvas.height / 200, 0, 0);
+  rectangle(context, '#111C25', 0, 0, 360, 200);
+  rectangle(context, '#21313A', 14, 11, 332, 178);
+  for (let x = 26; x < 345; x += 24) rectangle(context, '#2B3E45', x, 13, 1, 174);
+  for (let y = 20; y < 188; y += 24) rectangle(context, '#2B3E45', 16, y, 328, 1);
+  for (const point of [preview.origin, preview.impact]) {
+    context.strokeStyle = '#6B8E91';
+    context.lineWidth = 1;
+    context.beginPath();
+    context.arc(point.x, point.y, 12, 0, Math.PI * 2);
+    context.stroke();
+    rectangle(context, '#B0C4BC', point.x - 2, point.y - 2, 4, 4);
+  }
+  const bounce = preview.flightContacts?.find(({ kind }) => kind === 'bounce');
+  if (bounce) {
+    const { x, y } = bounce.point;
+    rectangle(context, '#677985', x, y - 23, 7, 46);
+    rectangle(context, '#A6B4BC', x, y - 23, 1, 46);
   }
 }
 
@@ -556,6 +587,10 @@ function woodlandScene(canvas, time) {
 }
 
 export function drawSampleScene(canvas, preview, origin, time) {
+  if (preview.scene === 'range-top') {
+    overheadRange(canvas, preview);
+    return;
+  }
   if (preview.scene === 'woodland') {
     woodlandScene(canvas, time);
     return;

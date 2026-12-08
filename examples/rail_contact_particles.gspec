@@ -1,0 +1,105 @@
+gspec 1
+
+effect "rail_contact_particles" {
+  timeline {
+    length        = 1800ms
+    seed          = 4126
+    particleLimit = 160
+  }
+
+  motion "rail" {
+    size  = 19px
+    color = #6C8EA8
+
+    pose {
+      at = 0ms
+    }
+
+    pose {
+      at = 380ms
+    }
+
+    pose {
+      at   = 1470ms
+      x    = 124px
+      y    = -14px
+      ease = smooth
+    }
+
+    joint "surface" {
+      x = 0px
+      y = -16px
+    }
+  }
+
+  marker "drop" {
+    at = 130ms
+  }
+
+  cue "stuck_to_rail" {
+    timing {
+      at       = 0ms
+      sync     = marker.drop
+      lifetime = 1430ms
+    }
+    placement {
+      target = attached
+      anchor = surface
+      follow = true
+    }
+    visual "particles" {
+      size  = 4px
+      color = #F4C975
+      layer = -2
+
+      particles {
+        endColor     = #CA713B
+        amount       = 22
+        shape        = square
+        direction    = 90deg
+        cone         = 38deg
+        gravity      = 540px/s2
+        speedMin     = 65px/s
+        speedMax     = 110px/s
+        floor        = 13px
+        particleLife = 1400ms
+        surfaceMode  = stick
+        endScale     = 80%
+      }
+    }
+  }
+
+  cue "world_residue" {
+    timing {
+      at       = 0ms
+      sync     = marker.drop
+      lifetime = 1430ms
+    }
+    placement {
+      target  = attached
+      anchor  = surface
+      offsetY = 12px
+      follow  = false
+    }
+    visual "particles" {
+      size  = 3px
+      color = #7CCEDA
+      layer = -3
+
+      particles {
+        endColor     = #648BAB
+        amount       = 16
+        shape        = dot
+        direction    = 90deg
+        cone         = 37deg
+        gravity      = 540px/s2
+        speedMin     = 60px/s
+        speedMax     = 90px/s
+        floor        = 13px
+        particleLife = 1400ms
+        surfaceMode  = stick
+        endScale     = 60%
+      }
+    }
+  }
+}

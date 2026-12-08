@@ -1,0 +1,76 @@
+gspec 1
+
+effect "mixed_patrol_scene" {
+  timeline {
+    length = 1280ms
+    seed   = 6754
+  }
+
+  input "walk_offset" {
+    default = 0
+    min     = -24
+    max     = 92
+    unit    = px
+    group   = "Ground movement"
+  }
+
+  input "hover_height" {
+    default = 38
+    min     = 10
+    max     = 78
+    unit    = px
+    group   = "Air movement"
+  }
+
+  input "hover_offset" {
+    default = 62
+    min     = 24
+    max     = 155
+    unit    = px
+    group   = "Air movement"
+  }
+
+  scene "daybreak_route" {
+    background = stage
+    cameraMode = fixed
+
+    cast "scout" {
+      sceneRole  = caster
+      character  = sprite-samples/forest-courier.sprite.json
+      x          = input.walk_offset
+      groundMode = surface
+      anchor     = foot
+    }
+
+    cast "skimmer" {
+      sceneRole    = ally
+      character    = sprite-samples/orbit-drone.sprite.json
+      x            = input.hover_offset
+      elevation    = input.hover_height
+      groundMode   = stage
+      anchor       = muzzle
+      actionMarker = ping
+    }
+  }
+
+  marker "ping" {
+    at = 530ms
+  }
+
+  cue "trail_signal" {
+    timing {
+      at       = 0ms
+      sync     = marker.ping
+      lifetime = 490ms
+    }
+    visual "ring" {
+      color     = #B5F2CD
+      thickness = 1.4px
+      size      = 27px
+    }
+    audio "bell" {
+      pitch = 630Hz
+      gain  = 15%
+    }
+  }
+}

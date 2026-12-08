@@ -14,6 +14,14 @@ effect "shooter_ricochet" {
     choices = clear,bounce,pierce
   }
 
+  input "range_view" {
+    type    = choice
+    default = side
+    choices = side,top
+    label   = "Range view"
+    group   = "Preview"
+  }
+
   input "bullet_speed" {
     default = 730
     min     = 280
@@ -301,5 +309,9 @@ effect "shooter_ricochet" {
 
   preset "direct" {
     inputs = preview_contact:clear
+  }
+
+  preset "arena_top" {
+    inputs = range_view:top,preview_contact:clear
   }
 }

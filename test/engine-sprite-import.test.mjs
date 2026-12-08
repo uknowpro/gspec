@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { normalizeSprite } from '../runtime/sprites.mjs';
 import { engineSpriteDescriptor } from '../web/engine-sprite-import.mjs';
+import { spriteFromUnity } from '../web/unity-inspector.mjs';
+import { demoPlacement } from '../runtime/demo-character.mjs';
 
 const godot = '[gd_resource type="SpriteFrames" format=3]\n' +
   '[ext_resource type="Texture2D" path="res://characters/actor.png" id="1_actor"]\n' +
@@ -33,6 +35,24 @@ test('Godot SpriteFrames diagnose missing files, resource kinds and duplicate PN
   assert.throws(() => engineSpriteDescriptor('actor.tres', godot.replace('2_shadow")}', '3_missing")}')).plan(), /Missing Godot external resource/);
   assert.throws(() => engineSpriteDescriptor('actor.tres', godot.replace('type="AtlasTexture"', 'type="GradientTexture2D"')).plan(), /Unsupported Godot texture type/);
   assert.throws(() => engineSpriteDescriptor('actor.tres', godot.replace('characters/shadow.png', 'other/actor.png')).plan(), /share a PNG name/);
+});
+
+test('matching Unity and Godot reference poses have the same crop and world anchors', () => {
+  const godotClip = engineSpriteDescriptor('actor.tres', godot.replace('Rect2(16, 0, 16, 32)', 'Rect2(16, 6, 16, 32)'))
+    .plan('run').clip('actor', [{ width: 48, height: 64 }, { width: 24, height: 24 }]);
+  const sprite = { id: '42', name: 'stance', rect: [16, 64 - (26 + 32), 16, 32], pivot: [11 / 16, 0.5] };
+  const texture = { guid: 'reference', path: 'Assets/Actor.png', kind: 'sprite', width: 48, height: 64, sprites: [sprite] };
+  const clip = { kind: 'clip', loop: true, lengthMs: 100, sampleRate: 24,
+    animation: [{ guid: 'reference', id: '42', atMs: 0 }], events: [] };
+  const unityClip = spriteFromUnity(clip, [texture], 'actor').clip;
+  const compare = (raw) => {
+    const frame = normalizeSprite(raw).frames[0];
+    const { x, y, width, height, pivot } = frame;
+    const placement = demoPlacement(frame, { anchor: 'hand', x: 0, y: 0, angle: 13, scale: 86, flip: true }, 100, 140, 1);
+    return { x, y, width, height, pivot, anchors: placement.anchors };
+  };
+  assert.equal(compare(godotClip).y, 6);
+  assert.deepEqual(compare(godotClip), compare(unityClip));
 });
 
 const key = (Id, Key, Length) => ({ Channels: { 0: { Id: { name: Id } } }, Key, Length });

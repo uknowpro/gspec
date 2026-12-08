@@ -1,0 +1,126 @@
+gspec 1
+
+effect "ranger_split_rig" {
+  timeline {
+    length = 1100ms
+    seed   = 1926
+  }
+
+  input "aim_angle" {
+    default = -8
+    min     = -18
+    max     = 18
+    unit    = deg
+    group   = "Upper body"
+  }
+
+  input "walk_distance" {
+    default = 116
+    min     = 50
+    max     = 150
+    unit    = px
+    group   = "Lower body"
+  }
+
+  actor {
+    facings = 4
+  }
+
+  motion "legs" {
+    sprite = sprite-samples/ranger-split-rig.sprite.json
+    size   = 69px
+
+    root {
+      at = 0ms
+    }
+
+    root {
+      at = 900ms
+      x  = input.walk_distance
+    }
+
+    pose {
+      at    = 0ms
+      frame = 1
+    }
+
+    pose {
+      at    = 180ms
+      frame = 2
+    }
+
+    pose {
+      at    = 360ms
+      frame = 1
+    }
+
+    pose {
+      at    = 540ms
+      frame = 2
+    }
+
+    pose {
+      at    = 720ms
+      frame = 1
+    }
+
+    joint "waist" {
+      anchor = waist
+    }
+  }
+
+  motion "torso" {
+    sprite     = sprite-samples/ranger-split-rig.sprite.json
+    size       = 69px
+    layer      = 1
+    partJoints = waist
+
+    pose {
+      at    = 0ms
+      frame = 4
+    }
+
+    pose {
+      at    = 315ms
+      angle = input.aim_angle
+      frame = 3
+    }
+
+    pose {
+      at    = 760ms
+      angle = input.aim_angle
+      frame = 3
+    }
+
+    pose {
+      at    = 950ms
+      frame = 4
+    }
+
+    joint "rifle" {
+      anchor = muzzle
+    }
+  }
+
+  cue "sighting_ping" {
+    timing {
+      at       = 485ms
+      lifetime = 230ms
+    }
+    placement {
+      target = attached
+      anchor = rifle
+      follow = true
+    }
+    visual "ring" {
+      color     = #96F3E9
+      size      = 18px
+      thickness = 1.3px
+      opacity   = 56%
+    }
+    audio "bell" {
+      pitch = 950Hz
+      gain  = 8%
+    }
+  }
+}

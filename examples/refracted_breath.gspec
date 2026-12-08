@@ -414,6 +414,11 @@ effect "refracted_breath" {
       sync     = marker.reflection
       lifetime = 450ms
     }
+    placement {
+      target = attached
+      anchor = prism
+      follow = false
+    }
     audio "bell" {
       pitch = 552Hz
       gain  = 24%
@@ -422,6 +427,39 @@ effect "refracted_breath" {
       envelope {
         release = 275ms
       }
+    }
+  }
+
+  cue "wall-sizzle" {
+    timing {
+      at       = 0ms
+      sync     = marker.reflection
+      offset   = 24ms
+      lifetime = 450ms
+    }
+    placement {
+      target = attached
+      anchor = prism
+      follow = false
+    }
+    visual "decal" {
+      decalKind  = scorch
+      decalWidth = 17px
+      decalDepth = 6px
+      color      = #9F4D32
+      opacity    = 66%
+      layer      = -1
+    }
+    audio "fire" {
+      soundStage    = tail
+      gain          = 44%
+      drive         = 62%
+      mute          = input.silent
+      audioDistance = 25px:288px
+      spatialPan    = 100%
+      filter        = lowpass
+      cutoff        = 6800Hz
+      farCutoff     = 3500Hz
     }
   }
 
