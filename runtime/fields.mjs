@@ -48,17 +48,21 @@ export function chainPoints(cue, scene, origin, count) {
   const initial = scene.entities.filter((entity) => entity.active !== false && distance(origin, entity) <= cue.spread
     && insideEffectArea(cue, scene, entity));
   const result = [];
-  let previous = origin;
-  while (initial.length && result.length < count) {
-    const eligible = initial.filter((entity) => distance(previous, entity) <= (cue.chainRange ?? cue.spread));
-    if (!eligible.length) break;
-    const order = cue.chainRule === 'farthest' ? -1 : cue.chainRule === 'sequence' ? 0 : 1;
-    eligible.sort((a, b) => order * (distance(previous, a) - distance(previous, b))
+  const { rule = cue.chainRule, range = cue.chainRange ?? cue.spread, order = [], branches = 1 } = scene.chain ?? {};
+  const weights = new Map(order.map((name, rank) => [name, rank]));
+  const multiplier = rule === 'farthest' ? -1 : rule === 'sequence' ? 0 : 1;
+  const frontier = [{ point: origin, hop: 0 }];
+  for (let i = 0; i < frontier.length && initial.length && result.length < count; i++) {
+    const { point: previous, hop } = frontier[i];
+    const eligible = initial.filter((entity) => distance(previous, entity) <= range);
+    eligible.sort((a, b) => (weights.get(a.id) ?? order.length) - (weights.get(b.id) ?? order.length) ||
+      multiplier * (distance(previous, a) - distance(previous, b))
       || (String(a.id) < String(b.id) ? -1 : Number(String(a.id) > String(b.id))));
-    const next = eligible[0];
-    result.push({ ...next, hop: result.length, parent: previous });
-    previous = next;
-    initial.splice(initial.indexOf(next), 1);
+    for (const next of eligible.slice(0, Math.min(branches, count - result.length))) {
+      result.push({ ...next, hop, parent: previous });
+      frontier.push({ point: next, hop: hop + 1 });
+      initial.splice(initial.indexOf(next), 1);
+    }
   }
   return result;
 }

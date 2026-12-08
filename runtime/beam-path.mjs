@@ -80,6 +80,39 @@ export function beamPath(from, to, event, obstacles) {
   return trace;
 }
 
+export function breathBands(event, progress) {
+  const life = (event.flameCoreLife ?? 100) / 100;
+  return {
+    coreOpacity: progress < life ? Math.min(1, (1 - progress / life) * 5) : 0,
+    backOpacity: (event.flameBackOpacity ?? 100) / 100,
+    coreWidth: (u) => (event.coreWidth ?? 38) / 100 * (event.flameCoreProfile ? curveAt(event.flameCoreProfile, u) : 1),
+    rimWidth: (u) => event.flameRimProfile ? curveAt(event.flameRimProfile, u) : 1,
+  };
+}
+
+function deflectBreath(contact, rectangle, length, obstacles) {
+  const { point, normal } = contact;
+  if (!normal || length < 2) return [];
+  const horizontal = normal.y !== 0;
+  const axis = horizontal ? 'x' : 'y';
+  const size = horizontal ? 'width' : 'height';
+  const others = obstacles.filter((value) => value !== rectangle);
+  const start = { x: point.x + normal.x * 0.05, y: point.y + normal.y * 0.05 };
+  return [-1, 1].map((side) => {
+    const edge = rectangle[axis] + (side > 0 ? rectangle[size] : 0);
+    const clearance = Math.abs(edge - point[axis]) + 1;
+    const corner = { ...start, [axis]: start[axis] + side * Math.min(length, clearance) };
+    const hit = firstSweep(start, corner, others);
+    if (hit) return [start, position(start, corner, hit.ratio)];
+    if (length <= clearance) return [start, corner];
+    const reach = length - clearance;
+    const end = { x: corner.x - normal.x * reach * 0.86, y: corner.y - normal.y * reach * 0.86 };
+    end[axis] += reach * side * 0.43;
+    const second = firstSweep(corner, end, others);
+    return [start, corner, second ? position(corner, end, second.ratio) : end];
+  });
+}
+
 export function breathAxis(event, progress, origin, obstacles) {
   const { size, flameLength = size * 3.8, flameWidth = size * 0.65, flameBend = 0, breathCone = 0 } = event;
   const phase = event.sweepMode === 'return' ? Math.sin(progress * Math.PI)
@@ -89,8 +122,8 @@ export function breathAxis(event, progress, origin, obstacles) {
   const length = flameLength * Math.min(1, 0.14 + progress * 9) * wave;
   const width = Math.min(260, flameWidth * wave + Math.tan(breathCone * radians / 2) * length * 0.24);
   const at = (u) => ({ x: u * length, y: flameBend * u * u });
-  let end = 1, contact;
-  if (event.breathCollision) {
+  let end = 1, contact, branches;
+  if (event.breathCollision || event.breathDeflection) {
     let previous = origin;
     const steps = 20;
     for (let i = 1; i <= steps; i++) {
@@ -101,10 +134,12 @@ export function breathAxis(event, progress, origin, obstacles) {
       if (hit) {
         end = (i - 1 + hit.ratio) / steps;
         contact = { point: position(previous, next, hit.ratio), material: hit.rectangle.material, normal: hit.normal };
+        if (event.breathDeflection) branches = deflectBreath(
+          contact, hit.rectangle, length * (1 - end) * event.breathDeflection / 100, obstacles ?? []);
         break;
       }
       previous = next;
     }
   }
-  return { angle, length, width, tipWidth: event.breathTipWidth, at, end, contact };
+  return { angle, length, width, tipWidth: event.breathTipWidth, at, end, contact, branches };
 }

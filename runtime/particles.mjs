@@ -81,7 +81,7 @@ function births(count, duration, curve) {
 
 export function preciseParticles(event) {
   return Boolean(event.impactSparks || event.contactEmit || event.expireEmit || event.emitterTime || event.emitterCurve ||
-    event.particleLife || event.observedParticles || event.surfaceMode === 'vanish' || event.contactScale !== undefined);
+    event.particleLife || event.observedParticles || event.surfaceMode === 'vanish' || event.contactScale !== undefined || event.vortexDensity != null);
 }
 
 function spinProgress(curve, progress) {
@@ -100,13 +100,17 @@ function spinProgress(curve, progress) {
 }
 
 export function particleStates(event, t, collect, traceAll = false) {
-  const { size, seed, amount = 17, cone = 360, direction = 0, lifetime = 280, gravity, speedMin, speedMax, lifeSpread = 0, spin = 0,
+  const { size, seed, amount: count = 17, cone = 360, direction = 0, lifetime = 280, gravity, speedMin, speedMax, lifeSpread = 0, spin = 0,
     floor, bounce = 0, friction = 0, impactSparks = 0, endScale, endColor, endOpacity,
     swirl = 0, swirlRate = 2.4, contactEmit = 0, contactScale = 100, expireEmit = 0, speedBias = 0, windX = 0, windY = 0,
     particleScaleCurve, particleOpacityCurve, particleSpinCurve, particleColorCurve, dropletGravity = 0, dropletSplit = 0 } = event;
   const random = seededRandom(seed);
   const particles = [];
   const sparks = [];
+  const vortexRadius = event.vortexRadius ?? 90;
+  const vortexHeight = event.vortexHeight;
+  const amount = event.vortexDensity == null ? count :
+    Math.min(500, Math.round(count * vortexRadius / 90 * (vortexHeight ?? vortexRadius) / 90 * event.vortexDensity / 100));
   const emit = births(amount, event.emitterTime ?? (event.emitterCurve ? lifetime / 2 : 0), event.emitterCurve);
   const surface = (event.surfaceAngle ?? 0) * radians;
   const drag = -Math.log1p(-(event.drag ?? 0) / 100);
@@ -149,7 +153,9 @@ export function particleStates(event, t, collect, traceAll = false) {
         const dx = point.x - ((event.vortexX ?? 0) + (event.vortexVX ?? 0) * seconds);
         const dy = point.y - ((event.vortexY ?? 0) + (event.vortexVY ?? 0) * seconds);
         const gap = Math.hypot(dx, dy);
-        const force = event.vortexStrength * Math.max(0, 1 - gap / (event.vortexRadius ?? 90)) * seconds;
+        const scaledY = vortexHeight == null ? dy : dy * vortexRadius / vortexHeight;
+        const heightGain = event.vortexProfile ? curveAt(event.vortexProfile, Math.min(1, Math.max(0, 0.5 - dy / (2 * (vortexHeight ?? vortexRadius))))) : 1;
+        const force = event.vortexStrength * heightGain * Math.max(0, 1 - Math.hypot(dx, scaledY) / vortexRadius) * seconds;
         point.x -= dy / Math.max(1, gap) * force;
         point.y += dx / Math.max(1, gap) * force;
       }

@@ -142,6 +142,38 @@ export function sceneFromGameEvent(event, scene = {}) {
   if (event == null) return scene;
   if (typeof event !== 'object' || Array.isArray(event)) throw new TypeError('Expected a game event object.');
   const result = { ...scene };
+  if (event.entities != null) {
+    if (!Array.isArray(event.entities) || event.entities.length > 256) throw new TypeError('Invalid game event entities.');
+    const used = new Set();
+    result.entities = event.entities.map((entity) => {
+      const point = eventPoint(entity, 'entity');
+      if (!point.id || used.has(point.id) || (entity.active != null && typeof entity.active !== 'boolean')) {
+        throw new TypeError('Invalid entity ID or activity.');
+      }
+      used.add(point.id);
+      return { ...point, active: entity.active ?? true };
+    });
+  }
+  if (event.chain != null) {
+    const { rule, range, order = [], branches = 1 } = event.chain;
+    if ((rule != null && !['nearest', 'farthest', 'sequence'].includes(rule)) ||
+      (range != null && (!Number.isFinite(range) || range < 1 || range > 4096)) ||
+      !Array.isArray(order) || order.length > 128 || !order.every((name) => typeof name === 'string' && id.test(name)) ||
+      new Set(order).size !== order.length || !Number.isInteger(branches) || branches < 1 || branches > 4) {
+      throw new TypeError('Invalid game event chain routing.');
+    }
+    result.chain = { rule, range, order, branches };
+  }
+  if (event.elementContacts != null) {
+    if (!Array.isArray(event.elementContacts) || event.elementContacts.length > 128) throw new TypeError('Invalid element contacts.');
+    result.elementContacts = event.elementContacts.map((entry) => {
+      const { at, reaction, point, normal, target } = entry ?? {};
+      if (!Number.isFinite(at) || at < 0 || at > 120000 || typeof reaction !== 'string' || !id.test(reaction) ||
+        (target != null && (typeof target !== 'string' || !id.test(target)))) throw new TypeError('Invalid element contact.');
+      return { at, reaction, point: eventPoint(point, 'element contact'), ...(normal && { normal: eventNormal(normal) }),
+        ...(target && { target }) };
+    }).sort((a, b) => a.at - b.at);
+  }
   if (event.attack != null) result.attack = attackEvent(event.attack);
   if (event.beamDuel != null) result.beamDuel = beamDuelEvent(event.beamDuel);
   if (event.domains != null) result.domains = domainEvents(event.domains);

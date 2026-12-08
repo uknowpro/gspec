@@ -69,3 +69,14 @@ Run `go test ./...` and `node --test` from the repository root. Build the portab
 | 085–086 | Tests verify that spreading cracks stay inside the bank and droplets continue while the wet mark appears. |
 | 087–088 | Tests compare horizontal snow streaks and increasing fog density, name the sheltered side of a surface, and verify that the wake changes the particle pattern. |
 | 089–090 | Tests match the projectile's arrival to the material branch. Chromium verifies two different contact images and checks frame contrast in daylight, a dungeon, and a snowfield. |
+
+## 07 Fire, wind, lightning, and poison
+
+| Items | Verification |
+| --- | --- |
+| 091–094 | Tests compare flame layer widths and decay, smoke and ember inertia, front and back opacity, and two branches that wrap around a wall. |
+| 095–096 | Flight tests verify separately tuned fireball phases and rotating shaft fire with smoke left at earlier positions. Existing isolation presets still pass. |
+| 097–098 | Tests check wind blade, dust, and leaf delays, vortex scaling with radius and height, and rotation changes at a fixed particle count. |
+| 099–101 | Tests verify leader, strike, and residual path timing, explicit host target order and simultaneous branches, and attenuation across conductive tiles. |
+| 102–104 | Tests verify rising bubbles above fog, a trace attached to the actor after exit, and two named reactions dispatched from game events. |
+| 105 | Chromium toggles the grayscale preview, checks differences in shape, position and luminance across the four spells, and exports the host routing and reaction data. |

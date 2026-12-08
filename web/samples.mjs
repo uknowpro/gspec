@@ -60,6 +60,8 @@ export const examples = {
     scene: 'range', origin: { x: 150, y: 108 }, poster: 950, clip: [100, 2320] },
   water_glacier: { title: '물결·빙결·눈보라', description: '말리는 물결과 포말, 가지가 뻗는 얼음, 돌풍에 실린 눈을 비교합니다.',
     scene: 'range', origin: { x: 149, y: 116 }, material: 'water', poster: 550, clip: [180, 3920] },
+  elemental_proving_ground: { title: '원소 실험장', description: '불꽃 분기, 바람 칼날, 연쇄 전격, 독안개를 같은 장면에서 비교합니다.',
+    scene: 'range', origin: { x: 66, y: 113 }, poster: 565, clip: [150, 6580] },
   ember_breath_kit: { title: '불꽃 브레스 애셋 팩', description: '브레스와 효과음, 아이콘, 시전 게이지, 절차적 텍스처를 묶고 색상을 함께 바꿉니다.', scene: 'range', poster: 490 },
   palette_foundry: { title: '공유 팔레트 공방', description: '팔레트를 다른 파일에서 가져오고, 스프라이트와 효과를 함께 바꿉니다.', scene: 'range', poster: 340 },
   prism_reef: { title: '프리즘 암초 텍스처', description: '움직이는 물빛과 회전하는 오브, 합성 텍스처의 개별 채널을 확인합니다.' },
@@ -285,6 +287,37 @@ export function violetEnclosureScene(inputs) {
   });
 }
 
+function elementalScene(chainStyle) {
+  const runner = [{ at: 5060, x: 104, y: 112 }, { at: 5470, x: 172, y: 112 }, { at: 6020, x: 252, y: 104 },
+    { at: 6550, x: 303, y: 95 }];
+  const tiles = [
+    ['floor', 193, 116, 0, 0, 'metal', 1],
+    ['east', 215, 116, 1, 0, 'water', 0.9],
+    ['far-east', 237, 116, 2, 0, 'stone', 0.68],
+    ['insulator', 259, 116, 3, 0, 'stone', 0],
+    ['unpowered', 281, 116, 4, 0, 'metal', 1],
+    ['drain', 193, 140, 0, 1, 'water', 0.73],
+    ['far-drain', 193, 161, 0, 2, 'water', 0.91],
+    ['west', 171, 116, -1, 0, 'water', 0.85],
+  ];
+  return sceneFromGameEvent({
+    impact: { x: 193, y: 116 },
+    beamObstacles: [{ x: 138, y: 82, width: 13, height: 31, material: 'stone' }],
+    anchors: { nozzle: { x: 66, y: 98 }, vent: { x: 112, y: 86 }, basin: { x: 172, y: 126 } },
+    entities: [
+      { id: 'near', x: 169, y: 77 }, { id: 'high', x: 231, y: 46 }, { id: 'far', x: 268, y: 89 },
+      { id: 'left', x: 127, y: 109 }, { id: 'low', x: 249, y: 142 }, { id: 'out', x: 330, y: 30, active: false },
+    ],
+    chain: { rule: chainStyle, range: 91, branches: 2 },
+    terrainGraph: tiles.map(([id, x, y, col, row, material, conductivity]) => ({ id, x, y, col, row, material, conductivity })),
+    domains: { poison: { frames: [{ at: 0, shapes: [{ type: 'rect', x: 111, y: 83, width: 123, height: 54 }] }] } },
+    domainPaths: [{ name: 'runner', domain: 'poison', points: runner }],
+    anchorTracks: { runner },
+    elementContacts: [{ at: 6280, reaction: 'evaporation', point: { x: 110, y: 119 } },
+      { at: 6580, reaction: 'electrified_water', point: { x: 193, y: 116 } }],
+  });
+}
+
 export function sampleScene(effect, origin, inputs = {}) {
   const fromAbove = effect.name === 'shooter_ricochet' && (inputs.range_view ?? effect.inputs?.range_view?.default) === 'top';
   const scene = fromAbove ? 'range-top' : examples[effect.name]?.scene ?? 'terrain';
@@ -325,6 +358,7 @@ export function sampleScene(effect, origin, inputs = {}) {
     ...(effect.name === 'combat_exchange' && combatSample(inputs, impact)),
     ...(effect.name === 'energy_arena' && energyArenaScene()),
     ...(effect.name === 'violet_enclosure' && violetEnclosureScene(inputs)),
+    ...(effect.name === 'elemental_proving_ground' && elementalScene(inputs.chain_style ?? effect.inputs.chain_style.default)),
     ...(effect.name === 'water_glacier' && {
       waterLighting: inputs.light_view ?? effect.inputs.light_view.default,
       impact: { x: 214, y: 123 },

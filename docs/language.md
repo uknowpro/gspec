@@ -650,3 +650,11 @@ Set `ribbonWidthCurve` to shape a ribbon from tail to head. Signed `ribbonRoll` 
 Use `ringAspect` to flatten a ripple and `facing = surface` to match the contact normal. `decalKind = wet` adds a flat wet mark. The `crystal` visual grows a central prism and up to eight `crystalBranches`. Use `crystalFacet` to turn the cut of the edge and `crystalShine` to set its light direction.
 
 Snow can set `weatherSnowStreak` to align flakes with the wind and `weatherWake` to scatter them behind surfaces in `event.weatherSurfaces`. A fog cue can supply its own wind, height, and density curve. [Water Glacier](../examples/water_glacier.gspec)
+
+## Elemental effects
+
+Use `flameCoreLife` to fade the center before the rim. Shape the two layers along the flame with `flameCoreProfile` and `flameRimProfile`. Reduce `flameBackOpacity` to distinguish the far side of a sweep. `breathDeflection` uses the remaining breath length to trace both directions from the first obstacle contact.
+
+Use `vortexRadius` and `vortexHeight` to shape a particle vortex. `vortexProfile` scales rotation from the bottom to the top. With `vortexDensity = 100%`, the authored amount applies to a radius and height of 90 pixels. The amount scales with the two dimensions up to the particle cap.
+
+For `target = chain`, the host can pass `event.entities` and `event.chain` with a rule, range, priority order of IDs, and branch count. For `target = propagate`, `conductive = true` follows metal and water tiles. A tile can override that default with `conductivity` from 0 to 1. For reactions, set `onElementContact` to the name reported in a host `event.elementContacts` entry. [Elemental Proving Ground](../examples/elemental_proving_ground.gspec)

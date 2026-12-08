@@ -170,6 +170,13 @@ export function motionPoint(motion, time, offset, anchors) {
   return { ...transformPoint(basis, localMotionAnchor(motion, local, pose, offset, basis.flip)), scale: basis.scale };
 }
 
+export function motionFacingAt(motion, time, anchors) {
+  const local = motion && activeMotionTime(motion, time);
+  if (local == null) return undefined;
+  const pose = worldMotionPose(motion, time, local, anchors);
+  return pose.angle + (pose.flip ? 180 : 0);
+}
+
 export function motionFrameAt(motion, time, pose = poseAt(motion, time)) {
   if (!motion.clip) return undefined;
   if (pose.frame) return motion.clip.frames[pose.frame - 1];

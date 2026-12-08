@@ -212,13 +212,44 @@ try {
     change(get('preview-material'), 'water');
     const freezing = capture(1580);
     expect(shatter.some((value, i) => Math.abs(value - freezing[i]) >= 30), 'stone and water contacts render differently');
+    change(get('example-picker'), 'elemental_proving_ground');
+    await waitFor(() => get('effect-title').textContent === '원소 실험장', 'elemental proving ground loaded');
+    change(get('preset-picker'), 'branch_storm');
+    await waitFor(() => get('preset-status').value.includes('branch_storm'), 'alternate chain routing applied');
+    get('example-connection').click();
+    const elemental = JSON.parse(await saved.get('elemental_proving_ground.connection.json').text());
+    expect(elemental.event.chain.rule === 'farthest' && elemental.event.chain.branches === 2 &&
+      elemental.event.terrainGraph.some(({ conductivity }) => conductivity === 0) &&
+      elemental.event.elementContacts.length === 2, 'chain, conductors and reactions exported');
+    get('preview-monochrome').click();
+    expect(getComputedStyle(landscape).filter === 'grayscale(1)', 'monochrome preview enabled');
+    change(demo, 'none');
+    const base = capture(0);
+    const luma = (pixels, i) => (pixels[i] * 0.2126 + pixels[i + 1] * 0.7152 + pixels[i + 2] * 0.0722);
+    const silhouette = (time) => {
+      const pixels = capture(time);
+      let left = landscape.width, right = 0, top = landscape.height, bottom = 0, count = 0;
+      for (let i = 0; i < base.length; i += 4) {
+        if (luma(pixels, i) - luma(base, i) < 12) continue;
+        const x = i / 4 % landscape.width, y = Math.floor(i / 4 / landscape.width);
+        left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y);
+        count++;
+      }
+      return { left, top, width: right - left, height: bottom - top, count };
+    };
+    const [jet, wind, lightning, poison] = [510, 1850, 3540, 5730].map(silhouette);
+    expect(jet.width > jet.height && lightning.height > lightning.width &&
+      wind.left > jet.left && poison.top > lightning.top &&
+      [jet, wind, lightning, poison].every(({ count }) => count > 70),
+    'fire, wind, lightning and poison have distinct grayscale silhouettes: ' + JSON.stringify({ jet, wind, lightning, poison }));
+    get('preview-monochrome').click();
     get('source').value = 'gspec 1\neffect "extraction_proof" {\n  timeline length=650ms\n  cue name=ring at=200ms visual=ring lifetime=200ms\n}';
     get('source').dispatchEvent(new Event('input', { bubbles: true }));
     await waitFor(() => get('effect-title').textContent === 'extraction_proof', 'test source loaded');
     get('extract-component').click();
     await waitFor(() => saved.has('extraction_proof-component.gspec'), 'extracted component downloaded');
     expect(get('cue-copy-status').value.includes('이벤트 일치') && get('cue-copy-status').value.includes('1/1'), 'extracted event and frame match');
-    return 'Skill workbench passed, including combat timing, sword effects, beam duels, domain scopes, and water, ice and snow contrast.';
+    return 'Skill workbench passed, including combat timing, sword effects, beam duels, domain scopes, water contrast, and elemental silhouettes.';
   };
   for (let tries = 0; tries < 60; tries++) {
     const loaded = await cdp('Runtime.evaluate', { expression: 'document.readyState === "complete" && !!document.getElementById("example-picker")',

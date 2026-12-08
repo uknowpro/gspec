@@ -114,6 +114,51 @@ effect "guided_fireball" {
     group   = "Layers"
   }
 
+  input "charge_duration" {
+    unit    = ms
+    default = 425
+    min     = 35
+    max     = 480
+    label   = "Charge duration"
+    group   = "Layers"
+  }
+
+  input "charge_level" {
+    unit    = %
+    default = 76
+    min     = 0
+    max     = 100
+    label   = "Charge opacity"
+    group   = "Layers"
+  }
+
+  input "burst_duration" {
+    unit    = ms
+    default = 1060
+    min     = 140
+    max     = 1320
+    label   = "Impact duration"
+    group   = "Layers"
+  }
+
+  input "fire_duration" {
+    unit    = ms
+    default = 1020
+    min     = 180
+    max     = 1700
+    label   = "Residual fire duration"
+    group   = "Layers"
+  }
+
+  input "fire_level" {
+    unit    = %
+    default = 82
+    min     = 0
+    max     = 100
+    label   = "Residual fire opacity"
+    group   = "Layers"
+  }
+
   input "branch_trail" {
     default = 35
     min     = 0
@@ -158,11 +203,6 @@ effect "guided_fireball" {
   derive "ring_alpha" {
     unit  = %
     value = $impact_alpha*0.86
-  }
-
-  derive "residue_alpha" {
-    unit  = %
-    value = $impact_alpha*0.57
   }
 
   derive "attack_level" {
@@ -236,7 +276,7 @@ effect "guided_fireball" {
   cue "charge" {
     timing {
       at       = 60ms
-      lifetime = 425ms
+      lifetime = input.charge_duration
     }
     placement {
       target = origin
@@ -244,7 +284,7 @@ effect "guided_fireball" {
     visual "glow" {
       size    = 22px
       color   = #F87D23
-      opacity = input.main_trail
+      opacity = input.charge_level
       blend   = screen
     }
   }
@@ -353,7 +393,7 @@ effect "guided_fireball" {
     timing {
       at       = 0ms
       sync     = marker.land
-      lifetime = 1060ms
+      lifetime = input.burst_duration
     }
     placement {
       target  = impact
@@ -457,7 +497,7 @@ effect "guided_fireball" {
       offset   = 260ms
       count    = input.field
       every    = 145ms
-      lifetime = 1020ms
+      lifetime = input.fire_duration
     }
     placement {
       target     = box
@@ -465,11 +505,15 @@ effect "guided_fireball" {
       areaWidth  = 114px
       areaHeight = 36px
     }
-    visual "glow" {
-      size    = 34px
-      color   = #F27933
-      opacity = derived.residue_alpha
-      blend   = screen
+    visual "flame" {
+      flameLength   = 33px
+      flameWidth    = 8px
+      direction     = -87deg
+      color         = #F27933
+      opacity       = input.fire_level
+      flameCoreLife = 48%
+      opacityCurve  = 0:0.37/0.15:1/0.8:0.65/1:0
+      blend         = screen
     }
   }
 
@@ -510,7 +554,7 @@ effect "guided_fireball" {
   }
 
   preset "swift" {
-    inputs = shape:straight,speed:590,radius:27
+    inputs = shape:straight,speed:590,radius:27,charge_duration:130,charge_level:60,burst_duration:350,field:2,fire_duration:240,fire_level:36
   }
 
   preset "high_arc" {
@@ -530,7 +574,7 @@ effect "guided_fireball" {
   }
 
   preset "ember_field" {
-    inputs = field:10,radius:57
+    inputs = field:10,radius:57,charge_duration:435,charge_level:81,burst_duration:685,fire_duration:1530,fire_level:64
   }
 
   preset "ground_contact" {
@@ -542,15 +586,15 @@ effect "guided_fireball" {
   }
 
   preset "head_only" {
-    inputs = show_head:true,main_trail:0,branch_trail:0,impact_alpha:0,silent:true
+    inputs = show_head:true,main_trail:0,branch_trail:0,charge_level:0,impact_alpha:0,silent:true
   }
 
   preset "trail_only" {
-    inputs = show_head:false,main_trail:90,branch_trail:45,impact_alpha:0,silent:true,split_time:175
+    inputs = show_head:false,main_trail:90,branch_trail:45,charge_level:0,impact_alpha:0,silent:true,split_time:175
   }
 
   preset "impact_only" {
-    inputs = show_head:false,main_trail:0,branch_trail:0,impact_alpha:100,silent:true
+    inputs = show_head:false,main_trail:0,branch_trail:0,charge_level:0,impact_alpha:100,silent:true
   }
 
   preset "target_contact" {

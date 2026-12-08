@@ -259,6 +259,8 @@ summary { min-height: 27px; align-content: center; }
 .stage-frame[data-compare] .stage, .stage-frame[data-compare] figure { width: min(50cqw, 180cqh); }
 .stage-frame[data-compare] figure { margin: 0; border-inline-start: 1px solid var(--line); }
 .stage-frame figure canvas { display: block; width: 100%; height: auto; }
+.stage-frame[data-monochrome] canvas { filter: grayscale(1); }
+.preview-controls .contrast-toggle { white-space: nowrap; }
 .stage-frame figcaption, .variant-label { position: absolute; top: auto; bottom: 9px; padding: 5px 8px; font-size: 12px; color: #f0e9ff; background: #10101cee; border-radius: 5px; }
 .stage-frame figcaption { right: 9px; }
 .stage-frame[data-compare] .stage-hint { display: none; }

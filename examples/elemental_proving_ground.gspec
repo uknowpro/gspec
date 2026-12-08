@@ -1,0 +1,481 @@
+gspec 1
+
+effect "elemental_proving_ground" {
+  timeline {
+    length        = 7200ms
+    seed          = 483613
+    visualLimit   = 150
+    particleLimit = 620
+    voiceLimit    = 20
+  }
+
+  input "breath_sweep" {
+    unit    = deg
+    default = 13
+    min     = -135
+    max     = 135
+    label   = "Sweep angle"
+  }
+
+  input "crosswind" {
+    unit    = px/s2
+    default = 128
+    min     = -280
+    max     = 280
+    label   = "Crosswind acceleration"
+  }
+
+  input "vortex_radius" {
+    unit    = px
+    default = 86
+    min     = 40
+    max     = 145
+    label   = "Vortex radius"
+  }
+
+  input "vortex_height" {
+    unit    = px
+    default = 64
+    min     = 32
+    max     = 104
+    label   = "Vortex height"
+  }
+
+  input "chain_style" {
+    type    = choice
+    choices = nearest,farthest,sequence
+    default = nearest
+    label   = "Lightning route"
+  }
+
+  marker "fire" {
+    at = 170ms
+  }
+
+  marker "wind" {
+    at = 1680ms
+  }
+
+  marker "leader" {
+    at = 3220ms
+  }
+
+  marker "strike" {
+    at = 3490ms
+  }
+
+  marker "poison" {
+    at = 4930ms
+  }
+
+  cue "layered_breath" {
+    timing {
+      at       = 0ms
+      sync     = marker.fire
+      lifetime = 870ms
+    }
+    placement {
+      target = attached
+      anchor = nozzle
+    }
+    visual "flame" {
+      direction        = -6deg
+      flameLength      = 183px
+      flameWidth       = 21px
+      flameBend        = -9px
+      breathSweep      = input.breath_sweep
+      sweepMode        = return
+      breathCone       = 14deg
+      breathProfile    = flame
+      breathCollision  = true
+      breathDeflection = 78%
+      flameCoreLife    = 68%
+      flameCoreProfile = 0:0.52/0.24:1.46/0.7:0.69/1:0
+      flameRimProfile  = 0:0.62/0.45:0.75/0.79:1.37/1:0.24
+      flameBackOpacity = 31%
+      color            = #F15A24
+      coreColor        = #FFF6D3
+      opacityCurve     = 0:0.44/0.13:1/0.76:0.87/1:0
+    }
+    audio "fire" {
+      soundStage = body
+      drive      = 86%
+      gain       = 53%
+    }
+  }
+
+  cue "lagging_smoke" {
+    timing {
+      at       = 0ms
+      sync     = marker.fire
+      offset   = 118ms
+      count    = 17
+      every    = 47ms
+      lifetime = 645ms
+    }
+    placement {
+      target = attached
+      anchor = vent
+      follow = false
+    }
+    visual "particles" {
+      size    = 17px
+      opacity = 46%
+      color   = #776375
+      layer   = -2
+
+      particles {
+        shape      = dot
+        amount     = 5
+        direction  = -46deg
+        cone       = 75deg
+        gravity    = -42px/s2
+        windX      = input.crosswind
+        drag       = 74%
+        speedMin   = 19px/s
+        speedMax   = 53px/s
+        endScale   = 180%
+        endOpacity = 0%
+      }
+    }
+  }
+
+  cue "fast_embers" {
+    timing {
+      at       = 0ms
+      sync     = marker.fire
+      count    = 14
+      every    = 43ms
+      lifetime = 285ms
+    }
+    placement {
+      target = attached
+      anchor = nozzle
+      follow = false
+    }
+    visual "particles" {
+      size      = 12px
+      thickness = 0.7px
+      color     = #FFC37B
+
+      particles {
+        shape      = streak
+        amount     = 4
+        direction  = 0deg
+        cone       = 42deg
+        gravity    = -12px/s2
+        windX      = input.crosswind
+        drag       = 12%
+        speedMin   = 94px/s
+        speedMax   = 185px/s
+        endOpacity = 0%
+      }
+    }
+  }
+
+  cue "air_razor" {
+    timing {
+      at       = 0ms
+      sync     = marker.wind
+      lifetime = 555ms
+    }
+    placement {
+      target  = impact
+      offsetY = -24px
+    }
+    visual "arc" {
+      trailLength      = 64px
+      thickness        = 4px
+      arcCoreThickness = 1px
+      direction        = 28deg
+      color            = #6DA4AF
+      coreColor        = #E9FFFF
+      opacityCurve     = 0:0.14/0.14:1/0.6:0.83/1:0
+    }
+    audio "whoosh" {
+      gain = 43%
+    }
+  }
+
+  cue "quick_dust" {
+    timing {
+      at       = 0ms
+      sync     = marker.wind
+      offset   = 44ms
+      lifetime = 285ms
+    }
+    placement {
+      target = impact
+    }
+    visual "particles" {
+      size  = 20px
+      color = #C2B19C
+
+      particles {
+        shape      = dot
+        amount     = 25
+        direction  = 4deg
+        cone       = 52deg
+        speedMin   = 32px/s
+        speedMax   = 82px/s
+        endOpacity = 0%
+      }
+    }
+  }
+
+  cue "late_leaves" {
+    timing {
+      at       = 0ms
+      sync     = marker.wind
+      offset   = 260ms
+      lifetime = 1060ms
+    }
+    placement {
+      target = impact
+    }
+    visual "particles" {
+      size      = 14px
+      thickness = 2.2px
+      color     = #CCAC66
+
+      particles {
+        shape          = square
+        amount         = 72
+        direction      = -97deg
+        cone           = 141deg
+        speedMin       = 17px/s
+        speedMax       = 81px/s
+        spin           = 225deg/s
+        gravity        = 65px/s2
+        vortexRadius   = input.vortex_radius
+        vortexHeight   = input.vortex_height
+        vortexStrength = 139px/s
+        vortexProfile  = 0:0.46/0.55:1.32/1:0.6
+        vortexDensity  = 100%
+        endOpacity     = 0%
+      }
+    }
+  }
+
+  cue "downward_leader" {
+    timing {
+      at       = 0ms
+      sync     = marker.leader
+      lifetime = 292ms
+    }
+    placement {
+      target  = impact
+      offsetX = -11px
+      offsetY = -27px
+    }
+    visual "bolt" {
+      trailLength  = 67px
+      boltJitter   = 13px
+      thickness    = 1.1px
+      color        = #778EA6
+      coreColor    = #B9CEFA
+      opacityCurve = 0:0.19/0.24:0.78/0.62:0.42/1:1
+    }
+  }
+
+  cue "main_strike" {
+    timing {
+      at       = 0ms
+      sync     = marker.strike
+      lifetime = 145ms
+    }
+    placement {
+      target = impact
+    }
+    visual "bolt" {
+      trailLength = 147px
+      boltJitter  = 27px
+      thickness   = 5.4px
+      color       = #88A5FF
+      coreColor   = #F4FCFF
+    }
+    audio "lightning" {
+      soundStage = attack
+      gain       = 61%
+    }
+  }
+
+  cue "branching_arcs" {
+    timing {
+      at       = 0ms
+      sync     = marker.strike
+      offset   = 112ms
+      lifetime = 365ms
+      every    = 63ms
+      count    = 6
+    }
+    placement {
+      target     = chain
+      anchor     = impact
+      spread     = 148px
+      chainRange = 84px
+      chainRule  = input.chain_style
+    }
+    visual "bolt" {
+      boltJitter = 23px
+      thickness  = 1.8px
+      color      = #B2C3FD
+      coreColor  = #E3D7FF
+    }
+  }
+
+  cue "floor_current" {
+    timing {
+      at       = 0ms
+      sync     = marker.strike
+      offset   = 62ms
+      lifetime = 215ms
+      every    = 43ms
+      count    = 22
+    }
+    placement {
+      target     = propagate
+      spread     = 112px
+      conductive = true
+    }
+    visual "bolt" {
+      trailLength = 15px
+      boltJitter  = 8px
+      thickness   = 1.95px
+      color       = #789DEF
+      coreColor   = #D5FAFF
+    }
+  }
+
+  cue "low_poison" {
+    timing {
+      at       = 0ms
+      sync     = marker.poison
+      lifetime = 1560ms
+      domain   = poison
+    }
+    placement {
+      target      = world-field
+      areaInclude = poison
+      clipArea    = true
+    }
+    visual "weather" {
+      weatherKind      = fog
+      weatherCount     = 28
+      weatherLength    = 45px
+      weatherWind      = 12px/s
+      weatherFogHeight = 79%
+      weatherWorld     = true
+      color            = #789C56
+      layer            = -2
+      opacityCurve     = 0:0.14/0.3:0.83/0.76:1/1:0
+    }
+  }
+
+  cue "buoyant_bubbles" {
+    timing {
+      at       = 0ms
+      sync     = marker.poison
+      offset   = 90ms
+      count    = 14
+      every    = 68ms
+      lifetime = 720ms
+      domain   = poison
+    }
+    placement {
+      target      = box
+      anchor      = basin
+      areaWidth   = 103px
+      areaHeight  = 13px
+      areaInclude = poison
+    }
+    visual "particles" {
+      size  = 10px
+      color = #D6EFA4
+
+      particles {
+        amount     = 4
+        shape      = ring
+        direction  = 0deg
+        cone       = 360deg
+        gravity    = -108px/s2
+        speedMin   = 3px/s
+        speedMax   = 12px/s
+        endOpacity = 0%
+      }
+    }
+  }
+
+  cue "poison_after_exit" {
+    timing {
+      at               = 0ms
+      lifetime         = 390ms
+      domain           = poison
+      onDomainCrossing = exit
+    }
+    placement {
+      target = attached
+      anchor = runner
+    }
+    visual "ring" {
+      ringAspect   = 52%
+      size         = 17px
+      thickness    = 1.65px
+      color        = #CBD992
+      opacityCurve = 0:0.87/0.72:0.35/1:0
+    }
+  }
+
+  cue "flash_steam" {
+    timing {
+      at               = 0ms
+      onElementContact = evaporation
+      lifetime         = 520ms
+    }
+    placement {
+      target = impact
+    }
+    visual "flame" {
+      direction     = -80deg
+      breathProfile = steam
+      flameLength   = 64px
+      flameWidth    = 16px
+      color         = #AAB4C2
+      coreColor     = #F2FBF9
+    }
+  }
+
+  cue "surface_discharge" {
+    timing {
+      at               = 0ms
+      onElementContact = electrified_water
+      count            = 14
+      every            = 28ms
+      lifetime         = 225ms
+    }
+    placement {
+      target     = propagate
+      spread     = 82px
+      conductive = true
+    }
+    visual "bolt" {
+      trailLength = 13px
+      boltJitter  = 14px
+      thickness   = 2.2px
+      color       = #ADD9FA
+      coreColor   = #FFFFDE
+    }
+  }
+
+  preset "crosswind" {
+    inputs = breath_sweep:37,crosswind:243,vortex_radius:108,vortex_height:79
+  }
+
+  preset "branch_storm" {
+    inputs = chain_style:farthest,vortex_height:53
+  }
+
+  preset "thin_wake" {
+    inputs = crosswind:-150,breath_sweep:-25,vortex_radius:59,vortex_height:58
+  }
+}

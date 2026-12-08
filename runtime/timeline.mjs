@@ -243,7 +243,10 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const cameraTrack = planCamera(effect.cameraKeys, markerTimes);
   const captions = planCaptions(effect.captions, markerTimes, playUntil);
   const phases = planMotionPhases(effect.phases, motionByName, length);
-  const spansFor = ({ onState, onPhase, flightOnly, field, fieldPhase, attackPhase, attackOutcome, duringDuel, onBeamContact, domain, onDomainCrossing }) => {
+  const spansFor = ({ onState, onPhase, flightOnly, field, fieldPhase, attackPhase, attackOutcome, duringDuel, onBeamContact, domain,
+    onDomainCrossing, onElementContact }) => {
+    if (onElementContact) return (context.elementContacts ?? []).filter(({ reaction }) => reaction === onElementContact)
+      .map((contact) => ({ start: contact.at, end: length, contact }));
     if (onDomainCrossing) return (domainTimeline?.crossings ?? []).filter((contact) => contact.domain === domain &&
       (contact.subject === 'listener' ? 'listener-' + contact.kind : contact.kind) === onDomainCrossing)
       .map((crossing) => ({ start: crossing.at, end: length, contact: { point: crossing }, crossing }));
@@ -524,7 +527,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
             && { contactForce: Math.max(0, Math.min(150, scene.impactSpeed / (cue.impactReference ?? 120) * 75)) }),
           ...(soundTake !== undefined && { soundTake }),
           ...(placement?.cutoff != null && { cutoff: placement.cutoff }),
-          opacity: cue.opacity / 100, lifetime: eventLifetime, activeFor: eventLifetime, seed,
+          opacity: cue.opacity / 100 * (target.power ?? 1), lifetime: eventLifetime, activeFor: eventLifetime, seed,
           ...(target.contact && { flightHit: { ...target.contact, normal: target.normal, material: target.material } }),
           ...(areaCue.fieldVisualArea && { fieldVisualArea: areaCue.fieldVisualArea }),
           ...(clipMask && { clipMask }),
@@ -533,6 +536,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
           ...(cue.duringDuel && { duelFadeStart: beamDuel.stop, duelFadeEnd: beamDuel.end }),
           ...(tracked && { trackedAttachment: true, startSpan: attachment.span }),
           ...(span.crossing && { domainCrossing: span.crossing }),
+          ...(cue.onElementContact && { elementContact: contact }),
           ...(domain && cue.domainFollow && bounds && { domainOrigin: domainCenter(
             time === at ? bounds : domainBounds(domainShapesAt(domain, time, domainScene))) }),
           ...(contact && !span.crossing && (cue.onBeamContact ? { beamHit: contact.name }

@@ -1,6 +1,6 @@
 import { impactAt, seededRandom, valueAt, visibilityAt } from './timeline.mjs';
 import { spriteFrameAt } from './sprites.mjs';
-import { motionContactsAt, motionFrameAt, motionPoint, motionPoseAt, motionZonesAt, worldMotionPose } from './motion.mjs';
+import { motionContactsAt, motionFacingAt, motionFrameAt, motionPoint, motionPoseAt, motionZonesAt, worldMotionPose } from './motion.mjs';
 import { clockElapsed } from './clocks.mjs';
 import { activeMotionTime } from './motion-state.mjs';
 import { particleStates } from './particles.mjs';
@@ -8,7 +8,7 @@ import { mixColor } from './color.mjs';
 import { renderBlurCap } from './render-profile.mjs';
 import { afterimagesAt, customAfterimage } from './afterimages.mjs';
 import { beamAt, beamObstaclesAt } from './fields.mjs';
-import { beamProfile, beamThickness, breathAxis } from './beam-path.mjs';
+import { beamProfile, beamThickness, breathAxis, breathBands } from './beam-path.mjs';
 import { opticFields } from './optics.mjs';
 import { paintWeather, weatherFrame } from './weather.mjs';
 import { hitEnvelope, paintDecal, paintScreenFeedback } from './hit-feedback.mjs';
@@ -92,6 +92,14 @@ function particles(context, event, t, _plan, points, blurCap) {
     const lineWidth = (thickness ?? (index % 6 ? 0.8 : 1.5)) * scale;
     if (lineWidth <= 0) continue;
     const tint = particleColor ?? (index % 4 ? color : white);
+    if (shape === 'ring') {
+      context.beginPath();
+      context.ellipse(x, y, lineWidth * 1.9, lineWidth * 2.15, angle, 0, fullCircle);
+      context.strokeStyle = tint;
+      context.lineWidth = Math.max(0.4, lineWidth * 0.45);
+      context.stroke();
+      continue;
+    }
     if (shape === 'dot' || shape === 'square') {
       context.save();
       context.translate(x, y);
@@ -167,7 +175,29 @@ function arc(context, { size, color, direction, trailLength, thickness, bloom, a
   }
 }
 
-function bolt(context, { size, color, seed, fromX, fromY, x, y }, t, _plan, _points, blurCap) {
+function shapedBolt(context, event, t, blurCap) {
+  const { x, y, fromX, fromY, size, boltJitter, color, seed } = event;
+  const local = fromX === x && fromY === y;
+  const dx = fromX - x, dy = local ? -(event.trailLength ?? size * 2.5) : fromY - y;
+  const length = Math.hypot(dx, dy);
+  if (!length) return;
+  const random = seededRandom(seed + Math.floor(t * 6));
+  const points = Array.from({ length: 9 }, (_, index) => {
+    const u = index / 8;
+    const jitter = index === 0 || index === 8 ? 0 : (random() - 0.5) * boltJitter * Math.sin(u * Math.PI);
+    return [dx * (1 - u) - dy / length * jitter, dy * (1 - u) + dx / length * jitter];
+  });
+  const width = event.thickness ?? 2.2;
+  context.shadowBlur = Math.min(event.bloom ?? 9, blurCap);
+  context.shadowColor = color;
+  stroke(context, color, width, points);
+  context.shadowBlur = 0;
+  if (width > 0.9) stroke(context, event.coreColor ?? white, width * 0.33, points);
+}
+
+function bolt(context, event, t, _plan, _points, blurCap) {
+  if (event.boltJitter != null) return shapedBolt(context, event, t, blurCap);
+  const { size, color, seed, fromX, fromY, x, y } = event;
   const random = seededRandom(seed + Math.floor(t * 6));
   const local = fromX === x && fromY === y;
   const points = [local ? [0, -size * 2.5] : [fromX - x, fromY - y]];
@@ -209,10 +239,19 @@ function veil(context, { color, x, y }, _time, plan) {
 }
 
 function flame(context, event, t, plan) {
-  if (event.breathProfile || event.breathCollision || event.breathCone || event.breathTipWidth !== undefined || event.breathDensity !== undefined || event.sweepMode === 'pulse') {
+  if (event.breathProfile || event.breathCollision || event.breathCone || event.breathTipWidth !== undefined ||
+    event.breathDensity !== undefined || event.sweepMode === 'pulse' || event.flameCoreLife || event.flameCoreProfile ||
+    event.flameRimProfile || event.flameBackOpacity != null || event.breathDeflection) {
     const axis = breathAxis(event, t, { x: event.x, y: event.y },
       beamObstaclesAt(plan.beamScene?.beamObstacles, event.time + t * event.lifetime));
     if (axis.end > 0.002) paintBreath(context, event, t, axis);
+    for (const points of axis.branches ?? []) {
+      const path = points.map(({ x, y }) => [x - event.x, y - event.y]);
+      context.lineJoin = 'round';
+      context.lineCap = 'round';
+      stroke(context, event.color, Math.max(1, axis.width * 0.45), path);
+      stroke(context, event.coreColor ?? '#FFF0AA', Math.max(0.8, axis.width * 0.12), path);
+    }
     if (axis.contact) contactLight(context, axis.contact, event, Math.max(3, axis.width * 0.18));
     return;
   }
@@ -250,6 +289,8 @@ function paintBreath(context, event, t, axis) {
   const cloud = profile === 'poison' || profile === 'steam';
   const frost = profile === 'frost';
   const { angle, length, width, tipWidth, end, at, contact } = axis;
+  const layered = event.flameCoreLife || event.flameCoreProfile || event.flameRimProfile || event.flameBackOpacity != null;
+  const bands = layered && breathBands(event, t);
   const shade = event.coreColor ?? '#FFF0AA';
   const pass = seededRandom(event.seed ^ 0x3c6ef372);
   const phase = t * (cloud ? 11 : 34) + pass() * 5;
@@ -262,11 +303,12 @@ function paintBreath(context, event, t, axis) {
     context.clip();
   }
   const matte = context.createLinearGradient(0, 0, length * end, 0);
-  matte.addColorStop(0, shade);
+  matte.addColorStop(0, layered ? event.color : shade);
   matte.addColorStop(cloud ? 0.2 : 0.46, event.color);
   matte.addColorStop(1, event.color + '00');
   context.fillStyle = matte;
   const edges = [[], []];
+  const middle = [], innerEdges = [[], []];
   for (let i = 0; i <= 36; i++) {
     const u = end * i / 36;
     const point = at(u);
@@ -275,12 +317,32 @@ function paintBreath(context, event, t, axis) {
     const perturbation = 0.8 + 0.2 * Math.sin(28 * u - phase) + 0.13 * Math.sin(56 * u - phase * 0.65);
     const profileRadius = Math.max(0, width * silhouette * perturbation * taper) + 2 * (1 - u);
     const tipWeight = tipWidth === undefined ? 0 : Math.max(0, (u - 0.65) / 0.35) ** 2;
-    const radius = profileRadius * (1 - tipWeight) + (tipWidth ?? 0) * tipWeight / 2;
+    const radius = (profileRadius * (1 - tipWeight) + (tipWidth ?? 0) * tipWeight / 2) * (bands?.rimWidth(u) ?? 1);
     edges[0].push([point.x, point.y - radius]);
     edges[1].push([point.x, point.y + radius * (cloud ? 0.84 : 1.05)]);
+    if (layered) {
+      const core = profileRadius * bands.coreWidth(u);
+      middle.push([point.x, point.y]);
+      innerEdges[0].push([point.x, point.y - core]);
+      innerEdges[1].push([point.x, point.y + core]);
+    }
   }
-  quad(context, edges[0].concat(edges[1].reverse()));
   const opacity = context.globalAlpha;
+  if (layered) {
+    context.globalAlpha = opacity * bands.backOpacity;
+    quad(context, middle.concat(edges[1].reverse()));
+    context.globalAlpha = opacity;
+    quad(context, edges[0].concat([...middle].reverse()));
+    if (bands.coreOpacity) {
+      const core = context.createLinearGradient(0, 0, length * end, 0);
+      core.addColorStop(0, shade);
+      core.addColorStop(0.45, shade);
+      core.addColorStop(1, shade + '00');
+      context.globalAlpha = opacity * bands.coreOpacity;
+      context.fillStyle = core;
+      quad(context, innerEdges[0].concat(innerEdges[1].reverse()));
+    }
+  } else quad(context, edges[0].concat(edges[1].reverse()));
   const count = Math.round((cloud ? 22 : frost ? 28 : 20) * (event.breathDensity ?? 100) / 100);
   for (let i = 0; i < count; i++) {
     const u = (pass() + t * (cloud ? 0.82 : 2.4)) % 1;
@@ -1021,9 +1083,11 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     const paired = placementScale(anchor?.span ?? event.startSpan, event.anchorSpan);
     const duelTime = impact.time;
     const pressure = event.duringDuel ? 0.45 + 0.7 * beamDuelPressure(plan.beamDuel, duelTime) : 1;
-    const adjusted = event.curves || event.sizeCurve || event.facingOffset || paired !== 1 || pressure !== 1
+    const heading = (event.facing === 'socket' && joint ? motionFacingAt(plan.motionByName.get(joint.motion), motionTime, anchors) : undefined)
+      ?? event.facingOffset ?? 0;
+    const adjusted = event.curves || event.sizeCurve || heading || paired !== 1 || pressure !== 1
       ? { ...event, size: valueAt(event, 'size', age) * paired * pressure,
-      direction: valueAt(event, 'direction', age, event.direction ?? 0) + (event.facingOffset ?? 0),
+      direction: valueAt(event, 'direction', age, event.direction ?? 0) + heading,
       bloom: valueAt(event, 'bloom', age), color: valueAt(event, 'color', age), coreColor: valueAt(event, 'coreColor', age) } : event;
     if (event.curves && (event.visual === 'beam' || event.visual === 'flame')) {
       Object.assign(adjusted, opticFields(event, age));

@@ -1,7 +1,7 @@
 import { beamThickness, breathAxis } from './beam-path.mjs';
 import { beamAt, beamObstaclesAt } from './fields.mjs';
 import { attachmentAt, beamDuelEnvelope } from './anchor-track.mjs';
-import { motionPoint } from './motion.mjs';
+import { motionFacingAt, motionPoint } from './motion.mjs';
 import { impactAt, valueAt, visibilityAt } from './timeline.mjs';
 
 export function opticFields(event, age) {
@@ -17,8 +17,11 @@ export function opticsAt(plan, time) {
   const motionTime = impact.motionTime ?? impact.time;
   const stats = visibilityAt(plan, impact.time, plan.camera, time);
   return stats.visible.filter(({ event }) => event.visual === 'flame' || event.visual === 'beam').map(({ event, age }) => {
+    const joint = event.follows && plan.joints?.get(event.entity);
+    const motion = joint && plan.motionByName.get(joint.motion);
+    const heading = (event.facing === 'socket' && motion ? motionFacingAt(motion, motionTime) : undefined) ?? event.facingOffset ?? 0;
     const adjusted = { ...event, ...opticFields(event, age), size: valueAt(event, 'size', age),
-      direction: valueAt(event, 'direction', age, event.direction ?? 0) + (event.facingOffset ?? 0),
+      direction: valueAt(event, 'direction', age, event.direction ?? 0) + heading,
       color: valueAt(event, 'color', age), coreColor: valueAt(event, 'coreColor', age) };
     const progress = age / event.lifetime;
     const appearance = { name: event.name, color: adjusted.color, coreColor: adjusted.coreColor,
@@ -27,11 +30,10 @@ export function opticsAt(plan, time) {
       ...(event.beamWidthCurve && { widthProfile: event.beamWidthCurve }),
       ...(event.beamTurbulence && { turbulence: event.beamTurbulence }),
       ...beamAt(plan, adjusted, motionTime) };
-    const joint = event.follows && plan.joints?.get(event.entity);
     const attachment = event.follows && event.trackedAttachment ? attachmentAt(plan, event.anchor, event.anchorTo, motionTime)
-      : joint ? motionPoint(plan.motionByName.get(joint.motion), motionTime, joint) : null;
+      : motion ? motionPoint(motion, motionTime, joint) : null;
     const origin = attachment ? { x: event.x + attachment.x - event.anchorX, y: event.y + attachment.y - event.anchorY } : { x: event.x, y: event.y };
-    const { angle, end, width, tipWidth, length, at, contact } = breathAxis(adjusted, progress, origin,
+    const { angle, end, width, tipWidth, length, at, contact, branches } = breathAxis(adjusted, progress, origin,
       beamObstaclesAt(plan.beamScene?.beamObstacles, motionTime));
     const points = Array.from({ length: 21 }, (_, index) => {
       const point = at(end * index / 20);
@@ -40,6 +42,6 @@ export function opticsAt(plan, time) {
     });
     return { ...appearance, visual: 'flame', profile: adjusted.breathProfile ?? 'flame', angle, length: length * end, width, points,
       density: adjusted.breathDensity ?? 100,
-      ...(tipWidth !== undefined && { tipWidth }), ...(contact && { contact }) };
+      ...(tipWidth !== undefined && { tipWidth }), ...(contact && { contact }), ...(branches?.length && { branches }) };
   });
 }
