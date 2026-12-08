@@ -8,15 +8,18 @@ import { lightsAt } from './lighting.mjs';
 import { motionFrameAt, motionPoseAt, worldMotionPose } from './motion.mjs';
 import { activeMotionTime } from './motion-state.mjs';
 import { engineStageCoordinates } from './engine-units.mjs';
-import { impactAt, visibilityAt } from './timeline.mjs';
+import { impactAt, presentationClocks, visibilityAt } from './timeline.mjs';
 import { spatialPlacement, spatialRibbonPoints } from './spatial-stage.mjs';
 import { ribbonMesh } from './ribbon.mjs';
 
 function directorFor(plan, time) {
   if (!plan.cameraTrack && !plan.captions && !plan.interruption && !plan.events.some(({ visual }) => visual === 'light')) return undefined;
   return { ...(plan.cameraTrack && { cameraTrack: plan.cameraTrack }), ...(plan.captions && { captions: plan.captions }),
+    ...(plan.cameraView && { cameraView: plan.cameraView }), ...(plan.cameraCancels && { cameraCancels: plan.cameraCancels }),
+    ...(plan.shakeMix && { shakeMix: plan.shakeMix }),
     ...(plan.interruption && { interruption: plan.interruption }),
-    ...(time >= 0 && { camera: cameraAt(plan, time), lights: lightsAt(plan, time) }) };
+    ...(time >= 0 && { camera: cameraAt(plan, time), lights: lightsAt(plan, time),
+      ...(plan.cameraScene && { clocks: presentationClocks(plan, time) }) }) };
 }
 
 function actorFor(plan, time) {
@@ -34,7 +37,9 @@ function actorFor(plan, time) {
 
 function engineEvent(cue) {
   const { name, time, delay, activeFor, stateEnd, visual, audio, x, y, fromX, fromY, gain, gainScale, color, size, seed, flightHit } = cue;
-  const feedback = visual === 'screen' ? { kind: cue.screenKind ?? 'border', amount: cue.screenAmount ?? 65, direction: cue.direction }
+  const feedback = visual === 'screen' ? { kind: cue.screenKind ?? 'border', amount: cue.screenAmount ?? 65, direction: cue.direction,
+    ...(cue.screenScope && { scope: cue.screenScope }), ...(cue.screenFrames && { frames: cue.screenFrames }),
+    ...(cue.screenMotion !== undefined && { cameraMotion: cue.screenMotion }) }
     : visual === 'decal' ? { kind: cue.decalKind ?? 'scorch', width: cue.decalWidth, depth: cue.decalDepth, fade: cue.decalFade,
       group: cue.decalGroup, limit: cue.decalLimit, direction: (cue.direction ?? 0) + (cue.facingOffset ?? 0) + (cue.surfaceAligned ? 90 : 0) }
       : visual === 'hitwash' ? { kind: cue.washKind ?? 'solid', width: cue.washWidth, motion: cue.motion,

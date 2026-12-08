@@ -886,17 +886,20 @@
             <summary>프레임 비교</summary>
             <button class="button subtle compact" id="refresh-frame-review" type="button">현재 위치 주변 프레임</button>
             <label><input id="compare-backgrounds" type="checkbox"> 현재 프레임 배경 비교</label>
-            <label>화면 비율 <select id="frame-review-shape"><option value="144:80">가로</option><option value="96:96">정사각형</option><option value="80:144">세로</option></select></label>
+            <label>화면 비율 <select id="frame-review-shape"><option value="160:90">16:9</option><option value="128:96">4:3</option><option value="90:160">9:16</option><option value="96:96">1:1</option></select></label>
             <label><input id="frame-review-low-flash" type="checkbox"> 섬광 억제</label>
             <button class="button subtle compact" id="compare-export-frame" type="button">현재 프레임과 출력 검사</button>
             <output id="preview-export-check" role="status"></output>
             <div id="frame-review-list" class="frame-review-list"></div>
+            <button class="button subtle compact" id="compare-camera-aspects" type="button">16:9 · 4:3 · 9:16 비교</button>
+            <div id="camera-aspect-list" class="frame-review-list" hidden></div>
             <div id="background-review-list" class="frame-review-list" hidden></div>
           </details>
           <details id="depth-inspector" class="audio-diagnostics" hidden>
             <summary>2.5D 좌표</summary>
             <output id="depth-coordinates" class="effect-metrics"></output>
           </details>
+          <output id="camera-clock-review" class="effect-metrics" hidden></output>
           <details id="audio-diagnostics" class="audio-diagnostics" hidden>
             <summary>렌더링 및 오디오 진단</summary>
             <output id="effect-metrics" class="effect-metrics" aria-live="off"></output>

@@ -77,6 +77,12 @@ const ranges = {
   gradeHue: [-360, 360, 'deg'],
   gradeSaturation: [0, 200, '%'],
   gradeBrightness: [0, 200, '%'],
+  safeInset: [0, 42, '%'],
+  focusBlur: [0, 28, 'px'],
+  focusAperture: [4, 240, 'px'],
+  screenFrames: [1, 240, ''],
+  screenMotion: [0, 300, '%'],
+  shakePriority: [-100, 100, ''],
   spaceDepth: [-1024, 4096, 'px'],
   spaceHeight: [0, 4096, 'px'],
   depthBlur: [0, 48, 'px'],
@@ -328,7 +334,7 @@ const weatherFields = ['weatherKind', 'weatherShelterRule', 'weatherCount', 'wea
   'weatherGust', 'weatherGustPeriod', 'weatherEdgeFade', 'weatherDensity', 'weatherVariation', 'weatherAccumulation', 'weatherDepositCurve', 'weatherFogHeight', 'weatherWorld', 'weatherSplash',
   'weatherWake', 'weatherSnowStreak', 'weatherDensityMin', 'weatherDensityMax'];
 const feedbackFields = ['flashRepeat', 'flashRecovery', 'washKind', 'washWidth', 'decalKind', 'decalWidth', 'decalDepth',
-  'decalGroup', 'decalLimit', 'decalFade', 'screenKind', 'screenAmount', 'space'];
+  'decalGroup', 'decalLimit', 'decalFade', 'screenKind', 'screenAmount', 'screenFrames', 'screenMotion', 'screenScope', 'space'];
 const spatialVisualFields = ['depthBlur', 'depthShadow', 'billboardSides', 'ribbonTwist', 'ringCameraAlign', 'surfaceTilt'];
 const spatialPlacementFields = ['spaceTrack', 'spaceDepth', 'spaceHeight', 'depthCurve', 'heightCurve', 'spaceMask', 'maskMinHeight', 'maskMaxHeight',
   'depthTravelX', 'depthTravelY', 'heightSpeed', 'heightGravity', 'heightBounce', 'heightFriction'];
@@ -360,7 +366,7 @@ const sharedFields = ['at', 'offset', 'every', 'everyJitter', 'count', 'target',
   ...beamFields, ...breathFields, 'folder', 'spawnFrom', 'spawnOn',
   'density', 'densityCurve', 'emission', 'burstSize', 'minTravel', 'spawnContact',
   'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority', 'throughWalls', 'throughLevels', 'tileMaterial', 'speaker', 'onState', 'onPhase', 'stopWithState', 'follow',
-  'anchorTo', 'anchorSpan', 'domainFollow', 'conductive', ...spatialPlacementFields];
+  'anchorTo', 'anchorSpan', 'domainFollow', 'conductive', 'cameraView', ...spatialPlacementFields];
 const cueSettings = [...sharedFields, ...visualFields, ...audioFields];
 const extendedParticleFields = ['emitterTime', 'emitterCurve', 'particleLife', 'particleWorld', 'particleRadius',
   'emitterSpacing', 'emitterWidthCurve', 'emitterCurvature', 'vortexX', 'vortexY', 'vortexVX', 'vortexVY',
@@ -376,7 +382,7 @@ export const specScopes = {
   cue: {
     timing: ['at', 'sync', 'offset', 'count', 'every', 'everyJitter', 'lifetime', 'emission', 'burstSize', 'minTravel', 'overlap', 'onState', 'onPhase',
       'stopWithState', 'field', 'fieldPhase', 'attackPhase', 'attackOutcome', 'duringDuel', 'onBeamContact', 'domain', 'onDomainCrossing', 'onElementContact',
-      'onSpatialContact', 'flightOnly', 'priority', 'spawnFrom', 'spawnOn', 'spawnContact'],
+      'onSpatialContact', 'cameraView', 'flightOnly', 'priority', 'spawnFrom', 'spawnOn', 'spawnContact'],
     placement: ['target', 'anchor', 'anchorTo', 'anchorSpan', 'domainFollow', 'offsetX', 'offsetY', 'spread', 'areaWidth', 'areaHeight', 'outline', 'facing', 'follow',
       'frontSpeed', 'innerRadius', 'areaInclude', 'areaExclude', 'areaStencil', 'stencilMode', 'clipArea', 'chainRange', 'chainRule', 'waveGroup', 'waveMerge', 'mergeWindow', 'tileResponse',
       'throughWalls', 'throughLevels', 'tileMaterial', 'conductive', 'density', 'densityCurve', 'flightContact', ...spatialPlacementFields],
@@ -404,7 +410,7 @@ const parameters = {
   input: ['name', 'default', 'min', 'max', 'step', 'type', 'unit', 'choices', 'label', 'description', 'group', 'visibleWhen'],
   derive: ['name', 'unit', 'value'],
   require: ['name', 'left', 'op', 'right'],
-  timeline: ['length', 'loop', 'seed', 'seedScope', 'fps', 'visualLimit', 'voiceLimit', 'particleLimit', 'secondaryLimit', 'flashLimit', 'lodNear', 'lodFar',
+  timeline: ['length', 'loop', 'seed', 'seedScope', 'fps', 'visualLimit', 'voiceLimit', 'particleLimit', 'secondaryLimit', 'flashLimit', 'lodNear', 'lodFar', 'shakeMix',
     'cancelSignal', 'skipSignal'],
   template: ['phase', 'tags', 'requires', 'exportMarkers', 'compatibleAnchors'],
   use: ['as', 'path', 'sync', 'anchor', 'inputs'],
@@ -412,7 +418,7 @@ const parameters = {
   variant: ['name', 'cue', ...cueSettings],
   preset: ['name', 'variant', 'inputs', 'extends', 'overlays'],
   key: ['cue', 'property', 'at', 'value', 'ease'],
-  impact: ['at', 'hold', 'shake', 'sync', 'onState', 'onPhase', 'attackPhase', 'attackOutcome', 'motion', 'actors', 'holdPolicy', 'freeze', 'shakeAngle', 'shakeRate', 'shakeDecay'],
+  impact: ['at', 'hold', 'shake', 'sync', 'offset', 'onState', 'onPhase', 'attackPhase', 'attackOutcome', 'motion', 'actors', 'holdPolicy', 'freeze', 'shakeAngle', 'shakeRate', 'shakeDecay', 'shakePriority', 'cameraView'],
   marker: ['name', 'at', 'sync', 'offset', 'beat'],
   music: ['bpm', 'meter', 'rootNote', 'mode', 'initial', 'sectionBars'],
   pattern: ['name', 'instrument', 'notes', 'alternate', 'alternateEvery', 'transpose', 'musicStates', 'gain', 'pan', 'gate'],
@@ -439,14 +445,15 @@ const parameters = {
   machine: ['initial'],
   state: ['name', 'motion', 'lock'],
   transition: ['fromState', 'toState', 'when', 'minSpeed', 'buffer', 'windows', 'priority', 'blendTime', 'blendHold', 'exitAt', 'enterAt'],
-  camera: ['at', 'sync', 'offset', 'x', 'y', 'scale', 'angle', 'color', 'opacity', 'ease', 'cameraGroup', 'weight'],
+  camera: ['at', 'sync', 'offset', 'x', 'y', 'scale', 'angle', 'color', 'opacity', 'ease', 'cameraGroup', 'weight', 'cameraView',
+    'frameFrom', 'frameTo', 'safeInset', 'cameraCut', 'focusAnchor', 'focusBlur', 'focusAperture'],
   caption: ['at', 'sync', 'offset', 'text', 'speaker', 'duration', 'captionPosition'],
   segment: ['cue', 'at', 'length', 'active'],
   scene: ['name', 'background', 'cameraMode', 'cameraTarget', 'scale'],
   cast: ['name', 'sceneName', 'sceneRole', 'character', 'x', 'y', 'scale', 'angle', 'flip', 'anchor', 'socket', 'align', 'anchorClock', 'elevation', 'actionMarker', 'groundMode'],
 };
 
-const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'secondaryLimit', 'priority', 'frame', 'layer', 'echoCount', 'impactSparks', 'burstSize', 'ribbonSamples', 'occurrence', 'fps', 'contactEmit', 'expireEmit', 'billboardSides']);
+const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'secondaryLimit', 'priority', 'frame', 'layer', 'echoCount', 'impactSparks', 'burstSize', 'ribbonSamples', 'occurrence', 'fps', 'contactEmit', 'expireEmit', 'billboardSides', 'screenFrames', 'shakePriority']);
 for (const field of ['beamBounces', 'beamBranches', 'breathPulses', 'weatherCount', 'flashRepeat', 'decalLimit', 'takeCount',
   'sampleLoopIn', 'sampleLoopOut', 'sampleLoopFade', 'sectionBars', 'alternateEvery', 'transpose', 'loopFrom', 'loopTo', 'repeat', 'cel', 'crystalBranches']) integerSettings.add(field);
 const repeatable = new Set(['input', 'derive', 'require', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'root', 'phase',
@@ -502,7 +509,10 @@ const enumValues = {
   weatherSplash: ['true', 'false'],
   washKind: ['solid', 'rim', 'sweep'],
   decalKind: ['scorch', 'frost', 'crack', 'wet'],
-  screenKind: ['border', 'direction', 'vignette', 'blur'],
+  screenKind: ['border', 'direction', 'vignette', 'blur', 'invert', 'monochrome', 'speedlines'],
+  screenScope: ['scene', 'hud', 'all'],
+  cameraCut: ['blend', 'retain', 'clear'],
+  shakeMix: ['add', 'average', 'max', 'priority'],
   space: ['world', 'screen', 'attached'],
   lightRole: ['foreground', 'background'],
   gradeScope: ['effect', 'character', 'background'],
@@ -935,7 +945,8 @@ function parseValue(key, value, line, column, allowReference = false, fps = 60) 
     return value;
   }
   if (['name', 'sceneName', 'variant', 'cue', 'when', 'anchor', 'socket', 'actionMarker', 'cameraTarget', 'mirrorAnchor', 'speaker', 'motion', 'initial', 'fromState', 'toState', 'onState', 'onPhase', 'onElementContact',
-    'extends', 'startSignal', 'stopSignal', 'damageArea', 'visualArea', 'decalGroup', 'cancelSignal', 'skipSignal', 'cameraGroup',
+    'extends', 'startSignal', 'stopSignal', 'damageArea', 'visualArea', 'decalGroup', 'cancelSignal', 'skipSignal', 'cameraGroup', 'cameraView',
+    'frameFrom', 'frameTo', 'focusAnchor',
     'ribbonEdge', 'ribbonGroup', 'anchorTo', 'domain', 'spaceTrack', 'spaceMask',
     'slot', 'equipmentSlot', 'viewSet', 'spawnFrom', 'partSlot', 'tintChannel'].includes(key)) {
     if (/^[a-z][\w-]*$/i.test(value)) return value;
@@ -1353,6 +1364,9 @@ export function parseSpec(source) {
       if ((resolved.maskMinHeight ?? 0) > (resolved.maskMaxHeight ?? Infinity)) {
         throw new SpecError(cue.line, 'The floor of a height mask cannot exceed its ceiling.');
       }
+      if ((resolved.screenFrames || resolved.screenScope) && resolved.visual !== 'screen') {
+        throw new SpecError(cue.line, 'Frame counts and screen scopes need a screen visual.');
+      }
       if (resolved.field && (!fields.has(resolved.field) || resolved.onState || resolved.onPhase || resolved.flightOnly || resolved.sync)) {
         throw new SpecError(cue.line, 'A cue must use an existing field as its sole timing scope.');
       }
@@ -1636,7 +1650,7 @@ export function parseSpec(source) {
       const marker = key.sync && markerTimes.get(key.sync.slice(1));
       if (key.sync && marker === undefined) throw new SpecError(key.line, '마커를 찾을 수 없습니다: ' + key.sync);
       const at = key.sync ? marker + key.offset : key.at;
-      const slot = (key.cameraGroup ?? '') + ':' + at;
+      const slot = (key.cameraView ?? '') + ':' + (key.cameraGroup ?? '') + ':' + at;
       if (at < 0 || at > effect.timeline.length || cameraTimes.has(slot)) {
         throw new SpecError(key.line, '카메라 키의 시간이 범위를 벗어났거나 겹칩니다.');
       }

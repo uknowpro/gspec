@@ -79,6 +79,55 @@ export function paintDecal(context, event, progress) {
 }
 
 const screenCopies = new WeakMap();
+const focusCopies = new WeakMap();
+
+function copyCanvas(copies, canvas) {
+  let scratch = copies.get(canvas);
+  if (!scratch) {
+    scratch = globalThis.OffscreenCanvas ? new OffscreenCanvas(canvas.width, canvas.height) : canvas.ownerDocument?.createElement('canvas');
+    if (!scratch) return undefined;
+    copies.set(canvas, scratch);
+  }
+  if (scratch.width !== canvas.width) scratch.width = canvas.width;
+  if (scratch.height !== canvas.height) scratch.height = canvas.height;
+  const context = scratch.getContext('2d');
+  context.clearRect(0, 0, scratch.width, scratch.height);
+  context.drawImage(canvas, 0, 0);
+  return scratch;
+}
+
+export function focusBackdrop(context, canvas, plan, key) {
+  const blur = key?.focusBlur;
+  const focus = key?.focusPoint;
+  if (!blur || !focus) return;
+  const background = copyCanvas(screenCopies, canvas);
+  const sharp = copyCanvas(focusCopies, canvas);
+  if (!background || !sharp) return;
+  const radius = (key.focusAperture ?? 40) * canvas.width / plan.width;
+  const x = focus.x * canvas.width / plan.width, y = focus.y * canvas.height / plan.height;
+  const sharpContext = sharp.getContext('2d');
+  const mask = sharpContext.createRadialGradient(x, y, radius * 0.45, x, y, radius);
+  mask.addColorStop(0, '#FFFFFFFF');
+  mask.addColorStop(1, '#FFFFFF00');
+  sharpContext.save();
+  sharpContext.globalCompositeOperation = 'destination-in';
+  sharpContext.fillStyle = mask;
+  sharpContext.fillRect(0, 0, sharp.width, sharp.height);
+  sharpContext.restore();
+  context.save();
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  context.filter = 'blur(' + (blur * canvas.width / plan.width) + 'px)';
+  context.drawImage(background, 0, 0);
+  context.filter = 'none';
+  context.drawImage(sharp, 0, 0);
+  context.restore();
+}
+
+export function screenFilter(kind, amount) {
+  if (kind === 'invert') return 'invert(' + amount * 100 + '%)';
+  if (kind === 'monochrome') return 'grayscale(' + amount * 100 + '%)';
+  return undefined;
+}
 
 export function paintScreenFeedback(context, canvas, plan, event, age, opacity) {
   const kind = event.screenKind ?? 'border';
@@ -86,22 +135,36 @@ export function paintScreenFeedback(context, canvas, plan, event, age, opacity) 
   if (!amount) return;
   context.save();
   context.setTransform(canvas.width / plan.width, 0, 0, canvas.height / plan.height, 0, 0);
-  if (kind === 'blur') {
-    let scratch = screenCopies.get(canvas);
-    if (!scratch) {
-      scratch = globalThis.OffscreenCanvas ? new OffscreenCanvas(canvas.width, canvas.height) : canvas.ownerDocument?.createElement('canvas');
-      if (!scratch) { context.restore(); return; }
-      screenCopies.set(canvas, scratch);
-    }
-    if (scratch.width !== canvas.width) scratch.width = canvas.width;
-    if (scratch.height !== canvas.height) scratch.height = canvas.height;
-    const source = scratch.getContext('2d');
-    source.clearRect(0, 0, scratch.width, scratch.height);
-    source.drawImage(canvas, 0, 0);
+  const filter = screenFilter(kind, amount);
+  if (kind === 'blur' || filter) {
+    const scratch = copyCanvas(screenCopies, canvas);
+    if (!scratch) { context.restore(); return; }
     context.setTransform(1, 0, 0, 1, 0, 0);
-    context.globalAlpha = amount;
-    context.filter = 'blur(' + Math.max(0.5, event.size * amount * canvas.width / plan.width * 0.15) + 'px)';
+    context.globalAlpha = filter ? 1 : amount;
+    context.filter = filter ?? 'blur(' + Math.max(0.5, event.size * amount * canvas.width / plan.width * 0.15) + 'px)';
+    if (filter) context.globalCompositeOperation = 'source-atop';
     context.drawImage(scratch, 0, 0);
+  } else if (kind === 'speedlines') {
+    const angle = (event.direction ?? 0) * radians;
+    const phase = age * 0.22;
+    const span = Math.hypot(plan.width, plan.height);
+    const centerX = plan.width / 2, centerY = plan.height / 2;
+    context.translate(centerX, centerY);
+    context.rotate(angle);
+    context.strokeStyle = event.color;
+    const random = seededRandom(event.seed);
+    for (let index = 0; index < 32; index++) {
+      const sign = index % 2 ? 1 : -1;
+      const y = (0.22 + random() * 0.46) * plan.height * sign;
+      const x = (random() * span + phase * (0.5 + random())) % span - span / 2;
+      const length = 12 + random() * event.size;
+      context.globalAlpha = amount * (0.31 + random() * 0.56);
+      context.lineWidth = 0.5 + random() * 0.9;
+      context.beginPath();
+      context.moveTo(x - length, y + random() * sign * 3);
+      context.lineTo(x, y);
+      context.stroke();
+    }
   } else if (kind === 'direction') {
     const angle = (event.direction ?? 0) * radians;
     const x = plan.width / 2, y = plan.height / 2;

@@ -112,3 +112,12 @@ For an activated Unity Editor with URP, place the extracted archive in `Assets/G
 | 141–144 | Tests compare perspective and parallel views of the same world position, check rolling ribbon rails and stable UV direction, and exercise billboard transitions and ring alignment. |
 | 145–148 | Tests apply a host normal to a ground decal, check friction after a bounce and height-bounded masking, and trigger a new contact from engine event JSON. |
 | 149–150 | Chromium renders three presets and checks the world-to-engine readout and exported contact tracks. The engine test samples the beam and confirms that each preset reproduces its world coordinates. |
+
+## 11 Camera, screen effects, and timing
+
+| Items | Verification |
+| --- | --- |
+| 151–154 | Tests keep both moving subjects in three ratios, tie screen motion and beam timing to one clock, move framing from apex to contact, and check retaining and clearing particles on cuts. |
+| 155–157 | Tests compare wall-clock inversion and monochrome durations, derive speed-line angle from camera travel, and confirm the same contact frame in normal, subdued, and silent presets. |
+| 158–161 | Tests verify shake blending and the return from a canceled shot. Chromium checks backdrop-only focus and separately measures the colors under scene, HUD, and combined inversion. |
+| 162–165 | Tests and Chromium compare control and presentation time, route feedback to one camera, and render three aspect crops. The boss sequence shows charge, hit stop, burst, and return. |

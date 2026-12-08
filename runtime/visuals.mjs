@@ -11,8 +11,8 @@ import { beamAt, beamObstaclesAt } from './fields.mjs';
 import { beamProfile, beamThickness, breathAxis, breathBands } from './beam-path.mjs';
 import { opticFields } from './optics.mjs';
 import { paintWeather, weatherFrame } from './weather.mjs';
-import { hitEnvelope, paintDecal, paintScreenFeedback } from './hit-feedback.mjs';
-import { cameraAt } from './camera.mjs';
+import { focusBackdrop, hitEnvelope, paintDecal, paintScreenFeedback, screenFilter } from './hit-feedback.mjs';
+import { cameraAt, screenFlowAngle } from './camera.mjs';
 import { ribbonMesh } from './ribbon.mjs';
 import { attachmentAt, beamDuelEnvelope, beamDuelPressure, placementScale } from './anchor-track.mjs';
 import { boundarySegments, domainBounds, domainCenter, domainShapesAt } from './domains.mjs';
@@ -968,7 +968,7 @@ export function gradeFilters(drawables) {
 export function drawCueEffects(canvas, plan, milliseconds, {
   transparent = false, anchors, sprites, camera, shake = true, flashStrength = 1, showZones = false, showAreas = false,
   view, onlyVisual, projectView = false, profile, visibility,
-  countParticles, bakeCamera = false, drawCast,
+  countParticles, bakeCamera = false, drawCast, drawHUD,
 } = {}) {
   const context = canvas.getContext('2d');
   context.save();
@@ -978,7 +978,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     context.restore();
     return { active: 0, total: 0 };
   }
-  const baked = bakeCamera ? cameraAt(plan, milliseconds) : undefined;
+  const baked = bakeCamera ? cameraAt(plan, milliseconds, { aspect: canvas.width / canvas.height }) : undefined;
   if (baked) {
     view = { x: baked.x, y: baked.y, scale: baked.scale / 100, angle: baked.angle };
     projectView = true;
@@ -1015,6 +1015,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     context.drawImage(canvas, 0, 0);
     context.restore();
   }
+  if (!transparent) focusBackdrop(context, canvas, plan, baked ?? view?.lens);
   if (plan.flashLimit !== undefined) {
     const total = stats.visible.reduce((sum, { event, age }) => !['flash', 'hitwash'].includes(event.visual) ? sum
       : sum + hitEnvelope(event, age) * (event.curves?.opacity || event.opacityCurve
@@ -1044,6 +1045,9 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     drawables.sort((a, b) => a.layer - b.layer || (b.spatial?.source.depth ?? 0) - (a.spatial?.source.depth ?? 0));
   }
   const ribbonLimits = ribbonLightBudget(drawables, plan, motionTime, anchors);
+  const screenLayers = [];
+  const overlays = [];
+  const hudFilters = [];
   let cast = drawCast;
   const compositeCast = () => {
     context.save();
@@ -1106,9 +1110,19 @@ export function drawCueEffects(canvas, plan, milliseconds, {
       continue;
     }
     if (event.visual === 'screen') {
-      const direction = valueAt(event, 'direction', age) + (event.facingOffset ?? 0);
-      const opacity = valueAt(event, 'opacity', age) * (1 - age / event.lifetime);
-      paintScreenFeedback(context, canvas, plan, { ...event, direction, color: valueAt(event, 'color', age), size: valueAt(event, 'size', age) }, age, opacity);
+      const elapsed = age;
+      if (elapsed >= event.lifetime) continue;
+      const raw = valueAt(event, 'direction', elapsed) + (event.facingOffset ?? 0);
+      const direction = event.screenKind === 'speedlines' ? screenFlowAngle(plan, milliseconds, raw, event.screenMotion) : raw;
+      const flash = ['invert', 'monochrome'].includes(event.screenKind) ? flashStrength : 1;
+      const opacity = valueAt(event, 'opacity', elapsed) * (event.screenWall ? 1 : 1 - elapsed / event.lifetime) * flash;
+      const appearance = { ...event, direction, color: valueAt(event, 'color', elapsed), size: valueAt(event, 'size', elapsed) };
+      if (event.screenScope === 'hud') {
+        const filter = screenFilter(event.screenKind, opacity * (event.screenAmount ?? 65) / 100);
+        if (filter) hudFilters.push(filter);
+      } else if (event.screenScope === 'all') overlays.push({ appearance, elapsed, opacity });
+      else if (event.screenScope === 'scene') screenLayers.push({ appearance, elapsed, opacity });
+      else paintScreenFeedback(context, canvas, plan, appearance, elapsed, opacity);
       continue;
     }
     if (event.visual === 'afterimage') {
@@ -1269,6 +1283,15 @@ export function drawCueEffects(canvas, plan, milliseconds, {
   }
   if (cast) compositeCast();
   if (grades.effect || grades.character) context.filter = 'none';
+  for (const { appearance, elapsed, opacity } of screenLayers) paintScreenFeedback(context, canvas, plan, appearance, elapsed, opacity);
+  if (drawHUD) {
+    context.save();
+    context.setTransform(canvas.width / plan.width, 0, 0, canvas.height / plan.height, 0, 0);
+    if (hudFilters.length) context.filter = hudFilters.join(' ');
+    drawHUD(context);
+    context.restore();
+  }
+  for (const { appearance, elapsed, opacity } of overlays) paintScreenFeedback(context, canvas, plan, appearance, elapsed, opacity);
   if (showZones) for (const { role, x, y, radius } of motionZonesAt(plan, motionTime, anchors)) {
     context.strokeStyle = { contact: '#ffbc8d', receiver: '#86ded1', sensor: '#c4abff' }[role];
     context.lineWidth = 1.5;

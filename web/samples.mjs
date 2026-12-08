@@ -70,6 +70,8 @@ export const examples = {
     scene: 'range', origin: { x: 168, y: 114 }, poster: 915, clip: [140, 1720] },
   projected_depth_course: { title: '2.5D 깊이 시험장', description: '깊이와 높이, 그림자, 비행 경로를 탑다운·횡스크롤·공중 장면에서 비교합니다.',
     scene: 'depth-stage', origin: { x: 70, y: 122 }, poster: 890, clip: [260, 2520] },
+  boss_camera_sequence: { title: '보스 카메라 시퀀스', description: '충전, 안전 프레임, 타격 정지와 충돌, 두 시점의 카메라 복귀를 비교합니다.',
+    scene: 'camera-stage', origin: { x: 91, y: 116 }, poster: 1440, clip: [280, 2920] },
   ember_breath_kit: { title: '불꽃 브레스 애셋 팩', description: '브레스와 효과음, 아이콘, 시전 게이지, 절차적 텍스처를 묶고 색상을 함께 바꿉니다.', scene: 'range', poster: 490 },
   palette_foundry: { title: '공유 팔레트 공방', description: '팔레트를 다른 파일에서 가져오고, 스프라이트와 효과를 함께 바꿉니다.', scene: 'range', poster: 340 },
   prism_reef: { title: '프리즘 암초 텍스처', description: '움직이는 물빛과 회전하는 오브, 합성 텍스처의 개별 채널을 확인합니다.' },
@@ -393,6 +395,21 @@ function projectedDepthScene(effect, inputs) {
   });
 }
 
+function bossCameraScene(effect, inputs) {
+  const view = inputs.view_side ?? effect.inputs.view_side.default;
+  const cancel = inputs.cancel_shot ?? effect.inputs.cancel_shot.default;
+  return sceneFromGameEvent({
+    origin: { x: 91, y: 116 }, target: { x: 255, y: 113 }, impact: { x: 255, y: 113 }, direction: -8,
+    cameraView: view, cameraCancels: cancel ? [{ at: 1255, returnMs: 385, view: 'left' }] : [],
+    anchors: { nozzle: { x: 127, y: 92 }, target: { x: 255, y: 113 } },
+    anchorTracks: {
+      origin: [{ at: 0, x: 91, y: 116 }, { at: 735, x: 109, y: 108 }, { at: 1420, x: 127, y: 114 }, { at: 2840, x: 93, y: 116 }],
+      target: [{ at: 0, x: 255, y: 113 }, { at: 1420, x: 255, y: 113 }, { at: 1590, x: 268, y: 108 }, { at: 2840, x: 257, y: 113 }],
+      nozzle: [{ at: 0, x: 113, y: 94 }, { at: 735, x: 129, y: 87 }, { at: 1420, x: 145, y: 93 }, { at: 2840, x: 113, y: 94 }],
+    },
+  });
+}
+
 export function sampleScene(effect, origin, inputs = {}) {
   const fromAbove = effect.name === 'shooter_ricochet' && (inputs.range_view ?? effect.inputs?.range_view?.default) === 'top';
   const scene = fromAbove ? 'range-top' : examples[effect.name]?.scene ?? 'terrain';
@@ -436,6 +453,7 @@ export function sampleScene(effect, origin, inputs = {}) {
     ...(effect.name === 'elemental_proving_ground' && elementalScene(inputs.chain_style ?? effect.inputs.chain_style.default)),
     ...(effect.name === 'particle_contact_course' && particleCourse()),
     ...(effect.name === 'projected_depth_course' && projectedDepthScene(effect, inputs)),
+    ...(effect.name === 'boss_camera_sequence' && bossCameraScene(effect, inputs)),
     ...(effect.name === 'water_glacier' && {
       waterLighting: inputs.light_view ?? effect.inputs.light_view.default,
       impact: { x: 214, y: 123 },
@@ -880,6 +898,23 @@ function woodlandScene(canvas, time) {
 }
 
 export function drawSampleScene(canvas, preview, origin, time) {
+  if (preview.scene === 'camera-stage') {
+    const context = canvas.getContext('2d');
+    context.setTransform(canvas.width / 360, 0, 0, canvas.height / 200, 0, 0);
+    const sky = context.createLinearGradient(0, 0, 0, 200);
+    sky.addColorStop(0, '#273450');
+    sky.addColorStop(1, '#162035');
+    rectangle(context, sky, 0, 0, 360, 200);
+    for (let x = 18; x < 360; x += 43) {
+      rectangle(context, '#3C4A68', x, 26, 13, 117);
+      rectangle(context, '#5E6E8C', x + 2, 30, 1, 107);
+      for (let y = 45; y < 131; y += 13) rectangle(context, '#506481', x - 2, y, 17, 1);
+    }
+    rectangle(context, '#465673', 0, 139, 360, 3);
+    rectangle(context, '#292D46', 0, 142, 360, 58);
+    for (let x = 3; x < 360; x += 19) rectangle(context, '#3B4863', x, 147, 8, 1);
+    return;
+  }
   if (preview.scene === 'depth-stage') {
     const context = canvas.getContext('2d');
     context.setTransform(canvas.width / 360, 0, 0, canvas.height / 200, 0, 0);

@@ -151,6 +151,19 @@ export function sceneFromGameEvent(event, scene = {}) {
   if (event == null) return scene;
   if (typeof event !== 'object' || Array.isArray(event)) throw new TypeError('Expected a game event object.');
   const result = { ...scene };
+  if (event.cameraView != null) {
+    if (typeof event.cameraView !== 'string' || !id.test(event.cameraView)) throw new TypeError('Invalid camera view.');
+    result.cameraView = event.cameraView;
+  }
+  if (event.cameraCancels != null) {
+    if (!Array.isArray(event.cameraCancels) || event.cameraCancels.length > 32) throw new TypeError('Invalid camera cancellations.');
+    result.cameraCancels = event.cameraCancels.map((entry) => {
+      const { at, returnMs = 220, view } = entry ?? {};
+      if (!Number.isFinite(at) || at < 0 || at > 120000 || !Number.isFinite(returnMs) || returnMs < 0 || returnMs > 5000 ||
+        (view != null && (typeof view !== 'string' || !id.test(view)))) throw new TypeError('Invalid camera cancellation.');
+      return { at, returnMs, ...(view && { view }) };
+    }).sort((a, b) => a.at - b.at);
+  }
   if (event.projection != null) {
     const { mode = 'parallel', horizon, focalLength = 260, depthSlope = 0.35, heightScale = 1, yaw = 0,
       heightUnit = 'px', pixelsPerUnit = 100 } = event.projection;

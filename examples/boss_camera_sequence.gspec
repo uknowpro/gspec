@@ -1,0 +1,457 @@
+gspec 1
+
+effect "boss_camera_sequence" {
+  timeline {
+    length        = 3540ms
+    fps           = 30
+    seed          = 981381
+    visualLimit   = 150
+    particleLimit = 580
+    voiceLimit    = 12
+    shakeMix      = priority
+  }
+
+  input "view_side" {
+    type    = choice
+    default = left
+    choices = left,right
+    label   = "Active viewport"
+  }
+
+  input "cancel_shot" {
+    type    = boolean
+    default = false
+    label   = "Cancel the camera move"
+  }
+
+  input "force" {
+    unit    = px
+    default = 11
+    min     = 0
+    max     = 25
+    label   = "Impact shake"
+  }
+
+  input "flashes" {
+    unit    = %
+    default = 66
+    min     = 0
+    max     = 100
+    label   = "Screen flash level"
+  }
+
+  input "audio_gain" {
+    unit    = %
+    default = 71
+    min     = 0
+    max     = 100
+    label   = "Impact sound level"
+  }
+
+  marker "charge" {
+    at = 280ms
+  }
+
+  marker "apex" {
+    at = 735ms
+  }
+
+  marker "release" {
+    at = 1040ms
+  }
+
+  marker "contact" {
+    at = 1420ms
+  }
+
+  marker "reopen" {
+    at = 2050ms
+  }
+
+  marker "recovery" {
+    at = 2840ms
+  }
+
+  camera {
+    at    = 0ms
+    scale = 100%
+  }
+
+  camera {
+    sync          = marker.apex
+    cameraView    = left
+    frameFrom     = origin
+    frameTo       = target
+    x             = -11px
+    y             = -12px
+    scale         = 158%
+    angle         = -5deg
+    safeInset     = 9%
+    focusAnchor   = origin
+    focusBlur     = 6px
+    focusAperture = 49px
+    ease          = out
+  }
+
+  camera {
+    sync          = marker.release
+    cameraView    = left
+    cameraCut     = retain
+    frameFrom     = origin
+    frameTo       = target
+    y             = -11px
+    scale         = 144%
+    safeInset     = 10%
+    focusAnchor   = origin
+    focusBlur     = 6px
+    focusAperture = 48px
+  }
+
+  camera {
+    sync          = marker.contact
+    cameraView    = left
+    frameFrom     = origin
+    frameTo       = target
+    x             = 16px
+    y             = -9px
+    scale         = 171%
+    angle         = 6deg
+    safeInset     = 12%
+    focusAnchor   = target
+    focusBlur     = 7px
+    focusAperture = 50px
+    ease          = smooth
+  }
+
+  camera {
+    sync          = marker.reopen
+    cameraView    = left
+    cameraCut     = clear
+    frameFrom     = origin
+    frameTo       = target
+    scale         = 119%
+    safeInset     = 8%
+    focusAnchor   = target
+    focusBlur     = 4px
+    focusAperture = 55px
+  }
+
+  camera {
+    sync       = marker.recovery
+    cameraView = left
+    scale      = 100%
+    ease       = out
+  }
+
+  camera {
+    at         = 20ms
+    cameraView = right
+    x          = 0px
+    scale      = 100%
+    ease       = linear
+  }
+
+  clock "visual" {
+    at     = 1345ms
+    length = 325ms
+    rate   = 45%
+    ramp   = 50ms
+  }
+
+  impact {
+    at            = 0ms
+    sync          = marker.contact
+    hold          = 68ms
+    shake         = input.force
+    shakeAngle    = 12deg
+    shakeDecay    = 235ms
+    shakePriority = 60
+    cameraView    = left
+    freeze        = both
+  }
+
+  impact {
+    at            = 0ms
+    sync          = marker.contact
+    offset        = 40ms
+    shake         = 4px
+    shakeAngle    = 86deg
+    shakeDecay    = 190ms
+    shakePriority = 20
+    cameraView    = left
+    freeze        = none
+  }
+
+  motion "summoner" {
+    sprite = sprite-samples/storm-summoner.sprite.json
+    size   = 59px
+    target = origin
+
+    pose {
+      at = 0ms
+      x  = 0px
+    }
+
+    pose {
+      sync = marker.apex
+      x    = 18px
+      y    = -8px
+    }
+
+    pose {
+      sync = marker.contact
+      x    = 36px
+      y    = -2px
+    }
+
+    pose {
+      sync = marker.recovery
+      x    = 2px
+      y    = 0px
+    }
+  }
+
+  motion "guardian" {
+    sprite = sprite-samples/shield-knight.sprite.json
+    size   = 78px
+    target = impact
+    flip   = true
+
+    pose {
+      at = 0ms
+      x  = 0px
+    }
+
+    pose {
+      sync = marker.contact
+      x    = 0px
+    }
+
+    pose {
+      at    = 1590ms
+      x     = 13px
+      y     = -5px
+      angle = 13deg
+    }
+
+    pose {
+      sync  = marker.recovery
+      x     = 2px
+      angle = 0deg
+    }
+  }
+
+  cue "charge_core" {
+    timing {
+      at       = 0ms
+      sync     = marker.charge
+      lifetime = 955ms
+      priority = 92
+    }
+    placement {
+      target  = origin
+      offsetX = 24px
+      offsetY = -31px
+    }
+    visual "glow" {
+      size         = 38px
+      color        = #659AF5
+      opacityCurve = 0:0.13/0.36:0.53/0.75:0.94/1:0
+    }
+    audio "force" {
+      soundStage = body
+      pitch      = 118Hz
+      gain       = input.audio_gain
+
+      envelope {
+        attack  = 95ms
+        release = 190ms
+      }
+    }
+  }
+
+  cue "charged_filaments" {
+    timing {
+      at       = 650ms
+      lifetime = 1780ms
+      priority = 74
+    }
+    placement {
+      target  = origin
+      offsetX = 32px
+      offsetY = -38px
+    }
+    visual "particles" {
+      size      = 31px
+      color     = #7FB4E5
+      thickness = 1.2px
+
+      particles {
+        amount       = 68
+        particleLife = 1350ms
+        emitterTime  = 310ms
+        shape        = streak
+        speedMin     = 23px/s
+        speedMax     = 78px/s
+        swirl        = 7px
+        endOpacity   = 0%
+      }
+    }
+  }
+
+  cue "impact_ray" {
+    timing {
+      at       = 0ms
+      sync     = marker.release
+      lifetime = 480ms
+      priority = 81
+    }
+    placement {
+      target = impact
+    }
+    visual "beam" {
+      space          = world
+      color          = #839FFC
+      coreColor      = #E5F8FF
+      thickness      = 12px
+      beamFrom       = nozzle
+      beamTo         = target
+      beamRange      = 214px
+      beamTurbulence = 3px
+      beamWidthCurve = 0:0.35/0.17:1/0.75:1.16/1:0.68
+      opacityCurve   = 0:0.22/0.2:1/0.72:0.76/1:0
+      layer          = 2
+    }
+  }
+
+  cue "camera_flow" {
+    timing {
+      at         = 0ms
+      sync       = marker.release
+      lifetime   = 460ms
+      cameraView = left
+    }
+    placement {
+      target = screen
+      facing = relative
+    }
+    visual "screen" {
+      space        = screen
+      screenKind   = speedlines
+      screenScope  = scene
+      screenAmount = 58%
+      screenMotion = 180%
+      size         = 77px
+      color        = #A0BCF3
+      layer        = 5
+    }
+  }
+
+  cue "contact_mark" {
+    timing {
+      at       = 0ms
+      sync     = marker.contact
+      lifetime = 397ms
+      priority = 100
+    }
+    placement {
+      target = impact
+    }
+    visual "ring" {
+      size         = 44px
+      color        = #FFF8CB
+      thickness    = 3.4px
+      opacityCurve = 0:0.95/0.14:1/0.6:0.49/1:0
+      layer        = 3
+    }
+    audio "impact" {
+      gain  = input.audio_gain
+      pitch = 181Hz
+    }
+  }
+
+  cue "inverted_contact" {
+    timing {
+      at         = 0ms
+      sync       = marker.contact
+      lifetime   = 120ms
+      cameraView = left
+    }
+    placement {
+      target = screen
+    }
+    visual "screen" {
+      space        = screen
+      screenKind   = invert
+      screenScope  = scene
+      screenFrames = 2
+      screenAmount = input.flashes
+      layer        = 7
+    }
+  }
+
+  cue "gray_echo" {
+    timing {
+      at         = 0ms
+      sync       = marker.contact
+      offset     = 39ms
+      lifetime   = 120ms
+      cameraView = left
+    }
+    placement {
+      target = screen
+    }
+    visual "screen" {
+      space        = screen
+      screenKind   = monochrome
+      screenScope  = all
+      screenFrames = 2
+      screenAmount = input.flashes
+      layer        = 8
+    }
+  }
+
+  cue "boss_bloom" {
+    timing {
+      at       = 0ms
+      sync     = marker.contact
+      offset   = 70ms
+      lifetime = 930ms
+      priority = 94
+    }
+    placement {
+      target  = impact
+      offsetY = -11px
+    }
+    visual "sprite" {
+      sprite = sprite-samples/steel-burst.sprite.json
+      size   = 132px
+      layer  = 2
+      blend  = screen
+    }
+    audio "force" {
+      soundStage = body
+      pitch      = 98Hz
+      gain       = input.audio_gain
+    }
+  }
+
+  preset "normal" {
+  }
+
+  preset "subdued" {
+    inputs = force:3,flashes:18,audio_gain:35
+  }
+
+  preset "silent" {
+    inputs = audio_gain:0
+  }
+
+  preset "canceled" {
+    inputs = cancel_shot:true
+  }
+
+  preset "right_view" {
+    inputs = view_side:right
+  }
+}

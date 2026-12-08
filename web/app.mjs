@@ -4,7 +4,7 @@ import { cinematicDuration, drawCinematic } from '../runtime/cinematic.mjs';
 import { drawStorm, planStorm, stormOrigin } from '../runtime/storm.mjs';
 import { projectEditor } from './project-ui.mjs';
 import { unityInspector } from './unity-inspector.mjs';
-import { impactAt, planTimeline, visibilityAt } from '../runtime/timeline.mjs';
+import { impactAt, planTimeline, presentationClocks, visibilityAt } from '../runtime/timeline.mjs';
 import { particleReport, particleTrace } from '../runtime/particles.mjs';
 import { spatialPlacement } from '../runtime/spatial-stage.mjs';
 import { engineStageCoordinates } from '../runtime/engine-units.mjs';
@@ -36,7 +36,7 @@ import { drawImportPreview } from './sprite-import-preview.mjs';
 import { sourceHistory } from './source-history.mjs';
 import { effectSymbols, foldedSource, renameComponentMarkerReferences, renameEffectSymbol, sourceBlockEdit, sourceOutline, symbolAt } from './source-navigation.mjs';
 import { timingCSV, timingReport } from '../runtime/timing-report.mjs';
-import { cameraAt } from '../runtime/camera.mjs';
+import { cameraAt, cameraFraming, cameraViewport } from '../runtime/camera.mjs';
 import { referenceVideo } from './reference-video.mjs';
 import { busMeters } from './bus-meters.mjs';
 import { alignComparisonAudio, matchComparisonAudio } from './comparison.mjs';
@@ -173,7 +173,7 @@ const sampleGroups = {
     'counter_step', 'arc_circuit', 'guided_fireball', 'guided_fire_arrow']],
   kits: ['장르별 예제 팩', ['fire_breath_collection', 'blizzard_front_kit', 'ballistics_range_pack', 'platform_contacts_pack',
     'puzzle_board_pack', 'shifting_weather_pack', 'prop_interaction_pack']],
-  production: ['제작 예제', ['frost_gate_workbench', 'expedition_wardrobe', 'torchtrap_room']],
+  production: ['제작 예제', ['boss_camera_sequence', 'frost_gate_workbench', 'expedition_wardrobe', 'torchtrap_room']],
   pack: ['멀티 자산', ['ember_breath_kit', 'thunder_kit', 'palette_foundry', 'prism_reef', 'furnace_seal', 'ion_materials', 'bastion_tiles', 'aurora_switchyard', 'walkway_control', 'relay_tokens', 'relay_console', 'survey_fixtures', 'particle_pressure']],
   impact: ['충돌', ['surface_response', 'rail_contact_particles', 'ground_impact', 'projectile_lab', 'material_lab', 'counter_step', 'mine_resonance', 'load_test']],
   projectile: ['투사체', ['prism_repeater', 'drone_range', 'twin_drone_range', 'drone_reload_loop', 'flight_corridor', 'flight_response_lab', 'guided_fireball', 'guided_fire_arrow', 'projectile_lab', 'range_patterns', 'shooter_ricochet']],
@@ -947,12 +947,12 @@ function screenEffectStrength(control = 'screen-effect-level') {
   return reducedMotion.matches ? 0 : get(control).valueAsNumber / 100;
 }
 
-function previewCamera(plan, time = position, enabled = true) {
+function previewCamera(plan, time = position, enabled = true, aspect) {
   const strength = enabled ? screenEffectStrength() : 0;
   let key;
   if (!transparent && strength) {
     const scene = characters?.scene();
-    const track = cameraAt(plan, time * 1000);
+    const track = cameraAt(plan, time * 1000, { aspect });
     if (!scene || scene.cameraMode === 'track') {
       key = track;
     } else {
@@ -976,9 +976,9 @@ function previewCamera(plan, time = position, enabled = true) {
 }
 
 function drawPreview(canvas, plan, time = position, focus = 'all', profile = get('preview-profile').value,
-  flash = Number(get('flash-effect-level').value) / 100) {
+  flash = Number(get('flash-effect-level').value) / 100, lensAspect = canvas.width / canvas.height) {
   const screen = focus === 'all' || focus === 'camera';
-  const camera = previewCamera(plan, time, screen);
+  const camera = previewCamera(plan, time, screen, lensAspect);
   const shake = screen ? screenEffectStrength('shake-effect-level') : 0;
   const outline = transparent && get('contrast-outline').checked;
   const target = camera.key || outline ? previewBuffer : canvas;
@@ -987,7 +987,8 @@ function drawPreview(canvas, plan, time = position, focus = 'all', profile = get
     if (target.height !== canvas.height) target.height = canvas.height;
   }
   const view = camera.key ? { x: camera.key.x * camera.strength, y: camera.key.y * camera.strength,
-    scale: camera.scale, angle: (camera.key.angle ?? 0) * camera.strength } : undefined;
+    scale: camera.scale, angle: (camera.key.angle ?? 0) * camera.strength,
+    lens: { ...camera.key, focusBlur: (camera.key.focusBlur ?? 0) * camera.strength } } : undefined;
   const onlyVisual = { camera: 'none', audio: 'none', afterimage: 'afterimage', flash: 'flash' }[focus];
   const projectView = Boolean(view && plan.worldField);
   let stats;
@@ -1101,7 +1102,15 @@ function drawPreviewScene(canvas, plan, screenStrength, time, view, onlyVisual, 
   const stats = drawCueEffects(canvas, plan, time * 1000, { transparent: clear, sprites: spriteAssets,
     shake: screenStrength, flashStrength: flash, showZones: get('show-zones').checked,
     showAreas: get('show-areas').checked, view, onlyVisual, projectView, profile,
-    drawCast: !transparent && scene ? (context) => paintActors(context, true) : undefined });
+    drawCast: !transparent && scene ? (context) => paintActors(context, true) : undefined,
+    ...(previewScene.scene === 'camera-stage' && !transparent && { drawHUD(context) {
+      context.fillStyle = '#172038';
+      context.fillRect(16, 15, 98, 8);
+      context.fillStyle = '#A9E7AD';
+      context.fillRect(17, 16, 80, 6);
+      context.fillStyle = '#E9F9E3';
+      context.fillRect(17, 16, 80, 1);
+    } }) });
   if (!transparent && characters && !scene) paintActors(canvas.getContext('2d'));
   if (plan.attack && get('attack-phases').elements.positions.checked) {
     const context = canvas.getContext('2d');
@@ -1203,6 +1212,12 @@ function render() {
   const depthPanel = get('depth-inspector');
   depthPanel.hidden = !timeline?.spatial;
   if (!depthPanel.hidden && depthPanel.open) readDepthCoordinates();
+  const clockReview = get('camera-clock-review');
+  clockReview.hidden = !timeline?.cameraTrack;
+  if (!clockReview.hidden) {
+    const { visual, motion, wall } = presentationClocks(timeline, position * 1000);
+    clockReview.value = '조작 ' + Math.round(wall) + 'ms · 시각 ' + Math.round(visual) + 'ms · 모션 ' + Math.round(motion) + 'ms';
+  }
   if (timeline) {
     const weatherComparison = Boolean(comparingWeather && timeline.weatherScene && comparisonTimeline);
     const focus = comparisonTimeline && !weatherComparison ? comparisonFocus : 'all';
@@ -1636,6 +1651,7 @@ function updateFrameReview() {
     list.replaceChildren();
     return;
   }
+  if (!get('camera-aspect-list').hidden) updateCameraAspects();
   const frameStep = 1 / (effect?.timeline?.fps ?? 30);
   const [width, height] = get('frame-review-shape').value.split(':').map(Number);
   const flash = get('frame-review-low-flash').checked ? 0 : undefined;
@@ -1650,11 +1666,12 @@ function updateFrameReview() {
       canvas.width = width;
       canvas.height = height;
       const at = plan === timeline ? time : comparisonTime(time);
-      drawPreview(canvas, plan, Math.min(plan.duration / 1000, Math.max(0, at)), comparisonTimeline ? comparisonFocus : 'all', undefined, flash);
+      drawReviewAspect(canvas, plan, Math.min(plan.duration / 1000, Math.max(0, at)), comparisonTimeline ? comparisonFocus : 'all', flash);
       button.append(canvas);
     }
     const label = document.createElement('span');
-    label.textContent = `${Math.round(time * 1000)}ms`;
+    const clipped = clippedCameraFeatures(timeline, time * 1000, width / height);
+    label.textContent = `${Math.round(time * 1000)}ms` + (clipped.length ? ' · 잘림 ' + clipped.join(', ') : '');
     button.append(label);
     button.addEventListener('click', () => {
       seekTime(time, false);
@@ -1692,6 +1709,57 @@ function updateFrameReview() {
     }
   }
 }
+
+function clippedCameraFeatures(plan, time, aspect) {
+  if (!plan.cameraTrack) return [];
+  const impact = impactAt(plan, time);
+  const features = visibilityAt(plan, impact.time, plan.camera, time).visible.map(({ event }) => event)
+    .filter(({ priority, space }) => priority >= 70 && space !== 'screen');
+  return [...new Set(cameraFraming(plan, time, aspect, features).filter(({ clipped }) => clipped).map(({ name }) => name))];
+}
+
+const cameraReviewBuffer = document.createElement('canvas');
+function drawReviewAspect(canvas, plan, time = position, focus = 'all', flash) {
+  if (!plan.cameraTrack) return drawPreview(canvas, plan, time, focus, undefined, flash);
+  const aspect = canvas.width / canvas.height;
+  const crop = cameraViewport(plan, aspect);
+  cameraReviewBuffer.width = plan.width * 2;
+  cameraReviewBuffer.height = plan.height * 2;
+  drawPreview(cameraReviewBuffer, plan, time, focus, undefined, flash, aspect);
+  const context = canvas.getContext('2d');
+  context.drawImage(cameraReviewBuffer, crop.x * 2, crop.y * 2, crop.width * 2, crop.height * 2, 0, 0, canvas.width, canvas.height);
+}
+
+function updateCameraAspects() {
+  const output = get('camera-aspect-list');
+  if (!timeline) { output.replaceChildren(); return; }
+  output.replaceChildren(...[['16:9', 160, 90], ['4:3', 128, 96], ['9:16', 90, 160]].map(([label, width, height]) => {
+    const figure = document.createElement('figure');
+    figure.className = 'frame-review-card';
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    drawReviewAspect(canvas, timeline);
+    const aspect = width / height;
+    const context = canvas.getContext('2d');
+    context.save();
+    context.strokeStyle = '#D9F2DC';
+    context.setLineDash([3, 3]);
+    context.strokeRect(5, 5, width - 10, height - 10);
+    context.restore();
+    const clipped = clippedCameraFeatures(timeline, position * 1000, aspect);
+    const caption = document.createElement('figcaption');
+    caption.textContent = label + (clipped.length ? ' · 잘림 ' + clipped.join(', ') : '');
+    figure.append(canvas, caption);
+    return figure;
+  }));
+}
+
+get('compare-camera-aspects').addEventListener('click', () => {
+  const output = get('camera-aspect-list');
+  output.hidden = !output.hidden;
+  if (!output.hidden) updateCameraAspects();
+});
 
 function spriteClipMap(assets) {
   return Object.fromEntries([...assets].map(([path, { clip }]) => [path, clip]));
@@ -4523,7 +4591,7 @@ get('example-connection').addEventListener('click', () => {
   if (!valid || !timeline) return;
   const { origin: at, impact, target, width, height, attack, effectAreas, anchors, anchorTracks, beamDuel, beamHits, beamObstacles,
     domains, domainRoutes, domainPaths, chain, entities, terrainGraph, elementContacts, particleSurfaces, particleForces,
-    projection, spaceTracks, spatialContacts, depthActors, surfaceNormal3D } = previewScene;
+    projection, spaceTracks, spatialContacts, depthActors, surfaceNormal3D, cameraView, cameraCancels } = previewScene;
   const inputs = Object.fromEntries(Object.entries(effect.inputs ?? {})
     .map(([name, field]) => [name, { type: field.type, unit: field.unit ?? '', default: field.default }]));
   const markerNames = (timeline.markers ?? []).map(({ name, timeMs }) => ({ name, timeMs }));
@@ -4535,6 +4603,7 @@ get('example-connection').addEventListener('click', () => {
       ...(chain && { chain, entities }), ...(terrainGraph && { terrainGraph }), ...(elementContacts && { elementContacts }),
       ...(particleSurfaces && { particleSurfaces }), ...(particleForces && { particleForces }),
       ...(projection && { projection, spaceTracks, spatialContacts, depthActors, surfaceNormal3D }),
+      ...(cameraView && { cameraView }), ...(cameraCancels && { cameraCancels }),
       worldBounds: { x: 0, y: 0, width, height } },
     inputs, markers: markerNames };
   download(JSON.stringify(connection, null, 2), 'application/json', effect.name + '.connection.json');

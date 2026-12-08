@@ -318,6 +318,59 @@ try {
         connection.event.spatialContacts.some(({ kind }) => kind === 'bounce') &&
         connection.event.depthActors.filter(({ silhouette }) => silhouette).length === 1, 'export includes ' + preset + ' coordinates and occluders');
     }
+    change(get('example-category'), 'production');
+    change(get('example-picker'), 'boss_camera_sequence');
+    await waitFor(() => get('effect-title').textContent === '보스 카메라 시퀀스', 'boss camera scene loaded');
+    for (const preset of ['normal', 'subdued', 'silent', 'canceled', 'right_view']) {
+      change(get('preset-picker'), preset);
+      await waitFor(() => get('preset-status').value.includes(preset), preset + ' camera preset loaded');
+      capture(1470);
+      expect(get('camera-clock-review').value.includes('조작 1470ms') && get('camera-clock-review').value.includes('모션 1420ms'),
+        preset + ' preserves wall and motion time distinction');
+      get('example-connection').click();
+      const connection = JSON.parse(await saved.get('boss_camera_sequence.connection.json').text());
+      expect(connection.event.cameraView === (preset === 'right_view' ? 'right' : 'left') &&
+        connection.markers.find(({ name }) => name === 'contact').timeMs === 1420, preset + ' exports the same contact time');
+      if (preset === 'canceled') expect(connection.event.cameraCancels[0].returnMs === 385, 'return timing exported');
+    }
+    change(get('preset-picker'), 'normal');
+    await waitFor(() => get('preset-status').value.includes('normal'), 'normal camera restored');
+    capture(1430);
+    get('compare-camera-aspects').click();
+    const aspectViews = await waitFor(() => get('camera-aspect-list').querySelectorAll('canvas').length === 3 &&
+      [...get('camera-aspect-list').querySelectorAll('canvas')], 'three camera aspect views');
+    expect(aspectViews.map(({ width, height }) => width + ':' + height).join('|') === '160:90|128:96|90:160', 'actual aspect crops rendered');
+    get('compare-camera-aspects').click();
+    const filterProbe = document.createElement('canvas');
+    filterProbe.width = 360;
+    filterProbe.height = 200;
+    const ctx = filterProbe.getContext('2d');
+    const scopeFrame = (scope) => {
+      ctx.fillStyle = '#D01423';
+      ctx.fillRect(0, 0, 360, 200);
+      const recipe = parseSpec('effect scoped {\n timeline length=500ms\n' +
+        ' cue at=50ms visual=screen target=screen screenKind=invert screenScope=' + scope + ' screenFrames=2 screenAmount=100%\n}');
+      drawCueEffects(filterProbe, planTimeline(recipe, {}), 70, { drawHUD(context) {
+        context.fillStyle = '#1A9230';
+        context.fillRect(13, 12, 80, 8);
+      } });
+      return [ctx.getImageData(45, 15, 1, 1).data[0], ctx.getImageData(120, 45, 1, 1).data[0]];
+    };
+    expect(scopeFrame('scene').join(',') === '26,47' && scopeFrame('all').join(',') === '229,47' &&
+      scopeFrame('hud').join(',') === '229,208', 'color inversion scopes apply to scene, HUD, or both');
+    const still = planTimeline(parseSpec('effect focus_probe {\n timeline length=500ms\n' +
+      ' camera at=0ms focusAnchor=origin focusBlur=9px focusAperture=32px\n cue at=420ms visual=glow\n}'), { origin: { x: 82, y: 91 } });
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, 360, 200);
+    ctx.fillStyle = '#182124';
+    for (let x = 0; x < 360; x += 4) ctx.fillRect(x, 0, 2, 200);
+    drawCueEffects(filterProbe, still, 180, { bakeCamera: true, drawCast(context) {
+      context.fillStyle = '#EFAC17';
+      context.fillRect(276, 80, 14, 14);
+    } });
+    const atFocus = ctx.getImageData(82, 91, 1, 1).data[0];
+    const blurred = ctx.getImageData(202, 91, 1, 1).data[0];
+    expect(atFocus > blurred + 60 && ctx.getImageData(281, 85, 1, 1).data[0] === 239, 'focus keeps the subject sharp and blurs only the backdrop');
     change(get('example-category'), 'pack');
     change(get('example-picker'), 'ion_materials');
     const packSelect = await waitFor(() => {
@@ -374,7 +427,7 @@ try {
     get('extract-component').click();
     await waitFor(() => saved.has('extraction_proof-component.gspec'), 'extracted component downloaded');
     expect(get('cue-copy-status').value.includes('이벤트 일치') && get('cue-copy-status').value.includes('1/1'), 'extracted event and frame match');
-    return { log: 'Skill workbench passed, including editable particle traces, material profiles, and PNG parity.',
+    return { log: 'Skill workbench passed, including material PNG parity, 2.5D paths, camera framing, and HUD scopes.',
       archive: captureArchive ? btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join('')) : undefined };
   };
   for (let tries = 0; tries < 60; tries++) {

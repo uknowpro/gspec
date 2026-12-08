@@ -682,3 +682,11 @@ Set `event.projection` to use parallel or perspective projection. The canvas use
 Use an authored `spaceTrack` to follow a host path. `onSpatialContact` schedules a cue from a contact on that track. `surfaceTilt` applies a 3D contact normal to a decal. For a simple collapse, set height, vertical speed, gravity, bounce, and friction, then use a `spaceMask` with a height range. `depthShadow` marks the ground position.
 
 Set `ribbonTwist` to roll the two rails along a spatial ribbon. The engine sample includes projected faces and world-length UV spacing. `billboardSides` controls the number of selectable faces, and `ringCameraAlign` blends a world plane with the camera plane. The 2.5D preview shows both projected pixels and converted Unity coordinates. [Projected Depth Course](../examples/projected_depth_course.gspec)
+
+## Camera continuity
+
+Use `frameFrom`, `frameTo`, and `safeInset` on a camera key to keep two tracked actors in the shot. Keys normally interpolate. Set `cameraCut = retain` for a cut that keeps particles, or `cameraCut = clear` for a cut that stops particles from the previous shot. Use `focusAnchor`, `focusBlur`, and `focusAperture` to move a sharp area across the backdrop.
+
+Set `shakeMix` to add, average, max, or priority. `shakePriority` ranks overlapping impacts. Match a key, impact, or cue's `cameraView` to the host view name to localize feedback. A host `cameraCancels` entry samples the current camera and restores its baseline over `returnMs`.
+
+Use `screenFrames` for wall-clock screen effects at the timeline's frame rate. `screenScope` selects scene, HUD, or both. `screenMotion` aligns speed lines with camera travel. The frame review checks 16:9, 4:3, and 9:16 crops and shows control, motion, and visual clocks. [Boss Camera Sequence](../examples/boss_camera_sequence.gspec)

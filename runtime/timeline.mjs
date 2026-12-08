@@ -243,7 +243,10 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   addMotionMarkers(markerTimes, effect.motionMarks, motionByName, length);
   const areaPhases = planFields(effect.fields, markerTimes, playUntil, context);
   const clippingMasks = new Map();
-  const cameraTrack = planCamera(effect.cameraKeys, markerTimes);
+  const cameraTrack = planCamera(effect.cameraKeys, markerTimes, context.cameraView);
+  const cameraScene = cameraTrack && { ...anchorScene, origin: context.origin, target: context.target ?? context.impact, impact: context.impact };
+  const cameraCuts = cameraTrack?.filter(({ cameraCut }) => cameraCut === 'clear').map(({ time }) => time) ?? [];
+  const cameraCancels = context.cameraCancels?.filter(({ view }) => !view || view === context.cameraView);
   const captions = planCaptions(effect.captions, markerTimes, playUntil);
   const phases = planMotionPhases(effect.phases, motionByName, length);
   const spansFor = ({ onState, onPhase, flightOnly, field, fieldPhase, attackPhase, attackOutcome, duringDuel, onBeamContact, domain,
@@ -332,7 +335,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   if (attack?.stopped) recordHold(motionHolds, attack.cap, length - attack.cap);
 
   for (const [cueIndex, cue] of definitions.entries()) {
-    if (cue.visual === 'none' && cue.audio === 'none') continue;
+    if (cue.visual === 'none' && cue.audio === 'none' || cue.cameraView && cue.cameraView !== context.cameraView) continue;
     if (!cue.attackPhase && !visibleToScene(cue)) continue;
     const random = scope === 'layer' ? seededRandom(eventSeed(seed, cue.name || String(cueIndex))) : sharedRandom;
     const intervalSeed = cue.everyJitter ? eventSeed(seed, `interval:${cue.name || cueIndex}`) : undefined;
@@ -346,7 +349,8 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     const sampleChoices = cue.sampleRepeat === 'avoid' && [...new Set(cue.sampleSet ?? [])];
     let lastSample;
     let lastTake;
-    const lifetime = loop ? Math.min(length, cue.lifetime) : cue.lifetime;
+    const screenLife = cue.screenFrames ? cue.screenFrames * 1000 / (effect.timeline.fps ?? 30) : Infinity;
+    const lifetime = Math.min(loop ? length : Infinity, cue.lifetime, screenLife);
     const clipMask = cue.clipArea && cue.areaStencil ? [cue.areaStencil, cue.maskChannel, cue.maskThreshold].join('|') : undefined;
     if (clipMask && !clippingMasks.has(clipMask)) {
       clippingMasks.set(clipMask, maskRuns(context.areaMasks?.[cue.areaStencil], cue.maskChannel, cue.maskThreshold));
@@ -550,6 +554,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
           ...(tracked && { trackedAttachment: true, startSpan: attachment.span }),
           ...(span.crossing && { domainCrossing: span.crossing }),
           ...(cue.onElementContact && { elementContact: contact }),
+          ...(cue.screenFrames && { screenWall: true }),
           ...(span.spatialContact && { spatialContact: span.spatialContact, spatialNormal: span.spatialContact.normal }),
           ...(cue.particleWorld && { particleEnvironment }),
           ...(span.secondary && { secondary: span.secondary }),
@@ -595,6 +600,14 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     contacts: context.spatialContacts ?? [],
   } : undefined;
   for (const event of visualEvents) {
+    if (event.visual === 'particles' && cameraCuts.length) {
+      const next = cameraCuts.find((cut) => cut > event.time) ?? (loop ? length + cameraCuts[0] : Infinity);
+      if (next < (event.stateEnd ?? Infinity)) event.stateEnd = next;
+    }
+    if (event.screenWall) {
+      event.visualDuration = Math.min(event.activeFor, (event.stateEnd ?? Infinity) - event.time);
+      continue;
+    }
     if (!clocks.visual && event.stateEnd === undefined) continue;
     const limit = event.activeFor < event.lifetime ? event.activeFor : loop ? length : length - event.time;
     const bounded = Math.min(limit, (event.stateEnd ?? Infinity) - event.time);
@@ -627,13 +640,17 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     ...(visualEvents.some(({ visual, breathCollision, breathDeflection }) => visual === 'beam' || visual === 'flame' && (breathCollision || breathDeflection)) && { beamScene: { origin: context.origin, target: context.target,
       impact: context.impact, ...anchorScene, beamObstacles: context.beamObstacles } }),
     ...((impacts.length || motionHolds.length) && { visualHolds, motionHolds }),
-    visualLimit, voiceLimit, visualEvents, visualWindow, particleLimit, ...(flashLimit !== undefined && { flashLimit: flashLimit / 100 }),
+    visualLimit, voiceLimit, visualEvents, visualWindow, particleLimit,
+    ...(visualEvents.some(({ screenWall }) => screenWall) && { screenWallEvents: visualEvents.filter(({ screenWall }) => screenWall) }),
+    ...(flashLimit !== undefined && { flashLimit: flashLimit / 100 }),
     lodNear, lodFar, camera: context.camera ?? context.origin,
     ...(weatherScene && { weatherScene }),
     ...(weatherScene || events.some(({ target, visual, space }) => target === 'world-field' || visual === 'screen' || space === 'screen')
       ? { worldField: true } : {}),
     ...(context.occluders?.length && { occluders: context.occluders }),
-    sceneId: context.sceneId, ...(cameraTrack && { cameraTrack }), ...(Object.keys(clocks).length && { clocks }),
+    sceneId: context.sceneId, ...(cameraTrack && { cameraTrack, cameraScene }),
+    ...(context.cameraView && { cameraView: context.cameraView }), ...(cameraCancels?.length && { cameraCancels }),
+    ...(effect.timeline.shakeMix && { shakeMix: effect.timeline.shakeMix }), ...(Object.keys(clocks).length && { clocks }),
     ...(flight && { flight: { launch: flight.launch, end: flight.end, landing: flight.landing, contacts: flight.contacts, branches: flight.branches } }),
     ...(effect.buses?.length && { buses: Object.fromEntries(effect.buses.map((bus) => [bus.audioGroup, bus])) }),
     ...(reportedMarkers.size && { markers: [...reportedMarkers].map(([name, timeMs]) => ({ name, timeMs })) }),
@@ -700,24 +717,49 @@ export function impactAt(plan, milliseconds) {
   const motionTime = frozenAt(plan.motionHolds);
   let offsetX = 0;
   let offsetY = 0;
+  let active = 0, strongest = -1, priority = -Infinity;
   for (const impact of plan.impacts ?? []) {
     const elapsed = time - impact.at;
     if (elapsed < 0) break;
     if (time >= (impact.attackEnd ?? Infinity)) continue;
     if (!plan.visualHolds && !impact.motion && elapsed < impact.hold) frozen = Math.min(frozen, impact.at);
+    if (impact.cameraView && impact.cameraView !== plan.cameraView) continue;
     const cameraElapsed = clockElapsed(plan.clocks?.camera, impact.at, time);
     const strength = impact.shake * Math.max(0, 1 - cameraElapsed / (impact.shakeDecay ?? 220));
     const phase = cameraElapsed * (impact.shakeRate == null ? 0.16 : impact.shakeRate * Math.PI / 500);
+    if (!strength) continue;
+    let x, y;
     if (impact.shakeAngle == null) {
-      offsetX += Math.sin(phase) * strength;
-      offsetY += Math.cos(phase * (0.23 / 0.16)) * strength * 0.45;
+      x = Math.sin(phase) * strength;
+      y = Math.cos(phase * (0.23 / 0.16)) * strength * 0.45;
     } else {
       const angle = impact.shakeAngle * Math.PI / 180;
-      offsetX += Math.cos(angle) * Math.cos(phase) * strength;
-      offsetY += Math.sin(angle) * Math.cos(phase) * strength;
+      x = Math.cos(angle) * Math.cos(phase) * strength;
+      y = Math.sin(angle) * Math.cos(phase) * strength;
+    }
+    active++;
+    if (plan.shakeMix === 'priority' || plan.shakeMix === 'max') {
+      const weight = plan.shakeMix === 'priority' ? impact.shakePriority ?? 0 : 0;
+      if (weight > priority || weight === priority && strength > strongest) {
+        strongest = strength;
+        priority = weight;
+        offsetX = x;
+        offsetY = y;
+      }
+    } else {
+      offsetX += x;
+      offsetY += y;
     }
   }
+  if (plan.shakeMix === 'average' && active > 1) { offsetX /= active; offsetY /= active; }
   return { time: frozen, offsetX, offsetY, ...(plan.motionHolds && motionTime !== frozen && { motionTime }) };
+}
+
+export function presentationClocks(plan, milliseconds) {
+  const wall = playheadTime(plan, milliseconds);
+  const impact = impactAt(plan, wall);
+  return { wall, visual: clockElapsed(plan.clocks?.visual, 0, impact.time),
+    motion: clockElapsed(plan.clocks?.motion, 0, impact.motionTime ?? impact.time), camera: clockElapsed(plan.clocks?.camera, 0, wall) };
 }
 
 export function playheadTime(plan, milliseconds) {
@@ -763,15 +805,16 @@ export function visibilityAt(plan, milliseconds, camera = plan.camera, stateTime
     return domainViewport.get(event.domain);
   };
   let culled = 0;
-  function collect(at) {
-    for (let index = firstAtOrAfter(events, at - window); index < events.length; index++) {
-      const event = events[index];
+  function collect(at, clockEvents = events, wall = false) {
+    for (let index = firstAtOrAfter(clockEvents, at - window); index < clockEvents.length; index++) {
+      const event = clockEvents[index];
       const wallAge = at - event.time;
       if (wallAge < 0) break;
+      if (Boolean(event.screenWall) !== wall) continue;
       if (onlyVisual && event.visual !== onlyVisual && !(onlyVisual === 'flash' && event.visual === 'hitwash')) continue;
-      if (event.stateEnd !== undefined && at + freeze >= event.stateEnd) continue;
+      if (event.stateEnd !== undefined && at + (wall ? 0 : freeze) >= event.stateEnd) continue;
       if (event.visual !== 'none' && wallAge < (event.visualDuration ?? event.activeFor ?? event.lifetime) && segmentActive(event, wallAge)) {
-        const age = clockElapsed(plan.clocks?.visual, event.time, at, plan.loop ? plan.duration : undefined);
+        const age = wall ? wallAge : clockElapsed(plan.clocks?.visual, event.time, at, plan.loop ? plan.duration : undefined);
         if (age >= (event.activeFor ?? event.lifetime)) continue;
         if (event.spaceMask && !spatialMaskAllows(plan, event, spatialPlacement(plan, event, age, at % plan.duration))) continue;
         if (budget.cull && (outsideDomain(event, at) || (!event.domain && event.visual !== 'beam' &&
@@ -782,6 +825,11 @@ export function visibilityAt(plan, milliseconds, camera = plan.camera, stateTime
   }
   if (plan.loop && time < window) collect(time + plan.duration);
   collect(time);
+  if (plan.screenWallEvents) {
+    const wall = playheadTime(plan, stateTime);
+    if (plan.loop && wall < window) collect(wall + plan.duration, plan.screenWallEvents, true);
+    collect(wall, plan.screenWallEvents, true);
+  }
   const total = result.length + culled;
   if (result.some(({ event }) => event.visual === 'decal' && event.decalGroup)) {
     const decals = result.filter(({ event }) => event.visual === 'decal' && event.decalGroup)
