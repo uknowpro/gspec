@@ -8,6 +8,49 @@ effect "tide_katana" {
     particleLimit = 290
   }
 
+  input "blade_length" {
+    unit    = px
+    default = 93
+    min     = 58
+    max     = 110
+    label   = "Blade length"
+    group   = "Swing"
+  }
+
+  input "swing_angle" {
+    unit    = deg
+    default = 178
+    min     = 80
+    max     = 205
+    label   = "Swing angle"
+    group   = "Swing"
+  }
+
+  input "swing_duration" {
+    unit    = ms
+    default = 213
+    min     = 140
+    max     = 320
+    label   = "Swing duration"
+    group   = "Swing"
+  }
+
+  input "wake_duration" {
+    unit    = ms
+    default = 267
+    min     = 100
+    max     = 400
+    label   = "Wake after the swing"
+    group   = "Water"
+  }
+
+  input "water_color" {
+    type    = color
+    default = #32DDDA
+    label   = "Water color"
+    group   = "Water"
+  }
+
   input "wave_width" {
     type    = number
     unit    = px
@@ -32,12 +75,102 @@ effect "tide_katana" {
     value = "$wave_width * 0.67"
   }
 
+  derive "first_turn" {
+    unit  = ms
+    value = "$swing_duration * 55 / 213"
+  }
+
+  derive "mid_turn" {
+    unit  = ms
+    value = "$swing_duration * 116 / 213"
+  }
+
+  derive "final_turn" {
+    unit  = ms
+    value = "$swing_duration * 174 / 213"
+  }
+
+  derive "finish_at" {
+    unit  = ms
+    value = "285ms + $swing_duration"
+  }
+
+  derive "first_angle" {
+    unit  = deg
+    value = "-149deg + $swing_angle * 37 / 178"
+  }
+
+  derive "mid_angle" {
+    unit  = deg
+    value = "-149deg + $swing_angle * 94 / 178"
+  }
+
+  derive "final_angle" {
+    unit  = deg
+    value = "-149deg + $swing_angle * 144 / 178"
+  }
+
+  derive "finish_angle" {
+    unit  = deg
+    value = "-149deg + $swing_angle"
+  }
+
+  derive "follow_angle" {
+    unit  = deg
+    value = "$finish_angle + 16deg"
+  }
+
+  derive "rest_angle" {
+    unit  = deg
+    value = "$finish_angle + 33deg"
+  }
+
+  derive "blade_scale" {
+    unit  = %
+    value = "$blade_length / 93px * 100%"
+  }
+
+  derive "wake_history" {
+    unit  = ms
+    value = "$swing_duration + $wake_duration - 40ms"
+  }
+
+  derive "wake_life" {
+    unit  = ms
+    value = "$swing_duration + $wake_duration"
+  }
+
+  derive "body_life" {
+    unit  = ms
+    value = "$wake_life - 45ms"
+  }
+
+  derive "body_history" {
+    unit  = ms
+    value = "$wake_life - 50ms"
+  }
+
+  derive "inner_history" {
+    unit  = ms
+    value = "$wake_life - 60ms"
+  }
+
+  derive "foam_life" {
+    unit  = ms
+    value = "$wake_life - 70ms"
+  }
+
+  derive "foam_history" {
+    unit  = ms
+    value = "$wake_life - 80ms"
+  }
+
   marker "release" {
     at = 285ms
   }
 
   marker "finish" {
-    at = 498ms
+    at = derived.finish_at
   }
 
   motion "katana" {
@@ -48,6 +181,7 @@ effect "tide_katana" {
       x     = -24px
       y     = 5px
       angle = -126deg
+      scale = derived.blade_scale
     }
 
     pose {
@@ -55,45 +189,51 @@ effect "tide_katana" {
       x     = -29px
       y     = 9px
       angle = -149deg
+      scale = derived.blade_scale
       ease  = smooth
     }
 
     pose {
       sync   = marker.release
-      offset = 55ms
+      offset = derived.first_turn
       x      = -14px
       y      = 4px
-      angle  = -112deg
+      angle  = derived.first_angle
+      scale  = derived.blade_scale
     }
 
     pose {
       sync   = marker.release
-      offset = 116ms
+      offset = derived.mid_turn
       x      = 0px
       y      = -1px
-      angle  = -55deg
+      angle  = derived.mid_angle
+      scale  = derived.blade_scale
     }
 
     pose {
       sync   = marker.release
-      offset = 174ms
+      offset = derived.final_turn
       x      = 9px
       y      = -2px
-      angle  = -5deg
+      angle  = derived.final_angle
+      scale  = derived.blade_scale
     }
 
     pose {
       sync  = marker.finish
       x     = 13px
       y     = -2px
-      angle = 29deg
+      angle = derived.finish_angle
+      scale = derived.blade_scale
     }
 
     pose {
       at    = 795ms
       x     = 13px
       y     = -1px
-      angle = 45deg
+      angle = derived.follow_angle
+      scale = derived.blade_scale
       ease  = out
     }
 
@@ -101,7 +241,8 @@ effect "tide_katana" {
       at    = 1250ms
       x     = 8px
       y     = 4px
-      angle = 62deg
+      angle = derived.rest_angle
+      scale = derived.blade_scale
       ease  = smooth
     }
 
@@ -146,40 +287,46 @@ effect "tide_katana" {
     visible = false
 
     pose {
-      at = 425ms
-      x  = 88px
-      y  = -45px
+      sync   = marker.finish
+      offset = -73ms
+      x      = 88px
+      y      = -45px
     }
 
     pose {
-      at = 475ms
-      x  = 115px
-      y  = -22px
+      sync   = marker.finish
+      offset = -23ms
+      x      = 115px
+      y      = -22px
     }
 
     pose {
-      at = 530ms
-      x  = 125px
-      y  = 8px
+      sync   = marker.finish
+      offset = 32ms
+      x      = 125px
+      y      = 8px
     }
 
     pose {
-      at = 580ms
-      x  = 119px
-      y  = 32px
+      sync   = marker.finish
+      offset = 82ms
+      x      = 119px
+      y      = 32px
     }
 
     pose {
-      at = 640ms
-      x  = 103px
-      y  = 37px
+      sync   = marker.finish
+      offset = 142ms
+      x      = 103px
+      y      = 37px
     }
 
     pose {
-      at   = 699ms
-      x    = 91px
-      y    = 23px
-      ease = out
+      sync   = marker.finish
+      offset = 201ms
+      x      = 91px
+      y      = 23px
+      ease   = out
     }
 
     joint "crest_tip" {
@@ -191,7 +338,7 @@ effect "tide_katana" {
     timing {
       at       = 0ms
       sync     = marker.release
-      lifetime = 480ms
+      lifetime = derived.wake_life
     }
     placement {
       target = attached
@@ -202,7 +349,7 @@ effect "tide_katana" {
       tailColor     = #18486D
       trailWidth    = input.wave_width
       tailWidth     = 0px
-      ribbonTime    = 440ms
+      ribbonTime    = derived.wake_history
       ribbonSamples = 56
       opacityCurve  = 0:1/0.48:1/0.73:0.82/1:0
       layer         = -5
@@ -213,18 +360,18 @@ effect "tide_katana" {
     timing {
       at       = 0ms
       sync     = marker.release
-      lifetime = 435ms
+      lifetime = derived.body_life
     }
     placement {
       target = attached
       anchor = kissaki
     }
     visual "ribbon" {
-      color         = #32DDDA
+      color         = input.water_color
       tailColor     = #087AB5
       trailWidth    = derived.body_width
       tailWidth     = 1px
-      ribbonTime    = 430ms
+      ribbonTime    = derived.body_history
       ribbonSamples = 56
       opacityCurve  = 0:0.95/0.52:1/0.76:0.7/1:0
       layer         = -4
@@ -235,7 +382,7 @@ effect "tide_katana" {
     timing {
       at       = 0ms
       sync     = marker.release
-      lifetime = 430ms
+      lifetime = derived.body_history
     }
     placement {
       target = attached
@@ -246,7 +393,7 @@ effect "tide_katana" {
       tailColor     = #176AA8
       trailWidth    = 7px
       tailWidth     = 0px
-      ribbonTime    = 420ms
+      ribbonTime    = derived.inner_history
       ribbonSamples = 56
       opacityCurve  = 0:0.9/0.59:0.8/1:0
       layer         = -3
@@ -257,7 +404,7 @@ effect "tide_katana" {
     timing {
       at       = 0ms
       sync     = marker.release
-      lifetime = 410ms
+      lifetime = derived.foam_life
     }
     placement {
       target = attached
@@ -268,7 +415,7 @@ effect "tide_katana" {
       tailColor     = #55CEDB
       trailWidth    = 11px
       tailWidth     = 0px
-      ribbonTime    = 400ms
+      ribbonTime    = derived.foam_history
       ribbonSamples = 56
       opacityCurve  = 0:1/0.6:1/1:0
       layer         = -2
@@ -277,7 +424,9 @@ effect "tide_katana" {
 
   cue "rolling_crest" {
     timing {
-      at       = 425ms
+      at       = 0ms
+      sync     = marker.finish
+      offset   = -73ms
       lifetime = 435ms
     }
     placement {
@@ -298,7 +447,9 @@ effect "tide_katana" {
 
   cue "crest_foam" {
     timing {
-      at       = 466ms
+      at       = 0ms
+      sync     = marker.finish
+      offset   = -32ms
       lifetime = 355ms
     }
     placement {
@@ -319,7 +470,9 @@ effect "tide_katana" {
 
   cue "crest_spray" {
     timing {
-      at       = 458ms
+      at       = 0ms
+      sync     = marker.finish
+      offset   = -40ms
       count    = 5
       every    = 37ms
       lifetime = 395ms
@@ -476,6 +629,42 @@ effect "tide_katana" {
       bloom        = 0px
       opacityCurve = 0:1/0.72:1/1:0
       layer        = 5
+    }
+  }
+
+  preset "quick_draw" {
+    inputs = blade_length:76,swing_angle:145,swing_duration:155,wake_duration:165,wave_width:29,foam_count:10,water_color:#71C7FF
+  }
+
+  preset "long_reach" {
+    inputs = blade_length:107,swing_angle:165,swing_duration:210,wake_duration:290,wave_width:36,water_color:#86EAE7
+  }
+
+  preset "crest_breaker" {
+    inputs = blade_length:104,swing_angle:200,swing_duration:310,wake_duration:345,wave_width:56,foam_count:26,water_color:#54F9C9
+  }
+
+  preset "economy" {
+    variant = low_foam
+    inputs  = foam_count:6,wave_width:31,wake_duration:127
+  }
+
+  preset "minimal" {
+    extends = economy
+    inputs  = blade_length:58,swing_angle:80,swing_duration:140,wake_duration:100,wave_width:22,foam_count:5
+  }
+
+  variant "low_foam" {
+    cue "edge_spray" {
+      visual {
+        amount = 2
+      }
+    }
+
+    cue "crest_spray" {
+      visual {
+        amount = 2
+      }
     }
   }
 }

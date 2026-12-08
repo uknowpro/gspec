@@ -1,0 +1,152 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { resolve } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
+import { createInterface } from 'node:readline';
+
+async function fromLines(stream, process, extract) {
+  const lines = createInterface({ input: stream });
+  const waiting = new Promise((done, reject) => {
+    process.once('exit', (code) => reject(new Error('Subprocess exited with ' + code)));
+    lines.on('line', (line) => {
+      const value = extract(line);
+      if (value) done(value);
+    });
+  });
+  return Promise.race([waiting, setTimeout(12_000, undefined, { ref: false }).then(() => {
+    throw new Error('Subprocess did not announce a local URL.');
+  })]);
+}
+
+const [gspecBinary, browserBinary] = process.argv.slice(2);
+if (!gspecBinary || !browserBinary) throw new Error('Usage: node desktop/skill-workbench-smoke.mjs <gspec binary> <Chromium binary>');
+const server = spawn(resolve(gspecBinary), ['serve', '--port', '0', '--no-open', '--watch-stdin'],
+  { windowsHide: true });
+const browserPath = resolve(browserBinary);
+let browser;
+let socket;
+try {
+  const url = await fromLines(server.stdout, server, (line) => {
+    try { return JSON.parse(line).url; } catch { return undefined; }
+  });
+  browser = spawn(browserPath, ['--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking',
+    '--remote-debugging-port=0', '--user-data-dir=' + resolve('.cache/upgrade-01-cdp'), url], { windowsHide: true });
+  const port = await fromLines(browser.stderr, browser, (line) => /DevTools listening on ws:\/\/127.0.0.1:(\d+)/.exec(line)?.[1]);
+  const pages = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+  const page = pages.find(({ type, url: uri }) => type === 'page' && uri.startsWith(url));
+  socket = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((done, reject) => {
+    socket.addEventListener('open', done, { once: true });
+    socket.addEventListener('error', reject, { once: true });
+  });
+  const pending = new Map();
+  let id = 0;
+  socket.addEventListener('message', ({ data }) => {
+    const result = JSON.parse(data);
+    pending.get(result.id)?.(result);
+  });
+  function cdp(method, params = {}) {
+    return new Promise((done) => {
+      const request = ++id;
+      pending.set(request, (result) => { pending.delete(request); done(result); });
+      socket.send(JSON.stringify({ id: request, method, params }));
+    });
+  }
+  const check = async () => {
+    const get = (id) => document.getElementById(id);
+    const waitFor = async (predicate, label) => {
+      for (let i = 0; i < 120; i++) {
+        const value = predicate();
+        if (value) return value;
+        await new Promise((done) => setTimeout(done, 45));
+      }
+      throw new Error('Timed out: ' + label);
+    };
+    const change = (control, value) => {
+      control.value = value;
+      control.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    const expect = (condition, label) => { if (!condition) throw new Error(label); };
+    const saved = new Map();
+    const blobs = new Map();
+    const originalCreate = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = (blob) => {
+      const objectUrl = originalCreate(blob);
+      blobs.set(objectUrl, blob);
+      return objectUrl;
+    };
+    HTMLAnchorElement.prototype.click = function () {
+      if (this.download && blobs.has(this.href)) saved.set(this.download, blobs.get(this.href));
+    };
+    await waitFor(() => get('example-picker')?.options.length > 1, 'sample picker');
+    change(get('example-category'), 'skills');
+    change(get('example-picker'), 'tide_katana');
+    await waitFor(() => get('effect-title').textContent.includes('카타나'), 'loaded katana');
+    expect(!get('example-clip-toggle').hidden, 'katana has a visible clip toggle');
+    get('example-clip-toggle').click();
+    await waitFor(() => !get('example-clip').hidden, 'inline clip started');
+    const mini = get('example-clip');
+    await waitFor(() => {
+      const pixels = mini.getContext('2d').getImageData(0, 0, mini.width, mini.height).data;
+      return pixels.some((value, index) => index % 4 === 1 && value > 75);
+    }, 'inline clip draws water');
+    get('example-clip-toggle').click();
+    expect(mini.hidden, 'clip stops');
+    change(get('preset-picker'), 'crest_breaker');
+    await waitFor(() => get('preset-status').value.includes('crest_breaker'), 'group preset applied');
+    get('example-connection').click();
+    const connection = JSON.parse(await saved.get('tide_katana.connection.json').text());
+    expect(connection.inputs.blade_length.unit === 'px' && connection.markers.some((mark) => mark.name === 'finish'), 'connection metadata');
+    get('export-assets').click();
+    const form = get('export-form');
+    change(get('output-size-profile'), 'preview');
+    expect(form.elements.width.value === '720', 'preview dimensions');
+    form.elements.pivotX.value = '92';
+    get('save-output-size-profile').click();
+    change(get('output-size-profile'), 'game');
+    expect(form.elements.width.value === '360', 'game dimensions');
+    change(get('output-size-profile'), 'preview');
+    expect(form.elements.pivotX.value === '92', 'saved preview pivot');
+    get('export-cancel').click();
+    expect(!document.querySelector('[data-demo-anchor-compatibility]').hidden, 'anchor contract');
+    const demo = document.querySelector('[data-demo-sprite]');
+    change(demo, 'none');
+    await waitFor(() => demo.value === 'none', 'caster hidden');
+    const replay = get('replay-scenes');
+    replay.elements.label.value = 'test scene';
+    replay.elements.save.click();
+    change(demo, '');
+    await waitFor(() => demo.value === '', 'caster changed after save');
+    replay.elements.play.click();
+    await waitFor(() => demo.value === 'none', 'caster restored with replay');
+    change(get('skill-starter'), 'top');
+    get('save-skill-starter').click();
+    expect((await saved.get('top_skill.gspec').text()).includes('visual "ring"'), 'top starter download');
+    change(get('example-picker'), 'violet_piercer');
+    await waitFor(() => get('effect-title').textContent.includes('관통파'), 'loaded purple bolt');
+    get('template-bundle').click();
+    await waitFor(() => saved.get('violet_piercer-project.zip'), 'dependency-only editable zip');
+    expect((await saved.get('violet_piercer-project.zip').arrayBuffer()).byteLength > 100, 'editable zip content');
+    get('source').value = 'gspec 1\neffect "extraction_proof" {\n  timeline length=650ms\n  cue name=ring at=200ms visual=ring lifetime=200ms\n}';
+    get('source').dispatchEvent(new Event('input', { bubbles: true }));
+    await waitFor(() => get('effect-title').textContent === 'extraction_proof', 'test source loaded');
+    get('extract-component').click();
+    await waitFor(() => saved.has('extraction_proof-component.gspec'), 'extracted component downloaded');
+    expect(get('cue-copy-status').value.includes('이벤트 일치') && get('cue-copy-status').value.includes('1/1'), 'extracted event and frame match');
+    return 'Sample picker, animated clip, presets, anchors, replay, starter, connection, size profiles, bundle and extraction passed.';
+  };
+  for (let tries = 0; tries < 60; tries++) {
+    const loaded = await cdp('Runtime.evaluate', { expression: 'document.readyState === "complete" && !!document.getElementById("example-picker")',
+      returnByValue: true });
+    if (loaded.result?.result?.value) break;
+    await setTimeout(100);
+  }
+  const result = await cdp('Runtime.evaluate', { expression: '(' + check + ')()', returnByValue: true, awaitPromise: true });
+  assert.ok(result.result, JSON.stringify(result.error));
+  assert.ok(!result.result.exceptionDetails, result.result.exceptionDetails?.exception?.description);
+  console.log(result.result.result.value);
+} finally {
+  socket?.close();
+  browser?.kill();
+  server.stdin.end();
+}

@@ -11,7 +11,6 @@ import { decodePCM16Wav, mixTimelineChannels, previewFallbackSound } from '../ru
 import { auditSound, lowBandOverlap, mixedBusStats, sampleChannels, snapSampleIndex, stereoFoldReport, waveformStats } from '../runtime/audio-processing.mjs';
 import { audioLoopMetadata, inspectLoop, sampleWindow } from '../runtime/sample-loop.mjs';
 import { scoreAlignment } from '../runtime/score.mjs';
-import { motionSpriteDefinitions } from '../runtime/actor-rig.mjs';
 import { scorePreview } from './score-preview.mjs';
 import { actorPreview } from './actor-preview.mjs';
 import { encodeVorbis, vorbisEncoder } from './audio-vorbis.mjs';
@@ -21,8 +20,8 @@ import { cueFields, effectBlockFields, effectField, keyProperties, materials, re
 import { buildFingerprint, effectFiles, exportEffect, layoutFrames, motionExport, renderBufferBytes, zipFiles } from './export-assets.mjs';
 import { namedPreset, runtimeMarkers, serializeRuntime } from '../runtime/runtime.mjs';
 import { formatInputValue, readInputValue, reference as parameterReference, resolveParameters } from '../runtime/parameters.mjs';
-import { componentContract, componentImports, expandedSource, extractComponent, inspectDependencyLock, isolateCues, missingComponentPaths, parseComposedSpec, projectBundleFiles } from '../runtime/components.mjs';
-import { drawSampleScene, examples, sampleScene } from './samples.mjs';
+import { componentContract, componentImports, effectMediaReferences as mediaReferences, expandedSource, extractComponent, inspectDependencyLock, isolateCues, missingComponentPaths, parseComposedSpec, projectBundleFiles } from '../runtime/components.mjs';
+import { drawSampleScene, examples, sampleScene, skillStarter, skillStarters } from './samples.mjs';
 import { decodeSpritePages, importSpriteFiles, readPng, replaceSpriteSource, spriteFileSelection, spritePath, spriteStore } from './sprite-project.mjs';
 import { spriteGenStates } from './sprite-gen.mjs';
 import { resolveSpriteEdit } from '../runtime/sprites.mjs';
@@ -167,6 +166,7 @@ const builtInComponents = [
   ['part_lightning_arc', '전격과 저음 울림', 'sound impact lightning 효과음'],
 ];
 const sampleGroups = {
+  skills: ['전투 스킬', ['tide_katana', 'violet_piercer', 'counter_step', 'arc_circuit', 'guided_fireball', 'guided_fire_arrow']],
   kits: ['장르별 예제 팩', ['fire_breath_collection', 'blizzard_front_kit', 'ballistics_range_pack', 'platform_contacts_pack',
     'puzzle_board_pack', 'shifting_weather_pack', 'prop_interaction_pack']],
   production: ['제작 예제', ['frost_gate_workbench', 'expedition_wardrobe', 'torchtrap_room']],
@@ -181,8 +181,23 @@ const sampleGroups = {
   motion: ['모션', ['courier_steps', 'patrol_scene', 'mixed_patrol_scene', 'ranger_split_rig', 'survey_walk', 'survey_fixtures', 'field_operator', 'motion_trace_lab', 'motion_route_lab', 'platform_contacts', 'relay_intercept', 'signal_relay', 'inspection_cycle', 'recovery_drill', 'landing_profile', 'counter_step', 'range_patterns']],
 };
 get('example-category').replaceChildren(new Option('전체', ''), ...Object.entries(sampleGroups).map(([key, [label]]) => new Option(label, key)));
+get('skill-starter').replaceChildren(...Object.entries(skillStarters).map(([key, { label }]) => new Option(label, key)));
+get('save-skill-starter').addEventListener('click', () => {
+  const { name, source: text } = skillStarter(get('skill-starter').value);
+  download(formatEffectBlocks(text), 'text/plain', name + '.gspec');
+});
 const examplePageSize = 14;
 let visibleExamples = examplePageSize;
+let exampleClipFrame;
+let exampleClipName;
+
+function stopExampleClip() {
+  cancelAnimationFrame(exampleClipFrame);
+  exampleClipFrame = undefined;
+  exampleClipName = undefined;
+  get('example-clip').hidden = true;
+  get('example-clip-toggle').setAttribute('aria-pressed', 'false');
+}
 
 function updateExamples() {
   const picker = get('example-picker');
@@ -195,6 +210,10 @@ function updateExamples() {
   picker.value = names.includes(current) ? current : '';
   get('example-more').hidden = visibleExamples >= names.length;
   get('example-copy').disabled = !current || !valid;
+  const clip = names.includes(current) && examples[current]?.clip;
+  get('example-clip-toggle').hidden = !clip;
+  get('example-connection').hidden = !clip;
+  if (!clip || exampleClipName !== current) stopExampleClip();
 }
 
 let example = '';
@@ -279,6 +298,7 @@ const projectFiles = projectEditor(source, async (text, { path, preserveHistory 
 const sprites = spriteStore(projectFiles.hasProject);
 const characters = batchMode ? null : demoCharacters(get('demo-characters'), {
   async load(path) { return (await sprites.load(path)).data; },
+  requiredAnchors: (name) => examples[name]?.casterAnchors ?? [],
   canStore: projectFiles.hasProject,
   change: storeDemoCharacters,
   render,
@@ -1391,7 +1411,7 @@ function updateAuthoring() {
   if ([...motion.options].some(({ value }) => value === selected)) motion.value = selected;
   for (const id of ['authoring-dependencies', 'authoring-resources']) get(id).replaceChildren();
   if (valid && effect) {
-    const { spritePaths, soundPaths } = mediaReferences(effect);
+    const { spritePaths, castPaths, soundPaths } = mediaReferences(effect);
     const modules = new Set();
     function addModules(text) {
       for (const { path } of componentImports(text)) {
@@ -1401,7 +1421,12 @@ function updateAuthoring() {
       }
     }
     addModules(source.value);
-    const resources = [...new Set([...modules, ...spritePaths, ...soundPaths])].sort();
+    const resources = [
+      ...[...modules].sort().map((path) => `구성요소 · ${path}`),
+      ...[...spritePaths].sort().map((path) => `${castPaths.has(path) ? '시연 캐릭터' : '스프라이트'} · ${path}`),
+      ...(effect.demoScenes ?? []).map(({ name, background }) => `장면 배경 · ${name} · ${background === 'none' ? '투명' : '내장 무대'}`),
+      ...[...soundPaths].sort().map((path) => `오디오 · ${path}`),
+    ];
     const list = (id, values) => get(id).replaceChildren(...values.map((value) => {
       const li = document.createElement('li');
       li.textContent = value;
@@ -3153,15 +3178,6 @@ async function describeExport() {
   }
 }
 
-function mediaReferences(effect) {
-  const definitions = [...effect.cues, ...motionSpriteDefinitions(effect), ...(effect.variants ?? []).map(({ overrides }) => overrides)];
-  return {
-    spritePaths: new Set(definitions.flatMap(({ sprite, maskWith, areaStencil }) => [sprite, maskWith, areaStencil]).filter(Boolean)),
-    soundPaths: new Set(definitions.flatMap(({ sample, sampleSet, farSample, textureSample }) =>
-      [sample, ...(sampleSet ?? []), farSample, textureSample]).filter(Boolean)),
-  };
-}
-
 function pruneCurrentDocumentMedia() {
   const { spritePaths, soundPaths } = timeline && valid ? mediaReferences(effect) : { spritePaths: new Set(), soundPaths: new Set() };
   if (loadedSprite) spritePaths.add(loadedSprite.path);
@@ -3610,6 +3626,35 @@ get('save-expanded-source').addEventListener('click', () => {
   if (valid && !isPackDocument(source.value)) download(formatEffectBlocks(expandedSource(source.value, (path) => componentSources.get(path))),
     'text/plain', `${effect.name}.expanded.gspec`);
 });
+function compareExtractedCues(sourceText, names, componentText) {
+  const spriteClips = spriteClipMap(spriteAssets);
+  const current = planTimeline(parseSpec(isolateCues(sourceText, names)), previewScene, {}, { spriteClips });
+  const reusable = planTimeline(parseSpec(componentText), previewScene, {}, { spriteClips });
+  if (!current.events.length || !reusable.events.length) return '현재 장면에서 비교할 이벤트가 없습니다.';
+  const shift = current.events[0].time - reusable.events[0].time;
+  const signature = ({ name, visual, audio, time, lifetime }, offset = 0) =>
+    JSON.stringify([name, visual, audio, Math.round((time + offset) * 1000), lifetime]);
+  const scheduleMatches = current.events.length === reusable.events.length &&
+    current.events.every((event, index) => signature(event) === signature(reusable.events[index], shift));
+  const canvas = document.createElement('canvas');
+  canvas.width = 180;
+  canvas.height = 100;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  const read = (plan, time) => {
+    drawCueEffects(canvas, plan, time, { sprites: spriteAssets, transparent: true, shake: false });
+    return context.getImageData(0, 0, canvas.width, canvas.height).data;
+  };
+  const moments = [...new Set(current.events.slice(0, 8)
+    .map(({ time, lifetime }) => time + Math.min(lifetime * 0.37, 90)))];
+  let matchingFrames = 0;
+  for (const at of moments) {
+    const before = read(current, at);
+    const after = read(reusable, at - shift);
+    if (before.every((value, index) => value === after[index])) matchingFrames++;
+  }
+  return `이벤트 ${scheduleMatches ? '일치' : '차이 있음'} · 프레임 ${matchingFrames}/${moments.length} 일치`;
+}
+
 for (const [id, copy] of [['copy-linked-cues', true], ['extract-component', false]]) {
   get(id).addEventListener('click', async () => {
     const status = get('cue-copy-status');
@@ -3621,8 +3666,9 @@ for (const [id, copy] of [['copy-linked-cues', true], ['extract-component', fals
         try { await navigator.clipboard.writeText(text); status.value = '연결된 코드 복사됨'; return; }
         catch { /* Download the same source if the clipboard is unavailable. */ }
       }
+      const report = copy ? '' : ` · ${compareExtractedCues(full, names, text)}`;
       download(text, 'text/plain', `${effect.name}-${copy ? 'selection' : 'component'}.gspec`);
-      status.value = '저장됨';
+      status.value = '저장됨' + report;
     } catch (error) { status.value = error.message; }
   });
 }
@@ -3878,7 +3924,7 @@ function showReplayScenes(selected) {
   play.disabled = remove.disabled = !records.length;
 }
 
-get('replay-scenes').addEventListener('submit', (event) => {
+get('replay-scenes').addEventListener('submit', async (event) => {
   event.preventDefault();
   if (!valid || !timeline) return;
   const { scene, label } = event.currentTarget.elements;
@@ -3892,7 +3938,8 @@ get('replay-scenes').addEventListener('submit', (event) => {
     if (action === 'save') {
       if (index >= 0) records.splice(index, 1);
       records.unshift({ label: name, gameEvent, inputs: { ...inputValues }, preset: activePreset, variant: activeVariant,
-        material: previewMaterial, event: previewEvent, placement: previewPlacement, origin, position });
+        material: previewMaterial, event: previewEvent, placement: previewPlacement, origin, position,
+        characters: characters?.settings(), background: get('preview-background').value });
       records.splice(10);
       showReplayScenes(name);
       label.value = '';
@@ -3924,6 +3971,11 @@ get('replay-scenes').addEventListener('submit', (event) => {
       refreshPreview();
       showInputs();
       seekTime(record.position, false);
+      if (record.background) setBackground(record.background);
+      if (record.characters && characters) {
+        const scope = `${projectFiles.workspaceKey()}:${projectFiles.documentKey()}`;
+        await characters.restore(scope, effect.name, record.characters, true);
+      }
       message.value = `${name} 적용됨`;
     }
   } catch (error) { message.value = error.message; }
@@ -4244,32 +4296,87 @@ get('example-picker').addEventListener('change', async (event) => {
   if (!Object.hasOwn(examples, name)) return;
   if (!await projectFiles.openExample(examplePath(name))) updateExamples();
 });
-get('example-copy').addEventListener('click', () => {
+get('example-clip-toggle').addEventListener('click', () => {
+  if (exampleClipFrame !== undefined) {
+    stopExampleClip();
+    return;
+  }
+  const name = projectFiles.exampleName();
+  const clip = examples[name]?.clip;
+  if (!clip || !timeline || !valid) return;
+  const canvas = get('example-clip');
+  const context = canvas.getContext('2d');
+  const [from, to] = clip;
+  const started = performance.now();
+  exampleClipName = name;
+  canvas.hidden = false;
+  get('example-clip-toggle').setAttribute('aria-pressed', 'true');
+  const animate = (now) => {
+    if (!timeline || !valid || !get('sample-panel').open || projectFiles.exampleName() !== name) {
+      stopExampleClip();
+      return;
+    }
+    const end = Math.min(to, timeline.duration);
+    const start = Math.min(from, Math.max(0, end - 1));
+    const time = start + (now - started) % Math.max(1, end - start);
+    context.fillStyle = '#111827';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    drawCueEffects(canvas, timeline, time, { sprites: spriteAssets, shake: false });
+    exampleClipFrame = requestAnimationFrame(animate);
+  };
+  exampleClipFrame = requestAnimationFrame(animate);
+});
+get('sample-panel').addEventListener('toggle', (event) => {
+  if (!event.currentTarget.open) stopExampleClip();
+});
+get('example-connection').addEventListener('click', () => {
+  if (!valid || !timeline) return;
+  const { origin: at, impact, target, width, height } = previewScene;
+  const inputs = Object.fromEntries(Object.entries(effect.inputs ?? {})
+    .map(([name, field]) => [name, { type: field.type, unit: field.unit ?? '', default: field.default }]));
+  const markerNames = (timeline.markers ?? []).map(({ name, timeMs }) => ({ name, timeMs }));
+  const connection = { version: 1, effect: effect.name,
+    event: { origin: at, ...(impact && { impact }), ...(target && { target }), worldBounds: { x: 0, y: 0, width, height } },
+    inputs, markers: markerNames };
+  download(JSON.stringify(connection, null, 2), 'application/json', effect.name + '.connection.json');
+});
+get('example-copy').addEventListener('click', async () => {
+  if (!valid || !effect) return;
+  if (timeline) {
+    const { spritePaths, soundPaths } = mediaReferences(effect);
+    if (spritePaths.size || soundPaths.size || componentImports(source.value).length) {
+      await downloadEditableBundle(get('example-copy'));
+      return;
+    }
+  }
   const filename = `${effect.name}-copy.gspec`;
   if (!projectFiles.saveCopy(filename)) download(source.value, 'text/plain', filename);
 });
-get('template-bundle').addEventListener('click', async (event) => {
+async function downloadEditableBundle(button) {
   if (!valid || !timeline) return;
-  const button = event.currentTarget;
-  const name = effect.name + '-project.zip';
+  const definition = effect;
+  const text = source.value;
+  const components = new Map(componentSources);
+  const folder = definition.name + '-project';
   button.disabled = true;
   try {
-    const files = await projectBundleFiles(effect, source.value, {
+    const files = await projectBundleFiles(definition, text, {
       lock: true,
-      readComponent: (path) => componentSources.get(path) ?? projectFiles.readComponent(path),
+      readComponent: (path) => components.get(path) ?? projectFiles.readComponent(path),
       readSprite: async (path) => (await sprites.load(path)).data,
-      readAudio: async (path) => {
-        const response = await fetch('/api/project/audio?path=' + encodeURIComponent(path));
-        if (!response.ok) throw new Error('WAV 파일을 읽을 수 없습니다: ' + path);
-        return response.arrayBuffer();
-      },
+      readAudio: async (path) => (await loadPackAudio(path)).bytes,
     });
-    download(zipFiles(files), 'application/zip', name);
+    const entries = files.map(({ name, bytes }) => ({ name: folder + '/' + name, bytes }));
+    download(zipFiles(entries), 'application/zip', folder + '.zip');
   } catch (error) {
     setStatus('error', error.message);
   } finally {
+    updateExamples();
     updateControls();
   }
+}
+get('template-bundle').addEventListener('click', (event) => {
+  void downloadEditableBundle(event.currentTarget);
 });
 get('dependency-lock').addEventListener('change', async (event) => {
   const file = event.target.files[0];
@@ -4452,10 +4559,47 @@ get('effect-color').addEventListener('change', (event) => {
   source.dispatchEvent(new Event('input'));
 });
 get('export-assets').addEventListener('click', () => {
+  get('output-size-profile').value = '';
+  get('save-output-size-profile').disabled = true;
   describeExport();
   get('export-dialog').showModal();
 });
+const sizeProfileFields = ['width', 'height', 'fps', 'pivotX', 'pivotY'];
+function storedOutputSizeProfiles() {
+  const workspace = workspacePreferences();
+  if (!workspace) return {};
+  workspace.outputSizes ??= {};
+  const key = projectFiles.documentKey();
+  const stored = workspace.outputSizes[key] ?? {};
+  delete workspace.outputSizes[key];
+  workspace.outputSizes[key] = stored;
+  for (const previous of Object.keys(workspace.outputSizes).slice(0, -16)) delete workspace.outputSizes[previous];
+  return stored;
+}
+get('output-size-profile').addEventListener('change', ({ currentTarget }) => {
+  const mode = currentTarget.value;
+  get('save-output-size-profile').disabled = !mode;
+  if (!mode) return;
+  const defaults = mode === 'preview'
+    ? { width: 720, height: 400, fps: 30, pivotX: '', pivotY: '' }
+    : { width: 360, height: 200, fps: 60, pivotX: '', pivotY: '' };
+  const saved = { ...defaults, ...storedOutputSizeProfiles()[mode] };
+  const { elements } = get('export-form');
+  for (const name of sizeProfileFields) elements[name].value = saved[name];
+  describeExport();
+});
+get('save-output-size-profile').addEventListener('click', () => {
+  const mode = get('output-size-profile').value;
+  const form = get('export-form');
+  if (!mode || !sizeProfileFields.every((name) => form.elements[name].reportValidity())) return;
+  storedOutputSizeProfiles()[mode] = Object.fromEntries(sizeProfileFields.map((name) => [name, form.elements[name].value]));
+  schedulePreferences();
+  get('save-output-size-profile').disabled = true;
+});
 get('export-form').addEventListener('input', describeExport);
+get('export-form').addEventListener('input', (event) => {
+  if (get('output-size-profile').value && sizeProfileFields.includes(event.target.name)) get('save-output-size-profile').disabled = false;
+});
 get('export-form').addEventListener('submit', runExport);
 get('export-cancel').addEventListener('click', () => {
   if (exportJob) exportJob.abort();

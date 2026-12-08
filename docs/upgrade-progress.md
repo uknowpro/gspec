@@ -1,0 +1,18 @@
+# GSpec feature upgrade progress
+
+Baseline `2841748` on `work/gspec-next-300`. The 300-item backlog defines 20 stages. Each stage has one implementation commit with its verification record.
+
+## 01 Example and reuse workflow
+
+| Items | Verification |
+| --- | --- |
+| 001–002 | The workbench tests verify blade length, swing angle, strike duration, water persistence, charge orbit, fusion order, and beam reach. |
+| 003, 005–006 | The browser smoke test opens both examples through the Combat skills picker, observes animated pixels in the selected interval, and downloads a valid top-down starter. Unit tests parse the three starter layouts. |
+| 004, 013 | Bundle tests reopen compact and nested components with relocated sprite paths. An authored-cast fixture checks that the exported cast resolves from the copied files. The browser smoke test downloads the editable ZIP and inspects its contents. |
+| 007–008 | Named presets apply coordinated color, size, and timing values. Both examples expose close-range, extended-range, and boss presets with sparse input overrides. |
+| 009–010 | The browser smoke test checks the required anchor display and restores the saved caster choice. Replay records also retain target settings, game-event terrain, material, and background mode. |
+| 011–012 | The browser smoke test extracts a cue and verifies the sampled frame and event schedule. The connection JSON includes coordinates, input units, and marker times. |
+| 014 | The browser smoke test switches between preview and game resolutions and restores a saved pivot. |
+| 015 | The workbench tests check each example's default, minimal, and economy schedules and verify that the cheaper variants reduce the particle count. |
+
+Run `go test ./...` and `node --test` from the repository root. Build the portable CLI, then run `node desktop/skill-workbench-smoke.mjs <gspec binary> <Chromium binary>` with Node.js 24.

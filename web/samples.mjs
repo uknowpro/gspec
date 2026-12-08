@@ -2,7 +2,49 @@ import { buildBackdrop } from '../runtime/cinematic.mjs';
 import { drawTerrain, ground, tile } from '../runtime/terrain.mjs';
 import { boardPositions } from '../runtime/game-event.mjs';
 
+export const skillStarters = {
+  combat: { label: '2D 전투', visual: 'arc', placement: { target: 'impact' }, visualFields: { direction: '-18deg' } },
+  side: { label: '횡스크롤', visual: 'trail', placement: { target: 'origin', offsetY: '-15px' }, visualFields: { direction: '0deg', trailLength: '68px' } },
+  top: { label: '탑다운', visual: 'ring', placement: { target: 'origin' }, visualFields: { thickness: '2px' } },
+};
+
+export function skillStarter(kind) {
+  if (!Object.hasOwn(skillStarters, kind)) throw new RangeError('Unknown skill starter.');
+  const { visual, placement, visualFields } = skillStarters[kind];
+  const name = kind + '_skill';
+  const fields = (values) => Object.entries(values).map(([key, value]) => `      ${key} = ${value}`).join('\n');
+  const source = `gspec 1
+
+effect "${name}" {
+  timeline {
+    length = 650ms
+  }
+  marker "release" {
+    at = 200ms
+  }
+  cue "release" {
+    timing {
+      at = 0ms
+      sync = marker.release
+      lifetime = 360ms
+    }
+    placement {
+${fields(placement)}
+    }
+    visual "${visual}" {
+${fields({ color: '#73ADEB', size: '28px', ...visualFields })}
+    }
+  }
+}
+`;
+  return { name, source };
+}
+
 export const examples = {
+  tide_katana: { title: '물결 카타나 참격', description: '칼 길이와 베는 각도, 물결 잔류 시간을 바꿔 발도와 큰 파도를 비교합니다.',
+    scene: 'range', origin: { x: 155, y: 115 }, poster: 565, clip: [275, 970], casterAnchors: ['hand'] },
+  violet_piercer: { title: '보라색 관통파', description: '두 구체의 공전 반경과 합체·발사 간격을 조절하고 빔의 폭과 사거리를 비교합니다.',
+    scene: 'range', origin: { x: 174, y: 100 }, poster: 765, clip: [135, 1120], casterAnchors: ['hand'] },
   ember_breath_kit: { title: '불꽃 브레스 애셋 팩', description: '브레스와 효과음, 아이콘, 시전 게이지, 절차적 텍스처를 묶고 색상을 함께 바꿉니다.', scene: 'range', poster: 490 },
   palette_foundry: { title: '공유 팔레트 공방', description: '팔레트를 다른 파일에서 가져오고, 스프라이트와 효과를 함께 바꿉니다.', scene: 'range', poster: 340 },
   prism_reef: { title: '프리즘 암초 텍스처', description: '움직이는 물빛과 회전하는 오브, 합성 텍스처의 개별 채널을 확인합니다.' },
@@ -288,11 +330,11 @@ export function sampleScene(effect, origin, inputs = {}) {
     ...(scene === 'board' && { boardLine, anchors: { cell: boardCell } }),
     ...(effect.name === 'platform_contacts' && { anchors: { actor: { x: impact.x, y: impact.y - 35 } } }),
     ...(scene === 'dialogue' && { sceneId: 'window_room', anchors: { left: { x: 87, y: 101 }, right: { x: 273, y: 101 } } }),
-    origin: fromAbove ? { x: 76, y: 169 } : intercept ? { x: 266, y: 55 } : scene === 'relay' ? { x: 66, y: 111 } : scene === 'range' ? { x: 60, y: 103 }
+    origin: examples[effect.name]?.origin ?? (fromAbove ? { x: 76, y: 169 } : intercept ? { x: 266, y: 55 } : scene === 'relay' ? { x: 66, y: 111 } : scene === 'range' ? { x: 60, y: 103 }
       : scene === 'crowd' ? { x: origin * tile + 6, y: 112 }
       : scene === 'puzzle' ? { x: 180 + (origin - 15) * tile, y: 102 }
       : scene === 'woodland' ? { x: 70, y: 118 }
-      : { x: origin * tile + 6, y: ground[origin] - 2 },
+      : { x: origin * tile + 6, y: ground[origin] - 2 }),
     terrain: ground.map((y, index) => ({ x: index * tile + 6, y })),
   };
 }

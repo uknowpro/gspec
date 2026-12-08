@@ -325,11 +325,19 @@ export async function inspectDependencyLock(lock, readFile) {
   return results;
 }
 
-export async function projectBundleFiles(effect, source, { readComponent, readSprite, readAudio, lock = false }) {
+export function effectMediaReferences(effect) {
   const media = [...effect.cues, ...motionSpriteDefinitions(effect), ...(effect.variants ?? []).map(({ overrides }) => overrides)];
-  const sprites = new Set(media.map(({ sprite }) => sprite).filter(Boolean));
-  const audio = new Set(media.flatMap(({ sample, sampleSet, farSample, textureSample }) =>
-    [sample, farSample, textureSample, ...(sampleSet ?? [])]).filter(Boolean));
+  const cast = (effect.demoScenes ?? []).flatMap((scene) => scene.cast.map(({ sprite }) => sprite));
+  return {
+    spritePaths: new Set([...media.flatMap(({ sprite, maskWith, areaStencil }) => [sprite, maskWith, areaStencil]), ...cast].filter(Boolean)),
+    castPaths: new Set(cast.filter(Boolean)),
+    soundPaths: new Set(media.flatMap(({ sample, sampleSet, farSample, textureSample }) =>
+      [sample, ...(sampleSet ?? []), farSample, textureSample]).filter(Boolean)),
+  };
+}
+
+export async function projectBundleFiles(effect, source, { readComponent, readSprite, readAudio, lock = false }) {
+  const { spritePaths: sprites, soundPaths: audio } = effectMediaReferences(effect);
   const encoder = new TextEncoder();
   const files = [];
   const aliases = new Map();
@@ -349,12 +357,28 @@ export async function projectBundleFiles(effect, source, { readComponent, readSp
   const parts = await stashComponentSources(source, readComponent);
   const localParts = new Map([...parts.keys()].map((path, index) => [path, 'components/part-' + (index + 1) + '.gspec']));
   function rewrite(text) {
-    for (const [remote, local] of aliases) text = text.replaceAll('sprite=' + remote, 'sprite=' + local);
-    const lines = text.split(/\r?\n/);
-    for (const { line, lastLine, path } of componentImports(text)) {
-      for (let i = line - 1; i < lastLine; i++) lines[i] = lines[i].replace('path=' + path, 'path=' + localParts.get(path));
+    if (!aliases.size && !localParts.size) return text;
+    const rows = text.split(/\r?\n/);
+    const edits = [];
+    for (const command of readSpecCommands(text).commands) for (const assignment of command.assignments) {
+      const { line, column, word, source: range } = assignment;
+      const equals = word.indexOf('=');
+      const field = word.slice(0, equals);
+      const value = word.slice(equals + 1);
+      const local = command.name === 'use' && field === 'path' ? localParts.get(value)
+        : ['sprite', 'maskWith', 'areaStencil'].includes(field) || (command.name === 'cast' && field === 'character')
+          ? aliases.get(value) : undefined;
+      if (!local) continue;
+      const start = range?.start ?? column + equals;
+      const end = range?.end ?? start + value.length;
+      edits.push({ line, start, end, value: range?.quoted ? JSON.stringify(local) : local });
     }
-    return lines.join('\n');
+    edits.sort((a, b) => b.line - a.line || b.start - a.start);
+    for (const { line, start, end, value } of edits) {
+      const row = rows[line - 1];
+      rows[line - 1] = row.slice(0, start) + value + row.slice(end);
+    }
+    return rows.join(text.includes('\r\n') ? '\r\n' : '\n');
   }
   for (const [path, text] of parts) files.push({ name: localParts.get(path), bytes: encoder.encode(rewrite(text)) });
   files.push({ name: effect.name + '.gspec', bytes: encoder.encode(rewrite(source)) });

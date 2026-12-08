@@ -69,7 +69,7 @@ export async function prepareDemoCast(members, load, signal) {
   }
 }
 
-export function demoCharacters(element, { load, canStore, change, render, openImport, snapshot, writeScene, editCast }) {
+export function demoCharacters(element, { load, canStore, change, render, openImport, snapshot, writeScene, editCast, requiredAnchors }) {
   const get = (name) => element.querySelector('[data-demo-' + name + ']');
   const roleField = get('role');
   const picker = get('sprite');
@@ -132,6 +132,17 @@ export function demoCharacters(element, { load, canStore, change, render, openIm
   ];
   function updateForm() {
     const value = current().value;
+    const required = roleField.value === 'caster' ? requiredAnchors(effect) : [];
+    const report = get('anchor-compatibility');
+    const asset = current().asset;
+    const available = asset ? Object.keys(demoFrame(asset, 0, 'action').anchors ?? {}) : [];
+    const missing = required.filter((name) => !available.includes(name));
+    report.hidden = !required.length;
+    report.value = required.length ? [
+      '필요 ' + required.join(', '),
+      '스프라이트에 정의됨 ' + (available.join(', ') || '없음'),
+      ...(missing.length ? ['누락 ' + missing.join(', ')] : []),
+    ].join(' · ') : '';
     picker.replaceChildren(...choices(value.sprite));
     picker.value = value.sprite;
     for (const id of ['scale', 'x', 'y', 'angle', 'anchor']) form.elements[id].value = value[id];
@@ -379,6 +390,7 @@ export function demoCharacters(element, { load, canStore, change, render, openIm
   updateForm();
 
   return {
+    settings: values,
     restore,
     syncScenes,
     snapshotDuration(duration) {

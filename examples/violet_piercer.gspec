@@ -26,6 +26,70 @@ effect "violet_piercer" {
     group   = "Release"
   }
 
+  input "orbit_radius" {
+    unit    = px
+    default = 52
+    min     = 28
+    max     = 66
+    label   = "Charge orbit radius"
+    group   = "Charge"
+  }
+
+  input "fusion_at" {
+    unit    = ms
+    default = 523
+    min     = 385
+    max     = 620
+    label   = "Fusion time"
+    group   = "Charge"
+  }
+
+  input "release_delay" {
+    unit    = ms
+    default = 90
+    min     = 55
+    max     = 165
+    label   = "Fusion to release"
+    group   = "Charge"
+  }
+
+  input "plasma_tint" {
+    type    = color
+    default = #8335E9
+    label   = "Plasma tint"
+    group   = "Release"
+  }
+
+  derive "orbit_scale" {
+    unit  = %
+    value = "$orbit_radius / 52px * 100%"
+  }
+
+  derive "orbit_turn_scale" {
+    unit  = %
+    value = "$orbit_radius / 52px * 86%"
+  }
+
+  derive "release_at" {
+    unit  = ms
+    value = "$fusion_at + $release_delay"
+  }
+
+  derive "orbit_turn_at" {
+    unit  = ms
+    value = "68ms + ($fusion_at - 68ms) * 277 / 455"
+  }
+
+  derive "charge_life" {
+    unit  = ms
+    value = "$fusion_at - 48ms"
+  }
+
+  derive "orbit_life" {
+    unit  = ms
+    value = "$fusion_at - 43ms"
+  }
+
   derive "tip_x" {
     unit  = px
     value = "$reach - 88px"
@@ -51,11 +115,11 @@ effect "violet_piercer" {
   }
 
   marker "fusion" {
-    at = 523ms
+    at = input.fusion_at
   }
 
   marker "release" {
-    at = 613ms
+    at = derived.release_at
   }
 
   motion "charges" {
@@ -65,14 +129,14 @@ effect "violet_piercer" {
       sync  = marker.gather
       x     = -88px
       angle = 155deg
-      scale = 100%
+      scale = derived.orbit_scale
     }
 
     pose {
-      at    = 345ms
+      at    = derived.orbit_turn_at
       x     = -88px
       angle = 291deg
-      scale = 86%
+      scale = derived.orbit_turn_scale
     }
 
     pose {
@@ -140,7 +204,7 @@ effect "violet_piercer" {
     timing {
       at       = 0ms
       sync     = marker.gather
-      lifetime = 480ms
+      lifetime = derived.orbit_life
     }
     placement {
       target = attached
@@ -164,7 +228,7 @@ effect "violet_piercer" {
     timing {
       at       = 0ms
       sync     = marker.gather
-      lifetime = 480ms
+      lifetime = derived.orbit_life
     }
     placement {
       target = attached
@@ -188,7 +252,7 @@ effect "violet_piercer" {
     timing {
       at       = 0ms
       sync     = marker.gather
-      lifetime = 475ms
+      lifetime = derived.charge_life
     }
     placement {
       target = attached
@@ -207,7 +271,7 @@ effect "violet_piercer" {
     timing {
       at       = 0ms
       sync     = marker.gather
-      lifetime = 475ms
+      lifetime = derived.charge_life
     }
     placement {
       target = attached
@@ -334,7 +398,7 @@ effect "violet_piercer" {
       anchor = muzzle
     }
     visual "flame" {
-      color        = #8335E9
+      color        = input.plasma_tint
       coreColor    = #CB6BFF
       flameLength  = input.reach
       flameWidth   = derived.plasma_width
@@ -520,6 +584,42 @@ effect "violet_piercer" {
       bloom        = 15px
       opacityCurve = 0:0/0.19:0.56/0.52:0.26/1:0
       layer        = 0
+    }
+  }
+
+  preset "close_burst" {
+    inputs = reach:165,width:36,orbit_radius:37,fusion_at:399,release_delay:62,plasma_tint:#9949EE
+  }
+
+  preset "ranged_cast" {
+    inputs = reach:240,width:46,orbit_radius:49,fusion_at:510,release_delay:86,plasma_tint:#A173F2
+  }
+
+  preset "siege_wave" {
+    inputs = reach:248,width:76,orbit_radius:64,fusion_at:610,release_delay:150,plasma_tint:#6338D9
+  }
+
+  preset "economy" {
+    variant = low_sparks
+    inputs  = width:42,orbit_radius:43,fusion_at:480
+  }
+
+  preset "minimal" {
+    extends = economy
+    inputs  = reach:160,width:26,orbit_radius:28,fusion_at:385,release_delay:55
+  }
+
+  variant "low_sparks" {
+    cue "compression" {
+      timing {
+        count = 16
+      }
+    }
+
+    cue "sheared_sparks" {
+      visual {
+        amount = 3
+      }
     }
   }
 }

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { componentImports, extractComponent, inspectDependencyLock, isolateCues, missingComponentPaths, parseComposedSpec, projectBundleFiles } from '../runtime/components.mjs';
+import { formatEffectBlocks } from '../runtime/spec-authoring.mjs';
 import { parseSpec } from '../runtime/spec.mjs';
 import { planRuntime, serializeRuntime } from '../runtime/runtime.mjs';
 
@@ -35,18 +37,34 @@ test('shared components attach independently to one marker and keep their own pa
 });
 
 test('editable bundles copy only referenced media and rewrite the two uses to a single local component', async () => {
-  const spec = parseComposedSpec(parent, () => part);
-  const calls = [];
-  const bundle = await projectBundleFiles(spec, parent, {
-    readComponent: (path) => { calls.push(path); return part; },
-    readSprite: (path) => { calls.push(path); return { version: 1, clip: {}, images: [] }; },
-    readAudio: () => { throw new Error('A visual-only template cannot request audio'); },
+  for (const [root, component] of [[parent, part], [formatEffectBlocks(parent), formatEffectBlocks(part)]]) {
+    const spec = parseComposedSpec(root, () => component);
+    const calls = [];
+    const bundle = await projectBundleFiles(spec, root, {
+      readComponent: (path) => { calls.push(path); return component; },
+      readSprite: (path) => { calls.push(path); return { version: 1, clip: {}, images: [] }; },
+      readAudio: () => { throw new Error('A visual-only template cannot request audio'); },
+    });
+    assert.deepEqual(calls, ['sprite-samples/burst.sprite.json', 'components/flare.gspec']);
+    const files = new Map(bundle.map(({ name, bytes }) => [name, new TextDecoder().decode(bytes)]));
+    assert.deepEqual([...files.keys()], ['sprites/bundled-burst-1.sprite.json', 'components/part-1.gspec', 'composed.gspec']);
+    const replay = parseComposedSpec(files.get('composed.gspec'), (path) => files.get(path));
+    assert.equal(replay.cues[2].sprite, 'sprites/bundled-burst-1.sprite.json');
+  }
+});
+
+test('editable scene bundles preserve their authored cast without depending on bundled sample assets', async () => {
+  const source = await readFile(new URL('../examples/patrol_scene.gspec', import.meta.url), 'utf8');
+  const files = await projectBundleFiles(parseSpec(source), source, {
+    readComponent: (path) => { throw new Error('Unexpected component ' + path); },
+    readSprite: (path) => ({ path }),
+    readAudio: (path) => { throw new Error('Unexpected audio ' + path); },
   });
-  assert.deepEqual(calls, ['sprite-samples/burst.sprite.json', 'components/flare.gspec']);
-  const files = new Map(bundle.map(({ name, bytes }) => [name, new TextDecoder().decode(bytes)]));
-  assert.deepEqual([...files.keys()], ['sprites/bundled-burst-1.sprite.json', 'components/part-1.gspec', 'composed.gspec']);
-  const replay = parseComposedSpec(files.get('composed.gspec'), (path) => files.get(path));
-  assert.equal(replay.cues[2].sprite, 'sprites/bundled-burst-1.sprite.json');
+  const root = files.find(({ name }) => name === 'patrol_scene.gspec');
+  const restored = parseSpec(new TextDecoder().decode(root.bytes));
+  const castPaths = restored.demoScenes.flatMap(({ cast }) => cast.map(({ sprite }) => sprite));
+  assert.ok(castPaths.every((path) => path.startsWith('sprites/bundled-') && files.some(({ name }) => name === path)));
+  assert.ok(castPaths.length > 0);
 });
 
 test('nested attachments expose relative markers and preserve locked dependencies after bundling', async () => {

@@ -56,6 +56,8 @@ Use named blocks with one setting per line. The editor writes nested blocks when
 
 The featured packs cover spells, shooting, platforming, puzzles, weather, and interactive props. The production examples cover a [frost gate](examples/frost_gate_workbench.gspec), [character wardrobe](examples/expedition_wardrobe.gspec), and [dungeon room](examples/torchtrap_room.gspec). [Example packs and export walkthrough](docs/example-packs.md) · [Full library](examples/)
 
+Open **Combat skills** in the sample picker for [Tide Katana](examples/tide_katana.gspec) and [Violet Piercer](examples/violet_piercer.gspec). Preview the featured interval, apply a close-range, long-range, boss, or economy preset, then export the editable project or the game connection data.
+
 Swap the caster or target in effect previews with the built-in characters or your own sprite frames. [Demo characters and import workflow](docs/demo-characters.md)
 
 Generated assets can be used in Unity, Godot, GameMaker, and the web. [Unity import](docs/language.md#unity-import) · [Godot, GameMaker, and web import](docs/language.md#godot-gamemaker-and-web-import)
