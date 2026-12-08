@@ -48,3 +48,13 @@ Run `go test ./...` and `node --test` from the repository root. Build the portab
 | 056 | Tests compare the sound with and without the fade envelope, verify the shared visual fade window, and check silence after the cutoff. |
 | 057–059 | Tests verify the oversize orb options, separate ground reference, distance-triggered effects, contact shock, rising debris, and late rumble. |
 | 060 | Energy Arena contains the charge shot, short volley, opposed beams, and boss landing. Its stronger preset is rendered by the browser smoke test. |
+
+## 05 Dynamic domains and area feedback
+
+| Items | Verification |
+| --- | --- |
+| 061–064 | Tests use the same template in viewport, world, and actor coordinates. They check two boundary directions, shape growth, and birth-relative pivots for carried particles. |
+| 065–067 | Tests check isolated room masks, moving and forecast safe regions, and priority plus additive or replacement blend configuration. |
+| 068–069 | Projectile and listener paths each generate enter and exit events. Tests verify that the reactions match the crossing time and that listener cues fade visual and audio levels. |
+| 070–073 | Tests compare offscreen and visible particle counts, linked room activation times, interpolated split/merge, and fragments traveling out from a configurable boundary point. |
+| 074–075 | Tests check projected viewport proportions at different aspect ratios. The browser smoke test renders Violet Enclosure and verifies the actor, world, and screen exports. |

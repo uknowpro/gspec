@@ -8,6 +8,7 @@ export const flightContactKinds = ['impact', 'bounce', 'pierce'];
 export const attackOutcomes = ['miss', 'hit', 'block', 'parry', 'immune'];
 export const attackPhases = ['prepare', 'release', 'contact', 'recovery', 'cancel'];
 export const beamContactKinds = ['pass', 'reflect', 'stop'];
+export const domainCrossingKinds = ['enter', 'exit', 'listener-enter', 'listener-exit'];
 const musicBoundaries = ['beat', 'bar', 'end'];
 export const gameParameters = ['strength', 'impactSpeed', 'motionSpeed', 'stressRatio', 'friction', 'comboIndex', 'urgency', 'progress', 'timeOfDay'];
 
@@ -104,12 +105,64 @@ function beamDuelEvent(duel) {
   return { left: eventPoint(left, 'left emitter'), right: eventPoint(right, 'right emitter'), start, stop, fade, samples: keys };
 }
 
+function domainEvents(source) {
+  if (!source || typeof source !== 'object' || Array.isArray(source)) throw new TypeError('Invalid domains.');
+  const entries = Object.entries(source);
+  if (entries.length > 24) throw new TypeError('Too many domains.');
+  return Object.fromEntries(entries.map(([name, definition]) => {
+    const { space = 'world', anchor, priority = 0, blend = 'normal', linked = false, links = [], frames } = definition ?? {};
+    if (!id.test(name) || !['world', 'actor', 'screen'].includes(space) || (space === 'actor' && (typeof anchor !== 'string' || !id.test(anchor))) ||
+      !Number.isInteger(priority) || Math.abs(priority) > 100 || !['normal', 'replace', 'add'].includes(blend) ||
+      typeof linked !== 'boolean' || !Array.isArray(links) || links.length > 12 || links.some((next) => !Object.hasOwn(source, next))) {
+      throw new TypeError('Invalid domain placement or links: ' + name);
+    }
+    const shapesByID = new Map();
+    const track = timeTrack(frames, 16, 'domain shape', ({ shapes }) => {
+      if (!Array.isArray(shapes) || shapes.length > 16) throw new TypeError('Invalid domain shapes.');
+      const ids = new Set();
+      return { shapes: shapes.map((value, index) => {
+        const shapeId = value?.id ?? String(index);
+        if (typeof shapeId !== 'string' || !id.test(shapeId) || ids.has(shapeId)) throw new TypeError('Invalid domain shape ID.');
+        ids.add(shapeId);
+        const normalized = normalizeAreaShape(value, name, eventPoint, eventRectangle);
+        const type = normalized.type ?? 'rect';
+        const signature = `${type}:${normalized.points?.length ?? 0}`;
+        if (shapesByID.has(shapeId) && shapesByID.get(shapeId) !== signature) {
+          throw new TypeError('Keep a domain shape type and polygon vertex count across each shape ID.');
+        }
+        shapesByID.set(shapeId, signature);
+        return { ...normalized, type, id: shapeId };
+      }) };
+    });
+    return [name, { space, ...(anchor && { anchor }), priority, blend, linked, links, frames: track }];
+  }));
+}
+
 export function sceneFromGameEvent(event, scene = {}) {
   if (event == null) return scene;
   if (typeof event !== 'object' || Array.isArray(event)) throw new TypeError('Expected a game event object.');
   const result = { ...scene };
   if (event.attack != null) result.attack = attackEvent(event.attack);
   if (event.beamDuel != null) result.beamDuel = beamDuelEvent(event.beamDuel);
+  if (event.domains != null) result.domains = domainEvents(event.domains);
+  if (event.domainRoutes != null) {
+    if (!Array.isArray(event.domainRoutes) || event.domainRoutes.length > 12) throw new TypeError('Invalid domain routes.');
+    result.domainRoutes = event.domainRoutes.map(({ entry, at, step }) => {
+      if (typeof entry !== 'string' || !Object.hasOwn(result.domains ?? {}, entry) ||
+        !Number.isFinite(at) || at < 0 || at > 120000 || !Number.isFinite(step) || step < 0 || step > 10000) {
+        throw new TypeError('Invalid domain route timing.');
+      }
+      return { entry, at, step };
+    });
+  }
+  if (event.domainPaths != null) {
+    if (!Array.isArray(event.domainPaths) || event.domainPaths.length > 16) throw new TypeError('Invalid domain paths.');
+    result.domainPaths = event.domainPaths.map(({ name, domain, points, subject = 'projectile' }) => {
+      if (typeof name !== 'string' || !id.test(name) || !Object.hasOwn(result.domains ?? {}, domain) ||
+        !['projectile', 'listener'].includes(subject)) throw new TypeError('Invalid domain path target.');
+      return { name, domain, subject, points: timeTrack(points, 48, 'domain path', (key) => eventPoint(key, 'domain path point')) };
+    });
+  }
   if (event.anchorTracks != null) {
     const entries = Object.entries(event.anchorTracks);
     if (entries.length > 64 || entries.some(([name]) => !id.test(name))) throw new TypeError('Invalid anchor tracks.');

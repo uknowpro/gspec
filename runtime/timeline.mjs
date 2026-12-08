@@ -1,6 +1,7 @@
 import { resolveDemoScenes, resolveFields, resolveMarkerTimes, resolveMotionFields, variantCues } from './spec.mjs';
 import { planAttack } from './attack.mjs';
 import { attachmentAt, planBeamDuel } from './anchor-track.mjs';
+import { domainBounds, domainCenter, domainShapesAt, planDomains } from './domains.mjs';
 import { eventSeed } from './game-event.mjs';
 import { curveAt, reference, resolveParameters } from './parameters.mjs';
 import { indexTerrainTiles, propagationPoints } from './terrain-wave.mjs';
@@ -157,6 +158,8 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const attack = planAttack(context.attack, length);
   const beamDuel = planBeamDuel(context.beamDuel, length);
   const anchorScene = { anchors: context.anchors, anchorTracks: { ...context.anchorTracks, ...beamDuel?.anchorTracks } };
+  const domainScene = { width: context.width, height: context.height, ...anchorScene };
+  const domainTimeline = planDomains({ ...context, ...domainScene }, length);
   if (attack) context.strength = attack.strength;
   const lookup = resolveParameters(effect, values, context);
   const events = [];
@@ -233,7 +236,10 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const cameraTrack = planCamera(effect.cameraKeys, markerTimes);
   const captions = planCaptions(effect.captions, markerTimes, playUntil);
   const phases = planMotionPhases(effect.phases, motionByName, length);
-  const spansFor = ({ onState, onPhase, flightOnly, field, fieldPhase, attackPhase, attackOutcome, duringDuel, onBeamContact }) => {
+  const spansFor = ({ onState, onPhase, flightOnly, field, fieldPhase, attackPhase, attackOutcome, duringDuel, onBeamContact, domain, onDomainCrossing }) => {
+    if (onDomainCrossing) return (domainTimeline?.crossings ?? []).filter((contact) => contact.domain === domain &&
+      (contact.subject === 'listener' ? 'listener-' + contact.kind : contact.kind) === onDomainCrossing)
+      .map((crossing) => ({ start: crossing.at, end: length, contact: { point: crossing }, crossing }));
     if (duringDuel) return beamDuel ? [{ start: beamDuel.start, end: beamDuel.end }] : [];
     if (onBeamContact) return beamHits.filter(({ kind }) => kind === onBeamContact)
       .map((contact) => ({ start: contact.at, end: length, contact }));
@@ -246,6 +252,11 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     }
     if (onPhase) return phases.filter(({ name, state }) => name === onPhase && (!onState || state === onState));
     if (onState) return byState.get(onState) ?? [];
+    if (domain) {
+      const selected = domainTimeline?.domains[domain];
+      if (!selected || (selected.linked && selected.start == null)) return [];
+      return [{ start: selected.start ?? 0, end: length }];
+    }
     return flightOnly && flight ? [{ start: flight.launch, end: flight.end }] : fullTimeline;
   };
   const joints = new Map((effect.joints ?? []).map((joint) => [joint.name, joint]));
@@ -346,14 +357,23 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
       const at = cueStart(cue, span);
       if (at < span.start || at >= span.end) continue;
       const contact = span.contact;
+      const domain = cue.domain && domainTimeline?.domains[cue.domain];
+      const domainShapes = domain && domainShapesAt(domain, at, domainScene);
+      const bounds = domainShapes && domainBounds(domainShapes);
+      const dynamicAreas = cue.areaInclude || cue.areaExclude ? Object.fromEntries(
+        [...new Set([...(cue.areaInclude ?? []), ...(cue.areaExclude ?? [])])]
+          .filter((name) => Object.hasOwn(domainTimeline?.domains ?? {}, name))
+          .map((name) => [name, domainShapesAt(domainTimeline.domains[name], at, domainScene)])) : undefined;
       const operation = contact ? { ...context, impact: { ...contact.point, ...(contact.target && { id: contact.target }) },
         surfaceNormal: contact.normal ?? context.surfaceNormal,
-        impactSpeed: contact.speed ?? (contact.area != null ? Math.sqrt(contact.area) * 12 : context.impactSpeed) } : context;
+        impactSpeed: contact.speed ?? (contact.area != null ? Math.sqrt(contact.area) * 12 : context.impactSpeed) }
+        : bounds && cue.target === 'world-field' ? { ...context, worldBounds: bounds } : context;
       const attachment = tracked ? attachmentAt(anchorsForPlan, cue.anchor, cue.anchorTo, at)
         : joint && motionPoint(attachedMotion, at, joint);
       if (tracked && !attachment) continue;
-      const scene = span.spawn ? { ...operation, origin: span.spawn } : attachment ? { ...operation, anchors: { ...operation.anchors,
+      let scene = span.spawn ? { ...operation, origin: span.spawn } : attachment ? { ...operation, anchors: { ...operation.anchors,
         [cue.anchor]: attachment } } : operation;
+      if (dynamicAreas) scene = { ...scene, effectAreas: { ...scene.effectAreas, ...dynamicAreas } };
       if (cue.attackPhase && !visibleToScene(cue, scene)) continue;
       const normal = scene.surfaceNormal;
       const facing = cue.facing === 'surface' && normal ? Math.atan2(normal.y, normal.x) * 180 / Math.PI
@@ -495,7 +515,10 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
           ...((cue.stopWithState || cue.flightOnly || cue.field || cue.attackPhase || cue.duringDuel) && { stateEnd: span.end }),
           ...(cue.duringDuel && { duelFadeStart: beamDuel.stop, duelFadeEnd: beamDuel.end }),
           ...(tracked && { trackedAttachment: true, startSpan: attachment.span }),
-          ...(contact && (cue.onBeamContact ? { beamHit: contact.name }
+          ...(span.crossing && { domainCrossing: span.crossing }),
+          ...(domain && cue.domainFollow && bounds && { domainOrigin: domainCenter(
+            time === at ? bounds : domainBounds(domainShapesAt(domain, time, domainScene))) }),
+          ...(contact && !span.crossing && (cue.onBeamContact ? { beamHit: contact.name }
             : { attackContact: { outcome: contact.outcome, target: contact.target, at: contact.at } })),
         };
         if (segmentsByCue.has(cue.name)) event.segments = segmentsByCue.get(cue.name);
@@ -540,6 +563,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     ...(attack && { attack }),
     ...(beamDuel && { beamDuel }),
     ...(beamHits.length && { beamHits }),
+    ...(domainTimeline && { domainTimeline, domainScene }),
     ...(Object.keys(anchorScene.anchorTracks).length || events.some(({ anchorTo }) => anchorTo) ? { anchorScene } : {}),
     ...(effect.demoScenes?.length && { demoScenes: resolveDemoScenes(effect, lookup) }),
     ...(interruption && { interruption }), ...(captions.length && { captions }), ...(score && { music: score.data }),
@@ -681,6 +705,17 @@ export function visibilityAt(plan, milliseconds, camera = plan.camera, stateTime
   const window = plan.visualWindow ?? plan.duration;
   const result = [];
   const budget = renderBudget(plan, profile);
+  const domainViewport = new Map();
+  const outsideDomain = (event, at) => {
+    const domain = event.domain && plan.domainTimeline?.domains[event.domain];
+    if (!domain || !event.clipArea || !viewport || domain.space === 'screen') return false;
+    if (!domainViewport.has(event.domain)) {
+      const bounds = domainBounds(domainShapesAt(domain, at, plan.domainScene, viewport));
+      domainViewport.set(event.domain, !bounds || bounds.x + bounds.width < viewport.x || bounds.x > viewport.x + viewport.width ||
+        bounds.y + bounds.height < viewport.y || bounds.y > viewport.y + viewport.height);
+    }
+    return domainViewport.get(event.domain);
+  };
   let culled = 0;
   function collect(at) {
     for (let index = firstAtOrAfter(events, at - window); index < events.length; index++) {
@@ -692,7 +727,8 @@ export function visibilityAt(plan, milliseconds, camera = plan.camera, stateTime
       if (event.visual !== 'none' && wallAge < (event.visualDuration ?? event.activeFor ?? event.lifetime) && segmentActive(event, wallAge)) {
         const age = clockElapsed(plan.clocks?.visual, event.time, at, plan.loop ? plan.duration : undefined);
         if (age >= (event.activeFor ?? event.lifetime)) continue;
-        if (budget.cull && event.visual !== 'beam' && !event.trackedAttachment && outsideWorldViewport(event, viewport)) culled++;
+        if (budget.cull && (outsideDomain(event, at) || (!event.domain && event.visual !== 'beam' &&
+          !event.trackedAttachment && outsideWorldViewport(event, viewport)))) culled++;
         else result.push({ event, age });
       }
     }

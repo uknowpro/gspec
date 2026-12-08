@@ -167,7 +167,7 @@ const builtInComponents = [
   ['part_lightning_arc', '전격과 저음 울림', 'sound impact lightning 효과음'],
 ];
 const sampleGroups = {
-  skills: ['전투 스킬', ['tide_katana', 'violet_piercer', 'combat_exchange', 'crossing_slash', 'scabbard_flash', 'blink_cut', 'energy_arena',
+  skills: ['전투 스킬', ['tide_katana', 'violet_piercer', 'combat_exchange', 'crossing_slash', 'scabbard_flash', 'blink_cut', 'energy_arena', 'violet_enclosure',
     'counter_step', 'arc_circuit', 'guided_fireball', 'guided_fire_arrow']],
   kits: ['장르별 예제 팩', ['fire_breath_collection', 'blizzard_front_kit', 'ballistics_range_pack', 'platform_contacts_pack',
     'puzzle_board_pack', 'shifting_weather_pack', 'prop_interaction_pack']],
@@ -176,7 +176,7 @@ const sampleGroups = {
   impact: ['충돌', ['surface_response', 'rail_contact_particles', 'ground_impact', 'projectile_lab', 'material_lab', 'counter_step', 'mine_resonance', 'load_test']],
   projectile: ['투사체', ['prism_repeater', 'drone_range', 'twin_drone_range', 'drone_reload_loop', 'flight_corridor', 'flight_response_lab', 'guided_fireball', 'guided_fire_arrow', 'projectile_lab', 'range_patterns', 'shooter_ricochet']],
   breath: ['브레스', ['flame_breath_spell', 'refracted_breath', 'ember_breath_kit', 'fieldcraft_lab']],
-  area: ['광역', ['aurora_bastion', 'faultline_watch', 'fieldcraft_lab', 'particle_emitter_study', 'frost_spell', 'flame_breath_spell', 'storm_patterns', 'pressure_front', 'thunder_domain', 'violet_rift', 'arc_circuit', 'crowd_pulse', 'mine_resonance']],
+  area: ['광역', ['violet_enclosure', 'aurora_bastion', 'faultline_watch', 'fieldcraft_lab', 'particle_emitter_study', 'frost_spell', 'flame_breath_spell', 'storm_patterns', 'pressure_front', 'thunder_domain', 'violet_rift', 'arc_circuit', 'crowd_pulse', 'mine_resonance']],
   environment: ['환경', ['stormglass_weather', 'beacon_director', 'dusk_rainline', 'snowfall_environment', 'after_the_rain', 'load_test', 'window_hours']],
   interface: ['UI 피드백', ['relay_console', 'frost_field_kit', 'soft_ui_sound', 'reward_reveal', 'puzzle_chain', 'screen_alert', 'board_feedback', 'window_hours']],
   audio: ['효과음', ['harmonic_workbench', 'contact_studio', 'shield_impact', 'valve_gallery', 'reservoir_loop', 'relay_score', 'jingle_signals', 'soft_ui_sound', 'surface_audio_lab', 'mix_bridge_lab', 'element_sound_lab', 'projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
@@ -4453,13 +4453,15 @@ get('sample-panel').addEventListener('toggle', (event) => {
 });
 get('example-connection').addEventListener('click', () => {
   if (!valid || !timeline) return;
-  const { origin: at, impact, target, width, height, attack, effectAreas, anchorTracks, beamDuel, beamHits, beamObstacles } = previewScene;
+  const { origin: at, impact, target, width, height, attack, effectAreas, anchorTracks, beamDuel, beamHits, beamObstacles,
+    domains, domainRoutes, domainPaths } = previewScene;
   const inputs = Object.fromEntries(Object.entries(effect.inputs ?? {})
     .map(([name, field]) => [name, { type: field.type, unit: field.unit ?? '', default: field.default }]));
   const markerNames = (timeline.markers ?? []).map(({ name, timeMs }) => ({ name, timeMs }));
   const connection = { version: 1, effect: effect.name,
     event: { origin: at, ...(impact && { impact }), ...(target && { target }), ...(attack && { attack }), ...(effectAreas && { effectAreas }),
       ...(anchorTracks && { anchorTracks }), ...(beamDuel && { beamDuel }), ...(beamHits && { beamHits }), ...(beamObstacles && { beamObstacles }),
+      ...(domains && { domains }), ...(domainRoutes && { domainRoutes }), ...(domainPaths && { domainPaths }),
       worldBounds: { x: 0, y: 0, width, height } },
     inputs, markers: markerNames };
   download(JSON.stringify(connection, null, 2), 'application/json', effect.name + '.connection.json');

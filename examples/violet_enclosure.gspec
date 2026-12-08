@@ -1,0 +1,389 @@
+gspec 1
+
+effect "violet_enclosure" {
+  timeline {
+    length        = 2690ms
+    seed          = 71385
+    visualLimit   = 90
+    particleLimit = 260
+    voiceLimit    = 12
+  }
+
+  input "scope" {
+    type    = choice
+    default = bounded
+    choices = bounded,arena,screen
+    label   = "Domain scope"
+  }
+
+  input "overlap" {
+    type    = choice
+    default = replace
+    choices = replace,add
+    label   = "Overlap blend"
+  }
+
+  input "dominant" {
+    type    = color
+    default = #6B39CB
+    label   = "Enclosure color"
+  }
+
+  input "fracture_time" {
+    unit    = ms
+    default = 430
+    min     = 185
+    max     = 560
+    label   = "Release fracture time"
+  }
+
+  cue "initial_boundary" {
+    timing {
+      at       = 105ms
+      lifetime = 410ms
+      domain   = main
+    }
+    visual "boundary" {
+      color             = #CBACFF
+      thickness         = 2.2px
+      boundaryDirection = clockwise
+    }
+  }
+
+  cue "reverse_boundary" {
+    timing {
+      at       = 140ms
+      lifetime = 375ms
+      domain   = safe
+    }
+    visual "boundary" {
+      color             = #9AFFD5
+      thickness         = 1.35px
+      boundaryDirection = counterclockwise
+    }
+  }
+
+  cue "safe_forecast" {
+    timing {
+      at       = 95ms
+      lifetime = 500ms
+      domain   = safe-preview
+    }
+    visual "boundary" {
+      color        = #CEE9B9
+      thickness    = 1px
+      opacityCurve = 0:0.6/0.6:0.38/1:0
+    }
+  }
+
+  cue "interior_dim" {
+    timing {
+      at       = 455ms
+      lifetime = 1500ms
+      domain   = main
+    }
+    placement {
+      target      = screen
+      areaExclude = safe
+      clipArea    = true
+    }
+    visual "veil" {
+      color        = input.dominant
+      opacityCurve = 0:0/0.16:0.5/0.82:0.48/1:0
+    }
+  }
+
+  cue "override_tint" {
+    timing {
+      at       = 460ms
+      lifetime = 1480ms
+      domain   = overlap-zone
+    }
+    placement {
+      target      = screen
+      areaExclude = safe
+      clipArea    = true
+    }
+    visual "veil" {
+      color        = #B967E9
+      opacityCurve = 0:0/0.2:0.47/0.83:0.45/1:0
+    }
+  }
+
+  cue "surging_border" {
+    timing {
+      at       = 479ms
+      lifetime = 1350ms
+      domain   = main
+    }
+    visual "boundary" {
+      color            = #DED2FF
+      thickness        = 1.55px
+      boundaryDrawTime = 85ms
+      opacityCurve     = 0:0.3/0.24:0.8/0.8:0.8/1:0
+    }
+  }
+
+  cue "world_motes" {
+    timing {
+      at       = 475ms
+      count    = 24
+      every    = 31ms
+      lifetime = 585ms
+      domain   = main
+    }
+    placement {
+      target      = world-field
+      areaExclude = safe
+      clipArea    = true
+    }
+    visual "particles" {
+      size  = 9px
+      color = #C09CFB
+
+      particles {
+        amount     = 4
+        shape      = dot
+        speedMin   = 8px/s
+        speedMax   = 31px/s
+        endOpacity = 0%
+      }
+    }
+  }
+
+  cue "carried_motes" {
+    timing {
+      at       = 470ms
+      count    = 21
+      every    = 39ms
+      lifetime = 620ms
+      domain   = main
+    }
+    placement {
+      target       = world-field
+      domainFollow = true
+      areaExclude  = safe
+      clipArea     = true
+    }
+    visual "particles" {
+      size  = 11px
+      color = #E9A6F4
+
+      particles {
+        amount     = 4
+        shape      = streak
+        speedMin   = 7px/s
+        speedMax   = 34px/s
+        endOpacity = 0%
+      }
+    }
+  }
+
+  cue "west_room" {
+    timing {
+      at       = 0ms
+      lifetime = 640ms
+      domain   = west
+    }
+    visual "boundary" {
+      color     = #DAB8F3
+      thickness = 2px
+    }
+  }
+
+  cue "east_room" {
+    timing {
+      at       = 0ms
+      lifetime = 640ms
+      domain   = east
+    }
+    visual "boundary" {
+      color     = #E2A0F2
+      thickness = 2px
+    }
+  }
+
+  cue "isolated_room" {
+    timing {
+      at       = 0ms
+      lifetime = 640ms
+      domain   = isolated
+    }
+    visual "boundary" {
+      color     = #FFBFA4
+      thickness = 2px
+    }
+  }
+
+  cue "west_room_color" {
+    timing {
+      at       = 190ms
+      lifetime = 770ms
+      domain   = west
+    }
+    placement {
+      target   = screen
+      clipArea = true
+    }
+    visual "veil" {
+      color        = #6C55B6
+      opacityCurve = 0:0/0.28:0.42/1:0
+    }
+  }
+
+  cue "east_room_color" {
+    timing {
+      at       = 190ms
+      lifetime = 770ms
+      domain   = east
+    }
+    placement {
+      target   = screen
+      clipArea = true
+    }
+    visual "veil" {
+      color        = #A65CBF
+      opacityCurve = 0:0/0.28:0.43/1:0
+    }
+  }
+
+  cue "projectile_entrance" {
+    timing {
+      at               = 0ms
+      lifetime         = 175ms
+      domain           = main
+      onDomainCrossing = enter
+    }
+    placement {
+      target = impact
+    }
+    visual "ring" {
+      color     = #D1A8FF
+      size      = 14px
+      thickness = 1.3px
+    }
+  }
+
+  cue "projectile_departure" {
+    timing {
+      at               = 0ms
+      lifetime         = 165ms
+      domain           = main
+      onDomainCrossing = exit
+    }
+    placement {
+      target = impact
+    }
+    visual "particles" {
+      size  = 9px
+      color = #B1D8FF
+
+      particles {
+        amount     = 9
+        shape      = dot
+        endOpacity = 0%
+      }
+    }
+  }
+
+  cue "listener_crossing_in" {
+    timing {
+      at               = 0ms
+      lifetime         = 480ms
+      domain           = main
+      onDomainCrossing = listener-enter
+    }
+    placement {
+      target = screen
+    }
+    visual "veil" {
+      color        = #673FB8
+      opacityCurve = 0:0/0.3:0.23/1:0
+    }
+    audio "force" {
+      gain   = 23%
+      filter = lowpass
+      cutoff = 740Hz
+
+      envelope {
+        gainCurve = 0:0/0.42:1/1:0
+      }
+    }
+  }
+
+  cue "listener_crossing_out" {
+    timing {
+      at               = 0ms
+      lifetime         = 460ms
+      domain           = main
+      onDomainCrossing = listener-exit
+    }
+    placement {
+      target = screen
+    }
+    visual "veil" {
+      color        = #ABA8DF
+      opacityCurve = 0:0/0.42:0.21/1:0
+    }
+    audio "whoosh" {
+      gain = 24%
+
+      envelope {
+        gainCurve = 0:0/0.3:0.9/1:0
+      }
+    }
+  }
+
+  cue "boundary_release" {
+    timing {
+      at       = 1830ms
+      lifetime = input.fracture_time
+      domain   = main
+    }
+    visual "boundary" {
+      color         = #EDB5FF
+      thickness     = 2.5px
+      boundaryBreak = 100%
+      direction     = -55deg
+    }
+  }
+
+  cue "seal_fade" {
+    timing {
+      at       = 1980ms
+      lifetime = 560ms
+      domain   = main
+    }
+    placement {
+      target = world-field
+    }
+    visual "particles" {
+      size  = 12px
+      color = #B98DEA
+
+      particles {
+        amount     = 22
+        shape      = streak
+        endOpacity = 0%
+        speedMin   = 24px/s
+        speedMax   = 83px/s
+      }
+    }
+  }
+
+  preset "screen_domain" {
+    inputs = scope:screen,dominant:#B62D96
+  }
+
+  preset "arena_domain" {
+    inputs = scope:arena,dominant:#6854DE
+  }
+
+  preset "bounded_domain" {
+    inputs = scope:bounded,dominant:#7543CA
+  }
+
+  preset "additive_domain" {
+    inputs = scope:bounded,overlap:add,dominant:#5E2BA9
+  }
+}

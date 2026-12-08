@@ -15,6 +15,7 @@ import { hitEnvelope, paintDecal, paintScreenFeedback } from './hit-feedback.mjs
 import { cameraAt } from './camera.mjs';
 import { ribbonMesh } from './ribbon.mjs';
 import { attachmentAt, beamDuelEnvelope, beamDuelPressure, placementScale } from './anchor-track.mjs';
+import { boundarySegments, domainBounds, domainCenter, domainShapesAt } from './domains.mjs';
 
 export { particleStates } from './particles.mjs';
 
@@ -721,16 +722,21 @@ function traceAreaShape(context, shape) {
   } else context.rect(x, y, shape.width, shape.height);
 }
 
-function clipCueAreas(context, plan, event) {
+function clipCueAreas(context, plan, event, areas = plan.areaShapes) {
   if (!event.clipArea) return;
   const add = (shapes) => {
     context.beginPath();
     for (const shape of shapes) traceAreaShape(context, shape);
     context.clip();
   };
-  if (event.fieldVisualArea) add(plan.areaShapes?.[event.fieldVisualArea] ?? []);
-  if (event.areaInclude) add(event.areaInclude.flatMap((name) => plan.areaShapes?.[name] ?? []));
-  for (const name of event.areaExclude ?? []) for (const shape of plan.areaShapes?.[name] ?? []) {
+  if (event.domain) add(areas?.[event.domain] ?? []);
+  if (event.fieldVisualArea) add(areas?.[event.fieldVisualArea] ?? []);
+  if (event.areaInclude) add(event.areaInclude.flatMap((name) => areas?.[name] ?? []));
+  const domain = event.domain && plan.domainTimeline?.domains[event.domain];
+  const overrides = domain && Object.entries(plan.domainTimeline.domains)
+    .filter(([, other]) => other.priority > domain.priority && other.blend === 'replace')
+    .map(([name]) => name);
+  for (const name of [...(event.areaExclude ?? []), ...(overrides || [])]) for (const shape of areas?.[name] ?? []) {
     context.beginPath();
     context.rect(-1e6, -1e6, 2e6, 2e6);
     traceAreaShape(context, shape);
@@ -757,7 +763,7 @@ function clipCueAreas(context, plan, event) {
   context.clip(subtract ? 'evenodd' : 'nonzero');
 }
 
-function drawAreaGuides(context, plan, milliseconds) {
+function drawAreaGuides(context, plan, milliseconds, areas = plan.areaShapes) {
   const active = (plan.areaPhases ?? []).filter(({ start, end }) => milliseconds >= start && milliseconds < end);
   context.save();
   context.lineWidth = 1;
@@ -766,13 +772,20 @@ function drawAreaGuides(context, plan, milliseconds) {
     const names = new Set(active.flatMap((phase) => phase[field] ? [phase[field]] : []));
     context.strokeStyle = context.fillStyle = color;
     context.setLineDash(dashed);
-    for (const name of names) for (const shape of plan.areaShapes?.[name] ?? []) {
+    for (const name of names) for (const shape of areas?.[name] ?? []) {
       const { x, y, radius, points } = shape;
       context.beginPath();
       traceAreaShape(context, shape);
       context.stroke();
       context.fillText(name, points?.[0]?.x ?? x - (radius ?? 0), (points?.[0]?.y ?? y) - 4);
     }
+  }
+  context.strokeStyle = context.fillStyle = '#A8C6FF';
+  context.setLineDash([3, 3]);
+  for (const name of Object.keys(plan.domainTimeline?.domains ?? {})) {
+    context.beginPath();
+    for (const shape of areas?.[name] ?? []) traceAreaShape(context, shape);
+    context.stroke();
   }
   context.restore();
 }
@@ -827,6 +840,13 @@ export function drawCueEffects(canvas, plan, milliseconds, {
   const blurCap = renderBlurCap(profile);
   if (shake && (!transparent || bakeCamera) && (impact.offsetX || impact.offsetY)) context.translate(impact.offsetX * shake, impact.offsetY * shake);
   const motionTime = impact.motionTime ?? impact.time;
+  const domains = plan.domainTimeline?.domains;
+  const domainAreas = (view) => !domains ? plan.areaShapes : {
+    ...plan.areaShapes, ...Object.fromEntries(Object.entries(domains)
+      .map(([name, domain]) => [name, domainShapesAt(domain, motionTime, plan.domainScene, view)])),
+  };
+  const worldAreas = domainAreas(viewport);
+  const screenAreas = domains ? domainAreas(undefined) : worldAreas;
   let precipitation = 0;
   const drawables = (plan.motions ?? []).map((motion) => motionDrawable(motion, motionTime, sprites)).filter(Boolean);
   for (const item of stats.visible) {
@@ -855,6 +875,24 @@ export function drawCueEffects(canvas, plan, milliseconds, {
       context.restore();
       continue;
     }
+    const domain = event.domain && domains?.[event.domain];
+    const screenDomain = domain?.space === 'screen';
+    const areas = screenDomain ? screenAreas : worldAreas;
+    if (event.visual === 'boundary') {
+      context.save();
+      if (screenDomain) context.setTransform(canvas.width / plan.width, 0, 0, canvas.height / plan.height, 0, 0);
+      context.strokeStyle = valueAt(event, 'color', age, event.color);
+      context.lineWidth = event.thickness ?? 2;
+      context.lineCap = 'round';
+      const progress = age / event.lifetime;
+      const coverage = event.boundaryBreak ? progress : Math.min(1, age / (event.boundaryDrawTime ?? event.lifetime));
+      context.globalAlpha = valueAt(event, 'opacity', age, event.opacity) * (event.boundaryBreak ? 1 - progress : 1);
+      for (const shape of areas?.[event.domain] ?? []) for (const segment of boundarySegments(shape, coverage, {
+        reverse: event.boundaryDirection === 'counterclockwise', fracture: (event.boundaryBreak ?? 0) / 100, direction: event.direction,
+      })) stroke(context, context.strokeStyle, context.lineWidth, segment.map(({ x, y }) => [x, y]));
+      context.restore();
+      continue;
+    }
     if (event.visual === 'hitwash') {
       const track = plan.motionByName?.get(event.motion);
       const actor = track && motionDrawable(track, motionTime, sprites);
@@ -865,7 +903,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
       const progress = age / event.lifetime;
       context.save();
       clipForeground(context, plan, layer, view, viewport);
-      clipCueAreas(context, plan, event);
+      clipCueAreas(context, plan, event, areas);
       context.globalCompositeOperation = blendModes[event.blend] ?? 'source-over';
       context.globalAlpha = valueAt(event, 'opacity', age) * strength * hitEnvelope(event, age) * (1 - progress) ** 0.6;
       drawMotion(context, actor, anchors, { tint: valueAt(event, 'color', age),
@@ -885,7 +923,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
       const opacity = valueAt(event, 'opacity', age, event.opacity);
       context.save();
       clipForeground(context, plan, layer, view, viewport);
-      clipCueAreas(context, plan, event);
+      clipCueAreas(context, plan, event, areas);
       context.globalCompositeOperation = blendModes[event.blend] ?? 'source-over';
       if (event.echoSpace === 'screen' && view) {
         const { x, y, scale } = parallaxOffset(plan, view, 0);
@@ -922,7 +960,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
       if (!smear) continue;
       context.save();
       clipForeground(context, plan, layer, view, viewport);
-      clipCueAreas(context, plan, event);
+      clipCueAreas(context, plan, event, areas);
       context.globalCompositeOperation = blendModes[event.blend] ?? 'source-over';
       context.globalAlpha = valueAt(event, 'opacity', age, event.opacity) * (1 - age / event.lifetime);
       drawMotion(context, actor, anchors, { smear });
@@ -932,7 +970,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     if (event.visual === 'ribbon') {
       context.save();
       clipForeground(context, plan, layer, view, viewport);
-      clipCueAreas(context, plan, event);
+      clipCueAreas(context, plan, event, areas);
       context.globalCompositeOperation = blendModes[event.blend] ?? 'source-over';
       ribbon(context, event, plan, motionTime, age, anchors, ribbonLimits.get(event));
       context.restore();
@@ -943,9 +981,9 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     if (event.visual === 'flash' && !flashStrength && event.flashFallback !== 'outline') continue;
     const t = age / event.lifetime;
     context.save();
-    if (event.space === 'screen') context.setTransform(canvas.width / plan.width, 0, 0, canvas.height / plan.height, 0, 0);
+    if (event.space === 'screen' || screenDomain) context.setTransform(canvas.width / plan.width, 0, 0, canvas.height / plan.height, 0, 0);
     else clipForeground(context, plan, layer, view, viewport);
-    clipCueAreas(context, plan, event);
+    clipCueAreas(context, plan, event, areas);
     if (view && event.parallax != null && event.parallax !== 100) {
       const { x, y, scale } = parallaxOffset(plan, view, event.parallax);
       context.translate(x, y);
@@ -957,11 +995,13 @@ export function drawCueEffects(canvas, plan, milliseconds, {
       : event.follows && event.entity != null && anchors?.[event.entity];
     const offsetX = anchor ? anchor.x - event.anchorX : 0;
     const offsetY = anchor ? anchor.y - event.anchorY : 0;
-    const x = event.x + offsetX;
-    const y = event.y + offsetY;
+    const reference = event.domainOrigin && domainCenter(domainBounds(areas?.[event.domain] ?? []));
+    const x = event.x + offsetX + (reference ? reference.x - event.domainOrigin.x : 0);
+    const y = event.y + offsetY + (reference ? reference.y - event.domainOrigin.y : 0);
     if (event.pixelSnap) context.imageSmoothingEnabled = false;
     context.translate(event.pixelSnap ? Math.round(x) : x, event.pixelSnap ? Math.round(y) : y);
-    context.globalCompositeOperation = blendModes[event.blend] ?? blendModes[sprite?.clip.blend] ?? (transparent ? 'source-over' : 'screen');
+    context.globalCompositeOperation = blendModes[event.blend] ?? (domain && blendModes[domain.blend]) ??
+      blendModes[sprite?.clip.blend] ?? (transparent ? 'source-over' : 'screen');
     const paired = placementScale(anchor?.span ?? event.startSpan, event.anchorSpan);
     const duelTime = impact.time;
     const pressure = event.duringDuel ? 0.45 + 0.7 * beamDuelPressure(plan.beamDuel, duelTime) : 1;
@@ -1022,7 +1062,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     context.fillStyle = '#fff3b7';
     context.fillRect(x - 2, y - 2, 4, 4);
   }
-  if (showAreas) drawAreaGuides(context, plan, impact.time);
+  if (showAreas) drawAreaGuides(context, plan, impact.time, worldAreas);
   context.restore();
   if (baked?.opacity) {
     context.save();

@@ -1,6 +1,6 @@
 import { buildBackdrop } from '../runtime/cinematic.mjs';
 import { drawTerrain, ground, tile } from '../runtime/terrain.mjs';
-import { boardPositions } from '../runtime/game-event.mjs';
+import { boardPositions, sceneFromGameEvent } from '../runtime/game-event.mjs';
 import { beamObstaclesAt } from '../runtime/fields.mjs';
 
 export const skillStarters = {
@@ -56,6 +56,8 @@ export const examples = {
     scene: 'range', origin: { x: 90, y: 113 }, poster: 433, clip: [245, 790], casterAnchors: ['hand', 'foot'] },
   energy_arena: { title: '에너지 대치 경기장', description: '양손 충전, 움직이는 대치점, 연사, 거대 구체 착탄을 한 장면에서 비교합니다.',
     scene: 'range', origin: { x: 70, y: 105 }, poster: 1150, clip: [60, 3050], casterAnchors: ['hand', 'offhand'] },
+  violet_enclosure: { title: '자색 봉쇄', description: '화면 전체와 전장, 좁은 구역에서 움직이는 경계와 안전지대, 연쇄 봉쇄를 비교합니다.',
+    scene: 'range', origin: { x: 150, y: 108 }, poster: 950, clip: [100, 2320] },
   ember_breath_kit: { title: '불꽃 브레스 애셋 팩', description: '브레스와 효과음, 아이콘, 시전 게이지, 절차적 텍스처를 묶고 색상을 함께 바꿉니다.', scene: 'range', poster: 490 },
   palette_foundry: { title: '공유 팔레트 공방', description: '팔레트를 다른 파일에서 가져오고, 스프라이트와 효과를 함께 바꿉니다.', scene: 'range', poster: 340 },
   prism_reef: { title: '프리즘 암초 텍스처', description: '움직이는 물빛과 회전하는 오브, 합성 텍스처의 개별 채널을 확인합니다.' },
@@ -228,6 +230,59 @@ export function energyArenaScene() {
   };
 }
 
+export function violetEnclosureScene(inputs) {
+  const scope = inputs.scope ?? 'bounded';
+  const actor = scope === 'bounded';
+  const screen = scope === 'screen';
+  const space = screen ? 'screen' : actor ? 'actor' : 'world';
+  const xy = (x, y) => ({ x: screen ? x / 360 : actor ? x - 153 : x, y: screen ? y / 200 : actor ? y - 101 : y });
+  const polygon = (id, points) => ({ type: 'polygon', id, points: points.map(([x, y]) => xy(x, y)) });
+  const circle = (id, x, y, radius) => ({ type: 'circle', id, ...xy(x, y), radius: screen ? radius / 200 : radius });
+  const frame = (at, ...shapes) => ({ at, shapes });
+  const worldRoom = (x, y, width, height, links = []) => ({ linked: true, links, frames: [
+    frame(0, { id: 'room', x, y, width, height }),
+  ] });
+  const linked = { space, ...(actor && { anchor: 'enclosure-core' }) };
+  const limited = [[104, 63], [198, 58], [235, 114], [181, 151], [109, 140], [78, 102]];
+  const arena = [[38, 32], [298, 27], [327, 103], [296, 164], [49, 170], [22, 102]];
+  const full = [[5, 5], [180, 4], [355, 5], [354, 195], [180, 197], [5, 194]];
+  const boundary = screen ? full : actor ? limited : arena;
+  const fold = (factor, offset = 0) => boundary.map(([x, y]) => [
+    153 + (x - 153) * factor + offset, 100 + (y - 100) * factor,
+  ]);
+  return sceneFromGameEvent({
+    anchorTracks: { 'enclosure-core': [{ at: 0, x: 153, y: 101 }, { at: 820, x: 153, y: 101 },
+      { at: 1450, x: 172, y: 91 }, { at: 2130, x: 173, y: 99 }] },
+    domains: {
+      main: { ...linked, priority: 1, frames: [
+        frame(0, polygon('edge', fold(0.15))),
+        frame(490, polygon('edge', boundary)),
+        frame(1050, polygon('edge', boundary)),
+        frame(1340, polygon('edge', fold(0.69, -23)), circle('outer-cell', 204, 112, actor ? 27 : 42)),
+        frame(1720, polygon('edge', boundary)),
+        frame(2350, polygon('edge', fold(0.82))),
+      ] },
+      safe: { ...linked, frames: [frame(0, circle('hole', 148, 103, 12)), frame(720, circle('hole', 187, 99, 20))] },
+      'safe-preview': { ...linked, frames: [frame(0, circle('hole', 187, 99, 20))] },
+      'overlap-zone': { ...linked, priority: 4, blend: inputs.overlap ?? 'replace', frames: [
+        frame(0, circle('overlap', 202, 124, 12)),
+        frame(690, circle('overlap', 208, 121, actor ? 32 : 52)),
+        frame(2040, circle('overlap', 193, 104, 17)),
+      ] },
+      west: worldRoom(21, 115, 64, 53, ['east']),
+      east: worldRoom(250, 41, 66, 52),
+      isolated: worldRoom(307, 131, 39, 52),
+    },
+    domainRoutes: [{ entry: 'west', at: 550, step: 300 }],
+    domainPaths: [
+      { name: 'shot', domain: 'main', points: [{ at: 590, x: -24, y: 112 }, { at: 980, x: 382, y: 112 }] },
+      { name: 'listener', domain: 'main', subject: 'listener', points: [
+        { at: 790, x: -16, y: 100 }, { at: 1220, x: 147, y: 100 }, { at: 1780, x: 380, y: 100 },
+      ] },
+    ],
+  });
+}
+
 export function sampleScene(effect, origin, inputs = {}) {
   const fromAbove = effect.name === 'shooter_ricochet' && (inputs.range_view ?? effect.inputs?.range_view?.default) === 'top';
   const scene = fromAbove ? 'range-top' : examples[effect.name]?.scene ?? 'terrain';
@@ -267,6 +322,7 @@ export function sampleScene(effect, origin, inputs = {}) {
     impact,
     ...(effect.name === 'combat_exchange' && combatSample(inputs, impact)),
     ...(effect.name === 'energy_arena' && energyArenaScene()),
+    ...(effect.name === 'violet_enclosure' && violetEnclosureScene(inputs)),
     ...(effect.name === 'scabbard_flash' && {
       effectAreas: { blade_mouth: [{ x: 97, y: 106, width: 25, height: 24 }] },
     }),

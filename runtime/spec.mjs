@@ -1,4 +1,4 @@
-import { attackOutcomes, attackPhases, beamContactKinds, contactKinds, flightContactKinds } from './game-event.mjs';
+import { attackOutcomes, attackPhases, beamContactKinds, contactKinds, domainCrossingKinds, flightContactKinds } from './game-event.mjs';
 import { blockChildren, closestSetting, quotedText, readStructure, sourceRows } from './spec-structure.mjs';
 import { triangulateOutline } from './area.mjs';
 import { footwearKinds, soundSurfaces, surfaceStates } from './sound-materials.mjs';
@@ -67,6 +67,8 @@ const ranges = {
   lodCoverage: [0, 100, '%'],
   thickness: [0.25, 128, 'px'],
   arcCoreThickness: [0, 128, 'px'],
+  boundaryBreak: [0, 100, '%'],
+  boundaryDrawTime: [1, 120000, 'ms'],
   glyphSpacing: [0, 128, 'px'],
   trailLength: [0, 2048, 'px'],
   bloom: [0, 128, 'px'],
@@ -286,7 +288,7 @@ const weatherFields = ['weatherKind', 'weatherShelterRule', 'weatherCount', 'wea
 const feedbackFields = ['flashRepeat', 'flashRecovery', 'washKind', 'washWidth', 'decalKind', 'decalWidth', 'decalDepth',
   'decalGroup', 'decalLimit', 'decalFade', 'screenKind', 'screenAmount', 'space'];
 const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness', 'trailLength', 'bloom', 'text', 'glyphOrder', 'glyphMotion', 'glyphSpacing',
-  'sizeCurve', 'opacityCurve', 'ringMode', 'arcMode', 'arcCoreThickness',
+  'sizeCurve', 'opacityCurve', 'ringMode', 'arcMode', 'arcCoreThickness', 'boundaryDirection', 'boundaryBreak', 'boundaryDrawTime',
   'trailWidth', 'tailWidth', 'tailColor', 'ribbonTime', 'ribbonSamples', 'ribbonSpacing', 'ribbonBreak', 'ribbonStyle', 'ribbonJoin', 'ribbonRepeat',
   'ribbonEdge', 'ribbonHeadCap', 'ribbonTailCap', 'ribbonGroup', 'ribbonLightLimit', 'ribbonResample',
   'endColor', 'endScale', 'endOpacity', 'swirl', 'swirlRate',
@@ -308,10 +310,10 @@ const audioFields = ['audio', 'audioGroup', 'gain', 'gainCurve', 'gainJitter', '
   'distanceGainCurve', 'distanceCutoffCurve', 'distanceWidthCurve', 'audioSpace', 'reverbSend'];
 const sharedFields = ['at', 'offset', 'every', 'everyJitter', 'count', 'target', 'anchor', 'spread', 'areaWidth', 'areaHeight', 'outline', 'lifetime', 'when', 'material', 'contact', 'minImpact', 'minStress', 'flightOnly', 'flightContact',
   'innerRadius', 'frontSpeed', 'areaInclude', 'areaExclude', 'areaStencil', 'stencilMode', 'clipArea', 'chainRange', 'chainRule', 'tileResponse', 'waveGroup', 'waveMerge', 'mergeWindow',
-  'field', 'fieldPhase', 'attackPhase', 'attackOutcome', 'duringDuel', 'onBeamContact', ...beamFields, ...breathFields, 'folder', 'spawnFrom', 'spawnOn',
+  'field', 'fieldPhase', 'attackPhase', 'attackOutcome', 'duringDuel', 'onBeamContact', 'domain', 'onDomainCrossing', ...beamFields, ...breathFields, 'folder', 'spawnFrom', 'spawnOn',
   'density', 'densityCurve', 'emission', 'burstSize', 'minTravel',
   'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority', 'throughWalls', 'throughLevels', 'tileMaterial', 'speaker', 'onState', 'onPhase', 'stopWithState', 'follow',
-  'anchorTo', 'anchorSpan'];
+  'anchorTo', 'anchorSpan', 'domainFollow'];
 const cueSettings = [...sharedFields, ...visualFields, ...audioFields];
 const extendedParticleFields = ['emitterTime', 'emitterCurve', 'particleLife', 'vortexX', 'vortexY', 'vortexVX', 'vortexVY',
   'vortexRadius', 'vortexStrength', 'surfaceAngle', 'surfaceMode', 'contactEmit', 'contactScale', 'expireEmit', 'sparkLife',
@@ -325,8 +327,8 @@ const particleSettings = ['amount', 'shape', 'direction', 'cone', 'speedMin', 's
 export const specScopes = {
   cue: {
     timing: ['at', 'sync', 'offset', 'count', 'every', 'everyJitter', 'lifetime', 'emission', 'burstSize', 'minTravel', 'overlap', 'onState', 'onPhase',
-      'stopWithState', 'field', 'fieldPhase', 'attackPhase', 'attackOutcome', 'duringDuel', 'onBeamContact', 'flightOnly', 'priority', 'spawnFrom', 'spawnOn'],
-    placement: ['target', 'anchor', 'anchorTo', 'anchorSpan', 'offsetX', 'offsetY', 'spread', 'areaWidth', 'areaHeight', 'outline', 'facing', 'follow',
+      'stopWithState', 'field', 'fieldPhase', 'attackPhase', 'attackOutcome', 'duringDuel', 'onBeamContact', 'domain', 'onDomainCrossing', 'flightOnly', 'priority', 'spawnFrom', 'spawnOn'],
+    placement: ['target', 'anchor', 'anchorTo', 'anchorSpan', 'domainFollow', 'offsetX', 'offsetY', 'spread', 'areaWidth', 'areaHeight', 'outline', 'facing', 'follow',
       'frontSpeed', 'innerRadius', 'areaInclude', 'areaExclude', 'areaStencil', 'stencilMode', 'clipArea', 'chainRange', 'chainRule', 'waveGroup', 'waveMerge', 'mergeWindow', 'tileResponse',
       'throughWalls', 'throughLevels', 'tileMaterial', 'density', 'densityCurve', 'flightContact'],
     visual: [...visualFields, ...extendedParticleFields, ...beamFields, ...breathFields],
@@ -411,7 +413,7 @@ const curveFields = new Set(['sizeCurve', 'opacityCurve', 'gainCurve', 'flightSp
   'attackCurve', 'bodyCurve', 'tailCurve', 'toneCurve', 'noiseCurve', 'resonanceCurve', 'textureCurve',
   'distanceGainCurve', 'distanceCutoffCurve', 'distanceWidthCurve', 'ambientCurve', 'beamWidthCurve']);
 const booleanSettings = new Set(['loop', 'sampleLoop', 'sampleResume', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow', 'flightOnly',
-  'orient', 'tileResponse', 'pixelSnap', 'removeDC', 'breathCollision', 'clipArea', 'weatherWorld', 'weatherSplash', 'visible', 'ribbonResample', 'duringDuel']);
+  'orient', 'tileResponse', 'pixelSnap', 'removeDC', 'breathCollision', 'clipArea', 'weatherWorld', 'weatherSplash', 'visible', 'ribbonResample', 'duringDuel', 'domainFollow']);
 const enumValues = {
   background: ['stage', 'none'],
   sceneRole: ['caster', 'target', 'ally'],
@@ -481,6 +483,9 @@ const enumValues = {
   attackPhase: attackPhases,
   attackOutcome: attackOutcomes,
   onBeamContact: beamContactKinds,
+  onDomainCrossing: domainCrossingKinds,
+  domainFollow: ['true', 'false'],
+  boundaryDirection: ['clockwise', 'counterclockwise'],
   duringDuel: ['true', 'false'],
   flightPath: ['straight', 'arc', 'curve', 'homing', 'spiral'],
   holdPolicy: ['max', 'extend', 'replace'],
@@ -495,7 +500,7 @@ const enumValues = {
   contact: ['any', ...contactKinds],
   overlap: ['stack', 'restart', 'ignore'],
   glyphMotion: ['rise', 'bounce', 'scatter'],
-  visual: ['none', 'ring', 'flash', 'glow', 'light', 'particles', 'trail', 'tracer', 'arc', 'bolt', 'beam', 'rain', 'weather', 'letters',
+  visual: ['none', 'boundary', 'ring', 'flash', 'glow', 'light', 'particles', 'trail', 'tracer', 'arc', 'bolt', 'beam', 'rain', 'weather', 'letters',
     'sprite', 'veil', 'afterimage', 'ribbon', 'flame', 'smear', 'hitwash', 'decal', 'screen'],
   echoMode: ['time', 'cel', 'distance'],
   echoClock: ['motion', 'visual', 'wall'],
@@ -873,7 +878,7 @@ function parseValue(key, value, line, column, allowReference = false, fps = 60) 
   }
   if (['name', 'sceneName', 'variant', 'cue', 'when', 'anchor', 'socket', 'actionMarker', 'cameraTarget', 'mirrorAnchor', 'speaker', 'motion', 'initial', 'fromState', 'toState', 'onState', 'onPhase',
     'extends', 'startSignal', 'stopSignal', 'damageArea', 'visualArea', 'decalGroup', 'cancelSignal', 'skipSignal', 'cameraGroup',
-    'ribbonEdge', 'ribbonGroup', 'anchorTo',
+    'ribbonEdge', 'ribbonGroup', 'anchorTo', 'domain',
     'slot', 'equipmentSlot', 'viewSet', 'spawnFrom', 'partSlot', 'tintChannel'].includes(key)) {
     if (/^[a-z][\w-]*$/i.test(value)) return value;
     throw invalid('name에는 영문으로 시작하는 식별자를 입력하세요.');
@@ -1249,6 +1254,10 @@ export function parseSpec(source) {
         item.field || item.flightOnly || item.spawnFrom || item.sync || (item.duringDuel && item.onBeamContact))) {
         throw new SpecError(item.line, 'Use beam-duel or beam-contact timing as the sole timing scope.');
       }
+      if (item.onDomainCrossing && (item.onState || item.onPhase || item.field || item.attackPhase || item.flightOnly ||
+        item.spawnFrom || item.onBeamContact || item.duringDuel || item.sync)) {
+        throw new SpecError(item.line, 'Use domain crossings as the sole timing scope.');
+      }
       if (item.onState && !states.has(item.onState)) throw new SpecError(item.line, `레이어에 사용할 상태를 찾을 수 없습니다: ${item.onState}`);
       if (item.onPhase && !phases.has(item.onPhase)) throw new SpecError(item.line, `레이어에 사용할 모션 구간을 찾을 수 없습니다: ${item.onPhase}`);
       if ((item.onState || item.onPhase) && item.sync?.startsWith('@')) throw new SpecError(item.line, '상태나 모션 구간 기준에서는 전역 마커를 사용할 수 없습니다.');
@@ -1257,6 +1266,9 @@ export function parseSpec(source) {
     function validateCue(cue) {
       validateScope(cue);
       const resolved = resolveFields(cue, defaults);
+      if ((resolved.visual === 'boundary' || resolved.onDomainCrossing || resolved.domainFollow) && !resolved.domain) {
+        throw new SpecError(cue.line, 'Select a named domain for its boundary, crossings, or movement.');
+      }
       if ((resolved.anchorTo && (resolved.target !== 'attached' || !resolved.anchor || resolved.anchorTo === resolved.anchor)) ||
         (resolved.anchorSpan && !resolved.anchorTo)) {
         throw new SpecError(cue.line, 'A paired placement requires two distinct attached anchors.');

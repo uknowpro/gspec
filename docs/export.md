@@ -128,6 +128,14 @@ Open the [Combat Exchange example](../examples/combat_exchange.gspec) and edit *
 
 Use the [Energy Arena](../examples/energy_arena.gspec) connection JSON as a host example. A `beamDuel` includes `left` and `right` emitter points, `start`, `stop`, `fade`, and power `samples`. A sample supplies `at`, `leftPower`, and `rightPower`. An explicit sample `point` overrides the position inferred from relative power. Set `duringDuel=true` on related cues. Two beams ending at `duel-contact` share the same position. Pass `sampleAtMs` to the live engine planner for sampled beam paths, width profiles, and opacity. Engine audio events also carry their fade boundaries.
 
+### Animated area effects
+
+Use `event.domains` for moving regions, keyed by name. Each entry has a space and ordered `frames` with `at` and `shapes`. Supply normalized viewport coordinates for the `screen` space, logical pixels for `world`, or local pixels relative to `anchor` in `actor` space. Use stable shape IDs and polygon vertex counts for transitions. A shape added or removed under a unique ID grows from or collapses into its center.
+
+Reference a domain in a cue's `timing` block. `visual=boundary` draws an edge in the selected order and `clipArea=true` uses the same geometry for pixels. Attach residual particles with `domainFollow` or let them stay in world coordinates. Assign priorities and a `replace` or `add` blend where the areas overlap. `domainRoutes` activate linked rooms with a configurable time per link.
+
+Supply sampled projectile or listener paths in `domainPaths`. Enter and exit reactions use the estimated boundary contact, and listener cues can fade in the tint and audio. Start from the [Violet Enclosure](../examples/violet_enclosure.gspec) connection JSON for all three spaces.
+
 ## Engine import
 
 - **Unity** — Place [GSpecFramesImporter.cs](../integrations/unity/GSpecFramesImporter.cs) and [GSpecPlaybackImporter.cs](../integrations/unity/GSpecPlaybackImporter.cs) in `Assets/Editor`. Place `GSpecPlayback.cs`, `GSpecImportProfile.cs`, `GSpecMarkerRelay.cs` and the unpacked export in `Assets`. Enable the built-in Audio, Animation, JSON Serialization and Particle System modules. Select the `.frames.json` file and choose **Assets → GSpec → Import Playback Prefab**. Add the prefab to a scene, call `Play()`, subscribe to `MarkerReached`, and read motion and joint positions through `TryGetPoint`. Projects that animate a UI Image also use the Unity UI package. [Unity adapter files](../integrations/unity) · [Unity Sprite API](https://docs.unity3d.com/ScriptReference/Sprite.Create.html)

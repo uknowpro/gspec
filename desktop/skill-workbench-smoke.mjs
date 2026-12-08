@@ -168,13 +168,28 @@ try {
     get('example-connection').click();
     const arena = JSON.parse(await saved.get('energy_arena.connection.json').text());
     expect(arena.event.beamDuel.samples[2].point.x === 211 && arena.event.beamDuel.fade === 260, 'editable duel track exports game coordinates');
+    change(get('example-picker'), 'violet_enclosure');
+    await waitFor(() => get('effect-title').textContent === '자색 봉쇄', 'violet enclosure loaded');
+    for (const [preset, space] of [['bounded_domain', 'actor'], ['arena_domain', 'world'], ['screen_domain', 'screen']]) {
+      change(get('preset-picker'), preset);
+      await waitFor(() => get('preset-status').value.includes(preset), preset + ' applied');
+      get('example-connection').click();
+      const enclosure = JSON.parse(await saved.get('violet_enclosure.connection.json').text());
+      expect(enclosure.event.domains.main.space === space, preset + ' exports its coordinate space');
+    }
+    get('example-clip-toggle').click();
+    await waitFor(() => {
+      const pixels = mini.getContext('2d').getImageData(0, 0, mini.width, mini.height).data;
+      return pixels.some((value, index) => index % 4 === 2 && value > 120);
+    }, 'violet enclosure boundary and tint rendered');
+    get('example-clip-toggle').click();
     get('source').value = 'gspec 1\neffect "extraction_proof" {\n  timeline length=650ms\n  cue name=ring at=200ms visual=ring lifetime=200ms\n}';
     get('source').dispatchEvent(new Event('input', { bubbles: true }));
     await waitFor(() => get('effect-title').textContent === 'extraction_proof', 'test source loaded');
     get('extract-component').click();
     await waitFor(() => saved.has('extraction_proof-component.gspec'), 'extracted component downloaded');
     expect(get('cue-copy-status').value.includes('이벤트 일치') && get('cue-copy-status').value.includes('1/1'), 'extracted event and frame match');
-    return 'Skill workbench passed, including combat timing, sword effects, and the editable beam-duel track.';
+    return 'Skill workbench passed, including combat timing, sword effects, beam duels, and domain scopes.';
   };
   for (let tries = 0; tries < 60; tries++) {
     const loaded = await cdp('Runtime.evaluate', { expression: 'document.readyState === "complete" && !!document.getElementById("example-picker")',
