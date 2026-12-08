@@ -5,6 +5,8 @@ import { soundRooms } from './sound-space.mjs';
 const id = /^[a-zA-Z0-9][\w.-]{0,63}$/;
 export const contactKinds = ['impact', 'bounce', 'slide', 'break'];
 export const flightContactKinds = ['impact', 'bounce', 'pierce'];
+export const attackOutcomes = ['miss', 'hit', 'block', 'parry', 'immune'];
+export const attackPhases = ['prepare', 'release', 'contact', 'recovery', 'cancel'];
 const musicBoundaries = ['beat', 'bar', 'end'];
 export const gameParameters = ['strength', 'impactSpeed', 'motionSpeed', 'stressRatio', 'friction', 'comboIndex', 'urgency', 'progress', 'timeOfDay'];
 
@@ -44,10 +46,43 @@ function eventNormal(value) {
   return { x: x / length, y: y / length };
 }
 
+function attackEvent(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('Invalid attack event.');
+  const {
+    start = 0, release, recovery, end = 120000, stop, stopReason = 'cancel',
+    fullCharge = 500, minTargetInterval = 0, impactWindow = 180, maxConcurrent = 16, contacts = [],
+  } = value;
+  const time = (at) => Number.isFinite(at) && at >= 0 && at <= 120000;
+  if (![start, release, recovery, end].every(time) || start >= release || release >= recovery || recovery >= end ||
+    (stop != null && (!time(stop) || stop < start || stop > end)) || !['cancel', 'hit', 'defeat'].includes(stopReason) ||
+    ![fullCharge, impactWindow].every((next) => time(next) && next > 0) || !time(minTargetInterval) ||
+    !Number.isInteger(maxConcurrent) || maxConcurrent < 1 || maxConcurrent > 64 || !Array.isArray(contacts) || contacts.length > 128) {
+    throw new TypeError('Invalid attack timing or contact budget.');
+  }
+  const normalized = contacts.map((contact) => {
+    const { at, outcome, target, point, normal, speed, area, before, after, displacementTime } = contact ?? {};
+    if (!time(at) || at < release || at >= recovery || !attackOutcomes.includes(outcome) ||
+      (target != null && (typeof target !== 'string' || !id.test(target))) ||
+      (speed != null && (!Number.isFinite(speed) || speed < 0 || speed > 20000)) ||
+      (area != null && (!Number.isFinite(area) || area <= 0 || area > 1e6)) ||
+      (after != null && (!before || !time(displacementTime) || displacementTime <= 0))) {
+      throw new TypeError('Invalid attack contact.');
+    }
+    return { at, outcome, point: eventPoint(point, 'attack contact point'),
+      ...(target && { target }), ...(normal && { normal: eventNormal(normal) }),
+      ...(speed != null && { speed }), ...(area != null && { area }),
+      ...(before && { before: eventPoint(before, 'target before contact') }),
+      ...(after && { after: eventPoint(after, 'target after contact'), displacementTime }) };
+  }).sort((a, b) => a.at - b.at);
+  return { start, release, recovery, end, ...(stop != null && { stop, stopReason }),
+    fullCharge, minTargetInterval, impactWindow, maxConcurrent, contacts: normalized };
+}
+
 export function sceneFromGameEvent(event, scene = {}) {
   if (event == null) return scene;
   if (typeof event !== 'object' || Array.isArray(event)) throw new TypeError('Expected a game event object.');
   const result = { ...scene };
+  if (event.attack != null) result.attack = attackEvent(event.attack);
   if (event.motionSignals != null) {
     if (!Array.isArray(event.motionSignals) || event.motionSignals.length > 256) throw new TypeError('Invalid motion signal list.');
     result.motionSignals = event.motionSignals.map((signal) => {

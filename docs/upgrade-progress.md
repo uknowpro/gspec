@@ -16,3 +16,14 @@ Baseline `2841748` on `work/gspec-next-300`. The 300-item backlog defines 20 sta
 | 015 | The workbench tests check each example's default, minimal, and economy schedules and verify that the cheaper variants reduce the particle count. |
 
 Run `go test ./...` and `node --test` from the repository root. Build the portable CLI, then run `node desktop/skill-workbench-smoke.mjs <gspec binary> <Chromium binary>` with Node.js 24.
+
+## 02 Combat timing and reactions
+
+| Items | Verification |
+| --- | --- |
+| 016–017 | The browser test edits the attack phase form and checks the changed marker in the connection JSON. Runtime tests exercise all five contact outcomes with one attack. |
+| 018–019 | Tests check charge scaling between tempos and record exactly one cancellation burst when a hit interrupts the charge. |
+| 020–024 | Test cases cover distinct hit times, per-target intervals, overlap budgets, defeat cutoffs, area-derived impact strength, and tempo-dependent timing. |
+| 025–026 | Tests compare left and right visual direction, shake direction and stereo pan, plus floor and wall emission normals. |
+| 027–029 | Tests verify motion-only holds, contacts at matching actor anchors, and a target's interpolated displacement. The preview exposes the before/after position guides. |
+| 030 | The same exported effect processes a new host attack event at different timing. Hit, miss, block, parry, immune, cancellation and defeat use the same rehearsal source. |

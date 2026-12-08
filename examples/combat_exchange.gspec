@@ -1,0 +1,346 @@
+gspec 1
+
+effect "combat_exchange" {
+  timeline {
+    length      = 1450ms
+    seed        = 12081
+    visualLimit = 32
+    voiceLimit  = 10
+  }
+
+  input "strength" {
+    default = 45
+    min     = 0
+    max     = 100
+    label   = "Charge strength"
+  }
+
+  input "preview_outcome" {
+    type    = choice
+    default = hit
+    choices = miss,hit,block,parry,immune,cancel,defeat,combo,team
+    label   = "Preview result"
+  }
+
+  input "preview_tempo" {
+    type    = choice
+    default = normal
+    choices = fast,normal,slow
+    label   = "Attack tempo"
+  }
+
+  input "preview_facing" {
+    type    = choice
+    default = right
+    choices = right,left,floor,wall
+    label   = "Contact orientation"
+  }
+
+  derive "charge_size" {
+    unit  = px
+    value = "map($strength,0,100,10px,44px)"
+  }
+
+  derive "release_size" {
+    unit  = px
+    value = "map($strength,0,100,14px,52px)"
+  }
+
+  marker "prepare" {
+    at = 100ms
+  }
+
+  marker "release" {
+    at = 350ms
+  }
+
+  marker "contact" {
+    at = 485ms
+  }
+
+  marker "recovery" {
+    at = 800ms
+  }
+
+  motion "caster" {
+    target = impact
+    color  = #82A6CF
+    size   = 29px
+
+    pose {
+      at = 0ms
+      x  = -70px
+      y  = 0px
+    }
+
+    pose {
+      sync = marker.release
+      x    = -57px
+      y    = 0px
+    }
+
+    pose {
+      sync = marker.contact
+      x    = -15px
+      y    = 0px
+      ease = out
+    }
+
+    pose {
+      sync = marker.recovery
+      x    = -35px
+      y    = 0px
+      ease = out
+    }
+
+    joint "caster_contact" {
+      x = 15px
+    }
+  }
+
+  motion "receiver" {
+    target = impact
+    color  = #DBB19B
+    size   = 27px
+
+    pose {
+      at = 0ms
+      x  = 12px
+      y  = 0px
+    }
+
+    pose {
+      sync = marker.contact
+      x    = 12px
+      y    = 0px
+    }
+
+    pose {
+      sync = marker.recovery
+      x    = 55px
+      y    = -9px
+      ease = out
+    }
+
+    joint "receiver_contact" {
+      x = -12px
+    }
+  }
+
+  camera {
+    sync  = marker.contact
+    scale = 110%
+    ease  = out
+  }
+
+  camera {
+    sync  = marker.recovery
+    scale = 100%
+    ease  = smooth
+  }
+
+  impact {
+    at            = 0ms
+    attackPhase   = contact
+    attackOutcome = hit
+    actors        = caster:60ms,receiver:86ms
+    freeze        = motion
+    shake         = 3px
+    shakeAngle    = 0deg
+    shakeDecay    = 190ms
+  }
+
+  cue "gather" {
+    timing {
+      at          = 0ms
+      attackPhase = prepare
+      lifetime    = 700ms
+    }
+    placement {
+      target = attached
+      anchor = caster_contact
+    }
+    visual "glow" {
+      color        = #65BBFA
+      blend        = add
+      size         = derived.charge_size
+      opacityCurve = 0:0/0.2:0.9/1:1
+    }
+  }
+
+  cue "charged_sweep" {
+    timing {
+      at          = 0ms
+      attackPhase = release
+      lifetime    = 450ms
+    }
+    placement {
+      target = attached
+      anchor = caster_contact
+      facing = relative
+    }
+    visual "arc" {
+      color     = #B6D8FF
+      size      = derived.release_size
+      thickness = 4px
+    }
+    audio "whoosh" {
+      gain = 52%
+      pan  = 22%
+    }
+  }
+
+  cue "miss_sweep" {
+    timing {
+      at            = 0ms
+      attackPhase   = contact
+      attackOutcome = miss
+      lifetime      = 140ms
+    }
+    placement {
+      target = impact
+      facing = relative
+    }
+    visual "arc" {
+      color     = #8DA0B7
+      size      = 19px
+      thickness = 1px
+    }
+  }
+
+  cue "hit_sparks" {
+    timing {
+      at            = 0ms
+      attackPhase   = contact
+      attackOutcome = hit
+      lifetime      = 305ms
+    }
+    placement {
+      target = impact
+      facing = surface
+    }
+    visual "particles" {
+      color = #FFD99F
+      size  = 18px
+
+      particles {
+        amount    = 19
+        shape     = streak
+        direction = 0deg
+        cone      = 85deg
+        speedMin  = 60px/s
+        speedMax  = 204px/s
+      }
+    }
+    audio "impact" {
+      gain            = 68%
+      impactScale     = 70%
+      impactReference = 120px/s
+    }
+  }
+
+  cue "block_sparks" {
+    timing {
+      at            = 0ms
+      attackPhase   = contact
+      attackOutcome = block
+      lifetime      = 240ms
+    }
+    placement {
+      target = impact
+      facing = surface
+    }
+    visual "particles" {
+      color = #62B4F7
+      size  = 13px
+
+      particles {
+        amount = 15
+        cone   = 72deg
+      }
+    }
+    audio "bell" {
+      gain  = 42%
+      pitch = 920Hz
+    }
+  }
+
+  cue "parry_flash" {
+    timing {
+      at            = 0ms
+      attackPhase   = contact
+      attackOutcome = parry
+      lifetime      = 168ms
+    }
+    placement {
+      target = impact
+      facing = relative
+    }
+    visual "flash" {
+      color      = #FFF3B0
+      size       = 36px
+      flashShape = directional
+    }
+    audio "bell" {
+      gain  = 54%
+      pitch = 1240Hz
+      pan   = 26%
+    }
+  }
+
+  cue "immune_outline" {
+    timing {
+      at            = 0ms
+      attackPhase   = contact
+      attackOutcome = immune
+      lifetime      = 235ms
+    }
+    placement {
+      target = impact
+    }
+    visual "ring" {
+      color     = #BAA6FA
+      size      = 20px
+      thickness = 1.6px
+    }
+  }
+
+  cue "cancel_shards" {
+    timing {
+      at          = 0ms
+      attackPhase = cancel
+      lifetime    = 360ms
+    }
+    placement {
+      target = attached
+      anchor = caster_contact
+      follow = false
+    }
+    visual "particles" {
+      color = #88AED9
+      size  = 9px
+
+      particles {
+        amount = 12
+        shape  = dot
+      }
+    }
+  }
+
+  cue "recovery_light" {
+    timing {
+      at          = 0ms
+      attackPhase = recovery
+      lifetime    = 340ms
+    }
+    placement {
+      target = attached
+      anchor = receiver_contact
+    }
+    visual "glow" {
+      color   = #6E88DE
+      size    = 13px
+      opacity = 42%
+    }
+  }
+}

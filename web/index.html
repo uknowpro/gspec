@@ -583,6 +583,19 @@
             <button class="button subtle compact" type="submit">이벤트 적용</button>
             <output id="game-event-status" role="status"></output>
           </form>
+          <details id="attack-review" class="advanced-fields" hidden>
+            <summary>전투 구간</summary>
+            <form id="attack-phases" class="inspector-settings">
+              <label>준비 (ms) <input name="start" type="number" min="0" max="120000" required></label>
+              <label>발동 (ms) <input name="release" type="number" min="0" max="120000" required></label>
+              <label>첫 접촉 (ms) <input name="contact" type="number" min="0" max="120000"></label>
+              <label>회수 (ms) <input name="recovery" type="number" min="0" max="120000" required></label>
+              <button class="button subtle compact" type="submit">구간 적용</button>
+              <button class="button subtle compact" name="reset" type="button">장면 기본값</button>
+              <label><input name="positions" type="checkbox"> 접촉 전후 위치</label>
+              <output role="status"></output>
+            </form>
+          </details>
           <form id="replay-scenes" class="inspector-settings">
             <label>리플레이 <select name="scene"></select></label>
             <label>저장 이름 <input name="label" maxlength="40" placeholder="금속 충돌"></label>

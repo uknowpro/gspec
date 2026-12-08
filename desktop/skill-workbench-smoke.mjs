@@ -127,13 +127,27 @@ try {
     get('template-bundle').click();
     await waitFor(() => saved.get('violet_piercer-project.zip'), 'dependency-only editable zip');
     expect((await saved.get('violet_piercer-project.zip').arrayBuffer()).byteLength > 100, 'editable zip content');
+    change(get('example-picker'), 'combat_exchange');
+    await waitFor(() => !get('attack-review').hidden, 'combat timing panel');
+    const attack = get('attack-phases');
+    attack.elements.release.value = '375';
+    attack.elements.contact.value = '512';
+    attack.elements.recovery.value = '850';
+    attack.requestSubmit();
+    await waitFor(() => attack.querySelector('output').value.includes('적용됨'), 'authored contact phase timing');
+    get('example-connection').click();
+    const revised = JSON.parse(await saved.get('combat_exchange.connection.json').text());
+    expect(revised.event.attack.contacts[0].at === 512 &&
+      revised.markers.find(({ name }) => name === 'release').timeMs === 375, 'edited timing exported and linked to markers');
+    attack.elements.reset.click();
+    expect(attack.elements.release.value === '350', 'default combat timing restored');
     get('source').value = 'gspec 1\neffect "extraction_proof" {\n  timeline length=650ms\n  cue name=ring at=200ms visual=ring lifetime=200ms\n}';
     get('source').dispatchEvent(new Event('input', { bubbles: true }));
     await waitFor(() => get('effect-title').textContent === 'extraction_proof', 'test source loaded');
     get('extract-component').click();
     await waitFor(() => saved.has('extraction_proof-component.gspec'), 'extracted component downloaded');
     expect(get('cue-copy-status').value.includes('이벤트 일치') && get('cue-copy-status').value.includes('1/1'), 'extracted event and frame match');
-    return 'Sample picker, animated clip, presets, anchors, replay, starter, connection, size profiles, bundle and extraction passed.';
+    return 'Sample picker, animated clip, presets, anchors, replay, starter, connection, size profiles, bundle, extraction and attack timing passed.';
   };
   for (let tries = 0; tries < 60; tries++) {
     const loaded = await cdp('Runtime.evaluate', { expression: 'document.readyState === "complete" && !!document.getElementById("example-picker")',

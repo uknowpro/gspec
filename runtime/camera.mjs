@@ -34,6 +34,7 @@ export function cameraAt(plan, milliseconds) {
   const keys = plan.cameraTrack;
   if (!keys?.length || plan.interruption && milliseconds >= plan.interruption.at) return undefined;
   const time = plan.loop ? milliseconds % plan.duration : Math.min(milliseconds, plan.duration);
+  if (plan.attack && time >= plan.attack.cap) return undefined;
   let tracks = groupedTracks.get(keys);
   if (!tracks) {
     tracks = new Map();

@@ -103,6 +103,25 @@ Set `event.worldBounds` to a rectangle with `x`, `y`, `width`, and `height` for 
 
 Use `profile: 'balanced'` or `'economy'` with `drawCueEffects` to cap blur and render fewer layers and particles. The editor can sample all three profiles and report p95 draw time, peak layer count, and decoded media size. The selected preview profile stays local to rendering. ZIP exports use the authored settings.
 
+### Attack rehearsals
+
+Pass an `event.attack` object to plan contact feedback from a game-supplied result. Supply `start`, `release`, `recovery`, and `end` in milliseconds. Each `contacts` entry provides its time, point, and outcome of `miss`, `hit`, `block`, `parry`, or `immune`. A contact can also provide a target ID, surface normal, impact speed or area, and a before/after displacement for inspection.
+
+```json
+{
+  "direction": 0,
+  "attack": {
+    "start": 100, "release": 350, "recovery": 800, "end": 1120,
+    "fullCharge": 525, "minTargetInterval": 100, "impactWindow": 240, "maxConcurrent": 2,
+    "contacts": [{"at": 485, "outcome": "hit", "target": "receiver", "point": {"x": 210, "y": 105}}]
+  }
+}
+```
+
+Use `attackPhase = prepare|release|contact|recovery|cancel` in a cue's timing block or on an impact. Use `attackOutcome` on contact reactions to select one result. The phase limits keep ongoing cues inside their intended windows. `stop` and `stopReason` end the attack early. The defeat reason retires the attack without emitting a cancellation reaction. The planner calculates charge `strength` from the time held and uses the game event's contact point and normal.
+
+Open the [Combat Exchange example](../examples/combat_exchange.gspec) and edit **Attack phases** to move the timeline markers and their linked actions. The gameplay host supplies the actual hit outcome, damage, and movement.
+
 ## Engine import
 
 - **Unity** — Place [GSpecFramesImporter.cs](../integrations/unity/GSpecFramesImporter.cs) and [GSpecPlaybackImporter.cs](../integrations/unity/GSpecPlaybackImporter.cs) in `Assets/Editor`. Place `GSpecPlayback.cs`, `GSpecImportProfile.cs`, `GSpecMarkerRelay.cs` and the unpacked export in `Assets`. Enable the built-in Audio, Animation, JSON Serialization and Particle System modules. Select the `.frames.json` file and choose **Assets → GSpec → Import Playback Prefab**. Add the prefab to a scene, call `Play()`, subscribe to `MarkerReached`, and read motion and joint positions through `TryGetPoint`. Projects that animate a UI Image also use the Unity UI package. [Unity adapter files](../integrations/unity) · [Unity Sprite API](https://docs.unity3d.com/ScriptReference/Sprite.Create.html)

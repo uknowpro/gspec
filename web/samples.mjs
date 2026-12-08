@@ -45,6 +45,8 @@ export const examples = {
     scene: 'range', origin: { x: 155, y: 115 }, poster: 565, clip: [275, 970], casterAnchors: ['hand'] },
   violet_piercer: { title: '보라색 관통파', description: '두 구체의 공전 반경과 합체·발사 간격을 조절하고 빔의 폭과 사거리를 비교합니다.',
     scene: 'range', origin: { x: 174, y: 100 }, poster: 765, clip: [135, 1120], casterAnchors: ['hand'] },
+  combat_exchange: { title: '전투 교차 실험실', description: '같은 동작을 빗나감, 명중, 방어, 받아치기, 무적, 취소에서 비교합니다.',
+    scene: 'range', origin: { x: 154, y: 103 }, poster: 555, clip: [100, 1040] },
   ember_breath_kit: { title: '불꽃 브레스 애셋 팩', description: '브레스와 효과음, 아이콘, 시전 게이지, 절차적 텍스처를 묶고 색상을 함께 바꿉니다.', scene: 'range', poster: 490 },
   palette_foundry: { title: '공유 팔레트 공방', description: '팔레트를 다른 파일에서 가져오고, 스프라이트와 효과를 함께 바꿉니다.', scene: 'range', poster: 340 },
   prism_reef: { title: '프리즘 암초 텍스처', description: '움직이는 물빛과 회전하는 오브, 합성 텍스처의 개별 채널을 확인합니다.' },
@@ -164,6 +166,30 @@ const fireballContacts = {
   target: { at: 710, kind: 'impact', point: { x: 221, y: 102 }, normal: { x: -1, y: 0 }, material: 'wood' },
 };
 
+export function combatSample(inputs, point) {
+  const { preview_outcome: outcome = 'hit', preview_tempo: tempo = 'normal', preview_facing: facing = 'right' } = inputs;
+  const rate = tempo === 'fast' ? 0.72 : tempo === 'slow' ? 1.25 : 1;
+  const time = (value) => Math.round(100 + (value - 100) * rate);
+  const direction = facing === 'left' ? 180 : 0;
+  const before = { x: point.x + 12, y: point.y };
+  const normal = facing === 'floor' ? { x: 0, y: -1 }
+    : facing === 'wall' || facing === 'left' ? { x: 1, y: 0 } : { x: -1, y: 0 };
+  const reaction = ['combo', 'team', 'cancel', 'defeat'].includes(outcome) ? 'hit' : outcome;
+  const contact = { at: time(485), outcome: reaction, point, normal, target: 'receiver', speed: 148, before,
+    ...(reaction === 'hit' && { after: { x: before.x + (direction ? -36 : 36), y: before.y - 9 }, displacementTime: 180 }) };
+  const contacts = outcome === 'combo' ? [contact,
+    { ...contact, at: time(550) },
+    { ...contact, at: time(585), target: 'second', point: { x: point.x + 26, y: point.y - 9 } },
+    { ...contact, at: time(610), target: 'third', point: { x: point.x + 46, y: point.y + 11 } },
+  ] : outcome === 'cancel' ? [] : [contact];
+  return { direction, attack: {
+    start: 100, release: time(350), recovery: time(800), end: time(1120), contacts,
+    fullCharge: 525, minTargetInterval: 100, maxConcurrent: 2, impactWindow: 240,
+    ...(outcome === 'cancel' && { stop: time(295), stopReason: 'hit' }),
+    ...(outcome === 'defeat' && { stop: time(570), stopReason: 'defeat' }),
+  } };
+}
+
 export function sampleScene(effect, origin, inputs = {}) {
   const fromAbove = effect.name === 'shooter_ricochet' && (inputs.range_view ?? effect.inputs?.range_view?.default) === 'top';
   const scene = fromAbove ? 'range-top' : examples[effect.name]?.scene ?? 'terrain';
@@ -201,6 +227,7 @@ export function sampleScene(effect, origin, inputs = {}) {
   return {
     scene, width: 360, height: 200, entities,
     impact,
+    ...(effect.name === 'combat_exchange' && combatSample(inputs, impact)),
     ...(flightContacts && { flightContacts }),
     ...(effect.name === 'mix_bridge_lab' && {
       listener: { x: 82, y: 118 }, audioObstacles: [{ x: 151, y: 68, width: 24, height: 88 }],

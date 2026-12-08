@@ -1,4 +1,5 @@
 import { resolveDemoScenes, resolveFields, resolveMarkerTimes, resolveMotionFields, variantCues } from './spec.mjs';
+import { planAttack } from './attack.mjs';
 import { eventSeed } from './game-event.mjs';
 import { curveAt, reference, resolveParameters } from './parameters.mjs';
 import { indexTerrainTiles, propagationPoints } from './terrain-wave.mjs';
@@ -151,11 +152,13 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const seed = scope === 'cast' ? eventSeed(sourceSeed, context.castId) : sourceSeed;
   const sharedRandom = seededRandom(seed);
   const listener = context.listener ?? context.camera ?? context.origin;
+  const { length, loop, visualLimit = 500, voiceLimit = 48, particleLimit, flashLimit, lodNear = 0, lodFar = 0 } = effect.timeline;
+  const attack = planAttack(context.attack, length);
+  if (attack) context.strength = attack.strength;
   const lookup = resolveParameters(effect, values, context);
   const events = [];
   let indexedTerrain;
   const terrainIndex = () => indexedTerrain ??= indexTerrainTiles(context.terrainGraph);
-  const { length, loop, visualLimit = 500, voiceLimit = 48, particleLimit, flashLimit, lodNear = 0, lodFar = 0 } = effect.timeline;
   const interruption = interruptionFor(effect.timeline, context.directorSignals);
   const playUntil = interruption?.at ?? length;
   const curvesByCue = new Map();
@@ -169,24 +172,26 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     if (!segmentsByCue.has(segment.cue)) segmentsByCue.set(segment.cue, []);
     segmentsByCue.get(segment.cue).push(segment);
   }
-  const visibleToScene = (cue) => (!context.event || !cue.when || cue.when === 'any' || cue.when === context.event)
-    && (!context.material || !cue.material || cue.material === 'any' || cue.material === context.material)
-    && (!context.contact || !cue.contact || cue.contact === 'any' || cue.contact === context.contact)
-    && (!context.speaker || !cue.speaker || cue.speaker === 'any' || cue.speaker === context.speaker)
-    && (!Number.isFinite(context.impactSpeed) || context.impactSpeed >= (cue.minImpact ?? 0))
-    && (!Number.isFinite(context.stressRatio) || context.stressRatio * 100 >= (cue.minStress ?? 0));
+  const visibleToScene = (cue, current = context) => (!current.event || !cue.when || cue.when === 'any' || cue.when === current.event)
+    && (!current.material || !cue.material || cue.material === 'any' || cue.material === current.material)
+    && (!current.contact || !cue.contact || cue.contact === 'any' || cue.contact === current.contact)
+    && (!current.speaker || !cue.speaker || cue.speaker === 'any' || cue.speaker === current.speaker)
+    && (!Number.isFinite(current.impactSpeed) || current.impactSpeed >= (cue.minImpact ?? 0))
+    && (!Number.isFinite(current.stressRatio) || current.stressRatio * 100 >= (cue.minStress ?? 0));
   const selectedCues = variantCues(effect, variant);
   const definitions = selectedCues.map((cue) => resolveFields(cue, lookup));
   const bindings = selectedCues.flatMap((cue, index) => Object.entries(cue).filter(([, value]) => typeof value === 'string' && reference.test(value))
     .map(([field, input]) => ({ cue: cue.name || String(index + 1), field, input, value: definitions[index][field] })));
-  const authored = effect.flight ? resolveMarkerTimes(effect, lookup) : undefined;
+  const overrides = new Map(attack?.markers);
+  const authored = effect.flight ? resolveMarkerTimes(effect, lookup, overrides) : undefined;
   const flight = effect.flight && planFlight(resolveFields(effect.flight, lookup), context, authored, length);
   if (flight) {
     context.flight = flight;
     context.impact = flight.landing;
     context.surfaceNormal = flight.normal ?? context.surfaceNormal;
+    overrides.set(flight.landingName, flight.end);
   }
-  const motionFields = resolveMotionFields(effect, lookup, flight && new Map([[flight.landingName, flight.end]]));
+  const motionFields = resolveMotionFields(effect, lookup, overrides);
   const { markerTimes } = motionFields;
   const clocks = planClocks(effect.clocks?.filter((clock) => !clock.variant || clock.variant === (variant ?? 'base')));
   const ambience = context.ambience;
@@ -218,7 +223,11 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const cameraTrack = planCamera(effect.cameraKeys, markerTimes);
   const captions = planCaptions(effect.captions, markerTimes, playUntil);
   const phases = planMotionPhases(effect.phases, motionByName, length);
-  const spansFor = ({ onState, onPhase, flightOnly, field, fieldPhase }) => {
+  const spansFor = ({ onState, onPhase, flightOnly, field, fieldPhase, attackPhase, attackOutcome }) => {
+    if (attackPhase) {
+      const spans = attack?.ranges[attackPhase] ?? [];
+      return attackOutcome ? spans.filter(({ contact }) => contact?.outcome === attackOutcome) : spans;
+    }
     if (field) {
       return areaPhases.get(`${field}:${fieldPhase ?? 'active'}`) ?? [];
     }
@@ -258,7 +267,14 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const impacts = (effect.impacts ?? []).map((impact) => resolveFields(impact, lookup))
     .flatMap((impact) => spansFor(impact).flatMap((span) => {
       const at = cueStart(impact, span);
-      return at < Math.min(playUntil, span.end) ? [{ ...impact, at }] : [];
+      if (at >= Math.min(playUntil, span.end)) return [];
+      const angle = impact.shakeAngle === undefined || !impact.attackPhase ? impact.shakeAngle
+        : impact.shakeAngle + (context.direction ?? 0);
+      const remaining = span.end - at;
+      return [{ ...impact, at, ...(angle != null && { shakeAngle: angle }),
+        ...(impact.attackPhase && { attackEnd: span.end, hold: Math.min(impact.hold, remaining),
+          ...(impact.actors && { actors: Object.fromEntries(Object.entries(impact.actors)
+            .map(([name, hold]) => [name, Math.min(hold, remaining)])) }) }) }];
     })).sort((a, b) => a.at - b.at);
   const visualHolds = [];
   const motionHolds = [];
@@ -273,15 +289,13 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     if (freeze === 'both' || freeze === 'visual') recordHold(visualHolds, at, hold, holdPolicy);
     if (freeze === 'both' || freeze === 'motion') recordHold(motionHolds, at, hold, holdPolicy);
   }
+  if (attack?.stopped) recordHold(motionHolds, attack.cap, length - attack.cap);
 
   for (const [cueIndex, cue] of definitions.entries()) {
     if (cue.visual === 'none' && cue.audio === 'none') continue;
-    if (!visibleToScene(cue)) continue;
+    if (!cue.attackPhase && !visibleToScene(cue)) continue;
     const random = scope === 'layer' ? seededRandom(eventSeed(seed, cue.name || String(cueIndex))) : sharedRandom;
     const intervalSeed = cue.everyJitter ? eventSeed(seed, `interval:${cue.name || cueIndex}`) : undefined;
-    const normal = context.surfaceNormal;
-    const facing = cue.facing === 'surface' && normal ? Math.atan2(normal.y, normal.x) * 180 / Math.PI
-      : cue.facing === 'relative' && Number.isFinite(context.direction) ? context.direction : 0;
     const count = cue.count;
     const joint = cue.target === 'attached' && joints.get(cue.anchor);
     const attachedMotion = joint && motionByName.get(joint.motion);
@@ -316,8 +330,16 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     for (const [occurrence, span] of spans.entries()) {
       const at = cueStart(cue, span);
       if (at < span.start || at >= span.end) continue;
-      const scene = span.spawn ? { ...context, origin: span.spawn } : joint ? { ...context, anchors: { ...context.anchors,
-        [joint.name]: motionPoint(attachedMotion, at, joint) } } : context;
+      const contact = span.contact;
+      const operation = contact ? { ...context, impact: { ...contact.point, ...(contact.target && { id: contact.target }) },
+        surfaceNormal: contact.normal ?? context.surfaceNormal,
+        impactSpeed: contact.speed ?? (contact.area != null ? Math.sqrt(contact.area) * 12 : context.impactSpeed) } : context;
+      const scene = span.spawn ? { ...operation, origin: span.spawn } : joint ? { ...operation, anchors: { ...operation.anchors,
+        [joint.name]: motionPoint(attachedMotion, at, joint) } } : operation;
+      if (cue.attackPhase && !visibleToScene(cue, scene)) continue;
+      const normal = scene.surfaceNormal;
+      const facing = cue.facing === 'surface' && normal ? Math.atan2(normal.y, normal.x) * 180 / Math.PI
+        : cue.facing === 'relative' && Number.isFinite(scene.direction) ? scene.direction : 0;
       const areaCue = span.visualArea ? { ...cue, fieldVisualArea: span.visualArea } : cue;
       const minimumTravel = joint && cue.minTravel > 0 ? cue.minTravel : 0;
       const targets = pointsFor(areaCue, span.spawn ? 1 : count, scene, random, facing, spriteMasks, terrainIndex)
@@ -423,7 +445,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
           ...(cue.visual === 'decal' && cue.facing === 'surface' && (target.normal || normal) && { surfaceAligned: true }),
           fromX: from.x + offsetX,
           fromY: from.y + offsetY,
-          visual: cue.visual, audio: cue.audio, size: cue.size, color: response?.color ?? cue.color,
+          visual: cue.visual, audio: cue.audio, size: cue.size * (contact ? impactGain : 1), color: response?.color ?? cue.color,
           ...(cue.thunderDistance && { delay: (cue.delay ?? 0) + cue.thunderDistance / (cue.thunderSpeed ?? 343) * 1000 }),
           ...(response?.amount !== undefined && { amount: Math.min(500, Math.round(cue.amount * response.amount)) }),
           ...(response?.speed !== undefined && cue.speedMin != null && { speedMin: cue.speedMin * response.speed }),
@@ -435,6 +457,9 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
           ...(releaseAt != null && { sampleReleaseAt: releaseAt }),
           ...(sampleBlend && { sampleBlend }),
           ...(placement && { placement, pan: placement.pan }),
+          ...(!placement && cue.attackPhase && cue.facing === 'relative' && cue.pan != null && {
+            pan: Math.cos(facing * Math.PI / 180) * cue.pan,
+          }),
           ...(placement?.occludedCutoff && { occludedCutoff: placement.occludedCutoff }),
           ...(cue.soundMaterial === 'scene' && { soundMaterial: target.material ?? scene.material }),
           ...(cue.surfaceState === 'scene' && { surfaceState: target.surfaceState ?? scene.surfaceState ?? 'dry' }),
@@ -448,7 +473,8 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
           ...(areaCue.fieldVisualArea && { fieldVisualArea: areaCue.fieldVisualArea }),
           ...(clipMask && { clipMask }),
           ...((cue.onState || cue.onPhase || cue.field) && { stateStart: span.start }),
-          ...((cue.stopWithState || cue.flightOnly || cue.field) && { stateEnd: span.end }),
+          ...((cue.stopWithState || cue.flightOnly || cue.field || cue.attackPhase) && { stateEnd: span.end }),
+          ...(contact && { attackContact: { outcome: contact.outcome, target: contact.target, at: contact.at } }),
         };
         if (segmentsByCue.has(cue.name)) event.segments = segmentsByCue.get(cue.name);
         events.push(event);
@@ -488,6 +514,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const weatherScene = visualEvents.some(({ visual }) => visual === 'weather') ? { worldBounds: context.worldBounds, surfaces: context.weatherSurfaces } : undefined;
   const wardrobe = effect.actor && actorWardrobe(effect, context);
   return { duration: length, loop: loop && !interruption, width: context.width, height: context.height, events: scheduled, impacts,
+    ...(attack && { attack }),
     ...(effect.demoScenes?.length && { demoScenes: resolveDemoScenes(effect, lookup) }),
     ...(interruption && { interruption }), ...(captions.length && { captions }), ...(score && { music: score.data }),
     ...(effect.actor && { actor: { facing: facingFor(context.direction, effect.actor.facings), facings: effect.actor.facings,
@@ -503,7 +530,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
       areaOrigin: context.origin, areaImpact: context.impact, areaAnchors: context.anchors }),
     ...(visualEvents.some(({ visual, breathCollision }) => visual === 'beam' || visual === 'flame' && breathCollision) && { beamScene: { origin: context.origin, target: context.target,
       impact: context.impact, anchors: context.anchors, beamObstacles: context.beamObstacles } }),
-    ...(impacts.length && { visualHolds, motionHolds }),
+    ...((impacts.length || motionHolds.length) && { visualHolds, motionHolds }),
     visualLimit, voiceLimit, visualEvents, visualWindow, particleLimit, ...(flashLimit !== undefined && { flashLimit: flashLimit / 100 }),
     lodNear, lodFar, camera: context.camera ?? context.origin,
     ...(weatherScene && { weatherScene }),
@@ -580,6 +607,7 @@ export function impactAt(plan, milliseconds) {
   for (const impact of plan.impacts ?? []) {
     const elapsed = time - impact.at;
     if (elapsed < 0) break;
+    if (time >= (impact.attackEnd ?? Infinity)) continue;
     if (!plan.visualHolds && !impact.motion && elapsed < impact.hold) frozen = Math.min(frozen, impact.at);
     const cameraElapsed = clockElapsed(plan.clocks?.camera, impact.at, time);
     const strength = impact.shake * Math.max(0, 1 - cameraElapsed / (impact.shakeDecay ?? 220));

@@ -1,4 +1,4 @@
-import { contactKinds, flightContactKinds } from './game-event.mjs';
+import { attackOutcomes, attackPhases, contactKinds, flightContactKinds } from './game-event.mjs';
 import { blockChildren, closestSetting, quotedText, readStructure, sourceRows } from './spec-structure.mjs';
 import { triangulateOutline } from './area.mjs';
 import { footwearKinds, soundSurfaces, surfaceStates } from './sound-materials.mjs';
@@ -301,7 +301,7 @@ const audioFields = ['audio', 'audioGroup', 'gain', 'gainCurve', 'gainJitter', '
   'distanceGainCurve', 'distanceCutoffCurve', 'distanceWidthCurve', 'audioSpace', 'reverbSend'];
 const sharedFields = ['at', 'offset', 'every', 'everyJitter', 'count', 'target', 'anchor', 'spread', 'areaWidth', 'areaHeight', 'outline', 'lifetime', 'when', 'material', 'contact', 'minImpact', 'minStress', 'flightOnly', 'flightContact',
   'innerRadius', 'frontSpeed', 'areaInclude', 'areaExclude', 'areaStencil', 'stencilMode', 'clipArea', 'chainRange', 'chainRule', 'tileResponse', 'waveGroup', 'waveMerge', 'mergeWindow',
-  'field', 'fieldPhase', ...beamFields, ...breathFields, 'folder', 'spawnFrom', 'spawnOn',
+  'field', 'fieldPhase', 'attackPhase', 'attackOutcome', ...beamFields, ...breathFields, 'folder', 'spawnFrom', 'spawnOn',
   'density', 'densityCurve', 'emission', 'burstSize', 'minTravel',
   'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority', 'throughWalls', 'throughLevels', 'tileMaterial', 'speaker', 'onState', 'onPhase', 'stopWithState', 'follow'];
 const cueSettings = [...sharedFields, ...visualFields, ...audioFields];
@@ -317,7 +317,7 @@ const particleSettings = ['amount', 'shape', 'direction', 'cone', 'speedMin', 's
 export const specScopes = {
   cue: {
     timing: ['at', 'sync', 'offset', 'count', 'every', 'everyJitter', 'lifetime', 'emission', 'burstSize', 'minTravel', 'overlap', 'onState', 'onPhase',
-      'stopWithState', 'field', 'fieldPhase', 'flightOnly', 'priority', 'spawnFrom', 'spawnOn'],
+      'stopWithState', 'field', 'fieldPhase', 'attackPhase', 'attackOutcome', 'flightOnly', 'priority', 'spawnFrom', 'spawnOn'],
     placement: ['target', 'anchor', 'offsetX', 'offsetY', 'spread', 'areaWidth', 'areaHeight', 'outline', 'facing', 'follow',
       'frontSpeed', 'innerRadius', 'areaInclude', 'areaExclude', 'areaStencil', 'stencilMode', 'clipArea', 'chainRange', 'chainRule', 'waveGroup', 'waveMerge', 'mergeWindow', 'tileResponse',
       'throughWalls', 'throughLevels', 'tileMaterial', 'density', 'densityCurve', 'flightContact'],
@@ -353,7 +353,7 @@ const parameters = {
   variant: ['name', 'cue', ...cueSettings],
   preset: ['name', 'variant', 'inputs', 'extends', 'overlays'],
   key: ['cue', 'property', 'at', 'value', 'ease'],
-  impact: ['at', 'hold', 'shake', 'sync', 'onState', 'onPhase', 'motion', 'actors', 'holdPolicy', 'freeze', 'shakeAngle', 'shakeRate', 'shakeDecay'],
+  impact: ['at', 'hold', 'shake', 'sync', 'onState', 'onPhase', 'attackPhase', 'attackOutcome', 'motion', 'actors', 'holdPolicy', 'freeze', 'shakeAngle', 'shakeRate', 'shakeDecay'],
   marker: ['name', 'at', 'sync', 'offset', 'beat'],
   music: ['bpm', 'meter', 'rootNote', 'mode', 'initial', 'sectionBars'],
   pattern: ['name', 'instrument', 'notes', 'alternate', 'alternateEvery', 'transpose', 'musicStates', 'gain', 'pan', 'gate'],
@@ -467,6 +467,8 @@ const enumValues = {
   flightOnly: ['true', 'false'],
   orient: ['true', 'false'],
   flightContact: ['any', ...flightContactKinds],
+  attackPhase: attackPhases,
+  attackOutcome: attackOutcomes,
   flightPath: ['straight', 'arc', 'curve', 'homing', 'spiral'],
   holdPolicy: ['max', 'extend', 'replace'],
   freeze: ['both', 'visual', 'motion', 'none'],
@@ -1222,6 +1224,12 @@ export function parseSpec(source) {
     catch (error) { throw new SpecError(effect.derived?.[0]?.line ?? header.number, error.message); }
     resolveDemoScenes(effect, defaults);
     function validateScope(item) {
+      if (item.attackOutcome && item.attackPhase !== 'contact') {
+        throw new SpecError(item.line, 'An attack outcome requires the contact phase.');
+      }
+      if (item.attackPhase && (item.onState || item.onPhase || item.field || item.flightOnly || item.spawnFrom || item.sync)) {
+        throw new SpecError(item.line, 'Use an attack phase as the sole timing scope.');
+      }
       if (item.onState && !states.has(item.onState)) throw new SpecError(item.line, `레이어에 사용할 상태를 찾을 수 없습니다: ${item.onState}`);
       if (item.onPhase && !phases.has(item.onPhase)) throw new SpecError(item.line, `레이어에 사용할 모션 구간을 찾을 수 없습니다: ${item.onPhase}`);
       if ((item.onState || item.onPhase) && item.sync?.startsWith('@')) throw new SpecError(item.line, '상태나 모션 구간 기준에서는 전역 마커를 사용할 수 없습니다.');

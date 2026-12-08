@@ -21,6 +21,7 @@ import { buildFingerprint, effectFiles, exportEffect, layoutFrames, motionExport
 import { namedPreset, runtimeMarkers, serializeRuntime } from '../runtime/runtime.mjs';
 import { formatInputValue, readInputValue, reference as parameterReference, resolveParameters } from '../runtime/parameters.mjs';
 import { componentContract, componentImports, effectMediaReferences as mediaReferences, expandedSource, extractComponent, inspectDependencyLock, isolateCues, missingComponentPaths, parseComposedSpec, projectBundleFiles } from '../runtime/components.mjs';
+import { attackTargetPositions } from '../runtime/attack.mjs';
 import { drawSampleScene, examples, sampleScene, skillStarter, skillStarters } from './samples.mjs';
 import { decodeSpritePages, importSpriteFiles, readPng, replaceSpriteSource, spriteFileSelection, spritePath, spriteStore } from './sprite-project.mjs';
 import { spriteGenStates } from './sprite-gen.mjs';
@@ -166,7 +167,7 @@ const builtInComponents = [
   ['part_lightning_arc', '전격과 저음 울림', 'sound impact lightning 효과음'],
 ];
 const sampleGroups = {
-  skills: ['전투 스킬', ['tide_katana', 'violet_piercer', 'counter_step', 'arc_circuit', 'guided_fireball', 'guided_fire_arrow']],
+  skills: ['전투 스킬', ['tide_katana', 'violet_piercer', 'combat_exchange', 'counter_step', 'arc_circuit', 'guided_fireball', 'guided_fire_arrow']],
   kits: ['장르별 예제 팩', ['fire_breath_collection', 'blizzard_front_kit', 'ballistics_range_pack', 'platform_contacts_pack',
     'puzzle_board_pack', 'shifting_weather_pack', 'prop_interaction_pack']],
   production: ['제작 예제', ['frost_gate_workbench', 'expedition_wardrobe', 'torchtrap_room']],
@@ -1099,6 +1100,26 @@ function drawPreviewScene(canvas, plan, screenStrength, time, view, onlyVisual, 
     showAreas: get('show-areas').checked, view, onlyVisual, projectView, profile,
     drawCast: !transparent && scene ? (context) => paintActors(context, true) : undefined });
   if (!transparent && characters && !scene) paintActors(canvas.getContext('2d'));
+  if (plan.attack && get('attack-phases').elements.positions.checked) {
+    const context = canvas.getContext('2d');
+    context.save();
+    context.setTransform(canvas.width / plan.width, 0, 0, canvas.height / plan.height, 0, 0);
+    if (projectView) projectWorldView(context, plan, view);
+    context.lineWidth = 1;
+    context.setLineDash([3, 3]);
+    for (const { before, current, target } of attackTargetPositions(plan.attack, time * 1000)) {
+      context.strokeStyle = '#F9CA84';
+      context.beginPath();
+      context.moveTo(before.x, before.y);
+      context.lineTo(current.x, current.y);
+      context.stroke();
+      context.strokeRect(before.x - 3, before.y - 3, 6, 6);
+      context.fillStyle = '#9AF2D9';
+      context.fillRect(current.x - 2, current.y - 2, 4, 4);
+      context.fillText(target, current.x + 6, current.y - 3);
+    }
+    context.restore();
+  }
   if (get('show-origin').checked) {
     const context = canvas.getContext('2d');
     const sprite = plan.events.find((event) => event.id.startsWith(`${selectedCue}:`) && event.visual === 'sprite'
@@ -1807,6 +1828,7 @@ function prepareScene(draft = effect, nextOrigin = origin, fetchSprites = true) 
   storm = nextStorm;
   timeline = nextTimeline;
   previewScene = nextPreview;
+  updateAttackForm();
   ({ left: samples, right: rightSamples } = mix);
   mixStats = mix;
   const placement = timeline ? previewScene.impact : { x: origin * tile + 6, y: ground[origin] };
@@ -3916,6 +3938,61 @@ function replayScenes() {
   return workspace.replays[key];
 }
 
+function updateAttackForm() {
+  const details = get('attack-review');
+  const attack = previewScene?.attack;
+  details.hidden = !attack;
+  if (!attack) return;
+  const { elements } = get('attack-phases');
+  for (const name of ['start', 'release', 'recovery']) elements[name].value = attack[name];
+  elements.contact.value = attack.contacts[0]?.at ?? '';
+  elements.contact.disabled = !attack.contacts.length;
+}
+
+function applyAttackEvent(next) {
+  const previous = gameEvent;
+  sceneFromGameEvent(next);
+  try {
+    gameEvent = next;
+    refreshPreview(false);
+    get('game-event-input').value = next ? JSON.stringify(next, null, 2) : '';
+  } catch (error) {
+    gameEvent = previous;
+    refreshPreview(false);
+    throw error;
+  }
+}
+
+get('attack-phases').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const attack = previewScene?.attack;
+  if (!attack) return;
+  const { elements } = event.currentTarget;
+  const report = event.currentTarget.querySelector('output');
+  const start = elements.start.valueAsNumber;
+  const release = elements.release.valueAsNumber;
+  const recovery = elements.recovery.valueAsNumber;
+  const delta = attack.contacts.length ? elements.contact.valueAsNumber - attack.contacts[0].at : 0;
+  const next = { ...attack, start, release, recovery,
+    contacts: attack.contacts.map((contact) => ({ ...contact, at: contact.at + delta })) };
+  try {
+    applyAttackEvent({ ...gameEvent, attack: next });
+    report.value = '전투 마커와 접촉 시간 적용됨';
+  } catch (error) {
+    report.value = error.message;
+  }
+});
+get('attack-phases').elements.reset.addEventListener('click', () => {
+  const { attack, ...rest } = gameEvent ?? {};
+  try {
+    applyAttackEvent(Object.keys(rest).length ? rest : undefined);
+    get('attack-phases').querySelector('output').value = '장면 기본값 적용됨';
+  } catch (error) {
+    get('attack-phases').querySelector('output').value = error.message;
+  }
+});
+get('attack-phases').elements.positions.addEventListener('change', render);
+
 function showReplayScenes(selected) {
   const { scene, play, remove } = get('replay-scenes').elements;
   const records = replayScenes();
@@ -4331,12 +4408,13 @@ get('sample-panel').addEventListener('toggle', (event) => {
 });
 get('example-connection').addEventListener('click', () => {
   if (!valid || !timeline) return;
-  const { origin: at, impact, target, width, height } = previewScene;
+  const { origin: at, impact, target, width, height, attack } = previewScene;
   const inputs = Object.fromEntries(Object.entries(effect.inputs ?? {})
     .map(([name, field]) => [name, { type: field.type, unit: field.unit ?? '', default: field.default }]));
   const markerNames = (timeline.markers ?? []).map(({ name, timeMs }) => ({ name, timeMs }));
   const connection = { version: 1, effect: effect.name,
-    event: { origin: at, ...(impact && { impact }), ...(target && { target }), worldBounds: { x: 0, y: 0, width, height } },
+    event: { origin: at, ...(impact && { impact }), ...(target && { target }), ...(attack && { attack }),
+      worldBounds: { x: 0, y: 0, width, height } },
     inputs, markers: markerNames };
   download(JSON.stringify(connection, null, 2), 'application/json', effect.name + '.connection.json');
 });
