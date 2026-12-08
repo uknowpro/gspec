@@ -1,0 +1,525 @@
+gspec 1
+
+effect "violet_piercer" {
+  timeline {
+    length        = 1620ms
+    seed          = 36417
+    visualLimit   = 90
+    particleLimit = 340
+  }
+
+  input "reach" {
+    unit    = px
+    default = 244
+    min     = 160
+    max     = 248
+    label   = "Beam reach"
+    group   = "Release"
+  }
+
+  input "width" {
+    unit    = px
+    default = 58
+    min     = 26
+    max     = 78
+    label   = "Beam width"
+    group   = "Release"
+  }
+
+  derive "tip_x" {
+    unit  = px
+    value = "$reach - 88px"
+  }
+
+  derive "inner_width" {
+    unit  = px
+    value = "$width * 0.23"
+  }
+
+  derive "rim_width" {
+    unit  = px
+    value = "$width * 0.75"
+  }
+
+  derive "plasma_width" {
+    unit  = px
+    value = "$width * 0.91"
+  }
+
+  marker "gather" {
+    at = 68ms
+  }
+
+  marker "fusion" {
+    at = 523ms
+  }
+
+  marker "release" {
+    at = 613ms
+  }
+
+  motion "charges" {
+    visible = false
+
+    pose {
+      sync  = marker.gather
+      x     = -88px
+      angle = 155deg
+      scale = 100%
+    }
+
+    pose {
+      at    = 345ms
+      x     = -88px
+      angle = 291deg
+      scale = 86%
+    }
+
+    pose {
+      sync  = marker.fusion
+      x     = -88px
+      angle = 356deg
+      scale = 1%
+    }
+
+    joint "blue_orb" {
+      x = 52px
+    }
+
+    joint "magenta_orb" {
+      x = -52px
+    }
+  }
+
+  motion "origin_core" {
+    visible = false
+
+    pose {
+      at = 0ms
+      x  = -88px
+    }
+
+    joint "muzzle" {
+      x = 0px
+    }
+  }
+
+  motion "wave_front" {
+    visible = false
+
+    pose {
+      sync = marker.release
+      x    = -88px
+      y    = 0px
+    }
+
+    pose {
+      sync   = marker.release
+      offset = 182ms
+      x      = derived.tip_x
+      y      = 0px
+      ease   = out
+    }
+
+    joint "front" {
+      x = 0px
+    }
+
+    joint "upper_wake" {
+      x = -5px
+      y = -17px
+    }
+
+    joint "lower_wake" {
+      x = -9px
+      y = 16px
+    }
+  }
+
+  cue "blue_orbit" {
+    timing {
+      at       = 0ms
+      sync     = marker.gather
+      lifetime = 480ms
+    }
+    placement {
+      target = attached
+      anchor = blue_orb
+    }
+    visual "ribbon" {
+      trailWidth    = 10px
+      tailWidth     = 0px
+      ribbonSamples = 36
+      ribbonTime    = 235ms
+      color         = #65B2FF
+      tailColor     = #3933A8
+      ribbonStyle   = energy
+      bloom         = 8px
+      opacityCurve  = 0:0/0.15:0.85/0.88:1/1:0
+      layer         = -3
+    }
+  }
+
+  cue "magenta_orbit" {
+    timing {
+      at       = 0ms
+      sync     = marker.gather
+      lifetime = 480ms
+    }
+    placement {
+      target = attached
+      anchor = magenta_orb
+    }
+    visual "ribbon" {
+      trailWidth    = 10px
+      tailWidth     = 0px
+      ribbonSamples = 36
+      ribbonTime    = 235ms
+      color         = #FF5AB0
+      tailColor     = #7E179F
+      ribbonStyle   = energy
+      bloom         = 8px
+      opacityCurve  = 0:0/0.15:0.85/0.88:1/1:0
+      layer         = -3
+    }
+  }
+
+  cue "blue_orb" {
+    timing {
+      at       = 0ms
+      sync     = marker.gather
+      lifetime = 475ms
+    }
+    placement {
+      target = attached
+      anchor = blue_orb
+    }
+    visual "glow" {
+      color        = #63A9FF
+      blend        = add
+      size         = 21px
+      opacityCurve = 0:0/0.13:0.76/0.94:1/1:0
+      layer        = 1
+    }
+  }
+
+  cue "magenta_orb" {
+    timing {
+      at       = 0ms
+      sync     = marker.gather
+      lifetime = 475ms
+    }
+    placement {
+      target = attached
+      anchor = magenta_orb
+    }
+    visual "glow" {
+      color        = #FF63AE
+      blend        = add
+      size         = 21px
+      opacityCurve = 0:0/0.13:0.76/0.94:1/1:0
+      layer        = 1
+    }
+  }
+
+  cue "compression" {
+    timing {
+      at       = 0ms
+      sync     = marker.gather
+      offset   = 125ms
+      count    = 42
+      every    = 7ms
+      lifetime = 340ms
+    }
+    placement {
+      target  = annulus
+      offsetX = -88px
+      spread  = 62px
+    }
+    visual "particles" {
+      color     = #A995FF
+      size      = 8px
+      thickness = 1px
+      layer     = -2
+
+      particles {
+        endColor        = #F5D3FF
+        endOpacity      = 0%
+        shape           = streak
+        amount          = 1
+        particleHeading = inward
+        cone            = 14deg
+        speedMin        = 95px/s
+        speedMax        = 175px/s
+        particleLife    = 315ms
+        vortexRadius    = 74px
+        vortexStrength  = 81px/s
+      }
+    }
+  }
+
+  cue "fusion_flare" {
+    timing {
+      at       = 0ms
+      sync     = marker.fusion
+      lifetime = 198ms
+    }
+    placement {
+      target = attached
+      anchor = muzzle
+    }
+    visual "glow" {
+      color        = #F4BCFF
+      blend        = add
+      size         = 34px
+      sizeCurve    = 0:0.5/0.2:1.1/0.55:0.8/1:0.8
+      opacityCurve = 0:0.65/0.17:1/0.55:0.9/1:0
+      layer        = 4
+    }
+  }
+
+  cue "pressure_halo" {
+    timing {
+      at       = 0ms
+      sync     = marker.release
+      count    = 2
+      every    = 57ms
+      lifetime = 333ms
+    }
+    placement {
+      target = attached
+      anchor = muzzle
+    }
+    visual "ring" {
+      size         = 38px
+      color        = #A58AEF
+      blend        = add
+      thickness    = 1.6px
+      bloom        = 7px
+      opacityCurve = 0:0.77/0.24:0.85/0.62:0.38/1:0
+      layer        = -1
+    }
+  }
+
+  cue "violet_sheath" {
+    timing {
+      at       = 0ms
+      sync     = marker.release
+      lifetime = 481ms
+    }
+    visual "beam" {
+      beamFrom      = muzzle
+      beamTo        = front
+      beamMode      = pass
+      thickness     = derived.rim_width
+      color         = #4C20BB
+      coreColor     = #5329B8
+      bloom         = 24px
+      beamPulse     = 26%
+      beamPulseRate = 12Hz
+      opacityCurve  = 0:0.7/0.16:0.78/0.48:0.51/0.76:0.08/1:0
+      layer         = 0
+    }
+  }
+
+  cue "plasma_turbulence" {
+    timing {
+      at       = 0ms
+      sync     = marker.release
+      offset   = 54ms
+      lifetime = 438ms
+    }
+    placement {
+      target = attached
+      anchor = muzzle
+    }
+    visual "flame" {
+      color        = #8335E9
+      coreColor    = #CB6BFF
+      flameLength  = input.reach
+      flameWidth   = derived.plasma_width
+      coreWidth    = 67%
+      direction    = 0deg
+      blend        = screen
+      opacityCurve = 0:0/0.14:1/0.46:0.89/0.76:0.4/1:0
+      layer        = 1
+    }
+
+    key "flameWidth" {
+      at    = 432ms
+      value = 2px
+      ease  = in
+    }
+  }
+
+  cue "luminous_spine" {
+    timing {
+      at       = 0ms
+      sync     = marker.release
+      lifetime = 357ms
+    }
+    visual "beam" {
+      beamFrom      = muzzle
+      beamTo        = front
+      beamMode      = pass
+      thickness     = derived.inner_width
+      color         = #DF8DFF
+      coreColor     = #FFDEFF
+      bloom         = 13px
+      beamPulse     = 19%
+      beamPulseRate = 16Hz
+      opacityCurve  = 0:0.9/0.21:1/0.55:0.86/0.85:0.38/1:0
+      layer         = 2
+    }
+  }
+
+  cue "wave_front_light" {
+    timing {
+      at       = 0ms
+      sync     = marker.release
+      lifetime = 346ms
+    }
+    placement {
+      target = attached
+      anchor = front
+    }
+    visual "glow" {
+      color        = #FFC1FF
+      size         = 34px
+      blend        = add
+      sizeCurve    = 0:0.64/0.32:1.18/0.64:0.73/1:0.36
+      opacityCurve = 0:0.75/0.39:0.7/0.75:0.42/1:0
+      layer        = 4
+    }
+  }
+
+  cue "upper_ion_trail" {
+    timing {
+      at       = 0ms
+      sync     = marker.release
+      lifetime = 460ms
+    }
+    placement {
+      target = attached
+      anchor = upper_wake
+    }
+    visual "ribbon" {
+      color         = #F4A4FF
+      tailColor     = #5331E0
+      ribbonStyle   = energy
+      trailWidth    = 4px
+      tailWidth     = 0px
+      ribbonSamples = 32
+      ribbonTime    = 225ms
+      bloom         = 7px
+      opacityCurve  = 0:0.3/0.35:0.95/0.68:0.55/1:0
+      layer         = 3
+    }
+  }
+
+  cue "lower_ion_trail" {
+    timing {
+      at       = 0ms
+      sync     = marker.release
+      lifetime = 430ms
+    }
+    placement {
+      target = attached
+      anchor = lower_wake
+    }
+    visual "ribbon" {
+      color         = #B5A4FF
+      tailColor     = #6734C7
+      ribbonStyle   = energy
+      trailWidth    = 3px
+      tailWidth     = 0px
+      ribbonSamples = 32
+      ribbonTime    = 200ms
+      bloom         = 7px
+      opacityCurve  = 0:0.3/0.35:0.95/0.68:0.55/1:0
+      layer         = 3
+    }
+  }
+
+  cue "sheared_sparks" {
+    timing {
+      at       = 0ms
+      sync     = marker.release
+      offset   = 30ms
+      count    = 11
+      every    = 20ms
+      lifetime = 524ms
+    }
+    placement {
+      target = attached
+      anchor = front
+      follow = false
+    }
+    visual "particles" {
+      color     = #F2BFFF
+      size      = 15px
+      thickness = 1.65px
+      bloom     = 4px
+      layer     = 5
+
+      particles {
+        endColor     = #7155EB
+        endOpacity   = 0%
+        endScale     = 35%
+        shape        = streak
+        amount       = 8
+        direction    = 0deg
+        cone         = 231deg
+        speedMin     = 60px/s
+        speedMax     = 210px/s
+        drag         = 42%
+        particleLife = 420ms
+        lifeSpread   = 21%
+      }
+    }
+  }
+
+  cue "front_shocks" {
+    timing {
+      at       = 0ms
+      sync     = marker.release
+      offset   = 94ms
+      count    = 3
+      every    = 56ms
+      lifetime = 235ms
+    }
+    placement {
+      target = attached
+      anchor = front
+      follow = false
+    }
+    visual "ring" {
+      color        = #CAA0FF
+      size         = 33px
+      thickness    = 0.9px
+      bloom        = 9px
+      opacityCurve = 0:0/0.26:0.65/0.76:0.25/1:0
+      layer        = 5
+    }
+  }
+
+  cue "purple_afterglow" {
+    timing {
+      at       = 0ms
+      sync     = marker.release
+      offset   = 285ms
+      lifetime = 405ms
+    }
+    visual "beam" {
+      beamFrom     = muzzle
+      beamTo       = front
+      beamMode     = pass
+      color        = #6A47BD
+      coreColor    = #9B77EA
+      thickness    = 7px
+      bloom        = 15px
+      opacityCurve = 0:0/0.19:0.56/0.52:0.26/1:0
+      layer        = 0
+    }
+  }
+}

@@ -1,0 +1,481 @@
+gspec 1
+
+effect "tide_katana" {
+  timeline {
+    length        = 1480ms
+    seed          = 87035
+    visualLimit   = 80
+    particleLimit = 290
+  }
+
+  input "wave_width" {
+    type    = number
+    unit    = px
+    default = 42
+    min     = 22
+    max     = 58
+    label   = "Wave width"
+    group   = "Water"
+  }
+
+  input "foam_count" {
+    type    = integer
+    default = 19
+    min     = 5
+    max     = 28
+    label   = "Foam droplets"
+    group   = "Water"
+  }
+
+  derive "body_width" {
+    unit  = px
+    value = "$wave_width * 0.67"
+  }
+
+  marker "release" {
+    at = 285ms
+  }
+
+  marker "finish" {
+    at = 498ms
+  }
+
+  motion "katana" {
+    visible = false
+
+    pose {
+      at    = 0ms
+      x     = -24px
+      y     = 5px
+      angle = -126deg
+    }
+
+    pose {
+      sync  = marker.release
+      x     = -29px
+      y     = 9px
+      angle = -149deg
+      ease  = smooth
+    }
+
+    pose {
+      sync   = marker.release
+      offset = 55ms
+      x      = -14px
+      y      = 4px
+      angle  = -112deg
+    }
+
+    pose {
+      sync   = marker.release
+      offset = 116ms
+      x      = 0px
+      y      = -1px
+      angle  = -55deg
+    }
+
+    pose {
+      sync   = marker.release
+      offset = 174ms
+      x      = 9px
+      y      = -2px
+      angle  = -5deg
+    }
+
+    pose {
+      sync  = marker.finish
+      x     = 13px
+      y     = -2px
+      angle = 29deg
+    }
+
+    pose {
+      at    = 795ms
+      x     = 13px
+      y     = -1px
+      angle = 45deg
+      ease  = out
+    }
+
+    pose {
+      at    = 1250ms
+      x     = 8px
+      y     = 4px
+      angle = 62deg
+      ease  = smooth
+    }
+
+    joint "pommel" {
+      x = -21px
+    }
+
+    joint "guard" {
+      x = 4px
+    }
+
+    joint "guard_top" {
+      x = 4px
+      y = -5px
+    }
+
+    joint "guard_bottom" {
+      x = 4px
+      y = 5px
+    }
+
+    joint "kissaki" {
+      x = 93px
+    }
+
+    joint "blade_wake" {
+      x = 85px
+    }
+
+    joint "outer_foam" {
+      x = 99px
+      y = -3px
+    }
+
+    joint "inner_current" {
+      x = 65px
+      y = 3px
+    }
+  }
+
+  motion "crest" {
+    visible = false
+
+    pose {
+      at = 425ms
+      x  = 88px
+      y  = -45px
+    }
+
+    pose {
+      at = 475ms
+      x  = 115px
+      y  = -22px
+    }
+
+    pose {
+      at = 530ms
+      x  = 125px
+      y  = 8px
+    }
+
+    pose {
+      at = 580ms
+      x  = 119px
+      y  = 32px
+    }
+
+    pose {
+      at = 640ms
+      x  = 103px
+      y  = 37px
+    }
+
+    pose {
+      at   = 699ms
+      x    = 91px
+      y    = 23px
+      ease = out
+    }
+
+    joint "crest_tip" {
+      x = 0px
+    }
+  }
+
+  cue "deep_water" {
+    timing {
+      at       = 0ms
+      sync     = marker.release
+      lifetime = 480ms
+    }
+    placement {
+      target = attached
+      anchor = blade_wake
+    }
+    visual "ribbon" {
+      color         = #087EB5
+      tailColor     = #18486D
+      trailWidth    = input.wave_width
+      tailWidth     = 0px
+      ribbonTime    = 440ms
+      ribbonSamples = 56
+      opacityCurve  = 0:1/0.48:1/0.73:0.82/1:0
+      layer         = -5
+    }
+  }
+
+  cue "turquoise_body" {
+    timing {
+      at       = 0ms
+      sync     = marker.release
+      lifetime = 435ms
+    }
+    placement {
+      target = attached
+      anchor = kissaki
+    }
+    visual "ribbon" {
+      color         = #32DDDA
+      tailColor     = #087AB5
+      trailWidth    = derived.body_width
+      tailWidth     = 1px
+      ribbonTime    = 430ms
+      ribbonSamples = 56
+      opacityCurve  = 0:0.95/0.52:1/0.76:0.7/1:0
+      layer         = -4
+    }
+  }
+
+  cue "inner_current" {
+    timing {
+      at       = 0ms
+      sync     = marker.release
+      lifetime = 430ms
+    }
+    placement {
+      target = attached
+      anchor = inner_current
+    }
+    visual "ribbon" {
+      color         = #5DE8F0
+      tailColor     = #176AA8
+      trailWidth    = 7px
+      tailWidth     = 0px
+      ribbonTime    = 420ms
+      ribbonSamples = 56
+      opacityCurve  = 0:0.9/0.59:0.8/1:0
+      layer         = -3
+    }
+  }
+
+  cue "white_edge" {
+    timing {
+      at       = 0ms
+      sync     = marker.release
+      lifetime = 410ms
+    }
+    placement {
+      target = attached
+      anchor = outer_foam
+    }
+    visual "ribbon" {
+      color         = #F1FFEF
+      tailColor     = #55CEDB
+      trailWidth    = 11px
+      tailWidth     = 0px
+      ribbonTime    = 400ms
+      ribbonSamples = 56
+      opacityCurve  = 0:1/0.6:1/1:0
+      layer         = -2
+    }
+  }
+
+  cue "rolling_crest" {
+    timing {
+      at       = 425ms
+      lifetime = 435ms
+    }
+    placement {
+      target = attached
+      anchor = crest_tip
+    }
+    visual "ribbon" {
+      color         = #7CF2E6
+      tailColor     = #108EC0
+      trailWidth    = 28px
+      tailWidth     = 2px
+      ribbonTime    = 285ms
+      ribbonSamples = 44
+      opacityCurve  = 0:0.55/0.45:1/0.7:0.82/1:0
+      layer         = -3
+    }
+  }
+
+  cue "crest_foam" {
+    timing {
+      at       = 466ms
+      lifetime = 355ms
+    }
+    placement {
+      target = attached
+      anchor = crest_tip
+    }
+    visual "ribbon" {
+      color         = #F2FFEB
+      tailColor     = #79E8DF
+      trailWidth    = 7px
+      tailWidth     = 2px
+      ribbonTime    = 300ms
+      ribbonSamples = 44
+      opacityCurve  = 0:0.76/0.36:1/0.75:0.85/1:0
+      layer         = -1
+    }
+  }
+
+  cue "crest_spray" {
+    timing {
+      at       = 458ms
+      count    = 5
+      every    = 37ms
+      lifetime = 395ms
+    }
+    placement {
+      target = attached
+      anchor = crest_tip
+      follow = false
+    }
+    visual "particles" {
+      color     = #F4FFF1
+      size      = 8px
+      thickness = 1.2px
+      bloom     = 0px
+      layer     = 2
+
+      particles {
+        endColor     = #55BEDA
+        endScale     = 24%
+        endOpacity   = 0%
+        shape        = streak
+        amount       = 4
+        direction    = -53deg
+        cone         = 65deg
+        speedMin     = 50px/s
+        speedMax     = 120px/s
+        gravity      = 195px/s2
+        particleLife = 350ms
+        lifeSpread   = 22%
+      }
+    }
+  }
+
+  cue "edge_spray" {
+    timing {
+      at       = 0ms
+      sync     = marker.release
+      offset   = 65ms
+      count    = 7
+      every    = 28ms
+      lifetime = 420ms
+    }
+    placement {
+      target = attached
+      anchor = outer_foam
+      follow = false
+    }
+    visual "particles" {
+      color     = #BCF8EC
+      size      = 6px
+      thickness = 1.7px
+      bloom     = 0px
+      layer     = 2
+
+      particles {
+        endColor     = #2F9DCF
+        endScale     = 18%
+        endOpacity   = 0%
+        shape        = dot
+        amount       = 5
+        direction    = -63deg
+        cone         = 118deg
+        speedMin     = 22px/s
+        speedMax     = 105px/s
+        gravity      = 270px/s2
+        particleLife = 365ms
+        lifeSpread   = 23%
+      }
+    }
+  }
+
+  cue "whitewater" {
+    timing {
+      at       = 0ms
+      sync     = marker.finish
+      offset   = 54ms
+      lifetime = 590ms
+    }
+    placement {
+      target = attached
+      anchor = crest_tip
+      follow = false
+    }
+    visual "particles" {
+      color     = #EAFFF3
+      size      = 10px
+      thickness = 2.1px
+      bloom     = 1px
+      layer     = 3
+
+      particles {
+        endColor     = #39BBDF
+        endScale     = 28%
+        endOpacity   = 0%
+        shape        = dot
+        amount       = input.foam_count
+        direction    = -49deg
+        cone         = 130deg
+        speedMin     = 30px/s
+        speedMax     = 136px/s
+        gravity      = 270px/s2
+        emitterTime  = 108ms
+        particleLife = 455ms
+        lifeSpread   = 27%
+      }
+    }
+  }
+
+  cue "katana_grip" {
+    timing {
+      at       = 0ms
+      lifetime = 1480ms
+    }
+    visual "beam" {
+      beamFrom     = pommel
+      beamTo       = guard
+      thickness    = 6px
+      color        = #25304B
+      coreColor    = #B9A58B
+      bloom        = 0px
+      opacityCurve = 0:1/0.72:1/1:0
+      layer        = 4
+    }
+  }
+
+  cue "katana_steel" {
+    timing {
+      at       = 0ms
+      lifetime = 1480ms
+    }
+    visual "beam" {
+      beamFrom     = guard
+      beamTo       = kissaki
+      thickness    = 3.8px
+      color        = #7398B4
+      coreColor    = #F0FFFF
+      bloom        = 0px
+      opacityCurve = 0:1/0.72:1/1:0
+      layer        = 4
+    }
+  }
+
+  cue "katana_guard" {
+    timing {
+      at       = 0ms
+      lifetime = 1480ms
+    }
+    visual "beam" {
+      beamFrom     = guard_top
+      beamTo       = guard_bottom
+      thickness    = 3px
+      color        = #AE7946
+      coreColor    = #F9DFA4
+      bloom        = 0px
+      opacityCurve = 0:1/0.72:1/1:0
+      layer        = 5
+    }
+  }
+}
