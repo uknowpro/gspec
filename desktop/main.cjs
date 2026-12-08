@@ -14,12 +14,17 @@ const probeArgument = process.argv.indexOf('--gspec-verify-install');
 const installProbe = app.isPackaged && process.platform === 'win32' && probeArgument >= 0;
 const smoke = installProbe || process.env.GSPEC_DESKTOP_SMOKE === '1';
 const sessionSmoke = !installProbe && smoke && process.env.GSPEC_DESKTOP_SESSION_SMOKE;
+const smokeProfile = smoke && (sessionSmoke || process.env.GSPEC_DESKTOP_SMOKE_PROFILE);
 if (installProbe) {
   const profile = resolve(process.argv[probeArgument + 1]);
   mkdirSync(profile, { recursive: true });
   app.setPath('userData', profile);
   setTimeout(() => app.exit(1), 25_000).unref();
-} else if (sessionSmoke) app.setPath('userData', resolve(sessionSmoke));
+} else if (smokeProfile) {
+  const profile = resolve(smokeProfile);
+  mkdirSync(profile, { recursive: true });
+  app.setPath('userData', profile);
+}
 const batchArgument = process.argv.indexOf('--batch-export');
 const batch = batchArgument >= 0;
 const windowsUpdates = app.isPackaged && process.platform === 'win32' && process.arch === 'x64' && !smoke && !batch;
@@ -307,7 +312,10 @@ async function showEditor(directory) {
         title: 'GSpec', width: 1330, height: 880, minWidth: 430, minHeight: 480, show: !smoke && !batch,
         backgroundColor: '#101018',
         ...(customChrome ? { titleBarStyle: 'hidden', titleBarOverlay: windowChrome } : {}),
-        webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, preload: join(__dirname, 'preload.cjs') },
+        webPreferences: {
+          nodeIntegration: false, contextIsolation: true, sandbox: true,
+          backgroundThrottling: !smoke, preload: join(__dirname, 'preload.cjs'),
+        },
       });
       editor.customChrome = customChrome;
       if (customChrome) editor.setMenuBarVisibility(false);

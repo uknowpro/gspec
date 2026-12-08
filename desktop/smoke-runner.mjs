@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
+import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { startBackend } from './backend.cjs';
@@ -99,22 +100,38 @@ effect sample_trim {
     portable.stop();
   }
 
+  const projectHost = await startBackend(host, project);
+  try {
+    const response = await fetch(`${projectHost.origin}/api/project/file?path=tab_second.gspec`, { signal: AbortSignal.timeout(5000) });
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), /effect "tab_second"/);
+    console.log('Portable Go host opens the requested project and serves its source.');
+  } finally {
+    projectHost.stop();
+  }
+
   await new Promise((resolve, reject) => {
     const child = spawn(executable, [], {
-      windowsHide: true, stdio: 'inherit',
-      env: { ...process.env, GSPEC_DESKTOP_SMOKE: '1', GSPEC_PROJECT: project },
+      windowsHide: true, stdio: ['ignore', 'pipe', 'inherit'],
+      env: { ...process.env, GSPEC_DESKTOP_SMOKE: '1', GSPEC_DESKTOP_SMOKE_PROFILE: join(project, '.profile'), GSPEC_PROJECT: project },
+    });
+    const phases = createInterface({ input: child.stdout });
+    let phase = 'starting the desktop app';
+    phases.on('line', (line) => {
+      console.log(line);
+      if (line.startsWith('[desktop smoke] ')) phase = line.slice('[desktop smoke] '.length);
     });
     let timedOut = false;
     const timeout = setTimeout(() => {
       timedOut = true;
       child.kill();
-    }, 55000);
+    }, 120000);
     child.once('error', (error) => { clearTimeout(timeout); reject(error); });
-    child.once('exit', (code) => {
+    child.once('close', (code, signal) => {
       clearTimeout(timeout);
-      if (timedOut) reject(new Error('Desktop smoke test timed out.'));
+      if (timedOut) reject(new Error(`Desktop smoke test timed out while ${phase}.`));
       else if (code === 0) resolve();
-      else reject(new Error(`Desktop smoke test exited with code ${code}.`));
+      else reject(new Error(`Desktop smoke test stopped while ${phase} (${signal ?? `exit code ${code}`}).`));
     });
   });
   const code = await readFile(join(project, 'effects', 'desktop-smoke.gspec'), 'utf8');

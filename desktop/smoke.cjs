@@ -1,4 +1,5 @@
 async function verifyEditor(window) {
+  console.log('[desktop smoke] editing, importing, and exporting a project');
   window.setContentSize(1280, 800);
   const result = await window.webContents.executeJavaScript(String.raw`
     (async () => {
@@ -138,11 +139,23 @@ async function verifyEditor(window) {
       const uiState = document.querySelector('[data-pack-ui-state]');
       const originalGamepads = navigator.getGamepads;
       const originalFrameRequest = window.requestAnimationFrame;
-      const controllerFrames = [];
+      const originalFrameCancel = window.cancelAnimationFrame;
+      const controllerFrames = new Map();
+      let frameId = 0;
       window.requestAnimationFrame = (callback) => {
         if (callback.name !== 'checkGamepad') return originalFrameRequest.call(window, callback);
-        controllerFrames.push(callback);
-        return -controllerFrames.length;
+        controllerFrames.set(--frameId, callback);
+        return frameId;
+      };
+      window.cancelAnimationFrame = (id) => {
+        if (id < 0) controllerFrames.delete(id);
+        else originalFrameCancel.call(window, id);
+      };
+      const pollController = () => {
+        if (!controllerFrames.size) throw new Error('The focused preview did not schedule gamepad polling.');
+        const callbacks = [...controllerFrames.values()];
+        controllerFrames.clear();
+        callbacks.forEach((next) => next(performance.now()));
       };
       let pressed = false;
       Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [{ buttons: [{ pressed }] }] });
@@ -155,16 +168,17 @@ async function verifyEditor(window) {
         uiTest.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
         if (uiState.value !== 'pressed') throw new Error('The keyboard should select the pressed sprite.');
         uiTest.dispatchEvent(new FocusEvent('focus'));
+        pollController();
         pressed = true;
-        if (!controllerFrames.length) throw new Error('The focused preview did not schedule gamepad polling.');
-        controllerFrames.splice(0).forEach((next) => next(performance.now()));
+        pollController();
         if (uiState.value !== 'pressed') throw new Error('The controller should select the pressed sprite.');
         pressed = false;
-        controllerFrames.splice(0).forEach((next) => next(performance.now()));
+        pollController();
         if (uiState.value !== 'focus') throw new Error('Controller release did not return to the focus sprite.');
       } finally {
         uiTest.blur();
         window.requestAnimationFrame = originalFrameRequest;
+        window.cancelAnimationFrame = originalFrameCancel;
         delete navigator.getGamepads;
         if (navigator.getGamepads !== originalGamepads) throw new Error('The controller fixture did not restore the browser API.');
       }
@@ -436,6 +450,7 @@ async function verifyEditor(window) {
     })().catch((error) => ({ error: error.stack || error.message }))
   `);
   if (result.error) throw new Error(result.error);
+  console.log('[desktop smoke] reloading the saved workspace');
   await new Promise((resolve) => {
     window.webContents.once('did-finish-load', resolve);
     window.webContents.reload();
@@ -449,6 +464,7 @@ async function verifyEditor(window) {
   })()`);
   if (!restored) throw new Error('The desktop workspace did not restore its file, layer, zoom, and panel width.');
   console.log(JSON.stringify(result));
+  console.log('[desktop smoke] reviewing motion, engine events, and audio');
   await verifyMotion(window);
 }
 
@@ -753,7 +769,8 @@ async function verifyMotion(window) {
         'loading the sprite alpha mask and grouped bursts');
       select('example-picker', 'element_sound_lab');
       await waitFor(() => documentReady('element_sound_lab.gspec') && !get('save-audio-recipe').disabled &&
-        [...get('layer-list').querySelectorAll('button')].some((button) => button.textContent.includes('lightning_snap')),
+        ['lightning_leader', 'lightning_strike', 'lightning_roll'].every((cue) =>
+          [...get('layer-list').querySelectorAll('button')].some((button) => button.textContent.includes(cue))),
         'loading sound-only components');
       select('project-files', 'sample_trim.gspec');
       await waitFor(() => documentReady('sample_trim.gspec') && !get('sample-trim').hidden,
