@@ -137,6 +137,13 @@ async function verifyEditor(window) {
       const uiTest = document.querySelector('[data-pack-ui-test]');
       const uiState = document.querySelector('[data-pack-ui-state]');
       const originalGamepads = navigator.getGamepads;
+      const originalFrameRequest = window.requestAnimationFrame;
+      const controllerFrames = [];
+      window.requestAnimationFrame = (callback) => {
+        if (callback.name !== 'checkGamepad') return originalFrameRequest.call(window, callback);
+        controllerFrames.push(callback);
+        return -controllerFrames.length;
+      };
       let pressed = false;
       Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [{ buttons: [{ pressed }] }] });
       try {
@@ -149,11 +156,15 @@ async function verifyEditor(window) {
         if (uiState.value !== 'pressed') throw new Error('The keyboard should select the pressed sprite.');
         uiTest.dispatchEvent(new FocusEvent('focus'));
         pressed = true;
-        await waitFor(() => uiState.value === 'pressed', 'testing the controller button press');
+        if (!controllerFrames.length) throw new Error('The focused preview did not schedule gamepad polling.');
+        controllerFrames.splice(0).forEach((next) => next(performance.now()));
+        if (uiState.value !== 'pressed') throw new Error('The controller should select the pressed sprite.');
         pressed = false;
-        await waitFor(() => uiState.value === 'focus', 'testing controller release');
+        controllerFrames.splice(0).forEach((next) => next(performance.now()));
+        if (uiState.value !== 'focus') throw new Error('Controller release did not return to the focus sprite.');
       } finally {
         uiTest.blur();
+        window.requestAnimationFrame = originalFrameRequest;
         delete navigator.getGamepads;
         if (navigator.getGamepads !== originalGamepads) throw new Error('The controller fixture did not restore the browser API.');
       }

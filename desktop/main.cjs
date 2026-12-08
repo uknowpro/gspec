@@ -296,10 +296,7 @@ async function showEditor(directory) {
         title: 'GSpec', width: 1330, height: 880, minWidth: 430, minHeight: 480, show: !smoke && !batch,
         backgroundColor: '#101018',
         ...(customChrome ? { titleBarStyle: 'hidden', titleBarOverlay: windowChrome } : {}),
-        webPreferences: {
-          nodeIntegration: false, contextIsolation: true, sandbox: true, preload: join(__dirname, 'preload.cjs'),
-          backgroundThrottling: !smoke,
-        },
+        webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, preload: join(__dirname, 'preload.cjs') },
       });
       editor.customChrome = customChrome;
       if (customChrome) editor.setMenuBarVisibility(false);
