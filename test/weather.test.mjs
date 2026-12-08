@@ -5,6 +5,7 @@ import { areaContains } from '../runtime/area-shapes.mjs';
 import { planEngineEvent } from '../runtime/engine-plan.mjs';
 import { planRuntime, serializeRuntime } from '../runtime/runtime.mjs';
 import { parseSpec } from '../runtime/spec.mjs';
+import { valueAt, visibilityAt } from '../runtime/timeline.mjs';
 import { weatherFrame } from '../runtime/weather.mjs';
 import { sampleScene } from '../web/samples.mjs';
 
@@ -23,6 +24,42 @@ test('a blizzard retains deposited snow after the airborne layer has ended', asy
   assert.equal(ground.points.length, 0);
   assert.ok(ground.accumulation[0].height > 1);
   assert.equal(weatherFrame(deposited, plan, 1, 3180).accumulation[0].height, 0);
+});
+
+test('crystal growth and fade are independent and low particle budgets preserve the hazard outline', async () => {
+  const spell = parseSpec(await readFile(new URL('../examples/frost_spell.gspec', import.meta.url), 'utf8'));
+  const runtime = serializeRuntime(spell, { scene: sampleScene(spell, 15) });
+  const baseline = planRuntime(runtime);
+  const crystal = (plan) => plan.events.find(({ name }) => name === 'crystals');
+  const grown = crystal(planRuntime(runtime, { inputs: { crystal_growth: '0:1/0.2:1.5/1:0.8' } }));
+  const faded = crystal(planRuntime(runtime, { inputs: { crystal_fade: '0:1/0.3:0.2/1:0' } }));
+  const original = crystal(baseline);
+  assert.ok(valueAt(grown, 'size', 200) > valueAt(original, 'size', 200));
+  assert.equal(valueAt(grown, 'opacity', 260), valueAt(original, 'opacity', 260));
+  assert.ok(valueAt(faded, 'opacity', 260) < valueAt(original, 'opacity', 260));
+  assert.equal(valueAt(faded, 'size', 200), valueAt(original, 'size', 200));
+  for (const [plan, profile] of [[baseline, 'authored'], [{ ...baseline, particleLimit: 10 }, 'economy']]) {
+    const time = 905;
+    const visible = visibilityAt(plan, time, undefined, time, undefined, { profile, countParticles: true });
+    const layers = visible.visible.filter(({ event }) => event.name.startsWith('hazard-outline'));
+    assert.equal(layers.length, 2);
+    assert.ok(layers.every(({ event, age }) => event.ringMode === 'fixed' && event.thickness >= 1.5 && valueAt(event, 'opacity', age) >= .85));
+  }
+});
+
+test('a storm leaves a persistent mark on stone and distributes ripples over water', async () => {
+  const storm = parseSpec(await readFile(new URL('../examples/storm_patterns.gspec', import.meta.url), 'utf8'));
+  const payload = serializeRuntime(storm, { scene: sampleScene(storm, 15) });
+  const stone = planRuntime(payload, { event: { material: 'stone' } }).events;
+  const water = planRuntime(payload, { event: { material: 'water' } }).events;
+  const decal = stone.find(({ name }) => name === 'stone_scorch');
+  const ripples = water.filter(({ name }) => name === 'water_ripples');
+  assert.equal(decal.decalKind, 'scorch');
+  assert.equal(decal.time, 626);
+  assert.equal(decal.lifetime, 1150);
+  assert.deepEqual(ripples.map(({ time }) => time), [612, 703, 794]);
+  assert.ok(ripples.every(({ x, y, visual }) => x === decal.x && y === decal.y && visual === 'ring'));
+  assert.ok(!stone.some(({ name }) => name === 'water_ripples') && !water.some(({ name }) => name === 'stone_scorch'));
 });
 
 test('weather depth, shelter, accumulation and render density remain consistent across a loop', () => {
@@ -46,6 +83,19 @@ test('weather depth, shelter, accumulation and render density remain consistent 
   const far = frame.points.find(({ depth }) => depth === 0.35);
   assert.ok(changedView.points.some(({ x, y, length }) => [x, y, length].every((value, index) => value === [near.x, near.y, near.length][index])));
   assert.ok(changedView.points.some(({ x, y, length }) => [x, y, length].every((value, index) => value === [far.x + 13, far.y + 6.5, far.length][index])));
+});
+
+test('changing wind direction preserves the authored sheltered area', () => {
+  const plan = planRuntime(serializeRuntime(effect, { scene }));
+  const snow = plan.events.find(({ name }) => name === 'drift');
+  const shelter = plan.areaShapes[snow.areaExclude[0]];
+  const sample = (weatherWind) => weatherFrame({ ...snow, weatherWind, weatherGust: 0 }, plan, 0.5, 2600);
+  const west = sample(-140);
+  const east = sample(140);
+  assert.ok(west.points.length > 50 && east.points.length > 50);
+  assert.ok(west.points.every((point) => point.trailX < 0 && !shelter.some((shape) => areaContains(shape, point))));
+  assert.ok(east.points.every((point) => point.trailX > 0 && !shelter.some((shape) => areaContains(shape, point))));
+  assert.notDeepEqual(east.points, west.points);
 });
 
 test('rain builds water contact ripples and distance delays the rendered thunder cue', () => {

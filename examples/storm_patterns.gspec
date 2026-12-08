@@ -118,6 +118,51 @@ effect "storm_patterns" {
     }
   }
 
+  cue "stone_scorch" {
+    material = stone
+    timing {
+      at       = 0ms
+      sync     = marker.storm
+      offset   = 46ms
+      lifetime = 1150ms
+    }
+    placement {
+      target = impact
+    }
+    visual "decal" {
+      decalKind  = scorch
+      decalWidth = 51px
+      decalDepth = 15px
+      decalFade  = 83%
+      color      = #241B3C
+      opacity    = 76%
+      layer      = -3
+    }
+  }
+
+  cue "water_ripples" {
+    material = water
+    timing {
+      at       = 0ms
+      sync     = marker.storm
+      offset   = 32ms
+      count    = 3
+      every    = 91ms
+      lifetime = 510ms
+    }
+    placement {
+      target = impact
+    }
+    visual "ring" {
+      size      = 29px
+      thickness = 1.1px
+      color     = #A7F2FD
+      opacity   = 73%
+      layer     = -3
+      bloom     = 3px
+    }
+  }
+
   variant "single" {
     cue "arcs" {
       timing {

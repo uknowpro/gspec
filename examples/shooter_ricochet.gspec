@@ -47,15 +47,43 @@ effect "shooter_ricochet" {
     color = #FFF2C2
 
     flight {
-      launch      = marker.trigger
-      land        = marker.land
-      flightSpeed = input.bullet_speed
-      flightRange = 255px
+      launch       = marker.trigger
+      land         = marker.land
+      flightSpeed  = input.bullet_speed
+      flightRange  = 255px
+      flightRadius = 4px
     }
 
     joint "trace" {
       x = 0px
       y = 0px
+    }
+
+    zone "bullet_collision" {
+      role     = contact
+      radius   = 4px
+      sync     = marker.trigger
+      lifetime = 1900ms
+    }
+  }
+
+  cue "target-warning" {
+    timing {
+      at       = 90ms
+      priority = 88
+      lifetime = 420ms
+    }
+    placement {
+      target = impact
+    }
+    visual "ring" {
+      size         = 19px
+      thickness    = 1.5px
+      opacity      = 90%
+      opacityCurve = 0:1/0.84:1/1:0
+      color        = #FFE6A6
+      bloom        = 0px
+      ringMode     = fixed
     }
   }
 
@@ -69,10 +97,11 @@ effect "shooter_ricochet" {
       target = origin
     }
     visual "flash" {
-      flashShape = directional
-      size       = 16px
-      color      = #FFC28A
-      opacity    = 85%
+      flashShape    = directional
+      flashFallback = outline
+      size          = 16px
+      color         = #FFC28A
+      opacity       = 85%
     }
   }
 
@@ -137,6 +166,45 @@ effect "shooter_ricochet" {
       size      = 12px
       color     = #B9ECFF
       thickness = 1.2px
+    }
+  }
+
+  cue "contact_entry" {
+    timing {
+      at       = 0ms
+      count    = 6
+      lifetime = 230ms
+    }
+    placement {
+      target = flight-contacts
+      facing = flight-in
+    }
+    visual "flash" {
+      flashShape    = directional
+      flashFallback = outline
+      direction     = 180deg
+      color         = #FFE699
+      opacity       = 58%
+      size          = 15px
+    }
+  }
+
+  cue "contact_exit" {
+    timing {
+      at       = 0ms
+      count    = 6
+      lifetime = 280ms
+    }
+    placement {
+      target = flight-contacts
+      facing = flight-out
+    }
+    visual "flash" {
+      flashShape    = directional
+      flashFallback = outline
+      color         = #71E8FF
+      opacity       = 75%
+      size          = 21px
     }
   }
 

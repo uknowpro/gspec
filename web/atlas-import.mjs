@@ -61,6 +61,7 @@ export function readFrameAtlas(data, pages, name, state, fps) {
   const tags = Array.isArray(data.meta?.frameTags) ? data.meta.frameTags : [];
   const tag = state ? tags.find((entry) => entry?.name === state) : undefined;
   if (state && !tag) throw new RangeError('The selected atlas tag was not found.');
+  if (!tag && tags.length > 64) throw new RangeError('Choose an atlas tag when there are more than 64 tags.');
   const { from = 0, to = entries.length - 1, direction = 'forward' } = tag ?? {};
   if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < from || to >= entries.length) {
     throw new RangeError('The selected atlas tag has an invalid frame range.');
@@ -99,5 +100,14 @@ export function readFrameAtlas(data, pages, name, state, fps) {
     return { page, x, y, width, height, pivot, duration: record.duration ?? 1000 / fps, id, ...(rotation && { rotation }) };
   });
   if (direction === 'reverse' || direction === 'pingpong_reverse') frames.reverse();
-  return { version: 1, name, pages, frames, playback: direction.startsWith('pingpong') ? 'pingpong' : tag ? 'loop' : 'once' };
+  const sharedTags = !tag ? tags.flatMap((entry) => {
+    const { name, from, to, direction = 'forward' } = entry ?? {};
+    if (typeof name !== 'string' || !name.trim() || !Number.isInteger(from) || !Number.isInteger(to) ||
+        from < 0 || to < from || to >= entries.length || !['forward', 'reverse', 'pingpong', 'pingpong_reverse'].includes(direction)) return [];
+    const indices = Array.from({ length: to - from + 1 }, (_, index) => index + from);
+    if (direction === 'reverse' || direction === 'pingpong_reverse') indices.reverse();
+    return [{ name, frames: indices, playback: direction.startsWith('pingpong') ? 'pingpong' : 'loop' }];
+  }) : [];
+  return { version: 1, name, pages, frames, playback: direction.startsWith('pingpong') ? 'pingpong' : tag ? 'loop' : 'once',
+    ...(sharedTags.length && { tags: sharedTags }) };
 }

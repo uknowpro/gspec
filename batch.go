@@ -16,6 +16,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -312,7 +313,23 @@ func executeBatchJobs(parent context.Context, projectPath string, jobs []batchJo
 			} else if result.Cached != nil && *result.Cached {
 				status = "cached"
 			}
-			fmt.Fprintf(diagnostics, "[%d/%d] %s %s\n", position+1, len(jobs), status, job.file)
+			location := job.file
+			if result.Diagnostic != nil {
+				location = fmt.Sprintf("%s:%d:%d", location, result.Diagnostic.Line, result.Diagnostic.Column)
+			}
+			var paths []string
+			if result.Output != "" {
+				paths = append(paths, result.Output)
+			}
+			for _, item := range result.Out {
+				if item.Output != "" {
+					paths = append(paths, item.Output)
+				}
+			}
+			if len(paths) > 0 {
+				location += " -> " + strings.Join(paths, ", ")
+			}
+			fmt.Fprintf(diagnostics, "[%d/%d] %s %s\n", position+1, len(jobs), status, location)
 		case err := <-process:
 			if err != nil {
 				return fmt.Errorf("the batch browser exited: %w", err)

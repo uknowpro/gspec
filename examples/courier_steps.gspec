@@ -6,6 +6,30 @@ effect "courier_steps" {
     seed   = 39
   }
 
+  input "pace" {
+    default = 100
+    min     = 70
+    max     = 140
+    unit    = px/s
+    label   = "Walking speed"
+    group   = "Movement"
+  }
+
+  derive "route_length" {
+    unit  = px
+    value = $pace*1.32s
+  }
+
+  derive "step_interval" {
+    unit  = ms
+    value = 282ms-0.72ms*$pace/1px/s
+  }
+
+  derive "first_contact" {
+    unit  = ms
+    value = 105ms
+  }
+
   motion "demo_route" {
     visible = false
 
@@ -20,12 +44,17 @@ effect "courier_steps" {
 
     root {
       at = 1320ms
-      x  = 132px
+      x  = derived.route_length
     }
 
     root {
       at = 1500ms
-      x  = 132px
+      x  = derived.route_length
+    }
+
+    phase "walking" {
+      at     = 0ms
+      length = 1320ms
     }
 
     joint "courier_foot" {
@@ -34,15 +63,15 @@ effect "courier_steps" {
   }
 
   marker "first_step" {
-    at = 105ms
+    at = derived.first_contact
   }
 
   cue "trail" {
     timing {
-      sync     = marker.first_step
-      at       = 0ms
-      count    = 6
-      every    = 210ms
+      at       = derived.first_contact
+      onPhase  = walking
+      count    = 8
+      every    = derived.step_interval
       lifetime = 215ms
     }
     placement {
@@ -59,6 +88,7 @@ effect "courier_steps" {
       soundMaterial = wood
       footwear      = boot
       stepPhase     = heel
+      stepSpeed     = input.pace
       gain          = 56%
     }
   }

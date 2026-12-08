@@ -51,7 +51,10 @@ function pointAt(path, along) {
   const to = points[high];
   const scale = to.distance - from.distance;
   const t = scale ? Math.max(0, Math.min(1, (along - from.distance) / scale)) : 0;
-  return { ...mixPoint(from, to, t), angle: heading(from, to) };
+  const tangent = heading(from, to);
+  const angle = from.steeringAngle === undefined ? tangent
+    : from.steeringAngle + turnBetween(from.steeringAngle, to.steeringAngle) * t;
+  return { ...mixPoint(from, to, t), angle, tangent };
 }
 
 function guidedPath(guide, config, scene, start, launch, speed, remaining, homing) {
@@ -61,9 +64,9 @@ function guidedPath(guide, config, scene, start, launch, speed, remaining, homin
   const step = length / steps;
   const targets = scene.flightTargets ?? [];
   const regions = scene.flightRegions ?? [];
-  const points = [{ ...guide.points[0], elapsed: 0 }];
   let time = start;
   let angle = homing ? scene.direction ?? pointAt(guide, 0).angle : 0;
+  const points = [{ ...guide.points[0], elapsed: 0, ...(homing && { steeringAngle: angle }) }];
   let targetIndex = -1;
   for (let i = 0; i < steps; i++) {
     const previous = points.at(-1);
@@ -81,7 +84,8 @@ function guidedPath(guide, config, scene, start, launch, speed, remaining, homin
     for (const region of regions) if (containsPoint(region, previous)) position = moved(position, region.force, seconds);
     const ratio = reached ? toTarget / step : 1;
     time += seconds * ratio * 1000;
-    points.push({ ...position, distance: previous.distance + distance(previous, position), elapsed: time - start });
+    points.push({ ...position, distance: previous.distance + distance(previous, position), elapsed: time - start,
+      ...(homing && { steeringAngle: previous.steeringAngle + turnBetween(previous.steeringAngle, angle) * ratio }) });
     if (reached) break;
   }
   return { points, length: points.at(-1).distance };
@@ -192,15 +196,17 @@ function trackFlight(config, scene, launch, deadline, branch) {
     travelled += limit;
     time = end;
     current = contact?.point ?? pointAt(path, limit);
-    if (limit) angle = pointAt(path, limit).angle;
+    if (limit) angle = pointAt(path, limit).tangent;
     if (!contact) return;
-    trace.push({ ...contact, at: end, source: contact.source ?? 'scene', ...(branch && { branch }) });
+    const incomingAngle = angle;
     if (contact.kind === 'bounce') {
       const material = contact.material && Object.hasOwn(scene.bounceMaterials ?? {}, contact.material) && scene.bounceMaterials[contact.material];
       hasBounced = true;
       speed *= material?.restitution ?? 1;
       angle = reflectedAngle(angle, contact.normal) + (material?.deflection ?? 0);
     }
+    trace.push({ ...contact, at: end, source: contact.source ?? 'scene', incomingAngle,
+      ...(contact.kind !== 'impact' && { outgoingAngle: angle }), ...(branch && { branch }) });
   }
   for (const contact of provided) {
     const path = pathTo(contact.point);
@@ -221,7 +227,9 @@ function trackFlight(config, scene, launch, deadline, branch) {
     let hit = firstPathContact(path, limit, obstacles, config.flightRadius);
     while (hit?.kind === 'pierce') {
       const { along, rectangle, ...contact } = hit;
-      trace.push({ ...contact, at: round(time + profile.timeAt(along)), source: 'scene', ...(branch && { branch }) });
+      const contactAngle = pointAt(path, along).tangent;
+      trace.push({ ...contact, at: round(time + profile.timeAt(along)), source: 'scene',
+        incomingAngle: contactAngle, outgoingAngle: contactAngle, ...(branch && { branch }) });
       obstacles = obstacles.filter((entry) => entry !== rectangle);
       hit = firstPathContact(path, limit, obstacles, config.flightRadius);
     }
@@ -275,7 +283,7 @@ export function planFlight(config, scene, markers, duration) {
     const pivot = pointAt(segment.path, along);
     for (const [index, name] of config.branches.entries()) {
       const offset = Math.ceil((index + 1) / 2) * config.branchAngle * (index % 2 ? 1 : -1);
-      const direction = pivot.angle + offset;
+      const direction = pivot.tangent + offset;
       const independent = config.branchSpeed || config.branchRange || config.branchSpeedCurve ||
         scene.flightObstacles?.length || scene.flightContacts?.some(({ branch }) => branch === name);
       const deadline = independent ? lastTime : time;

@@ -40,7 +40,7 @@ export function maskRuns(mask, channel = 'alpha', threshold = 50) {
 }
 
 export function sampleMask(mask, count, center, width, height, facing, random,
-  { channel = 'alpha', mode = 'fill', threshold = 0, other, operation = 'intersect' } = {}) {
+  { channel = 'alpha', mode = 'fill', threshold = 0, other, operation = 'intersect', normals = false } = {}) {
   if (!validMask(mask)) return [];
   if (other !== undefined && !validMask(other)) return [];
   function valueAt(x, y) {
@@ -77,8 +77,22 @@ export function sampleMask(mask, count, center, width, height, facing, random,
       if (weights[mid] <= choice) lo = mid + 1;
       else hi = mid;
     }
-    const x = ((lo % mask.width + random()) / mask.width - 0.5) * width;
-    const y = ((Math.floor(lo / mask.width) + random()) / mask.height - 0.5) * height;
-    return { x: center.x + x * cos - y * sin, y: center.y + x * sin + y * cos };
+    const column = lo % mask.width;
+    const row = Math.floor(lo / mask.width);
+    const x = ((column + random()) / mask.width - 0.5) * width;
+    const y = ((row + random()) / mask.height - 0.5) * height;
+    const point = { x: center.x + x * cos - y * sin, y: center.y + x * sin + y * cos };
+    if (normals && width > 0 && height > 0) {
+      const sign = mode === 'invert' ? -1 : 1;
+      let dx = sign * (valueAt(column - 1, row) - valueAt(column + 1, row)) * mask.width / width;
+      let dy = sign * (valueAt(column, row - 1) - valueAt(column, row + 1)) * mask.height / height;
+      if (!dx && !dy) {
+        dx = x;
+        dy = y;
+      }
+      const length = Math.hypot(dx, dy);
+      if (length) point.normal = { x: (dx * cos - dy * sin) / length, y: (dx * sin + dy * cos) / length };
+    }
+    return point;
   });
 }

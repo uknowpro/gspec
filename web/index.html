@@ -133,6 +133,7 @@
               <output data-frame-difference-value hidden></output>
               <div class="inspector-settings">
                 <label>프레임 <select data-frames></select></label>
+                <label hidden>시연 태그 <select data-sprite-tag></select></label>
                 <label>표시 시간 (ms) <input data-frame-duration type="number" min="1" step="any"></label>
                 <label>프레임 레이어 오프셋 <input data-frame-layer type="number" min="-100" max="100" step="1" placeholder="0"></label>
                 <label>합성 <select data-sprite-blend><option>normal</option><option>add</option><option>screen</option><option>multiply</option></select></label>
@@ -328,6 +329,8 @@
           </div>
           <div class="inspector-settings" data-pack-environment-controls hidden>
             <label>카메라 <input type="range" data-pack-environment-pan min="-360" max="720" value="0"></label>
+            <label>배경 레이어 <select data-pack-environment-layer></select></label>
+            <label>레이어 깊이 (%) <input type="number" data-pack-environment-depth min="0" max="100" step="any"></label>
             <label>시간대 <select data-pack-environment-phase></select></label>
             <label>화면 <select data-pack-environment-ratio><option value="">기본</option><option value="1.333333">4:3</option><option value="2.333333">21:9</option></select></label>
             <label><input type="checkbox" data-pack-environment-lighting checked> 조명</label>
@@ -401,6 +404,7 @@
           <button class="button primary" id="play" type="button" disabled><span class="play-icon" aria-hidden="true"></span><span id="play-label">재생</span></button>
           <button class="button subtle compact" id="loop-preview" type="button" aria-label="반복 재생" aria-pressed="false" disabled>반복</button>
           <button class="button subtle compact" id="reverse-preview" type="button" aria-label="역방향 재생" aria-pressed="false" disabled>역방향</button>
+          <label>속도 <select id="preview-rate"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
           <label>배율 <select id="preview-zoom"><option value="fit">맞춤</option><option value="1">100%</option><option value="2">200%</option></select></label>
           <label class="audio-meter" title="현재 재생 위치의 피크 레벨">피크 <meter id="peak-meter" min="0" max="1" low="0.5" high="0.9" optimum="0" value="0"></meter><span id="peak-value">−∞ dBFS</span></label>
         </div>
@@ -433,6 +437,7 @@
             <label>역할 <select data-demo-role><option value="caster">시전자</option><option value="target">피격 대상</option></select></label>
             <label>캐릭터 <select data-demo-sprite></select></label>
             <canvas data-demo-thumbnail width="80" height="60" aria-label="선택한 캐릭터 자세" hidden></canvas>
+            <output data-demo-phase-status aria-live="polite" hidden></output>
             <button class="button subtle compact" data-demo-import type="button" title="PNG·JSON·TRES·YY 파일을 끌어 놓거나 눌러서 선택하세요.">캐릭터 가져오기 · 파일 드롭</button>
             <button class="button subtle compact" data-demo-reset type="button">기본값 복구</button>
             <button class="button subtle compact" data-demo-undo type="button" disabled>교체 취소</button>
@@ -530,6 +535,7 @@
             <label id="show-areas-field" hidden><input type="checkbox" id="show-areas"> 광역 타격·시각 범위 비교</label>
             <button class="button subtle compact" id="compare-motion" type="button" aria-pressed="false" hidden>이동·제자리 비교</button>
             <label>카메라·화면 효과 <input id="screen-effect-level" type="range" min="0" max="100" value="100"></label>
+            <label>충격 흔들림 <input id="shake-effect-level" type="range" min="0" max="100" value="100"></label>
             <label id="flash-effect-field" hidden>섬광 강도 <input id="flash-effect-level" type="range" min="0" max="100" value="100"></label>
             <label>위치 X <input id="position-x" type="number" min="0" max="360" step="any"></label>
             <label>위치 Y <input id="position-y" type="number" min="0" max="200" step="any"></label>

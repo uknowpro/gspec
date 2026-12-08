@@ -62,6 +62,20 @@ effect "frost_spell" {
     max     = 20
   }
 
+  input "crystal_growth" {
+    type    = curve
+    default = 0:0.32/0.2:1.08/0.55:1/1:0.82
+    label   = "Crystal growth"
+    group   = "Crystals"
+  }
+
+  input "crystal_fade" {
+    type    = curve
+    default = 0:0.15/0.16:1/0.71:0.9/1:0
+    label   = "Crystal fade"
+    group   = "Crystals"
+  }
+
   input "silent" {
     type    = boolean
     default = false
@@ -170,6 +184,50 @@ effect "frost_spell" {
     }
   }
 
+  cue "hazard-outline-shadow" {
+    timing {
+      at       = 115ms
+      priority = 90
+      lifetime = 970ms
+    }
+    placement {
+      target = impact
+    }
+    visual "ring" {
+      size         = input.zone_size
+      thickness    = 4.5px
+      opacity      = 85%
+      opacityCurve = 0:1/0.9:1/1:0
+      color        = #162D48
+      layer        = -1
+      blend        = normal
+      bloom        = 0px
+      ringMode     = fixed
+    }
+  }
+
+  cue "hazard-outline" {
+    timing {
+      at       = 115ms
+      priority = 90
+      lifetime = 970ms
+    }
+    placement {
+      target = impact
+    }
+    visual "ring" {
+      size         = input.zone_size
+      thickness    = 1.5px
+      opacity      = 95%
+      opacityCurve = 0:1/0.9:1/1:0
+      color        = #CBF5FF
+      layer        = -1
+      blend        = normal
+      bloom        = 0px
+      ringMode     = fixed
+    }
+  }
+
   cue "drifting_front" {
     timing {
       at         = 0ms
@@ -226,8 +284,10 @@ effect "frost_spell" {
       areaHeight = 34px
     }
     visual "sprite" {
-      sprite = sprite-samples/ice-spire.sprite.json
-      size   = 49px
+      sprite       = sprite-samples/ice-spire.sprite.json
+      size         = 49px
+      sizeCurve    = input.crystal_growth
+      opacityCurve = input.crystal_fade
     }
   }
 

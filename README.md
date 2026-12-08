@@ -12,6 +12,8 @@ go run . serve
 
 The editor opens at `http://127.0.0.1:4173`. Run `go build -o dist/gspec .` for a standalone binary (use `-o dist/gspec.exe` on Windows). Pick a sample by category, select a layer from the timeline, and edit its properties alongside the preview. Compare a variant with its base at the same frame, then review the files before exporting a ZIP with transparent PNGs, a mixed WAV, optional audio stems, and runtime JSON with source media.
 
+After extracting a portable build, run `./gspec serve --project .` on macOS or Linux. In Windows PowerShell, run `.\gspec.exe serve --project .`. Run the command from the extracted directory and replace `.` with your game directory to save assets there.
+
 Use `Ctrl`/`Cmd` + `Enter` to play or pause, `Shift` + `←`/`→` to step one frame outside input fields, and `Ctrl`/`Cmd` + `S` to save the code. The editor remembers the last file, selected layer, timeline zoom, and panel widths.
 
 Use `go test ./...` and `node --test` to run the server and effect tests.

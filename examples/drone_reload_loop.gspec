@@ -1,0 +1,172 @@
+gspec 1
+
+effect "drone_reload_loop" {
+  timeline {
+    length      = 1260ms
+    seed        = 2467
+    visualLimit = 24
+  }
+
+  motion "drone" {
+    sprite = sprite-samples/orbit-drone.sprite.json
+    size   = 54px
+
+    pose {
+      at = 0ms
+      y  = -6px
+    }
+
+    pose {
+      at    = 240ms
+      y     = -8px
+      angle = -2deg
+    }
+
+    pose {
+      at    = 310ms
+      x     = -8px
+      y     = -9px
+      angle = -5deg
+    }
+
+    pose {
+      at   = 860ms
+      y    = -6px
+      ease = smooth
+    }
+
+    joint "port" {
+      anchor = muzzle
+    }
+  }
+
+  motionclip {
+    motion       = drone
+    clipPlayback = hold
+
+    cel {
+      frame    = 1
+      exposure = 240ms
+    }
+
+    cel {
+      frame    = 3
+      exposure = 100ms
+    }
+
+    cel {
+      frame    = 3
+      exposure = 250ms
+    }
+
+    cel {
+      frame    = 4
+      exposure = 270ms
+    }
+
+    cel {
+      frame    = 1
+      exposure = 400ms
+    }
+
+    clipmark "fire" {
+      cel = 2
+    }
+
+    clipmark "rest" {
+      cel = 3
+    }
+
+    clipmark "reload" {
+      cel = 4
+    }
+
+    clipmark "ready" {
+      cel = 5
+    }
+  }
+
+  cue "muzzle" {
+    timing {
+      at       = 0ms
+      sync     = marker.fire
+      lifetime = 75ms
+    }
+    placement {
+      target = attached
+      anchor = port
+      facing = socket
+      follow = false
+    }
+    visual "flash" {
+      size          = 22px
+      color         = #99EBFF
+      flashShape    = directional
+      flashFallback = outline
+    }
+    audio "force" {
+      soundStage = attack
+      gain       = 60%
+    }
+  }
+
+  cue "recoil_end" {
+    timing {
+      at       = 0ms
+      sync     = marker.rest
+      lifetime = 190ms
+    }
+    placement {
+      target = attached
+      anchor = port
+    }
+    audio "mechanism" {
+      soundMaterial = metal
+      propAction    = close
+      gain          = 27%
+    }
+  }
+
+  cue "reload_contact" {
+    timing {
+      at       = 0ms
+      sync     = marker.reload
+      lifetime = 245ms
+    }
+    placement {
+      target = attached
+      anchor = port
+    }
+    visual "glow" {
+      size    = 12px
+      color   = #EFD78F
+      opacity = 68%
+    }
+    audio "mechanism" {
+      soundMaterial = metal
+      propAction    = slide
+      gain          = 46%
+    }
+  }
+
+  cue "ready_light" {
+    timing {
+      at       = 0ms
+      sync     = marker.ready
+      lifetime = 225ms
+    }
+    placement {
+      target = attached
+      anchor = port
+    }
+    visual "glow" {
+      size    = 13px
+      opacity = 65%
+      color   = #99F2CD
+    }
+    audio "bell" {
+      pitch = 530Hz
+      gain  = 21%
+    }
+  }
+}

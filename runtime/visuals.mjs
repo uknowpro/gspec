@@ -39,8 +39,8 @@ function light(context, color, radius, strength) {
   context.fillRect(-radius, -radius, radius * 2, radius * 2);
 }
 
-function ring(context, { size, color, bloom, thickness }, t, _plan, _points, blurCap) {
-  const radius = size * (0.24 + t * 1.55);
+function ring(context, { size, color, bloom, thickness, ringMode }, t, _plan, _points, blurCap) {
+  const radius = ringMode === 'fixed' ? size : size * (0.24 + t * 1.55);
   context.shadowBlur = Math.min(bloom ?? 7, blurCap);
   context.shadowColor = color;
   context.strokeStyle = color;
@@ -48,6 +48,7 @@ function ring(context, { size, color, bloom, thickness }, t, _plan, _points, blu
   context.beginPath();
   context.ellipse(0, 0, radius, radius * 0.54, 0, 0, fullCircle);
   context.stroke();
+  if (ringMode === 'fixed') return;
   context.strokeStyle = white;
   context.lineWidth = 0.55;
   context.beginPath();

@@ -411,6 +411,26 @@ test('platformer footsteps emit at the moving joints and leave their effect at t
   assert.notEqual(strides[0].x, strides[1].x);
 });
 
+test('the landing cue uses the actual contact tile for its mark and material sound', async () => {
+  const source = await readFile(new URL('../examples/landing_profile.gspec', import.meta.url), 'utf8');
+  const effect = parseSpec(source);
+  const contactFor = (origin) => {
+    const scene = sampleScene(effect, origin);
+    const plan = planRuntime(serializeRuntime(effect, { scene }));
+    const event = plan.events.find(({ name }) => name === 'surface_contact');
+    const { stems } = mixTimelineChannels(plan, 8000, new Map(), { includeStems: true });
+    assert.deepEqual([event.time, event.x, event.y], [980, scene.impact.x, scene.impact.y]);
+    assert.ok(stems.get(event.name).left.slice(980 * 8).some(Boolean));
+    return event;
+  };
+  const stone = contactFor(5);
+  const dirt = contactFor(14);
+  const water = contactFor(24);
+  assert.deepEqual([stone.soundMaterial, dirt.soundMaterial, water.soundMaterial], ['stone', 'dirt', 'water']);
+  assert.equal(new Set([stone.color, dirt.color, water.color]).size, 3);
+  assert.ok(stone.gainScale > water.gainScale && water.lifetime < dirt.lifetime);
+});
+
 test('concave emission outlines exclude their notch and reject crossing edges', () => {
   const outline = triangulateOutline('0:0,40:0,40:10,10:10,10:40,0:40');
   const points = sampleOutline(outline, 200, { x: 0, y: 0 }, 0, seededRandom(130));

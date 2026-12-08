@@ -1,4 +1,4 @@
-import { demoAnchorNames, demoCue, demoFrame, demoGroundPoint, demoPhase, demoRoles, demoSettings, demoSlot, demoSpritePath, paintDemoCharacter } from '../runtime/demo-character.mjs';
+import { demoAnchorNames, demoCue, demoFrame, demoGroundPoint, demoPhase, demoPhases, demoRoles, demoSettings, demoSlot, demoSpritePath, paintDemoCharacter } from '../runtime/demo-character.mjs';
 import { decodeSpritePages } from './sprite-project.mjs';
 
 const pathFor = (id) => `sprite-samples/${id}.sprite.json`;
@@ -36,7 +36,7 @@ async function readAsset(data, definition) {
 
 function updateFrames(asset, clip) {
   const poses = Object.fromEntries(clip.markers
-    .filter(({ name }) => ['idle', 'charge', 'action', 'recovery'].includes(name))
+    .filter(({ name }) => demoPhases.includes(name))
     .map(({ name, frame }) => [name, frame]));
   asset.clip = { ...clip, frames: clip.frames.map((frame) => {
     const pivot = frame.anchors?.foot ?? (frame.pivot[0] === frame.width / 2 && frame.pivot[1] === frame.height / 2
@@ -44,7 +44,7 @@ function updateFrames(asset, clip) {
     return { ...frame, pivot };
   }) };
   asset.size = Math.max(...asset.clip.frames.map(({ height }) => height));
-  asset.poses = Object.hasOwn(poses, 'idle') ? poses : undefined;
+  asset.poses = Object.keys(poses).length ? poses : undefined;
 }
 
 function dispose(asset) {
@@ -81,6 +81,12 @@ export function demoCharacters(element, { load, canStore, change, render, openIm
   const current = () => slots[roleField.value];
   const values = () => demoSettings(Object.fromEntries(demoRoles.map((role) => [role, slots[role].value])));
   function previewSprite(asset) {
+    const phaseStatus = get('phase-status');
+    const missing = asset?.poses && demoPhases.filter((phase) => !Object.hasOwn(asset.poses, phase));
+    const labels = { idle: '대기', charge: '준비', action: '동작', recovery: '회복' };
+    phaseStatus.value = !asset ? '' : missing?.length ? '단계 마커 없음 · ' + missing.map((name) => labels[name]).join(', ')
+      : !asset.poses && !asset.pixelArt ? '단계 마커가 없어 클립 순서로 재생합니다.' : '';
+    phaseStatus.hidden = !phaseStatus.value;
     thumbnail.hidden = !asset;
     if (!asset) return;
     const { width, height } = thumbnail;

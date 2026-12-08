@@ -279,7 +279,7 @@ const weatherFields = ['weatherKind', 'weatherCount', 'weatherSpeed', 'weatherLe
 const feedbackFields = ['flashRepeat', 'flashRecovery', 'washKind', 'washWidth', 'decalKind', 'decalWidth', 'decalDepth',
   'decalGroup', 'decalLimit', 'decalFade', 'screenKind', 'screenAmount', 'space'];
 const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness', 'trailLength', 'bloom', 'text', 'glyphOrder', 'glyphMotion', 'glyphSpacing',
-  'sizeCurve', 'opacityCurve',
+  'sizeCurve', 'opacityCurve', 'ringMode',
   'trailWidth', 'tailWidth', 'tailColor', 'ribbonTime', 'ribbonSamples', 'ribbonSpacing', 'ribbonBreak', 'ribbonStyle',
   'endColor', 'endScale', 'endOpacity', 'swirl', 'swirlRate',
   'flameLength', 'flameWidth', 'coreWidth', 'coreColor', 'flameBend',
@@ -301,7 +301,7 @@ const audioFields = ['audio', 'audioGroup', 'gain', 'gainCurve', 'gainJitter', '
 const sharedFields = ['at', 'offset', 'every', 'everyJitter', 'count', 'target', 'anchor', 'spread', 'areaWidth', 'areaHeight', 'outline', 'lifetime', 'when', 'material', 'contact', 'minImpact', 'minStress', 'flightOnly', 'flightContact',
   'innerRadius', 'frontSpeed', 'areaInclude', 'areaExclude', 'areaStencil', 'stencilMode', 'clipArea', 'chainRange', 'chainRule', 'tileResponse', 'waveGroup', 'waveMerge', 'mergeWindow',
   'field', 'fieldPhase', ...beamFields, ...breathFields, 'folder', 'spawnFrom', 'spawnOn',
-  'density', 'emission', 'burstSize', 'minTravel',
+  'density', 'densityCurve', 'emission', 'burstSize', 'minTravel',
   'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority', 'throughWalls', 'throughLevels', 'tileMaterial', 'speaker', 'onState', 'onPhase', 'stopWithState', 'follow'];
 const cueSettings = [...sharedFields, ...visualFields, ...audioFields];
 const extendedParticleFields = ['emitterTime', 'emitterCurve', 'particleLife', 'vortexX', 'vortexY', 'vortexVX', 'vortexVY',
@@ -319,7 +319,7 @@ export const specScopes = {
       'stopWithState', 'field', 'fieldPhase', 'flightOnly', 'priority', 'spawnFrom', 'spawnOn'],
     placement: ['target', 'anchor', 'offsetX', 'offsetY', 'spread', 'areaWidth', 'areaHeight', 'outline', 'facing', 'follow',
       'frontSpeed', 'innerRadius', 'areaInclude', 'areaExclude', 'areaStencil', 'stencilMode', 'clipArea', 'chainRange', 'chainRule', 'waveGroup', 'waveMerge', 'mergeWindow', 'tileResponse',
-      'throughWalls', 'throughLevels', 'tileMaterial', 'density', 'flightContact'],
+      'throughWalls', 'throughLevels', 'tileMaterial', 'density', 'densityCurve', 'flightContact'],
     visual: [...visualFields, ...extendedParticleFields, ...beamFields, ...breathFields],
     audio: audioFields,
   },
@@ -397,7 +397,7 @@ const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playb
   'echoMode', 'echoClock', 'echoFadeClock', 'echoHold', 'echoFade', 'echoSpace', 'stencilMode', 'waveMerge', 'weatherKind',
   'washKind', 'decalKind', 'screenKind', 'space', 'lightRole', 'soundStage', 'textureStage', 'footwear', 'surfaceState', 'stepPhase', 'propAction', 'audioSpace']);
 const colorFields = new Set(['color', 'endColor', 'tailColor', 'coreColor', 'echoTint', 'echoEndTint']);
-const curveFields = new Set(['sizeCurve', 'opacityCurve', 'gainCurve', 'flightSpeedCurve', 'branchSpeedCurve', 'emitterCurve', 'stressCurve',
+const curveFields = new Set(['sizeCurve', 'opacityCurve', 'gainCurve', 'flightSpeedCurve', 'branchSpeedCurve', 'emitterCurve', 'densityCurve', 'stressCurve',
   'particleScaleCurve', 'particleOpacityCurve', 'particleSpinCurve', 'particleColorCurve', 'weatherDensity', 'weatherDepositCurve', 'flashRecovery',
   'attackCurve', 'bodyCurve', 'tailCurve', 'toneCurve', 'noiseCurve', 'resonanceCurve', 'textureCurve',
   'distanceGainCurve', 'distanceCutoffCurve', 'distanceWidthCurve', 'ambientCurve']);
@@ -439,7 +439,7 @@ const enumValues = {
   waveMerge: ['first', 'priority', 'blend'],
   breathCollision: ['true', 'false'],
   surfaceMode: ['bounce', 'slide', 'stick', 'vanish'],
-  particleHeading: ['fixed', 'outward', 'inward', 'clockwise', 'counterclockwise'],
+  particleHeading: ['fixed', 'outward', 'inward', 'clockwise', 'counterclockwise', 'mask-normal'],
   maskChannel: ['alpha', 'red', 'green', 'blue', 'luma'],
   maskMode: ['fill', 'invert', 'edge'],
   maskOp: ['intersect', 'union', 'subtract'],
@@ -473,7 +473,7 @@ const enumValues = {
   role: ['contact', 'receiver', 'sensor'],
   channel: ['motion', 'visual', 'camera', 'audio'],
   pitchMode: ['follow', 'keep'],
-  facing: ['absolute', 'relative', 'surface', 'socket'],
+  facing: ['absolute', 'relative', 'surface', 'socket', 'flight-in', 'flight-out'],
   contact: ['any', ...contactKinds],
   overlap: ['stack', 'restart', 'ignore'],
   glyphMotion: ['rise', 'bounce', 'scatter'],
@@ -504,6 +504,7 @@ const enumValues = {
   blend: ['auto', 'normal', 'add', 'screen', 'multiply'],
   shape: ['streak', 'dot', 'square'],
   flashShape: ['radial', 'directional'],
+  ringMode: ['expand', 'fixed'],
   property: keyProperties,
   ease: ['linear', 'in', 'out', 'smooth', 'step'],
 };
@@ -1249,6 +1250,12 @@ export function parseSpec(source) {
       }
       if (resolved.flightOnly && resolved.onState) throw new SpecError(cue.line, 'flightOnly와 onState는 함께 사용할 수 없습니다.');
       if (resolved.flightContact && resolved.target !== 'flight-contacts') throw new SpecError(cue.line, 'flightContact에는 target=flight-contacts가 필요합니다.');
+      if (['flight-in', 'flight-out'].includes(resolved.facing) && resolved.target !== 'flight-contacts')
+        throw new SpecError(cue.line, 'flight-in과 flight-out에는 target=flight-contacts가 필요합니다.');
+      if (resolved.particleHeading === 'mask-normal' && resolved.target !== 'mask')
+        throw new SpecError(cue.line, 'mask-normal에는 target=mask가 필요합니다.');
+      if (resolved.densityCurve && !['area', 'sector'].includes(resolved.target))
+        throw new SpecError(cue.line, 'densityCurve에는 target=area 또는 target=sector가 필요합니다.');
       if (resolved.at >= effect.timeline.length) throw new SpecError(cue.line, 'cue의 시작은 타임라인 종료보다 앞서야 합니다.');
       if (cue.audio === 'sample' && !cue.sample && !cue.sampleSet) throw new SpecError(cue.line, 'audio=sample에는 sample 경로가 필요합니다.');
       if ((cue.farGain != null || cue.farCutoff != null || cue.farSample || cue.farWidth != null || cue.distanceGainCurve ||

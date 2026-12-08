@@ -118,11 +118,13 @@ effect "particle_foundry" {
       color = #F9B986
 
       particles {
-        shape     = dot
-        amount    = 2
-        speedMin  = 8px/s
-        speedMax  = 21px/s
-        pixelSnap = true
+        shape           = dot
+        amount          = 2
+        speedMin        = 8px/s
+        speedMax        = 21px/s
+        particleHeading = mask-normal
+        cone            = 28deg
+        pixelSnap       = true
       }
 
       mask {

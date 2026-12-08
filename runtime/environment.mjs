@@ -1,6 +1,6 @@
 import { SpecError } from './spec.mjs';
 
-export const environmentFields = ['width', 'height', 'duration', 'seed'];
+export const environmentFields = ['width', 'height', 'duration', 'seed', 'lightStrength', 'shadowStrength'];
 export const environmentBlocks = {
   phase: ['at', 'zenith', 'horizon', 'ambient', 'weather'],
   layer: ['kind', 'depth', 'density', 'distance', 'repeat', 'size', 'y', 'color', 'sprite'],
@@ -44,6 +44,8 @@ export function readEnvironment(block, assets, split, settings, namedBlocks, num
   const duration = number(config.duration ?? '6000ms', 'ms', 500, 120000, block.line);
   const seed = number(config.seed ?? '1', '', 0, 4294967295, block.line);
   if (!Number.isInteger(seed)) throw new SpecError(block.line, 'Use a whole-number environment seed.');
+  const lightStrength = number(config.lightStrength ?? '100%', '%', 0, 100, block.line) / 100;
+  const shadowStrength = number(config.shadowStrength ?? '82%', '%', 0, 100, block.line) / 100;
   const entries = { phase: [], layer: [], prop: [], light: [] };
   const names = new Set();
   for (const part of namedBlocks(children)) {
@@ -60,6 +62,7 @@ export function readEnvironment(block, assets, split, settings, namedBlocks, num
       Object.assign(item, { at: num('at', '0ms', 'ms', 0, duration - 1), zenith: rgb('zenith', '#1C2D58'),
         horizon: rgb('horizon', '#A3BDD2'), ambient: rgb('ambient', '#E9EDF5'), weather: choice('weather', 'clear', ['clear', 'fog', 'rain', 'snow']) });
     } else if (type === 'layer') {
+      Object.defineProperty(item, 'line', { value: line });
       const sprite = reference(f.sprite, ['sprite', 'texture'], assets, line, 'layer image');
       const kind = choice('kind', sprite ? 'image' : 'ridge', ['ridge', 'stars', 'fog', 'cloud', 'image']);
       if (Boolean(sprite) !== (kind === 'image')) throw new SpecError(line, 'An image layer needs a sprite or texture.');
@@ -91,7 +94,8 @@ export function readEnvironment(block, assets, split, settings, namedBlocks, num
   if (!entries.layer.length) throw new SpecError(block.line, 'An environment needs at least one layer.');
   if (entries.prop.some(({ light }) => light && !entries.light.some((item) => item.name === light)))
     throw new SpecError(block.line, 'Choose a light defined in this environment.');
-  return { name: block.name, width, height, duration, seed, phases: entries.phase, layers: entries.layer, props: entries.prop, lights: entries.light };
+  return { name: block.name, width, height, duration, seed, lightStrength, shadowStrength,
+    phases: entries.phase, layers: entries.layer, props: entries.prop, lights: entries.light };
 }
 
 export function environmentResources(environment) {

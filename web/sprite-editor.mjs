@@ -1,9 +1,10 @@
-import { inspectSpritePixels, resolveSpriteEdit, spriteEditFor, spriteFrameAt, spriteLimits, spritePixelDifference } from '../runtime/sprites.mjs';
+import { inspectSpritePixels, resolveSpriteEdit, spriteClipTag, spriteEditFor, spriteFrameAt, spriteLimits, spritePixelDifference } from '../runtime/sprites.mjs';
 import { decodeSpritePages } from './sprite-project.mjs';
 
 export function spriteEditor({ element, store, onChange, onSave, onOpen }) {
   const find = (selector) => element.querySelector(selector);
   const list = find('[data-frames]');
+  const tagPicker = find('[data-sprite-tag]');
   const message = find('[data-edit-status]');
   const panel = find('[data-edit-panel]');
   const history = [];
@@ -127,6 +128,10 @@ export function spriteEditor({ element, store, onChange, onSave, onOpen }) {
     sourceLabel.hidden = !origin;
     sourceLabel.textContent = origin ? [origin.format, origin.file, origin.animation, ...origin.notes ?? []].filter(Boolean).join(' · ') : '';
     const clip = resolveSpriteEdit(record.data.clip, edit);
+    const chosenTag = tagPicker.value;
+    tagPicker.closest('label').hidden = !clip.tags?.length;
+    tagPicker.replaceChildren(new Option('전체 프레임', ''), ...(clip.tags ?? []).map(({ name }) => new Option(name)));
+    if (clip.tags?.some(({ name }) => name === chosenTag)) tagPicker.value = chosenTag;
     list.replaceChildren(...clip.frames.map(({ duration }, i) => new Option(`${i + 1} · ${duration.toFixed(2)} ms`, i)));
     list.value = String(selected);
     find('[data-frame-duration]').value = clip.frames[selected].duration;
@@ -201,6 +206,7 @@ export function spriteEditor({ element, store, onChange, onSave, onOpen }) {
       record = next;
       edit = next.data.edit ?? spriteEditFor(next.data.clip);
       selected = 0;
+      tagPicker.value = '';
       comparison = false;
       history.length = 0;
       find('[data-open-sprite]').elements.path.value = nextPath;
@@ -287,9 +293,15 @@ export function spriteEditor({ element, store, onChange, onSave, onOpen }) {
     row.markers = (row.markers ?? []).filter((marker) => marker.name !== name);
     row.hiddenMarkers = [...new Set([...(row.hiddenMarkers ?? []), name])].filter(Boolean);
   }));
+  tagPicker.addEventListener('change', () => {
+    cancelAnimationFrame(previewAnimation);
+    const tag = resolveSpriteEdit(record.data.clip, edit).tags?.find(({ name }) => name === tagPicker.value);
+    if (tag) selected = tag.frames[0];
+    refresh();
+  });
   find('[data-play-sprite]').addEventListener('click', () => {
     cancelAnimationFrame(previewAnimation);
-    const clip = resolveSpriteEdit(record.data.clip, edit);
+    const clip = spriteClipTag(resolveSpriteEdit(record.data.clip, edit), tagPicker.value);
     const length = clip.playback === 'once' ? clip.duration : clip.duration * 2;
     const start = performance.now();
     let last;

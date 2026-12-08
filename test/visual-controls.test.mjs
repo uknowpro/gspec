@@ -235,6 +235,53 @@ test('colored mask subtraction and contour weights exclude masked or interior pi
   assert.deepEqual(draw({ channel: 'green', threshold: 90 }), []);
 });
 
+test('mask normals account for non-square scaling and stencil rotation', () => {
+  const mask = { width: 3, height: 3, alpha: Array(9).fill(255) };
+  const samples = sampleMask(mask, 1, { x: 0, y: 0 }, 6, 3, 90, () => 0.01, { mode: 'edge', normals: true });
+  const { x, y } = samples[0].normal;
+  assert.ok(Math.abs(x - 2 / Math.sqrt(5)) < 1e-8);
+  assert.ok(Math.abs(y + 1 / Math.sqrt(5)) < 1e-8);
+});
+
+test('the four-emitter example samples distinct domains and exposes a radial density curve', async () => {
+  const effect = parseSpec(await readFile(new URL('../examples/particle_emitter_study.gspec', import.meta.url), 'utf8'));
+  const scene = { origin: { x: 180, y: 115 } };
+  const masks = { 'sprite-samples/frost-weaver.sprite.json': { width: 5, height: 5, alpha: Array(25).fill(255) } };
+  const payload = serializeRuntime(effect, { scene, spriteMasks: masks });
+  const compact = planRuntime(payload, { preset: 'core' });
+  const wide = planRuntime(payload, { preset: 'rim' });
+  const events = (plan, cue) => plan.events.filter(({ name }) => name === cue);
+  assert.equal(events(wide, 'point').length, 1);
+  assert.equal(new Set(events(wide, 'line').map(({ x }) => x)).size, 21);
+  assert.equal(new Set(events(wide, 'line').map(({ y }) => y)).size, 1);
+  assert.ok(events(wide, 'outline').every(({ facingOffset }) => Number.isFinite(facingOffset)));
+  const meanRadius = (plan) => events(plan, 'sector').reduce((sum, { x, y }) => sum + Math.hypot(x - 226, y - 105), 0) / 68;
+  assert.ok(meanRadius(wide) - meanRadius(compact) > 16);
+  assert.equal(events(planRuntime(payload, { inputs: { radial: '0:0/1:0' } }), 'sector').length, 0);
+});
+
+test('distance emission drops stationary samples and bounds gaps more tightly at a faster sample rate', () => {
+  const effect = (every) => parseSpec(`effect acceleration {
+    timeline length=900ms
+    motion name=carrier
+    pose motion=carrier at=0ms x=0px
+    pose motion=carrier at=220ms x=0px
+    pose motion=carrier at=520ms x=124px ease=in
+    pose motion=carrier at=890ms x=124px
+    joint name=exit motion=carrier
+    cue name=stream at=0ms target=attached anchor=exit follow=false minTravel=8px count=90 every=${every}ms visual=particles amount=2 lifetime=350ms
+  }`);
+  const samples = (every) => planTimeline(effect(every)).events;
+  const dense = samples(10);
+  const sparse = samples(80);
+  assert.equal(dense.filter(({ time }) => time <= 220).length, 1);
+  assert.ok(dense.length > sparse.length);
+  const gaps = (points) => points.slice(1).map(({ x }, index) => x - points[index].x);
+  assert.ok(gaps(dense).every((gap) => gap >= 8));
+  assert.ok(Math.max(...gaps(dense)) < Math.max(...gaps(sparse)));
+  assert.ok(dense.every(({ time }) => time <= 530));
+});
+
 test('particle reports keep repeated contacts in precise time and shrink a fragment at each bounce', () => {
   const event = { visual: 'particles', seed: 7, amount: 1, size: 16, cone: 0, direction: 70,
     speedMin: 100, gravity: 500, floor: 16, friction: 25, bounce: 72, lifetime: 900, contactScale: 60 };

@@ -349,6 +349,8 @@ An impact can hold several tracks with `actors=attacker:50ms,receiver:120ms`. Fo
 
 On a `flight` row, `flightSpeedCurve` multiplies speed by normalized distance. `flightPath=homing` follows the scene target or the latest timed point in `flightTargets`. Set `turnRate` and `homingDelay` to control steering. The host can provide `flightRegions` as rectangles with a `force: {x,y}` velocity contribution and `flightObstacles` as rectangles with `kind` set to `impact`, `bounce`, or `pierce`. Swept tests expand the rectangle by `flightRadius` in logical pixels. A pierced obstacle emits a contact while the flight continues. The `bounceMaterials` object maps each obstacle's material name to `restitution` and optional `deflection` in degrees.
 
+On a `flight-contacts` cue, `facing = flight-in` follows the incoming trajectory. `facing = flight-out` uses the reflected angle after a bounce, continues in the same direction through a pierced obstacle, and emits only for contacts with an outgoing trajectory. [Shooter Ricochet](../examples/shooter_ricochet.gspec)
+
 The host can pass authoritative `flightContacts` with an optional `branch` motion name, material, and surface normal. Contacts on different tracks can share a timestamp. Branch impact cues set to `target=flight-branches sync=@land` use each independently resolved branch time. The flight inspector shows host and scene contacts with the resulting cue names, lets you edit the path, and compares the same frame at two scales. Set timeline `flashLimit` to cap the combined opacity of simultaneous flashes. [Flight Corridor](../examples/flight_corridor.gspec)
 
 Audio clocks default to `pitchMode=follow`, where pitch follows the playback rate. Set all audio clock rows to `pitchMode=keep` to use overlap-add time stretching for the preview and export. Results depend on the source material, especially for transients and very low rates.
@@ -612,6 +614,8 @@ The scene can supply foreground rectangles with their own `layer` and `parallax`
 ## Sprite, audio, and game bindings
 
 Use `audio=step`, `friction`, `breakage`, or `flyby` for procedural foley and pass-by sounds. Select `soundMaterial` directly or use `soundMaterial=scene` for a tile or event material. Use `resonanceMix` for the pitched body, `scrape` for surface roughness, and `stressCurve` and `crackle` for evolving breakage. `impactScale` uses event speed relative to `impactReference`. `doppler` sets the flyby pitch shift in semitones on each side of the pass.
+
+Use `target = impact` with `tileResponse = true` to read the material of the nearest unblocked terrain tile within `spread`. The effect still plays at the authored contact point. A host can set `tileResponses` to customize the material's tint, level, lifetime, or delay. [Landing Profile](../examples/landing_profile.gspec)
 
 Use `electricHum` and `crackle` on lightning, and `iceCrystal` and `iceAir` on frost. Side-by-side comparison offers level matching based on the RMS of audible windows. It reduces the louder preview and preserves authored levels in exports. [Surface Audio Lab](../examples/surface_audio_lab.gspec)
 

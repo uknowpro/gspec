@@ -1,0 +1,148 @@
+gspec 1
+
+effect "particle_emitter_study" {
+  timeline {
+    length        = 1300ms
+    seed          = 2239
+    particleLimit = 400
+  }
+
+  input "radial" {
+    type    = curve
+    default = 0:0.15/0.4:0.35/1:1.8
+    label   = "Sector density"
+    group   = "Emission"
+  }
+
+  marker "release" {
+    at = 190ms
+  }
+
+  cue "point" {
+    timing {
+      at       = 0ms
+      sync     = marker.release
+      lifetime = 910ms
+    }
+    placement {
+      offsetX = -106px
+      offsetY = -25px
+    }
+    visual "particles" {
+      size  = 3px
+      color = #FFCC8A
+
+      particles {
+        shape        = dot
+        amount       = 52
+        speedMin     = 8px/s
+        speedMax     = 62px/s
+        emitterTime  = 190ms
+        particleLife = 550ms
+      }
+    }
+  }
+
+  cue "line" {
+    timing {
+      at       = 0ms
+      sync     = marker.release
+      count    = 21
+      every    = 9ms
+      lifetime = 820ms
+    }
+    placement {
+      target  = line
+      spread  = 31px
+      offsetX = -35px
+      offsetY = -25px
+    }
+    visual "particles" {
+      size  = 3px
+      color = #EBACEB
+
+      particles {
+        shape     = dot
+        amount    = 2
+        direction = -90deg
+        cone      = 18deg
+        speedMin  = 12px/s
+        speedMax  = 24px/s
+      }
+    }
+  }
+
+  cue "sector" {
+    timing {
+      at       = 0ms
+      sync     = marker.release
+      count    = 68
+      every    = 3ms
+      lifetime = 810ms
+    }
+    placement {
+      target       = sector
+      spread       = 47px
+      densityCurve = input.radial
+      offsetX      = 46px
+      offsetY      = -10px
+    }
+    visual "particles" {
+      size  = 3px
+      color = #9ADFFF
+
+      particles {
+        shape     = dot
+        amount    = 1
+        direction = -90deg
+        cone      = 100deg
+        speedMin  = 5px/s
+        speedMax  = 9px/s
+      }
+    }
+  }
+
+  cue "outline" {
+    timing {
+      at       = 0ms
+      sync     = marker.release
+      count    = 62
+      every    = 3ms
+      lifetime = 790ms
+    }
+    placement {
+      target     = mask
+      offsetX    = 122px
+      offsetY    = -37px
+      areaWidth  = 66px
+      areaHeight = 61px
+    }
+    visual "particles" {
+      size  = 3px
+      color = #B8EBBD
+
+      particles {
+        shape           = dot
+        amount          = 1
+        speedMin        = 9px/s
+        speedMax        = 16px/s
+        cone            = 22deg
+        particleHeading = mask-normal
+      }
+
+      mask {
+        sprite        = sprite-samples/frost-weaver.sprite.json
+        maskMode      = edge
+        maskThreshold = 12%
+      }
+    }
+  }
+
+  preset "core" {
+    inputs = radial:0:3/0.26:2/0.7:0/1:0
+  }
+
+  preset "rim" {
+    inputs = radial:0:0/0.42:0.07/0.8:0.3/1:3
+  }
+}

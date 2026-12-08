@@ -61,6 +61,23 @@ export function normalizeSprite(value) {
     return { name, frame, offset, time: normalizedFrames[frame].start + offset };
   }).sort((a, b) => a.time - b.time);
   const result = { version: 1, name, blend, playback, pages: normalizedPages, frames: normalizedFrames, markers: normalizedMarkers, duration: total };
+  if (value.tags !== undefined) {
+    requireValue(Array.isArray(value.tags) && value.tags.length <= 64, 'tags');
+    const names = new Set();
+    let references = 0;
+    const tags = value.tags.map((entry) => {
+      const { name, frames: indices, playback = 'loop' } = entry ?? {};
+      requireValue(typeof name === 'string' && name.trim() && name.length <= 128 && !/[\u0000-\u001f\u007f]/u.test(name) &&
+        !names.has(name) && Array.isArray(indices) && indices.length && indices.length <= normalizedFrames.length &&
+        new Set(indices).size === indices.length && indices.every((index) => Number.isInteger(index) && normalizedFrames[index]) &&
+        ['loop', 'once', 'hold', 'pingpong'].includes(playback), 'tag references');
+      references += indices.length;
+      requireValue(references <= spriteLimits.frames * 8, 'tag reference count');
+      names.add(name);
+      return { name, frames: [...indices], playback };
+    });
+    if (tags.length) result.tags = tags;
+  }
   if (playback === 'staged') {
     const { from, to } = value.loopRange ?? {};
     requireValue(Number.isInteger(from) && Number.isInteger(to) && from > 0 && to >= from && to < normalizedFrames.length - 1, 'loop range');
@@ -105,6 +122,15 @@ export function spriteEditFor(clip) {
   return { frames: clip.frames.map((_, source) => ({ source })) };
 }
 
+export function spriteClipTag(clip, name) {
+  const tag = clip.tags?.find((item) => item.name === name);
+  if (!tag) return clip;
+  const frames = tag.frames.map((index) => clip.frames[index]);
+  const positions = new Map(tag.frames.map((source, frame) => [source, frame]));
+  const markers = clip.markers.filter(({ frame }) => positions.has(frame)).map((marker) => ({ ...marker, frame: positions.get(marker.frame) }));
+  return normalizeSprite({ ...clip, frames, markers, tags: undefined, playback: tag.playback });
+}
+
 export function resolveSpriteEdit(clip, edit) {
   if (!edit) return clip;
   requireValue(Array.isArray(edit.frames) && edit.frames.length > 0 && edit.frames.length <= spriteLimits.frames, 'edited frames');
@@ -130,7 +156,19 @@ export function resolveSpriteEdit(clip, edit) {
       .map((marker) => ({ ...marker, offset: Math.min(marker.offset, frames[frame].duration - 1) })),
     ...authored,
   ].map((marker) => ({ ...marker, frame })));
-  return normalizeSprite({ ...clip, frames, markers, blend: edit.blend ?? clip.blend,
+  let tags;
+  if (clip.tags) {
+    const bySource = new Map();
+    edit.frames.forEach(({ source }, frame) => {
+      if (!bySource.has(source)) bySource.set(source, []);
+      bySource.get(source).push(frame);
+    });
+    tags = clip.tags.flatMap((tag) => {
+      const indices = tag.frames.flatMap((source) => bySource.get(source) ?? []);
+      return indices.length ? [{ ...tag, frames: indices }] : [];
+    });
+  }
+  return normalizeSprite({ ...clip, frames, markers, tags, blend: edit.blend ?? clip.blend,
     playback: edit.playback ?? clip.playback, loopRange: edit.loopRange ?? clip.loopRange });
 }
 

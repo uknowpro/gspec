@@ -31,8 +31,23 @@ function distance(a, b) {
 function pointsFor(cue, count, scene, random, facing, spriteMasks, terrainIndex) {
   const { origin, target, impact, terrain, entities, width, height } = scene;
   const center = scene.anchors?.[cue.anchor] ?? (cue.anchor === 'impact' ? impact ?? origin : origin);
+  let radialWeights;
+  if (cue.densityCurve) {
+    radialWeights = [0];
+    for (let i = 0; i < 48; i++) {
+      const radius = (i + 0.5) / 48;
+      radialWeights.push(radialWeights.at(-1) + radius * Math.max(0, curveAt(cue.densityCurve, radius)));
+    }
+    if (!radialWeights.at(-1)) return [];
+  }
   const radiusFor = () => {
     const area = random();
+    if (radialWeights) {
+      const weight = area * radialWeights.at(-1);
+      const index = radialWeights.findIndex((end) => end > weight) - 1;
+      const fraction = (weight - radialWeights[index]) / (radialWeights[index + 1] - radialWeights[index]);
+      return (index + fraction) * cue.spread / (radialWeights.length - 1);
+    }
     const radius = cue.density === 'center' ? area ** 1.45 : cue.density === 'edge' ? area ** 0.18 : Math.sqrt(area);
     return radius * cue.spread;
   };
@@ -47,14 +62,15 @@ function pointsFor(cue, count, scene, random, facing, spriteMasks, terrainIndex)
       return sampleMask(spriteMasks?.[cue.sprite], count, center, cue.areaWidth ?? cue.spread * 2,
         cue.areaHeight ?? cue.spread * 2, cue.direction + facing, random, {
           channel: cue.maskChannel, mode: cue.maskMode, threshold: cue.maskThreshold,
-          other: spriteMasks?.[cue.maskWith], operation: cue.maskOp,
+          other: spriteMasks?.[cue.maskWith], operation: cue.maskOp, normals: cue.particleHeading === 'mask-normal',
         });
     case 'flight-branches':
       return (scene.flight?.branches ?? []).slice(0, count);
     case 'flight-contacts':
       return (scene.flight?.contacts ?? []).filter(({ kind }) => !cue.flightContact || cue.flightContact === 'any' || cue.flightContact === kind)
-        .slice(0, count).map(({ at, point, normal, material, source, kind, branch }) =>
-          ({ ...point, at, normal, material, contact: { source, kind, branch } }));
+        .filter(({ outgoingAngle }) => cue.facing !== 'flight-out' || outgoingAngle !== undefined)
+        .slice(0, count).map(({ at, point, normal, material, source, kind, branch, incomingAngle, outgoingAngle }) =>
+          ({ ...point, at, normal, material, incomingAngle, outgoingAngle, contact: { source, kind, branch } }));
     case 'board-line':
       return (scene.boardLine ?? []).slice(0, count);
     case 'propagate':
@@ -113,9 +129,13 @@ function pointsFor(cue, count, scene, random, facing, spriteMasks, terrainIndex)
         return Array(count).fill({ ...scene.anchors[cue.anchor], id: cue.anchor });
       }
       return Array(count).fill(target ?? origin);
-    case 'impact':
-      return Array(count).fill(scene.flight ? { ...(impact ?? target ?? origin), material: scene.flight.material, normal: scene.flight.normal }
-        : impact ?? target ?? origin);
+    case 'impact': {
+      const point = impact ?? target ?? origin;
+      const tile = cue.tileResponse && count && propagationPoints(undefined, point,
+        { count: 1, spread: cue.spread, terrainLevel: scene.terrainLevel }, terrainIndex())[0];
+      return Array(count).fill(scene.flight || tile ? { ...point, material: scene.flight?.material ?? point.material ?? tile?.material,
+        normal: scene.flight?.normal ?? point.normal } : point);
+    }
     case 'screen':
       return Array(count).fill({ x: width / 2, y: height / 2 });
     default:
@@ -320,6 +340,8 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
         if ((attachedMotion?.flightSpan || attachedMotion?.parents) && activeMotionTime(attachedMotion, time) === undefined) continue;
         let targetFacing = facing;
         if (cue.facing === 'surface' && target.normal) targetFacing = Math.atan2(target.normal.y, target.normal.x) * 180 / Math.PI;
+        if (cue.facing === 'flight-in') targetFacing = target.incomingAngle;
+        if (cue.facing === 'flight-out') targetFacing = target.outgoingAngle;
         if (cue.facing === 'socket' && attachedMotion) {
           const local = activeMotionTime(attachedMotion, time);
           if (local !== undefined) {
@@ -376,7 +398,9 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
           : point.parent ?? (cue.visual === 'tracer' ? context.origin : point);
         const eventLifetime = Math.min(lifetime * (response?.life ?? 1), loop ? length : Infinity);
         let heading = 0;
-        if (cue.particleHeading && cue.particleHeading !== 'fixed') {
+        if (cue.particleHeading === 'mask-normal') {
+          if (target.normal) heading = Math.atan2(target.normal.y, target.normal.x) * 180 / Math.PI - targetFacing;
+        } else if (cue.particleHeading && cue.particleHeading !== 'fixed') {
           const center = scene.anchors?.[cue.anchor] ?? (cue.anchor === 'impact' ? scene.impact ?? scene.origin : scene.origin);
           const dx = point.x - center.x, dy = point.y - center.y;
           if (dx || dy) heading = Math.atan2(dy, dx) * 180 / Math.PI +

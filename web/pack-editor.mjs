@@ -37,6 +37,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
   let playing = false;
   let priorKit;
   let priorTerrain;
+  let priorEnvironment;
   let priorRoom;
   let terrainCorner;
   const initialTerrain = new Map();
@@ -67,6 +68,17 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     return { pan: get('environment-pan').valueAsNumber, lighting: get('environment-lighting').checked,
       seams: get('environment-seams').checked, masks: get('environment-masks').checked,
       ratio: Number(get('environment-ratio').value), fixedPhase: phase === '' ? undefined : Number(phase) };
+  }
+
+  function selectedEnvironmentLayer() {
+    return preview?.environment?.layers.find(({ name }) => name === get('environment-layer').value);
+  }
+
+  function showEnvironmentDepth() {
+    const depth = get('environment-depth');
+    const layer = selectedEnvironmentLayer();
+    depth.value = layer ? Number((layer.depth * 100).toPrecision(12)) : '';
+    depth.disabled = !layer?.line;
   }
 
   function paint(time = seek.valueAsNumber) {
@@ -179,6 +191,8 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     priorKit = undefined;
     const terrainOptions = priorTerrain;
     priorTerrain = undefined;
+    const environmentOptions = priorEnvironment?.selection === picker.value ? priorEnvironment : undefined;
+    priorEnvironment = undefined;
     const current = ++generation;
     stop();
     preview = undefined;
@@ -239,7 +253,8 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       previewSettings = settings;
       previewSources = sources;
       seek.max = preview.duration;
-      seek.value = Math.min(preview.duration, terrainOptions?.time ?? kitOptions?.time ?? (preview.room ? priorRoom?.time : undefined) ?? 0);
+      seek.value = Math.min(preview.duration, terrainOptions?.time ?? kitOptions?.time ?? environmentOptions?.time ??
+        (preview.room ? priorRoom?.time : undefined) ?? 0);
       get('play').disabled = seek.disabled = !preview.duration;
       if (preview.room) {
         get('room-controls').hidden = false;
@@ -283,9 +298,14 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       }
       if (preview.environment) {
         get('environment-controls').hidden = false;
-        get('environment-pan').value = 0;
+        get('environment-pan').value = environmentOptions?.pan ?? 0;
         get('environment-phase').replaceChildren(new Option('타임라인', ''), ...preview.environment.phases
           .map(({ name, at }) => new Option(name, String(at))));
+        get('environment-phase').value = environmentOptions?.phase ?? '';
+        const layers = get('environment-layer');
+        layers.replaceChildren(...preview.environment.layers.map(({ name }) => new Option(name)));
+        if (environmentOptions?.layer) layers.value = environmentOptions.layer;
+        showEnvironmentDepth();
         get('environment-report').value = '';
         get('environment-measure').disabled = !preview.layers.some(({ repeat }) => repeat === 'tile');
       }
@@ -595,6 +615,20 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
   get('kit-zones').addEventListener('input', () => paint());
   for (const key of ['x', 'y', 'width', 'height']) get('kit-' + key).addEventListener('change', editKitGeometry);
   for (const key of ['pan', 'phase', 'ratio', 'lighting', 'masks', 'seams']) get('environment-' + key).addEventListener('input', () => paint());
+  get('environment-layer').addEventListener('change', showEnvironmentDepth);
+  get('environment-depth').addEventListener('change', () => {
+    const layer = selectedEnvironmentLayer();
+    const depth = get('environment-depth');
+    if (!layer?.line || !depth.validity.valid || !Number.isFinite(depth.valueAsNumber)) {
+      showEnvironmentDepth();
+      return;
+    }
+    if (Math.abs(depth.valueAsNumber / 100 - layer.depth) < 1e-10) return;
+    priorEnvironment = { selection: picker.value, layer: layer.name, time: seek.valueAsNumber, pan: get('environment-pan').valueAsNumber,
+      phase: get('environment-phase').value };
+    try { editField(layer.line, 'depth', depth.valueAsNumber + '%'); }
+    catch (error) { priorEnvironment = undefined; status.value = error.message; showEnvironmentDepth(); }
+  });
   get('environment-measure').addEventListener('click', async () => {
     if (!preview?.environment) return;
     const current = generation;
@@ -608,7 +642,8 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
       for (const layer of layers.filter(({ repeat }) => repeat === 'tile')) {
         const seams = measureLayerSeams(layer.art);
         const stats = await compareLayerStorage(layer, environment.width * 3);
-        reports.push([layer.name, '경계 ' + seams.boundaryMean + ' / 내부 ' + seams.internalMean,
+        reports.push([layer.name, '가로 경계 ' + seams.boundaryMean + ' / 내부 ' + seams.internalMean,
+          '세로 경계 ' + seams.verticalBoundaryMean + ' / 내부 ' + seams.verticalInternalMean,
           stats.webpBytes ? stats.fullPngBytes + ' → ' + stats.webpBytes + ' B · RMSE ' + stats.rmse : stats.pngBytes + ' B'].join(' · '));
         if (current !== generation) return;
       }

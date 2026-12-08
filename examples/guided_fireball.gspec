@@ -98,6 +98,40 @@ effect "guided_fireball" {
     group   = "Audio"
   }
 
+  input "show_head" {
+    type    = boolean
+    default = true
+    label   = "Show projectile head"
+    group   = "Layers"
+  }
+
+  input "main_trail" {
+    default = 76
+    min     = 0
+    max     = 100
+    unit    = %
+    label   = "Main trail opacity"
+    group   = "Layers"
+  }
+
+  input "branch_trail" {
+    default = 35
+    min     = 0
+    max     = 100
+    unit    = %
+    label   = "Fragment trail opacity"
+    group   = "Layers"
+  }
+
+  input "impact_alpha" {
+    default = 100
+    min     = 0
+    max     = 100
+    unit    = %
+    label   = "Impact opacity"
+    group   = "Layers"
+  }
+
   input "impact_attack" {
     default = 80
     min     = 0
@@ -119,6 +153,16 @@ effect "guided_fireball" {
   derive "burst_size" {
     unit  = px
     value = $radius*2.8
+  }
+
+  derive "ring_alpha" {
+    unit  = %
+    value = $impact_alpha*0.86
+  }
+
+  derive "residue_alpha" {
+    unit  = %
+    value = $impact_alpha*0.57
   }
 
   derive "attack_level" {
@@ -145,8 +189,9 @@ effect "guided_fireball" {
   }
 
   motion "orb" {
-    sprite = sprite-samples/fire-orb.sprite.json
-    size   = 57px
+    sprite  = sprite-samples/fire-orb.sprite.json
+    size    = 57px
+    visible = input.show_head
 
     flight {
       launch      = marker.cast
@@ -169,13 +214,23 @@ effect "guided_fireball" {
   }
 
   motion "left" {
-    sprite = sprite-samples/fire-orb.sprite.json
-    size   = 44px
+    sprite  = sprite-samples/fire-orb.sprite.json
+    size    = 44px
+    visible = input.show_head
+
+    joint "left_tail" {
+      x = -9px
+    }
   }
 
   motion "right" {
-    sprite = sprite-samples/fire-orb.sprite.json
-    size   = 44px
+    sprite  = sprite-samples/fire-orb.sprite.json
+    size    = 44px
+    visible = input.show_head
+
+    joint "right_tail" {
+      x = -9px
+    }
   }
 
   cue "charge" {
@@ -189,7 +244,7 @@ effect "guided_fireball" {
     visual "glow" {
       size    = 22px
       color   = #F87D23
-      opacity = 78%
+      opacity = input.main_trail
       blend   = screen
     }
   }
@@ -212,7 +267,7 @@ effect "guided_fireball" {
       size    = 18px
       color   = #FB6B24
       layer   = -2
-      opacity = 76%
+      opacity = input.main_trail
       blend   = screen
     }
   }
@@ -236,6 +291,7 @@ effect "guided_fireball" {
       bloom     = 1.6px
       color     = input.accent
       blend     = screen
+      opacity   = input.main_trail
 
       particles {
         shape      = dot
@@ -246,6 +302,50 @@ effect "guided_fireball" {
         speedMax   = 57px/s
         lifeSpread = 25%
       }
+    }
+  }
+
+  cue "left_fragment_trail" {
+    timing {
+      at       = 0ms
+      sync     = marker.cast
+      count    = 160
+      every    = 18ms
+      lifetime = 155ms
+    }
+    placement {
+      target = attached
+      anchor = left_tail
+      follow = false
+    }
+    visual "glow" {
+      size    = 11px
+      opacity = input.branch_trail
+      color   = #FE9550
+      layer   = -2
+      blend   = screen
+    }
+  }
+
+  cue "right_fragment_trail" {
+    timing {
+      at       = 0ms
+      sync     = marker.cast
+      count    = 160
+      every    = 18ms
+      lifetime = 155ms
+    }
+    placement {
+      target = attached
+      anchor = right_tail
+      follow = false
+    }
+    visual "glow" {
+      size    = 11px
+      opacity = input.branch_trail
+      color   = #FE9550
+      layer   = -2
+      blend   = screen
     }
   }
 
@@ -260,8 +360,9 @@ effect "guided_fireball" {
       offsetY = -5px
     }
     visual "sprite" {
-      sprite = sprite-samples/fire-burst.sprite.json
-      size   = derived.burst_size
+      sprite  = sprite-samples/fire-burst.sprite.json
+      size    = derived.burst_size
+      opacity = input.impact_alpha
     }
   }
 
@@ -277,7 +378,7 @@ effect "guided_fireball" {
     visual "ring" {
       size      = input.radius
       thickness = 1.2px
-      opacity   = 86%
+      opacity   = derived.ring_alpha
       color     = input.accent
       layer     = -3
       blend     = screen
@@ -299,6 +400,7 @@ effect "guided_fireball" {
       thickness = 0.87px
       bloom     = 2px
       blend     = screen
+      opacity   = input.impact_alpha
 
       particles {
         amount     = 72
@@ -327,6 +429,7 @@ effect "guided_fireball" {
       flashShape = directional
       color      = input.accent
       size       = 12px
+      opacity    = input.impact_alpha
     }
   }
 
@@ -341,8 +444,9 @@ effect "guided_fireball" {
       target = flight-branches
     }
     visual "sprite" {
-      sprite = sprite-samples/fire-burst.sprite.json
-      size   = 84px
+      sprite  = sprite-samples/fire-burst.sprite.json
+      size    = 84px
+      opacity = input.impact_alpha
     }
   }
 
@@ -364,7 +468,7 @@ effect "guided_fireball" {
     visual "glow" {
       size    = 34px
       color   = #F27933
-      opacity = 57%
+      opacity = derived.residue_alpha
       blend   = screen
     }
   }
@@ -435,6 +539,18 @@ effect "guided_fireball" {
 
   preset "wall_contact" {
     inputs = preview_contact:wall,radius:31
+  }
+
+  preset "head_only" {
+    inputs = show_head:true,main_trail:0,branch_trail:0,impact_alpha:0,silent:true
+  }
+
+  preset "trail_only" {
+    inputs = show_head:false,main_trail:90,branch_trail:45,impact_alpha:0,silent:true,split_time:175
+  }
+
+  preset "impact_only" {
+    inputs = show_head:false,main_trail:0,branch_trail:0,impact_alpha:100,silent:true
   }
 
   preset "target_contact" {

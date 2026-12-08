@@ -221,6 +221,34 @@ effect "landing_profile" {
     }
   }
 
+  cue "surface_contact" {
+    timing {
+      at       = 0ms
+      sync     = marker.landing
+      lifetime = 670ms
+    }
+    placement {
+      target       = impact
+      tileResponse = true
+      spread       = 24px
+    }
+    visual "decal" {
+      decalKind  = crack
+      decalWidth = 21px
+      decalDepth = 7px
+      opacity    = 65%
+      color      = #917C63
+      layer      = -2
+    }
+    audio "step" {
+      soundMaterial = scene
+      footwear      = boot
+      stepPhase     = heel
+      stepWeight    = 110%
+      gain          = 52%
+    }
+  }
+
   cue "dust" {
     material = dirt
     timing {

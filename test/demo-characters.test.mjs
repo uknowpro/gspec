@@ -4,6 +4,7 @@ import test from 'node:test';
 import { demoCue, demoFrame, demoPhase, demoPlacement, demoSettings } from '../runtime/demo-character.mjs';
 import { planTimeline } from '../runtime/timeline.mjs';
 import { parseSpec } from '../runtime/spec.mjs';
+import { normalizeSprite, resolveSpriteEdit, spriteClipTag } from '../runtime/sprites.mjs';
 import { atlasPageNames, atlasStates, combineAtlasDocuments, readFrameAtlas } from '../web/atlas-import.mjs';
 import { sampleScene } from '../web/samples.mjs';
 import { spriteFileSelection, validateSpritePackage } from '../web/sprite-project.mjs';
@@ -75,6 +76,14 @@ test('the courier sample plans a route and keeps each footfall with its sound', 
   assert.equal(footfalls[1].time, 315);
   assert.equal(plan.motionByName.get('demo_route').visible, false);
   assert(footfalls.at(-1).x > footfalls[0].x + 90);
+  const steps = (pace) => planTimeline(effect, sampleScene(effect, 9), { pace }).events.filter(({ audio }) => audio === 'step');
+  const slow = steps(70);
+  const fast = steps(140);
+  assert.ok(fast.length > slow.length);
+  assert.ok(fast[1].time - fast[0].time < slow[1].time - slow[0].time);
+  assert.ok(fast[1].x - fast[0].x > slow[1].x - slow[0].x);
+  assert.ok([...slow, ...fast].every(({ time }) => time < 1320));
+  assert.ok(fast.every(({ stepSpeed }) => stepSpeed === 140));
 });
 
 test('Aseprite array and TexturePacker hash preserve trim, pivots, and frame timing', () => {
@@ -96,6 +105,27 @@ test('Aseprite array and TexturePacker hash preserve trim, pivots, and frame tim
   assert.equal(rotated.frames[0].rotation, 'cw');
   assert.deepEqual(rotated.frames[0].pivot, [3, 11]);
   assert.throws(() => readFrameAtlas(aseprite, [page], 'ase', 'gone', 24), /tag/);
+});
+
+test('overlapping Aseprite tags share the stored frame and preserve tag order after editing', () => {
+  const atlas = {
+    meta: { image: 'acts.png', size: { w: 3, h: 1 }, frameTags: [
+      { name: 'charge', from: 0, to: 1 }, { name: 'recover', from: 1, to: 2, direction: 'reverse' },
+    ] },
+    frames: [40, 90, 120].map((duration, x) => ({ filename: `pose${x}`, frame: { x, y: 0, w: 1, h: 1 }, duration })),
+  };
+  const imported = readFrameAtlas(atlas, [{ width: 3, height: 1 }], 'acts', '', 24);
+  const saved = normalizeSprite(JSON.parse(JSON.stringify(imported)));
+  assert.equal(saved.pages.length, 1);
+  assert.equal(saved.frames.length, 3);
+  assert.deepEqual(saved.tags.map(({ frames }) => frames), [[0, 1], [2, 1]]);
+  assert.deepEqual(spriteClipTag(saved, 'recover').frames.map(({ id }) => id), ['pose2', 'pose1']);
+  const edited = resolveSpriteEdit(saved, { frames: [{ source: 2 }, { source: 1, duration: 75 }] });
+  const [charge, recover] = edited.tags;
+  assert.deepEqual(charge.frames, [1]);
+  assert.deepEqual(recover.frames, [0, 1]);
+  assert.equal(spriteClipTag(edited, 'charge').duration, 75);
+  assert.equal(spriteClipTag(edited, 'recover').duration, 195);
 });
 
 test('multipack atlas order follows the JSON page names and reports missing metadata or wrong rotation', () => {

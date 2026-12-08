@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { eventAudioDuration } from '../runtime/audio.mjs';
-import { motionPoint, motionPoseAt } from '../runtime/motion.mjs';
+import { motionPoint, motionPoseAt, motionZonesAt } from '../runtime/motion.mjs';
 import { activeMotionTime } from '../runtime/motion-state.mjs';
 import { parseSpec } from '../runtime/spec.mjs';
 import { planRuntime, serializeRuntime } from '../runtime/runtime.mjs';
@@ -47,6 +47,20 @@ test('the formation switches ports at 64 ms intervals and captures each rotating
   const native = planRuntime(JSON.parse(JSON.stringify(serializeRuntime(effect, { scene: context }))));
   assert.deepEqual(native.events.filter(({ name }) => name.endsWith('-flare')).map(({ x, y, facingOffset }) => [x, y, facingOffset]),
     shots.map(({ x, y, facingOffset }) => [x, y, facingOffset]));
+});
+
+test('the reload example keeps fire, rest, reload and recover linked to the selected animation frames', () => {
+  const source = readFileSync(new URL('../examples/drone_reload_loop.gspec', import.meta.url), 'utf8');
+  const effect = parseSpec(source);
+  const runtime = JSON.parse(JSON.stringify(serializeRuntime(effect, { scene: sampleScene(effect, 15) })));
+  const plan = planRuntime(runtime);
+  const times = [240, 340, 590, 860];
+  assert.deepEqual(plan.markers.map(({ name, timeMs }) => [name, timeMs]), ['fire', 'rest', 'reload', 'ready'].map((name, index) => [name, times[index]]));
+  assert.deepEqual(plan.events.map(({ time }) => time), times);
+  assert.ok(plan.events.every(({ entity }) => entity === 'port'));
+  const revised = parseSpec(source.replace('exposure = 250ms', 'exposure = 300ms'));
+  const replayed = planRuntime(serializeRuntime(revised));
+  assert.deepEqual(replayed.events.map(({ time }) => time), [240, 340, 640, 910]);
 });
 
 test('spiral routes, pass-through contacts, and independently timed child shots survive export', () => {
@@ -179,6 +193,69 @@ test('material bounces and simultaneous contacts use independent branch schedule
     [[72, 68, 425], [73, 125, 425]]);
 });
 
+test('ricochet and pierce cues follow the incoming and outgoing flight directions', () => {
+  const effect = parseSpec(readFileSync(new URL('../examples/shooter_ricochet.gspec', import.meta.url), 'utf8'));
+  const runtime = serializeRuntime(effect, { scene });
+  for (const kind of ['bounce', 'pierce', 'impact']) {
+    const contact = { at: 410, point: { x: 80, y: 100 }, kind, normal: { x: -1, y: 0 }, material: 'alloy' };
+    const plan = planRuntime(runtime, { event: { flightContacts: [contact], bounceMaterials: { alloy: { restitution: 0.9, deflection: 18 } } } });
+    const entry = plan.events.find(({ name }) => name === 'contact_entry');
+    const exit = plan.events.find(({ name }) => name === 'contact_exit');
+    assert.deepEqual([entry.time, entry.x, entry.y, entry.facingOffset], [410, 80, 100, 0]);
+    assert.equal(entry.direction, 180);
+    if (kind === 'impact') assert.equal(exit, undefined);
+    else {
+      assert.deepEqual([exit.time, exit.x, exit.y], [410, 80, 100]);
+      assert.equal(Math.abs(exit.facingOffset), kind === 'bounce' ? 198 : 0);
+    }
+  }
+});
+
+test('the shooter previews the landing and matches the active collision guide to the bullet', () => {
+  const effect = parseSpec(readFileSync(new URL('../examples/shooter_ricochet.gspec', import.meta.url), 'utf8'));
+  const plan = planTimeline(effect, sampleScene(effect, 15));
+  const warning = plan.events.find(({name}) => name === 'target-warning');
+  assert.equal(warning.ringMode, 'fixed');
+  assert.ok(warning.time < plan.flight.launch);
+  assert.deepEqual([warning.x, warning.y], [plan.flight.landing.x, plan.flight.landing.y]);
+  assert.equal(motionZonesAt(plan, 280).length, 0);
+  const zone = motionZonesAt(plan, 405).find(({ role }) => role === 'contact');
+  const bullet = motionPoint(plan.motionByName.get('bullet'), 405, pivot);
+  assert.deepEqual([zone.x, zone.y, zone.radius], [bullet.x, bullet.y, effect.flight.flightRadius]);
+  assert.ok(visibilityAt(plan, 405, undefined, 405, undefined, { profile: 'economy' }).visible.some(({ event }) => event === warning));
+  assert.equal(motionZonesAt(plan, plan.flight.end + 1).length, 0);
+});
+
+test('homing remains identical before retargeting and turns at the authored rate afterward', () => {
+  const effect = parseSpec(source.replace('flightPath=$route', 'flightPath=homing turnRate=320deg/s homingDelay=60ms'));
+  const runtime = serializeRuntime(effect, { scene });
+  const first = { at: 300, point: { x: 200, y: 75 } };
+  const track = (flightTargets) => planRuntime(runtime, { event: { flightTargets } }).motions[0];
+  const unchanged = track([first]);
+  const retargeted = track([first, { at: 625, point: { x: 190, y: 150 } }]);
+  const before = motionPoint(unchanged, 600, pivot);
+  const retargetBefore = motionPoint(retargeted, 600, pivot);
+  assert.ok(Math.hypot(before.x - retargetBefore.x, before.y - retargetBefore.y) < 1e-5);
+  assert.ok(motionPoint(retargeted, 850, pivot).y > motionPoint(unchanged, 850, pivot).y + 8);
+  for (let index = 1; index < retargeted.poses.length; index++) {
+    const previous = retargeted.poses[index - 1];
+    const next = retargeted.poses[index];
+    assert.ok(Math.abs(next.angle - previous.angle) <= .32 * (next.time - previous.time) + 0.04);
+  }
+});
+
+test('a projectile clears its flight state and trail after ending outside the viewport', () => {
+  const effect = parseSpec(source);
+  const plan = planTimeline(effect, { ...scene, width: 64 }, { range: 220, speed: 300 });
+  const projectile = plan.motionByName.get('orb');
+  assert.ok(plan.flight.landing.x > plan.width);
+  assert.ok(motionPoint(projectile, plan.flight.end - 10, pivot).x > plan.width);
+  assert.equal(activeMotionTime(projectile, plan.flight.end), undefined);
+  assert.ok(visibilityAt(plan, plan.flight.end + 1, scene.origin, plan.flight.end + 1, undefined, { profile: 'economy' })
+    .visible.every(({ event }) => event.name !== 'travel'));
+  assert.ok(plan.events.filter(({ name }) => name === 'travel').every(({ stateEnd }) => stateEnd === plan.flight.end));
+});
+
 test('fire arrow flight controls and fireball contact presets remain independent', () => {
   const example = (name) => parseSpec(readFileSync(new URL('../examples/' + name + '.gspec', import.meta.url), 'utf8'));
   const arrow = example('guided_fire_arrow');
@@ -199,6 +276,27 @@ test('fire arrow flight controls and fireball contact presets remain independent
     assert.ok(shot.motions[0].sprite && shot.events.some(({ name }) => name === 'trail'));
     assert.equal(shot.events.find(({ name }) => name === 'burst').time, at);
   }
+});
+
+test('fireball preview presets isolate the head, trails and impact without moving the flight', () => {
+  const effect = parseSpec(readFileSync(new URL('../examples/guided_fireball.gspec', import.meta.url), 'utf8'));
+  const runtime = serializeRuntime(effect, { scene });
+  const head = planRuntime(runtime, { preset: 'head_only' });
+  const trails = planRuntime(runtime, { preset: 'trail_only' });
+  const impact = planRuntime(runtime, { preset: 'impact_only' });
+  assert.equal(head.motionByName.get('orb').visible, true);
+  assert.equal(trails.motionByName.get('orb').visible, false);
+  assert.deepEqual(head.flight.landing, impact.flight.landing);
+  const drawable = (plan) => plan.events.filter(({ visual, opacity }) => visual !== 'none' && opacity > 0);
+  assert.deepEqual(drawable(head), []);
+  assert.ok(drawable(impact).some(({ name }) => name === 'burst'));
+  assert.ok(!drawable(impact).some(({ name }) => name.endsWith('trail')));
+  const main = drawable(trails).find(({ name }) => name === 'trail');
+  const left = drawable(trails).filter(({ name }) => name === 'left_fragment_trail').at(-1);
+  const right = drawable(trails).filter(({ name }) => name === 'right_fragment_trail').at(-1);
+  assert.deepEqual([main.opacity, left.opacity, right.opacity], [.9, .45, .45]);
+  assert.ok(left.y < right.y);
+  assert.ok(!drawable(trails).some(({ name }) => name === 'burst'));
 });
 
 test('actor holds and global freeze clocks handle repeated impacts and directional shake', () => {

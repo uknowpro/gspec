@@ -75,6 +75,10 @@ Sequence `visualLimit` and `particleLimit` apply across simultaneously active pl
 
 Particle emitters support line, circular area, sector, polygon, and image-mask targets. Set `emitterTime` and optional `emitterCurve` for a sustained release. `particleHeading` points emissions outward, inward, clockwise, or counterclockwise relative to their anchor. `speedBias` favors the high or low end of the speed range. Drag sets the percentage of velocity lost per second; `windX` and `windY` specify acceleration independently of gravity and vortices. `surfaceResponses` accepts pairs such as `stone:bounce/metal:stick/water:vanish`. Contact and expiration can each emit child particles.
 
+Use `densityCurve` on an area or sector cue to set relative density from the center at 0 to the edge at 1. Use `particleHeading = mask-normal` to emit along the local gradient of an image mask. Rotate and scale the mask through the cue's placement settings. [Particle Emitter Study](../examples/particle_emitter_study.gspec)
+
+Set `lightStrength` and `shadowStrength` on an environment to adjust light intensity and how much occluders darken the light. Both are percentages. [Aurora Switchyard](../examples/aurora_switchyard.gspec)
+
 Use `particleScaleCurve`, `particleOpacityCurve`, `particleColorCurve`, and `particleSpinCurve` for independent size, alpha, color progress, and spin rate over each particle's life. `lodCoverage` is the percentage of the viewport an effect of diameter twice its authored size should occupy for full density. Smaller projections reduce the admitted count in addition to the timeline's distance-based falloff.
 
 ## Shared settings

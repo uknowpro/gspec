@@ -173,9 +173,9 @@ const sampleGroups = {
   production: ['제작 예제', ['frost_gate_workbench', 'expedition_wardrobe', 'torchtrap_room']],
   pack: ['멀티 자산', ['ember_breath_kit', 'thunder_kit', 'palette_foundry', 'prism_reef', 'furnace_seal', 'ion_materials', 'bastion_tiles', 'aurora_switchyard', 'walkway_control', 'relay_tokens', 'relay_console', 'survey_fixtures', 'particle_pressure']],
   impact: ['충돌', ['surface_response', 'ground_impact', 'projectile_lab', 'material_lab', 'counter_step', 'mine_resonance', 'load_test']],
-  projectile: ['투사체', ['prism_repeater', 'drone_range', 'twin_drone_range', 'flight_corridor', 'flight_response_lab', 'guided_fireball', 'guided_fire_arrow', 'projectile_lab', 'range_patterns', 'shooter_ricochet']],
+  projectile: ['투사체', ['prism_repeater', 'drone_range', 'twin_drone_range', 'drone_reload_loop', 'flight_corridor', 'flight_response_lab', 'guided_fireball', 'guided_fire_arrow', 'projectile_lab', 'range_patterns', 'shooter_ricochet']],
   breath: ['브레스', ['flame_breath_spell', 'refracted_breath', 'ember_breath_kit', 'fieldcraft_lab']],
-  area: ['광역', ['aurora_bastion', 'faultline_watch', 'fieldcraft_lab', 'frost_spell', 'flame_breath_spell', 'storm_patterns', 'pressure_front', 'thunder_domain', 'violet_rift', 'arc_circuit', 'crowd_pulse', 'mine_resonance']],
+  area: ['광역', ['aurora_bastion', 'faultline_watch', 'fieldcraft_lab', 'particle_emitter_study', 'frost_spell', 'flame_breath_spell', 'storm_patterns', 'pressure_front', 'thunder_domain', 'violet_rift', 'arc_circuit', 'crowd_pulse', 'mine_resonance']],
   environment: ['환경', ['stormglass_weather', 'beacon_director', 'dusk_rainline', 'snowfall_environment', 'after_the_rain', 'load_test', 'window_hours']],
   interface: ['UI 피드백', ['relay_console', 'frost_field_kit', 'soft_ui_sound', 'reward_reveal', 'puzzle_chain', 'screen_alert', 'board_feedback', 'window_hours']],
   audio: ['효과음', ['harmonic_workbench', 'contact_studio', 'shield_impact', 'valve_gallery', 'reservoir_loop', 'relay_score', 'jingle_signals', 'soft_ui_sound', 'surface_audio_lab', 'mix_bridge_lab', 'element_sound_lab', 'projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
@@ -311,6 +311,7 @@ const characters = batchMode ? null : demoCharacters(get('demo-characters'), {
     const scene = characters.scene();
     const metadata = { version: 1, effect: effect.name, ...(scene && !effectOnly && { scene: scene.name }),
       timeMs: Number((time * 1000).toFixed(3)), width: frame.width, height: frame.height,
+      ...(timeline && !effectOnly && { shakeStrength: screenEffectStrength('shake-effect-level') }),
       ...(camera?.key && { camera: { x: camera.key.x * camera.strength, y: camera.key.y * camera.strength,
         scale: camera.scale, angle: (camera.key.angle ?? 0) * camera.strength } }) };
     frame.toBlob((image) => {
@@ -581,10 +582,11 @@ spriteImportForm.elements.files.addEventListener('change', async (event) => {
     if (manifest && manifest.size <= 1024 * 1024) {
       const content = await manifest.text();
       const data = isEngineSprite(manifest.name) ? null : JSON.parse(content);
+      const frameTags = atlasStates(data);
       const states = isEngineSprite(manifest.name) ? engineSpriteDescriptor(manifest.name, content).states
-        : [...spriteGenStates(data), ...atlasStates(data)];
+        : [...spriteGenStates(data), ...frameTags];
       if (version !== importPreviewVersion) return;
-      picker.replaceChildren(...states.map((name) => new Option(name)));
+      picker.replaceChildren(...(frameTags.length ? [new Option('전체 프레임과 태그', '')] : []), ...states.map((name) => new Option(name)));
       picker.parentElement.hidden = !states.length;
     }
   } catch {
@@ -918,8 +920,8 @@ function updateSampleTrim() {
   context.fillRect(Math.min(width - 1, x(position)), 0, 1, height);
 }
 
-function screenEffectStrength() {
-  return reducedMotion.matches ? 0 : Number(get('screen-effect-level').value) / 100;
+function screenEffectStrength(control = 'screen-effect-level') {
+  return reducedMotion.matches ? 0 : get(control).valueAsNumber / 100;
 }
 
 function previewCamera(plan, time = position, enabled = true) {
@@ -952,7 +954,9 @@ function previewCamera(plan, time = position, enabled = true) {
 
 function drawPreview(canvas, plan, time = position, focus = 'all', profile = get('preview-profile').value,
   flash = Number(get('flash-effect-level').value) / 100) {
-  const camera = previewCamera(plan, time, focus === 'all' || focus === 'camera');
+  const screen = focus === 'all' || focus === 'camera';
+  const camera = previewCamera(plan, time, screen);
+  const shake = screen ? screenEffectStrength('shake-effect-level') : 0;
   const outline = transparent && get('contrast-outline').checked;
   const target = camera.key || outline ? previewBuffer : canvas;
   if (target !== canvas) {
@@ -965,7 +969,7 @@ function drawPreview(canvas, plan, time = position, focus = 'all', profile = get
   const projectView = Boolean(view && plan.worldField);
   let stats;
   if (projectView) drawPreviewBackground(target, time);
-  else stats = drawPreviewScene(target, plan, camera.strength, time, view, onlyVisual, profile, false, flash, canvas === terrain);
+  else stats = drawPreviewScene(target, plan, shake, time, view, onlyVisual, profile, false, flash, canvas === terrain);
   if (outline) {
     const context = canvas.getContext('2d');
     const color = get('preview-background').value === 'light' ? '#142033' : '#BBF6F0';
@@ -999,7 +1003,7 @@ function drawPreview(canvas, plan, time = position, focus = 'all', profile = get
     }
     context.drawImage(target, x, y, width * scale, height * scale);
     context.restore();
-    if (projectView) stats = drawPreviewScene(canvas, plan, strength, time, view, onlyVisual, profile, projectView, flash, canvas === terrain);
+    if (projectView) stats = drawPreviewScene(canvas, plan, shake, time, view, onlyVisual, profile, projectView, flash, canvas === terrain);
     if (clear) context.globalCompositeOperation = 'source-atop';
     context.fillStyle = key.color;
     context.globalAlpha = key.opacity / 100 * strength;
@@ -2995,6 +2999,7 @@ async function togglePlayback() {
   const loop = loopEnabled();
   const endpoint = loop ? period : duration;
   const direction = reverse ? -1 : 1;
+  const rate = Number(get('preview-rate').value);
   if (reverse ? startAtBeginning || position <= 0.001 : startAtBeginning || position >= endpoint - 0.001) position = reverse ? endpoint : 0;
   if (loop) position = Math.min(position, period);
   startAtBeginning = false;
@@ -3003,6 +3008,7 @@ async function togglePlayback() {
   updateControls();
   showAuditionNotice();
 
+  let audioStart;
   if (audition.left.length) try {
     await resumePreviewAudio();
     if (currentRun !== run) return;
@@ -3022,8 +3028,11 @@ async function togglePlayback() {
       player = audioContext.createBufferSource();
       player.buffer = buffer;
       player.loop = loop;
+      player.playbackRate.value = rate;
       player.connect(volume);
-      player.start(0, offset);
+      const when = audioContext.currentTime;
+      player.start(when, offset);
+      audioStart = when;
     }
   } catch {
     if (currentRun !== run) return;
@@ -3034,7 +3043,8 @@ async function togglePlayback() {
   const start = performance.now();
   const from = position;
   const frame = (now) => {
-    const time = from + direction * (now - start) / 1000;
+    const elapsed = audioStart === undefined ? (now - start) / 1000 : Math.max(0, audioContext.currentTime - audioStart);
+    const time = from + direction * rate * elapsed;
     position = loop && period > 0 ? ((time % period) + period) % period : Math.max(0, Math.min(duration, time));
     render();
     if (!loop && (reverse ? position <= 0 : position >= duration)) stopPlayback();
@@ -3445,7 +3455,7 @@ if (batchMode) window.gspecExportJob = async (job) => {
     }
     if (!valid) {
       const error = get('status-text').textContent;
-      if (sourceCommandMode && diagnostic) return { error, diagnostic: { message: diagnostic.message,
+      if (diagnostic) return { error, diagnostic: { message: diagnostic.message,
         line: diagnostic.line, column: diagnostic.column, endColumn: diagnosticEndColumn(source.value, diagnostic) } };
       throw new Error(error);
     }
@@ -4340,6 +4350,12 @@ get('measure-preview').addEventListener('click', measurePreview);
 get('show-zones').addEventListener('change', render);
 get('show-areas').addEventListener('change', render);
 get('screen-effect-level').addEventListener('input', render);
+get('shake-effect-level').addEventListener('input', render);
+get('preview-rate').addEventListener('change', () => {
+  if (!playing) return;
+  stopPlayback();
+  void togglePlayback();
+});
 get('flash-effect-level').addEventListener('input', render);
 reducedMotion.addEventListener('change', render);
 get('preview-zoom').addEventListener('change', updatePreviewZoom);

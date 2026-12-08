@@ -7,12 +7,12 @@ import { echoFields } from './spec.mjs';
 const withoutSourceLine = ({ line, component, ...item }) => item;
 const v3Cue = (cue) => ['force', 'fire', 'frost', 'lightning', 'breakage', 'friction', 'step', 'flyby', 'mechanism'].includes(cue.audio) ||
   ['ribbon', 'flame', 'smear', 'beam', 'weather', 'hitwash', 'decal', 'screen', 'letters'].includes(cue.visual)
-  || ['mask', 'annulus', 'front', 'chain'].includes(cue.target) || ['drive', 'soundStage', 'sampleCrossfade', 'sampleChannels', 'sampleRepeat', 'emission', 'density',
+  || ['mask', 'annulus', 'front', 'chain'].includes(cue.target) || ['drive', 'soundStage', 'sampleCrossfade', 'sampleChannels', 'sampleRepeat', 'emission', 'density', 'densityCurve',
     'tileResponse', 'areaInclude', 'areaExclude', 'areaStencil', 'waveGroup', 'waveMerge', 'breathSweep', 'emitterTime', 'emitterCurve', 'particleLife',
     'vortexStrength', 'surfaceAngle', 'surfaceMode', 'contactEmit', 'contactScale', 'expireEmit', 'spawnFrom', 'maskChannel', 'maskMode', 'maskWith',
     'drag', 'windX', 'windY', 'speedBias', 'particleHeading', 'surfaceResponses', 'lodCoverage',
     'particleScaleCurve', 'particleOpacityCurve', 'particleSpinCurve', 'particleColorCurve',
-    'pixelSnap', 'edgeLight', 'flashFallback', 'soundMaterial', 'resonanceMix', 'impactScale', 'crackle', 'stressCurve',
+    'pixelSnap', 'edgeLight', 'flashFallback', 'ringMode', 'soundMaterial', 'resonanceMix', 'impactScale', 'crackle', 'stressCurve',
     'electricHum', 'iceCrystal', 'iceAir', 'doppler', 'scrape', 'thunderDistance', 'flashRepeat', 'flashRecovery', 'space',
     'attackSpan', 'bodySpan', 'tailSpan', 'attackLevel', 'bodyLevel', 'tailLevel', 'partials', 'textureSample',
     'distanceGainCurve', 'distanceCutoffCurve', 'distanceWidthCurve', 'farWidth', 'spatialPan', 'audioSpace', 'reverbSend',

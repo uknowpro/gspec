@@ -112,7 +112,7 @@ export function environmentPreview(environment, images) {
     const art = surface(light.size, light.size), mask = surface(light.size, light.size);
     art.getContext('2d').putImageData(new ImageData(maps.cookie, light.size, light.size), 0, 0);
     const pixels = art.getContext('2d').getImageData(0, 0, light.size, light.size);
-    for (let i = 3; i < pixels.data.length; i += 4) if (maps.shadow[i]) pixels.data[i] *= .18;
+    for (let i = 3; i < pixels.data.length; i += 4) if (maps.shadow[i]) pixels.data[i] *= 1 - (environment.shadowStrength ?? 0.82);
     art.getContext('2d').putImageData(pixels, 0, 0);
     mask.getContext('2d').putImageData(new ImageData(maps.shadow, light.size, light.size), 0, 0);
     return [light.name, { ...light, art, mask, maps }];
@@ -259,15 +259,16 @@ export function paintEnvironment(canvas, preview, time, { pan = 0, lighting = tr
   context.imageSmoothingEnabled = false;
   for (const layer of layers) paintLayer(context, layer, width, height, pan, phase);
   if (lighting) {
+    const strength = masks ? 1 : environment.lightStrength ?? 1;
     const attached = new Set(environment.props.map(({ light }) => light));
     for (const light of Object.values(lights)) {
-      if (!attached.has(light.name)) showLight(context, light, light.at[0] - pan, light.at[1], .8, masks);
+      if (!attached.has(light.name)) showLight(context, light, light.at[0] - pan, light.at[1], .8 * strength, masks);
     }
     for (const prop of environment.props) {
       if (!prop.light) continue;
       const light = lights[prop.light];
-      const strength = .76 + Math.sin(time / prop.loop * tau) * .12;
-      showLight(context, light, prop.at[0] + prop.socket[0] - pan * prop.depth, prop.at[1] + prop.socket[1], strength, masks);
+      const flicker = .76 + Math.sin(time / prop.loop * tau) * .12;
+      showLight(context, light, prop.at[0] + prop.socket[0] - pan * prop.depth, prop.at[1] + prop.socket[1], flicker * strength, masks);
     }
   }
   for (const prop of environment.props) paintEnvironmentProp(context, prop, images, time, prop.at[0] - pan * prop.depth, prop.at[1], phase);
@@ -288,19 +289,24 @@ export function paintEnvironment(canvas, preview, time, { pan = 0, lighting = tr
 export function measureLayerSeams(art) {
   const { width, height } = art;
   const pixels = art.getContext('2d').getImageData(0, 0, width, height).data;
-  let seam = 0, inside = 0;
+  let horizontalSeam = 0, horizontalInside = 0, verticalSeam = 0, verticalInside = 0;
+  const pitch = width * 4;
   for (let y = 0; y < height; y++) {
-    const first = y * width * 4;
-    const last = first + (width - 1) * 4;
+    const first = y * pitch;
+    const last = first + pitch - 4;
     for (let color = 0; color < 4; color++) {
-      seam += Math.abs(pixels[first + color] - pixels[last + color]);
-      for (let x = 1; x < width; x++) {
-        const at = first + x * 4 + color;
-        inside += Math.abs(pixels[at] - pixels[at - 4]);
-      }
+      horizontalSeam += Math.abs(pixels[first + color] - pixels[last + color]);
+    }
+    for (let byte = 0; byte < pitch; byte++) {
+      const at = first + byte;
+      if (byte >= 4) horizontalInside += Math.abs(pixels[at] - pixels[at - 4]);
+      if (y) verticalInside += Math.abs(pixels[at] - pixels[at - pitch]);
+      else verticalSeam += Math.abs(pixels[byte] - pixels[(height - 1) * pitch + byte]);
     }
   }
-  return { boundaryMean: Math.round(seam / height / 4 * 100) / 100, internalMean: Math.round(inside / height / 4 / (width - 1) * 100) / 100 };
+  const mean = (sum, samples) => Math.round(sum / Math.max(1, samples) * 100) / 100;
+  return { boundaryMean: mean(horizontalSeam, height * 4), internalMean: mean(horizontalInside, height * (pitch - 4)),
+    verticalBoundaryMean: mean(verticalSeam, pitch), verticalInternalMean: mean(verticalInside, (height - 1) * pitch) };
 }
 
 export async function compareLayerStorage(layer, targetWidth) {
