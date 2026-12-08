@@ -923,6 +923,10 @@
             <output id="low-band-results" class="effect-metrics" role="status"></output>
             <button class="button subtle compact" id="sound-palette-review" type="button">분류별 음색·반복 검사</button>
             <ul id="sound-palette-report" aria-live="polite"></ul>
+            <button class="button subtle compact" id="sound-meter-review" type="button">선택 레이어·버스·믹스 레벨 비교</button>
+            <ul id="sound-meter-report" aria-live="polite"></ul>
+            <button class="button subtle compact" id="sound-contact-check" type="button">선택 레이어의 영상·오디오 접촉 비교</button>
+            <output id="sound-contact-result" class="effect-metrics" role="status"></output>
             <button class="button subtle compact" id="save-timing" type="button" hidden>타이밍 CSV 저장</button>
           </details>
           <details id="particle-review" class="audio-diagnostics" hidden>
@@ -949,10 +953,17 @@
             <label><input id="sample-snap-zero" type="checkbox" checked> 영점에 맞추기</label>
             <button class="button subtle compact" id="sample-set-start" type="button">시작점 지정</button>
             <button class="button subtle compact" id="sample-set-end" type="button">종료점 지정</button>
+            <label>감지된 어택 <select id="sample-attacks"></select></label>
+            <label>접촉 마커 <select id="sample-contact-marker"></select></label>
+            <button class="button subtle compact" id="sample-align-contact" type="button">어택과 마커 연결</button>
+            <output id="sample-contact-report" role="status"></output>
             <form id="sample-loop-editor" class="inspector-settings" hidden>
               <label>반복 시작 샘플 <input name="start" type="number" min="0" step="1" required></label>
               <label>반복 끝 샘플 <input name="end" type="number" min="2" step="1" required></label>
               <label>겹침 샘플 <input name="fade" type="number" min="0" step="1" required></label>
+              <label>반복 위상 오프셋 <input name="phase" type="number" min="0" step="1" value="0" required></label>
+              <label>종료 위상 오프셋 <input name="exitPhase" type="number" min="0" step="1" value="0" required></label>
+              <button class="button subtle compact" id="sample-loop-audition" type="button">변경한 접합 듣기</button>
               <button class="button outline compact" type="submit">반복 구간 적용</button>
               <output id="sample-loop-report" role="status"></output>
             </form>

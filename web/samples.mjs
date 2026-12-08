@@ -77,6 +77,8 @@ export const examples = {
     scene: 'range', origin: { x: 80, y: 127 }, poster: 620, clip: [90, 2200] },
   sound_palette_lab: { title: '효과음 팔레트 시험장', description: '검격, 충전, 에너지포와 날씨를 비교하고 소형 스피커 대역과 반복 음색을 검사합니다.',
     scene: 'range', origin: { x: 90, y: 122 }, poster: 1730, clip: [180, 3250] },
+  sound_sync_studio: { title: 'WAV 동기화 시험장', description: '접촉에 맞춘 WAV, 이동하는 음원과 문, 스킬 중단과 두 언어의 자막을 시험합니다.',
+    scene: 'range', origin: { x: 78, y: 121 }, poster: 2210, clip: [170, 3850] },
   ember_breath_kit: { title: '불꽃 브레스 애셋 팩', description: '브레스와 효과음, 아이콘, 시전 게이지, 절차적 텍스처를 묶고 색상을 함께 바꿉니다.', scene: 'range', poster: 490 },
   palette_foundry: { title: '공유 팔레트 공방', description: '팔레트를 다른 파일에서 가져오고, 스프라이트와 효과를 함께 바꿉니다.', scene: 'range', poster: 340 },
   prism_reef: { title: '프리즘 암초 텍스처', description: '움직이는 물빛과 회전하는 오브, 합성 텍스처의 개별 채널을 확인합니다.' },
@@ -460,6 +462,18 @@ export function sampleScene(effect, origin, inputs = {}) {
         { at: 5520, leftPower: 32, rightPower: 110 }, { at: 5790, leftPower: 105, rightPower: 32 },
         { at: 5930, leftPower: 80, rightPower: 40 },
       ] },
+    }),
+    ...(effect.name === 'sound_sync_studio' && {
+      locale: inputs.voice_locale ?? effect.inputs.voice_locale.default,
+      listener: { x: 92, y: 96 }, impact: { x: 258, y: 99 },
+      anchors: { flyway: { x: 105, y: 93 } }, anchorTracks: { flyway: [
+        { at: 1200, x: 105, y: 93 }, { at: 1510, x: 152, y: 94 }, { at: 1850, x: 218, y: 94 }, { at: 2200, x: 260, y: 97 },
+      ] },
+      audioObstacles: [{ x: 167, y: 72, width: 20, height: 51, openness: 1, transmission: .18, track: [
+        { at: 1200, x: 167, y: 72, openness: 1 }, { at: 1490, x: 167, y: 72, openness: .85 },
+        { at: 1750, x: 171, y: 72, openness: .05 }, { at: 2020, x: 181, y: 72, openness: .12 }, { at: 2200, x: 181, y: 72, openness: .86 },
+      ] }],
+      motionSignals: [{ at: 390, event: 'arm' }, { at: inputs.interruption === 'finish' ? 4100 : 2850, event: 'release' }],
     }),
     ...(effect.name === 'violet_enclosure' && violetEnclosureScene(inputs)),
     ...(effect.name === 'elemental_proving_ground' && elementalScene(inputs.chain_style ?? effect.inputs.chain_style.default)),

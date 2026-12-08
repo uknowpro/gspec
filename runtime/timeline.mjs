@@ -17,10 +17,10 @@ import { planFlight } from './flight.mjs';
 import { maskRuns, sampleMask } from './mask.mjs';
 import { seededRandom } from './random.mjs';
 import { chainPoints, insideEffectArea, mergeWaveEvents, planFields, sampleField } from './fields.mjs';
-import { soundPlacement } from './sound-space.mjs';
+import { soundPath, soundPlacement } from './sound-space.mjs';
 import { outsideWorldViewport, renderBudget } from './render-profile.mjs';
 import { mixHexColor } from './color.mjs';
-import { interruptionFor, planCaptions } from './director.mjs';
+import { interruptionFor, matchesLocale, planCaptions } from './director.mjs';
 import { planScore } from './score.mjs';
 import { actorCoverage, actorWardrobe, facingFor } from './actor-rig.mjs';
 import { spatialMaskAllows, spatialPlacement, usesSpatialPlacement } from './spatial-stage.mjs';
@@ -247,7 +247,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const cameraScene = cameraTrack && { ...anchorScene, origin: context.origin, target: context.target ?? context.impact, impact: context.impact };
   const cameraCuts = cameraTrack?.filter(({ cameraCut }) => cameraCut === 'clear').map(({ time }) => time) ?? [];
   const cameraCancels = context.cameraCancels?.filter(({ view }) => !view || view === context.cameraView);
-  const captions = planCaptions(effect.captions, markerTimes, playUntil);
+  const captions = planCaptions(effect.captions, markerTimes, playUntil, context.locale);
   const phases = planMotionPhases(effect.phases, motionByName, length);
   const spansFor = ({ onState, onPhase, flightOnly, field, fieldPhase, attackPhase, attackOutcome, duringDuel, onBeamContact, domain,
     onDomainCrossing, onElementContact, onSpatialContact, spaceTrack }) => {
@@ -470,9 +470,9 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
           if (avoid && soundTake >= lastTake) soundTake++;
         }
         let placement;
-        if (cue.audio !== 'none' && (cue.audioDistance || cue.spatialPan || cue.occlusion || cue.audioSpace)) {
+        if (cue.audio !== 'none' && (cue.audioDistance || cue.spatialPan || cue.occlusion || cue.audioSpace || cue.audioFollow)) {
           const source = joint && time !== at && cue.follow !== false ? motionPoint(attachedMotion, time, joint) : point;
-          placement = soundPlacement(cue, scene, listener, { x: source.x + offsetX, y: source.y + offsetY });
+          placement = soundPlacement(cue, scene, listener, { x: source.x + offsetX, y: source.y + offsetY }, time);
         }
         const distanceMix = placement?.mix ?? 0;
         if (sampleChoices?.length > 1 && nearSample === lastSample && !(distanceMix >= 1 && cue.farSample)) {
@@ -493,6 +493,10 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
         const from = cue.target === 'nearest' ? targets[index - 1] ?? context.origin
           : point.parent ?? (cue.visual === 'tracer' ? context.origin : point);
         const eventLifetime = Math.min(lifetime * (response?.life ?? 1), loop ? length : Infinity);
+        const audioPath = cue.audio !== 'none' && cue.audioFollow && soundPath(cue, scene, listener, (at) => {
+          const source = cue.target === 'attached' && attachmentAt(anchorsForPlan, cue.anchor, cue.anchorTo, at) || point;
+          return { x: source.x + offsetX, y: source.y + offsetY };
+        }, time, Math.min(eventLifetime, length - time));
         let heading = 0;
         if (cue.particleHeading === 'mask-normal') {
           if (target.normal) heading = Math.atan2(target.normal.y, target.normal.x) * 180 / Math.PI - targetFacing;
@@ -519,14 +523,16 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
           ...(cue.visual === 'decal' && cue.facing === 'surface' && (target.normal || normal) && { surfaceAligned: true }),
           fromX: from.x + offsetX,
           fromY: from.y + offsetY,
-          visual: cue.visual, audio: cue.audio, size: cue.size * (contact ? impactGain : 1), color: response?.color ?? cue.color,
+          visual: cue.visual, audio: matchesLocale(cue.audioLocale, context.locale) ? cue.audio : 'none',
+          size: cue.size * (contact ? impactGain : 1), color: response?.color ?? cue.color,
           ...(cue.thunderDistance && { delay: (cue.delay ?? 0) + cue.thunderDistance / (cue.thunderSpeed ?? 343) * 1000 }),
           ...((response?.amount !== undefined || foamGain !== 1) && {
             amount: Math.min(500, Math.round(cue.amount * (response?.amount ?? 1) * foamGain)),
           }),
           ...(response?.speed !== undefined && cue.speedMin != null && { speedMin: cue.speedMin * response.speed }),
           ...(response?.speed !== undefined && cue.speedMax != null && { speedMax: cue.speedMax * response.speed }),
-          gain: cue.gain / 100, pitch: cue.pitch, sample, gainScale: gainScale * (placement?.gain ?? 1) * impactGain * level * (response?.gain ?? 1), pitchOffset,
+          gain: cue.gain / 100, pitch: cue.pitch, sample, gainScale: gainScale * (audioPath ? 1 : placement?.gain ?? 1) * impactGain * level * (response?.gain ?? 1), pitchOffset,
+          ...(audioPath && { audioPath }),
           ...(cue.sampleResume && ambience?.elapsedMs > 0 && { sampleElapsed: ambience.elapsedMs }),
           ...(followsAmbience && ambientClock && { ambientClock, ambientRate }),
           ...(followsAmbience && ambience?.paused && { mute: true, ambientPaused: true }),
@@ -536,14 +542,14 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
           ...(!placement && cue.attackPhase && cue.facing === 'relative' && cue.pan != null && {
             pan: Math.cos(facing * Math.PI / 180) * cue.pan,
           }),
-          ...(placement?.occludedCutoff && { occludedCutoff: placement.occludedCutoff }),
+          ...(!audioPath && placement?.occludedCutoff && { occludedCutoff: placement.occludedCutoff }),
           ...(cue.soundMaterial === 'scene' && { soundMaterial: target.material ?? scene.material }),
           ...(cue.surfaceState === 'scene' && { surfaceState: target.surfaceState ?? scene.surfaceState ?? 'dry' }),
           ...(cue.audio === 'step' && cue.stepSpeed === undefined && Number.isFinite(scene.motionSpeed) && { stepSpeed: scene.motionSpeed }),
           ...(cue.audio === 'breakage' && cue.contactForce === undefined && Number.isFinite(scene.impactSpeed)
             && { contactForce: Math.max(0, Math.min(150, scene.impactSpeed / (cue.impactReference ?? 120) * 75)) }),
           ...(soundTake !== undefined && { soundTake }),
-          ...(placement?.cutoff != null && { cutoff: placement.cutoff }),
+          ...(!audioPath && placement?.cutoff != null && { cutoff: placement.cutoff }),
           opacity: cue.opacity / 100 * (target.power ?? 1), lifetime: eventLifetime, activeFor: eventLifetime, seed,
           ...(target.contact && { flightHit: { ...target.contact, normal: target.normal, material: target.material } }),
           ...(areaCue.fieldVisualArea && { fieldVisualArea: areaCue.fieldVisualArea }),

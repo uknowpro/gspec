@@ -1,4 +1,4 @@
-import { eventAudioDuration } from '../runtime/audio.mjs';
+import { eventAudioDuration, eventAudioStart } from '../runtime/audio.mjs';
 import { runtimeMarkers } from '../runtime/runtime.mjs';
 import { scheduledPoses } from '../runtime/motion-state.mjs';
 
@@ -96,10 +96,11 @@ export function drawLayerTracks({ tracks, markers, cues, timeline, duration, sel
     const index = Number(event.id.split(':', 1)[0]);
     const sound = eventAudioDuration(event, audioAssets, timeline);
     const visual = event.visual === 'none' ? 0 : event.visualDuration ?? event.activeFor;
-    for (const [kind, length, delay] of [['visual', visual, 0], ['audio', sound, event.delay ?? 0]]) {
+    for (const [kind, length, scheduled] of [['visual', visual, event.time], ['audio', sound, eventAudioStart(event, audioAssets, timeline)]]) {
       if (!length) continue;
-      const start = event.time + delay;
-      const end = start + length;
+      const start = Math.max(0, scheduled);
+      const end = scheduled + length;
+      if (end <= start) continue;
       const id = `${index}:${kind}`;
       if (!layers.has(id)) layers.set(id, new Map());
       const visits = layers.get(id);

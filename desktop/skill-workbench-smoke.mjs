@@ -550,13 +550,45 @@ try {
       && waveFiles[i + 8] === 87 && waveFiles[i + 9] === 65 && waveFiles[i + 10] === 86 && waveFiles[i + 11] === 69);
     expect(riff > 0 && new DataView(wavArchive).getUint32(riff + 4, true) > 48000, 'archive contains rendered WAV audio');
     if (get('export-cancel').closest('dialog').open) get('export-cancel').click();
+    change(get('example-picker'), 'sound_sync_studio');
+    await waitFor(() => get('effect-title').textContent.includes('WAV 동기화') && !get('export-assets').disabled, 'sound sync studio loaded');
+    const cueButton = (name) => [...document.querySelectorAll('button[data-cue]')].find((button) => button.textContent === name);
+    const scrub = (seconds) => {
+      get('scrub').value = String(seconds);
+      get('scrub').dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    scrub(1.25);
+    await waitFor(() => get('scene-caption').textContent.includes('Brace for impact.'), 'English voice caption');
+    change(get('preset-picker'), 'spanish_take');
+    await waitFor(() => get('preset-status').value.includes('spanish_take') && !get('export-assets').disabled, 'Spanish sample loaded');
+    scrub(2.04);
+    await waitFor(() => get('scene-caption').textContent.includes('Prepárate'), 'longer Spanish caption');
+    change(get('preset-picker'), 'external_wav');
+    await waitFor(() => get('preset-status').value.includes('external_wav') && !get('export-assets').disabled, 'external contact take loaded');
+    cueButton('channel_loop').click();
+    await waitFor(() => !get('sample-loop-editor').hidden, 'editable loop points visible');
+    const loopForm = get('sample-loop-editor');
+    loopForm.elements.fade.value = '420';
+    loopForm.elements.fade.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(get('sample-loop-report').value.includes('미리듣기 경계 차이'), 'draft seam metrics update before saving');
+    cueButton('impact_wav').click();
+    await waitFor(() => get('sample-attacks').options.length > 1, 'multiple WAV attack frames shown');
+    change(get('sample-contact-marker'), 'impact');
+    get('sound-contact-check').click();
+    expect(get('sound-contact-result').value.includes('132프레임') && get('sound-contact-result').value.includes('오차'), 'contact frame comparison: ' + get('sound-contact-result').value);
+    get('sound-meter-review').click();
+    const meter = get('sound-meter-report').textContent;
+    expect(meter.includes('선택 레이어') && meter.includes('ambience') && meter.includes('전체') && meter.includes('dBTP'), 'true-peak, layer, bus, and mix metrics');
+    get('sample-attacks').selectedIndex = 1;
+    get('sample-align-contact').click();
+    await waitFor(() => get('source').value.includes('129.666667ms'), 'selected source attack attached to the shared marker');
     get('source').value = 'gspec 1\neffect "extraction_proof" {\n  timeline length=650ms\n  cue name=ring at=200ms visual=ring lifetime=200ms\n}';
     get('source').dispatchEvent(new Event('input', { bubbles: true }));
     await waitFor(() => get('effect-title').textContent === 'extraction_proof', 'test source loaded');
     get('extract-component').click();
     await waitFor(() => saved.has('extraction_proof-component.gspec'), 'extracted component downloaded');
     expect(get('cue-copy-status').value.includes('이벤트 일치') && get('cue-copy-status').value.includes('1/1'), 'extracted event and frame match');
-    return { log: 'Skill workbench passed, including the sound review, weapon presets, and WAV archive.',
+    return { log: 'Skill workbench passed, including localized captions, contact alignment, and mix metering.',
       archive: captureArchive ? btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join('')) : undefined };
   };
   for (let tries = 0; tries < 60; tries++) {

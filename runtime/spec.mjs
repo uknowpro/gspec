@@ -158,6 +158,11 @@ const ranges = {
   textureTune: [-24, 24, 'st'],
   sampleAttackSpan: [1, 600, 'ms'],
   sampleAttackTune: [-24, 24, 'st'],
+  sampleContact: [0, 120000, 'ms'],
+  sampleLoopPhase: [0, 23040000, ''],
+  sampleExitPhase: [0, 23040000, ''],
+  roomEarly: [0, 200, '%'],
+  roomLate: [0, 200, '%'],
   chargeLevel: [0, 100, '%'],
   pulseRate: [1, 100, 'Hz'],
   duelMod: [0, 100, '%'],
@@ -370,7 +375,8 @@ const audioFields = ['audio', 'audioGroup', 'gain', 'gainCurve', 'gainJitter', '
   'toneMix', 'noiseMix', 'toneCurve', 'noiseCurve', 'resonanceCurve', 'partials',
   'textureSample', 'textureStage', 'textureGain', 'textureGrain', 'textureTune', 'textureCurve', 'textureRegions',
   'sampleAttackSpan', 'sampleAttackTune', 'strikeTone', 'waterTone', 'windTone', 'toxicTone', 'chargeLevel', 'pulseRate', 'duelMod',
-  'burstRate', 'burstCurve', 'stereoSpread', 'stormDirect', 'stormReflections',
+  'burstRate', 'burstCurve', 'stereoSpread', 'stormDirect', 'stormReflections', 'sampleContact', 'sampleLoopPhase', 'sampleExitPhase',
+  'audioFollow', 'roomEarly', 'roomLate', 'audioLocale',
   'soundMaterial', 'resonanceMix', 'impactScale', 'impactReference', 'stressCurve', 'crackle', 'electricHum', 'iceCrystal', 'iceAir', 'doppler', 'scrape',
   'footwear', 'surfaceState', 'stepSpeed', 'stepWeight', 'stepPhase', 'contactForce', 'propAction', 'takeCount', 'takeSpread',
   'trimSnap', 'removeDC', 'noiseGate', 'eqLow', 'eqHigh', 'compression', 'compressAt', 'occlusion', 'occlusionCutoff', 'audioClock',
@@ -412,7 +418,8 @@ export const specScopes = {
   audio: {
     envelope: ['attack', 'delay', 'release', 'gainCurve'],
     sample: ['sample', 'sampleSet', 'sampleStart', 'sampleEnd', 'sampleLoop', 'sampleCrossfade', 'sampleChannels', 'sampleRepeat',
-      'sampleLoopIn', 'sampleLoopOut', 'sampleLoopFade', 'sampleReleaseAt', 'sampleResume', 'trimSnap', 'tune', 'sampleAttackSpan', 'sampleAttackTune'],
+      'sampleLoopIn', 'sampleLoopOut', 'sampleLoopFade', 'sampleReleaseAt', 'sampleResume', 'trimSnap', 'tune', 'sampleAttackSpan', 'sampleAttackTune',
+      'sampleContact', 'sampleLoopPhase', 'sampleExitPhase'],
   },
 };
 specScopes.override = specScopes.cue;
@@ -463,7 +470,7 @@ const parameters = {
   transition: ['fromState', 'toState', 'when', 'minSpeed', 'buffer', 'windows', 'priority', 'blendTime', 'blendHold', 'exitAt', 'enterAt'],
   camera: ['at', 'sync', 'offset', 'x', 'y', 'scale', 'angle', 'color', 'opacity', 'ease', 'cameraGroup', 'weight', 'cameraView',
     'frameFrom', 'frameTo', 'safeInset', 'cameraCut', 'focusAnchor', 'focusBlur', 'focusAperture'],
-  caption: ['at', 'sync', 'offset', 'text', 'speaker', 'duration', 'captionPosition'],
+  caption: ['at', 'sync', 'offset', 'text', 'speaker', 'duration', 'captionPosition', 'captionCue', 'locale'],
   segment: ['cue', 'at', 'length', 'active', 'sprite'],
   scene: ['name', 'background', 'cameraMode', 'cameraTarget', 'scale'],
   cast: ['name', 'sceneName', 'sceneRole', 'character', 'x', 'y', 'scale', 'angle', 'flip', 'anchor', 'socket', 'align', 'anchorClock', 'elevation', 'actionMarker', 'groundMode'],
@@ -471,7 +478,7 @@ const parameters = {
 
 const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'secondaryLimit', 'priority', 'frame', 'layer', 'echoCount', 'impactSparks', 'burstSize', 'ribbonSamples', 'occurrence', 'fps', 'contactEmit', 'expireEmit', 'billboardSides', 'screenFrames', 'shakePriority']);
 for (const field of ['beamBounces', 'beamBranches', 'breathPulses', 'weatherCount', 'flashRepeat', 'decalLimit', 'takeCount',
-  'sampleLoopIn', 'sampleLoopOut', 'sampleLoopFade', 'sectionBars', 'alternateEvery', 'transpose', 'loopFrom', 'loopTo', 'repeat', 'cel', 'crystalBranches']) integerSettings.add(field);
+  'sampleLoopIn', 'sampleLoopOut', 'sampleLoopFade', 'sampleLoopPhase', 'sampleExitPhase', 'sectionBars', 'alternateEvery', 'transpose', 'loopFrom', 'loopTo', 'repeat', 'cel', 'crystalBranches']) integerSettings.add(field);
 const repeatable = new Set(['input', 'derive', 'require', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'root', 'phase',
   'field', 'motionmark', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'caption', 'segment', 'pattern', 'cel', 'clipmark', 'equipment', 'actorview', 'outfit', 'scene', 'cast']);
 const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'root', 'marker', 'flight', 'impact', 'cast']);
@@ -488,7 +495,7 @@ const curveFields = new Set(['sizeCurve', 'opacityCurve', 'gainCurve', 'flightSp
   'flameCoreProfile', 'flameRimProfile', 'vortexProfile', 'emitterWidthCurve', 'depthCurve', 'heightCurve']);
 const booleanSettings = new Set(['loop', 'sampleLoop', 'sampleResume', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow', 'flightOnly', 'plant', 'stitch',
   'orient', 'tileResponse', 'pixelSnap', 'removeDC', 'breathCollision', 'clipArea', 'weatherWorld', 'weatherSplash', 'visible', 'ribbonResample', 'duringDuel', 'domainFollow',
-  'conductive', 'particleWorld', 'depthShadow', 'surfaceTilt']);
+  'conductive', 'particleWorld', 'depthShadow', 'surfaceTilt', 'audioFollow']);
 const enumValues = {
   background: ['stage', 'none'],
   sceneRole: ['caster', 'target', 'ally'],
@@ -499,6 +506,7 @@ const enumValues = {
   visible: ['true', 'false'],
   plant: ['true', 'false'],
   stitch: ['true', 'false'],
+  audioFollow: ['true', 'false'],
   loop: ['true', 'false'],
   sampleLoop: ['true', 'false'],
   sampleResume: ['true', 'false'],
@@ -981,7 +989,7 @@ function parseValue(key, value, line, column, allowReference = false, fps = 60) 
     'extends', 'startSignal', 'stopSignal', 'damageArea', 'visualArea', 'decalGroup', 'cancelSignal', 'skipSignal', 'cameraGroup', 'cameraView',
     'frameFrom', 'frameTo', 'focusAnchor',
     'ribbonEdge', 'ribbonGroup', 'anchorTo', 'domain', 'spaceTrack', 'spaceMask',
-    'slot', 'equipmentSlot', 'viewSet', 'spawnFrom', 'partSlot', 'tintChannel', 'footLock', 'reachTo'].includes(key)) {
+    'slot', 'equipmentSlot', 'viewSet', 'spawnFrom', 'partSlot', 'tintChannel', 'footLock', 'reachTo', 'captionCue', 'locale', 'audioLocale'].includes(key)) {
     if (/^[a-z][\w-]*$/i.test(value)) return value;
     throw invalid('name에는 영문으로 시작하는 식별자를 입력하세요.');
   }
@@ -1478,6 +1486,13 @@ export function parseSpec(source) {
         throw new SpecError(cue.line, 'Set sampleAttackSpan on a one-shot WAV to split attack and tail tuning.');
       }
       if (resolved.textureRegions && !resolved.textureSample) throw new SpecError(cue.line, 'Texture regions need a texture WAV.');
+      if (resolved.sampleContact != null && (resolved.audio !== 'sample' || resolved.sampleLoop ||
+          resolved.sampleContact < (resolved.sampleStart ?? 0) || resolved.sampleContact >= (resolved.sampleEnd ?? Infinity))) {
+        throw new SpecError(cue.line, 'Sample contact needs a one-shot WAV and a source time inside its trim.');
+      }
+      if ((resolved.sampleLoopPhase != null || resolved.sampleExitPhase != null) && (resolved.audio !== 'sample' || !resolved.sampleLoop)) {
+        throw new SpecError(cue.line, 'Loop and exit phase need a looping WAV.');
+      }
       if ((resolved.sampleLoopIn != null || resolved.sampleLoopOut != null || resolved.sampleLoopFade != null ||
         resolved.sampleReleaseAt != null || resolved.sampleResume) && (resolved.audio !== 'sample' || !resolved.sampleLoop)) {
         throw new SpecError(cue.line, 'Sample-frame loop controls require audio=sample and sampleLoop=true.');
@@ -1710,6 +1725,7 @@ export function parseSpec(source) {
       for (const caption of captions) {
         const at = caption.sync ? markerTimes.get(caption.sync.slice(1)) + caption.offset : caption.at;
         if (!(at >= 0 && at < effect.timeline.length)) throw new SpecError(caption.line, 'The caption must begin inside the timeline.');
+        if (caption.captionCue && !namedCues.has(caption.captionCue)) throw new SpecError(caption.line, 'The caption needs an existing voice cue.');
       }
       effect.captions = captions;
     }

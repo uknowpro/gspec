@@ -3,13 +3,16 @@ import { gameParameters, sceneFromGameEvent } from './game-event.mjs';
 import { clockElapsed, wallDuration } from './clocks.mjs';
 import { reference } from './parameters.mjs';
 import { echoFields } from './spec.mjs';
+import { withVoiceCaptions } from './audio-sync.mjs';
 
 const withoutSourceLine = ({ line, component, ...item }) => item;
-const v3Cue = (cue) => ['force', 'fire', 'frost', 'lightning', 'breakage', 'friction', 'step', 'flyby', 'mechanism'].includes(cue.audio) ||
+const v3Cue = (cue) => ['force', 'fire', 'frost', 'lightning', 'breakage', 'friction', 'step', 'flyby', 'mechanism', 'blade', 'charge', 'energy',
+  'water', 'wind', 'toxicity', 'storm'].includes(cue.audio) ||
   ['ribbon', 'flame', 'smear', 'beam', 'weather', 'hitwash', 'decal', 'screen', 'letters', 'crystal', 'grade', 'billboard', 'depthFog'].includes(cue.visual)
   || ['mask', 'annulus', 'front', 'chain'].includes(cue.target) || ['domain', 'attackPhase', 'duringDuel', 'onBeamContact', 'anchorTo', 'beamWidthCurve', 'beamTurbulence', 'beamResponse',
     'onElementContact', 'conductive', 'boltJitter', 'vortexDensity', 'vortexHeight', 'vortexProfile', 'particleWorld', 'emitterSpacing',
     'spaceTrack', 'spaceDepth', 'spaceHeight', 'onSpatialContact', 'ringCameraAlign', 'surfaceTilt', 'spaceMask', 'screenFrames', 'screenScope', 'cameraView',
+    'sampleContact', 'sampleLoopPhase', 'sampleExitPhase', 'audioFollow', 'audioLocale', 'roomEarly', 'roomLate', 'sampleAttackSpan', 'textureRegions',
     'arcMode', 'arcCoreThickness', 'smearMinSpeed', 'drive', 'soundStage', 'sampleCrossfade', 'sampleChannels', 'sampleRepeat', 'emission', 'density', 'densityCurve',
     'tileResponse', 'areaInclude', 'areaExclude', 'areaStencil', 'waveGroup', 'waveMerge', 'breathSweep', 'emitterTime', 'emitterCurve', 'particleLife',
     'vortexStrength', 'surfaceAngle', 'surfaceMode', 'contactEmit', 'contactScale', 'expireEmit', 'spawnFrom', 'maskChannel', 'maskMode', 'maskWith',
@@ -89,7 +92,7 @@ export function namedPreset(effect, name) {
   return preset;
 }
 
-export function planRuntime(payload, { scene, event, inputs = {}, variant, preset } = {}) {
+export function planRuntime(payload, { scene, event, inputs = {}, variant, preset, audioAssets } = {}) {
   if (![1, 2, 3].includes(payload.version) || !payload.timeline || !Array.isArray(payload.cues)) {
     throw new TypeError('Unsupported GSpec runtime payload.');
   }
@@ -104,9 +107,10 @@ export function planRuntime(payload, { scene, event, inputs = {}, variant, prese
     if ((Number.isFinite(event?.[name] ?? scene?.[name]) || name === 'strength' && (event?.attack || scene?.attack)) && !Object.hasOwn(inputs, name)
       && !Object.hasOwn(equipment?.inputs ?? {}, name)) delete values[name];
   }
-  const plan = planTimeline({ ...payload, inputs: payload.inputs ?? {} }, context, values, {
+  const compiled = planTimeline({ ...payload, inputs: payload.inputs ?? {} }, context, values, {
     variant: selected, spriteClips: payload.spriteClips, spriteMasks: payload.spriteMasks,
   });
+  const plan = audioAssets ? withVoiceCaptions(compiled, audioAssets) : compiled;
   if (payload.selection?.channels === 'visual') {
     const events = plan.events.filter(({ visual }) => visual !== 'none').map((event) => ({ ...event, audio: 'none' }));
     return { ...plan, events, visualEvents: events.filter(({ activeFor }) => activeFor > 0) };

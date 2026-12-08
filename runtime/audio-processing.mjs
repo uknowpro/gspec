@@ -199,6 +199,34 @@ export function compareTimbre(first, second) {
   return Math.sqrt(Math.max(0, 1 - fraction));
 }
 
+const truePeakKernels = [.25, .50, .75].map((phase) => {
+  const weights = Array.from({ length: 12 }, (_, index) => {
+    const x = index - 5 - phase;
+    return Math.sin(Math.PI * x) / (Math.PI * x) * (0.5 + 0.5 * Math.cos(Math.PI * x / 6));
+  });
+  const sum = weights.reduce((total, weight) => total + weight, 0);
+  return weights.map((weight) => weight / sum);
+});
+
+export function truePeak(samples) {
+  let peak = 0;
+  for (let i = 0; i < samples.length; i++) {
+    peak = Math.max(peak, Math.abs(samples[i]));
+    if (i + 1 >= samples.length) continue;
+    for (const taps of truePeakKernels) {
+      let value = 0;
+      for (let j = 0; j < taps.length; j++) value += taps[j] * (samples[i + j - 5] ?? 0);
+      peak = Math.max(peak, Math.abs(value));
+    }
+  }
+  return peak;
+}
+
+export function soundMeter(track, rate) {
+  return { ...mixedBusStats(track, null, rate), truePeak: Math.max(truePeak(track.left), track.right ? truePeak(track.right) : 0),
+    audibleRms: audibleEnergy(track, rate) };
+}
+
 export function lowBandOverlap(stems, rate, { cutoff = 160, windowMs = 75, minimumRms = 0.032 } = {}) {
   if (stems.size < 2) return [];
   const width = Math.max(1, Math.round(rate * windowMs / 1000));

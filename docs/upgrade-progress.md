@@ -150,3 +150,11 @@ For an activated Unity Editor with URP, place the extracted archive in `Assets/G
 | 200–205 | Tests measure the effects of fire and ice burst density, distinguish drop and wave and both toxic textures, verify stereo wind, and isolate the first audible reflected thunder arrival with the direct channel turned down. |
 | 206–209 | Tests analyze 32 weapon takes, render grains only from two selected source spans, preserve the opening WAV samples while tuning the tail, and retain distinguishable attack and launch audio in the small-speaker frequency band. A regression check confirms that a sprite-only interval preserves the underlying sound. |
 | 210 | Chromium displays attack, peak, high-frequency energy, and small-speaker level across skill, environment, and UI presets. It verifies that changing the weapon preset changes the report and exports a WAV archive. |
+
+## 15 Sample editing, spatial audio, and synchronization
+
+| Items | Verification |
+| --- | --- |
+| 211–215 | Tests place a detected source transient at frame 132 within 2 ms after trimming either endpoint, and preserve contact even when the pre-roll starts before time zero. Chromium updates draft seam metrics and applies a selected source frame. Loop phase and the post-cancel tail have independent checks. |
+| 216–220 | Tests track gain, bandwidth and stereo width as a projectile passes a moving door, compare early and late indoor/outdoor returns, preserve a priority hit under ambience overload, and distinguish wall, stretch and follow clocks. |
+| 221–225 | Chromium shows the localized English and longer Spanish caption and compares the selected layer, buses and mix. Tests derive caption times from replacement speech, measure intersample peaks, and compare contact frames through synthesized, silent, and WAV hit variants. |

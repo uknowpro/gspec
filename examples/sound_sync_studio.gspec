@@ -1,0 +1,376 @@
+gspec 1
+
+effect "sound_sync_studio" {
+  timeline {
+    length     = 7400ms
+    fps        = 60
+    seed       = 77128
+    voiceLimit = 9
+  }
+
+  input "voice_locale" {
+    type    = choice
+    default = en
+    choices = en,es
+  }
+
+  input "interruption" {
+    type    = choice
+    default = cancel
+    choices = cancel,finish
+  }
+
+  bus "ambience" {
+    voiceLimit = 2
+    gain       = 78%
+  }
+
+  bus "fx" {
+    voiceLimit = 6
+    gain       = 95%
+  }
+
+  clock "audio" {
+    at        = 1020ms
+    length    = 1120ms
+    rate      = 53%
+    ramp      = 170ms
+    pitchMode = keep
+  }
+
+  marker "warning" {
+    at = 630ms
+  }
+
+  marker "impact" {
+    at = 2200ms
+  }
+
+  marker "indoor" {
+    at = 4710ms
+  }
+
+  marker "outdoor" {
+    at = 5610ms
+  }
+
+  motion "waiting" {
+    visible = false
+
+    pose {
+      at = 0ms
+    }
+  }
+
+  motion "maintain" {
+    visible = false
+
+    pose {
+      at = 0ms
+    }
+  }
+
+  motion "off" {
+    visible = false
+
+    pose {
+      at = 0ms
+    }
+  }
+
+  machine {
+    initial = ready
+
+    state "ready" {
+      motion = waiting
+    }
+
+    state "channel" {
+      motion = maintain
+    }
+
+    state "released" {
+      motion = off
+    }
+
+    transition {
+      fromState = ready
+      toState   = channel
+      when      = arm
+    }
+
+    transition {
+      fromState = channel
+      toState   = released
+      when      = release
+    }
+  }
+
+  cue "guard_en" {
+    timing {
+      at       = 0ms
+      sync     = marker.warning
+      lifetime = 2550ms
+    }
+    audio "sample" {
+      audioGroup  = voice
+      audioLocale = en
+      audioClock  = wall
+      gain        = 74%
+
+      sample {
+        sample = examples/media/guard-call-en.wav
+      }
+    }
+  }
+
+  cue "guard_es" {
+    timing {
+      at       = 0ms
+      sync     = marker.warning
+      lifetime = 2550ms
+    }
+    audio "sample" {
+      audioGroup  = voice
+      audioLocale = es
+      audioClock  = wall
+      gain        = 74%
+
+      sample {
+        sample = examples/media/guard-call-es.wav
+      }
+    }
+  }
+
+  caption {
+    sync       = marker.warning
+    text       = "Brace for impact."
+    speaker    = guard
+    duration   = 1400ms
+    captionCue = guard_en
+    locale     = en
+  }
+
+  caption {
+    sync       = marker.warning
+    text       = "Prepárate para el impacto."
+    speaker    = guard
+    duration   = 2050ms
+    captionCue = guard_es
+    locale     = es
+  }
+
+  cue "channel_loop" {
+    timing {
+      at            = 0ms
+      onState       = channel
+      stopWithState = true
+      lifetime      = 5000ms
+    }
+    audio "sample" {
+      audioClock = stretch
+      audioGroup = ambience
+      gain       = 43%
+
+      sample {
+        sample          = examples/media/reservoir_rotor.wav
+        sampleLoop      = true
+        sampleLoopIn    = 3060
+        sampleLoopOut   = 13760
+        sampleLoopFade  = 330
+        sampleLoopPhase = 231
+        sampleExitPhase = 180
+        sampleReleaseAt = 3100ms
+      }
+    }
+  }
+
+  cue "release_residue" {
+    timing {
+      at       = 0ms
+      onState  = released
+      lifetime = 1180ms
+    }
+    audio "energy" {
+      soundStage = tail
+      tailSpan   = 1040ms
+      audioClock = wall
+      gain       = 52%
+    }
+  }
+
+  cue "outbound" {
+    timing {
+      at       = 1200ms
+      lifetime = 1120ms
+    }
+    placement {
+      target = attached
+      anchor = flyway
+      follow = true
+    }
+    visual "glow" {
+      size  = 41px
+      color = #8BF2E5
+      blend = add
+    }
+    audio "wind" {
+      windTone        = gust
+      stereoSpread    = 79%
+      audioFollow     = true
+      audioDistance   = 18px:190px
+      farGain         = 23%
+      farWidth        = 12%
+      cutoff          = 7100Hz
+      filter          = lowpass
+      farCutoff       = 620Hz
+      spatialPan      = 62%
+      occlusion       = 81%
+      occlusionCutoff = 680Hz
+      audioClock      = follow
+      gain            = 55%
+    }
+  }
+
+  cue "impact_image" {
+    timing {
+      at       = 0ms
+      sync     = marker.impact
+      lifetime = 380ms
+    }
+    placement {
+      target = impact
+    }
+    visual "ring" {
+      color = #E9D6AE
+      size  = 63px
+    }
+  }
+
+  cue "impact_synth" {
+    timing {
+      at       = 0ms
+      sync     = marker.impact
+      priority = 10
+      lifetime = 420ms
+    }
+    audio "blade" {
+      strikeTone = heavy
+      pitch      = 354Hz
+      audioClock = follow
+      gain       = 78%
+    }
+  }
+
+  cue "impact_wav" {
+    timing {
+      at       = 0ms
+      sync     = marker.impact
+      priority = 10
+      lifetime = 410ms
+    }
+    audio "sample" {
+      audioClock = wall
+      gain       = 78%
+      mute       = true
+
+      sample {
+        sample        = examples/media/mineral_grit.wav
+        sampleStart   = 15ms
+        sampleContact = 51.5ms
+        sampleEnd     = 245ms
+      }
+    }
+  }
+
+  cue "roof_falls" {
+    timing {
+      at       = 2080ms
+      count    = 6
+      priority = 1
+      lifetime = 500ms
+    }
+    placement {
+      spread = 18px
+      target = area
+    }
+    audio "wind" {
+      windTone   = gust
+      audioGroup = ambience
+      gain       = 31%
+    }
+  }
+
+  cue "indoor_shot" {
+    timing {
+      at       = 0ms
+      sync     = marker.indoor
+      lifetime = 410ms
+    }
+    audio "energy" {
+      soundStage = attack
+      audioSpace = room
+      reverbSend = 72%
+      roomEarly  = 96%
+      roomLate   = 123%
+      pitch      = 382Hz
+      gain       = 61%
+    }
+  }
+
+  cue "outdoor_shot" {
+    timing {
+      at       = 0ms
+      sync     = marker.outdoor
+      lifetime = 410ms
+    }
+    audio "energy" {
+      soundStage = attack
+      audioSpace = outdoor
+      reverbSend = 72%
+      roomEarly  = 55%
+      roomLate   = 25%
+      pitch      = 382Hz
+      gain       = 61%
+    }
+  }
+
+  variant "external" {
+    cue "impact_synth" {
+      audio {
+        mute = true
+      }
+    }
+
+    cue "impact_wav" {
+      audio {
+        mute = false
+      }
+    }
+  }
+
+  variant "silent" {
+    cue "impact_synth" {
+      audio {
+        mute = true
+      }
+    }
+  }
+
+  preset "external_wav" {
+    variant = external
+    inputs  = voice_locale:en,interruption:cancel
+  }
+
+  preset "spanish_take" {
+    inputs = voice_locale:es,interruption:cancel
+  }
+
+  preset "normal_release" {
+    inputs = voice_locale:en,interruption:finish
+  }
+
+  preset "no_hit_sound" {
+    variant = silent
+  }
+}

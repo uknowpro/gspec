@@ -18,7 +18,9 @@ export function sampleWindow(event, source) {
   const sustain = Boolean(event.sampleLoop && (authored || embedded) && loopIn >= start && loopOut <= end && loopOut > loopIn + 1);
   const size = sustain ? loopOut - loopIn : length;
   const crossfade = event.sampleLoop ? Math.min(Math.floor(size / 2), event.sampleLoopFade ?? Math.round((event.sampleCrossfade ?? 0) * source.rate / 1000)) : 0;
-  return { start, end, length, crossfade, sustain, loopIn: sustain ? loopIn : start, loopOut: sustain ? loopOut : end };
+  return { start, end, length, crossfade, sustain, loopIn: sustain ? loopIn : start, loopOut: sustain ? loopOut : end,
+    ...(event.sampleLoopPhase && { loopPhase: size ? event.sampleLoopPhase % Math.max(1, size - crossfade) : 0 }),
+    ...(event.sampleExitPhase && sustain && { exitPhase: Math.min(event.sampleExitPhase, Math.max(0, end - loopOut - 2)) }) };
 }
 
 export function sampleAttackPlayback(event, sustainSpeed) {
@@ -57,15 +59,18 @@ export function readSample(samples, window, time, loop, resumed = 0, released = 
   const playback = start + time + resumed;
   if (!loop) return playback < end ? interpolate(samples, playback, end) : 0;
   const repeat = loopOut - loopIn - crossfade;
-  const position = playback < loopOut ? playback : loopIn + crossfade + (playback - loopOut) % repeat;
-  const head = samples[loopIn + crossfade] ?? 0;
+  const headStart = loopIn + crossfade + (window.loopPhase ?? 0);
+  const shifted = playback < loopOut ? playback : loopIn + crossfade + (playback - loopOut + (window.loopPhase ?? 0)) % repeat;
+  const position = shifted;
+  const head = samples[headStart] ?? 0;
   let value = interpolate(samples, position, loopOut, head);
   if (crossfade && position >= loopOut - crossfade) {
     const overlap = position - loopOut + crossfade;
-    value += (interpolate(samples, loopIn + overlap, loopOut) - value) * overlap / crossfade;
+    const next = window.loopPhase ? loopIn + (overlap + window.loopPhase) % (loopOut - loopIn) : loopIn + overlap;
+    value += (interpolate(samples, next, loopOut, samples[loopIn]) - value) * overlap / crossfade;
   }
   if (!(sustain && released > 0)) return value;
-  const tail = loopOut + released;
+  const tail = loopOut + (window.exitPhase ?? 0) + released;
   if (tail >= end) return 0;
   const blend = Math.min(1, released / Math.min(end - loopOut, Math.max(16, crossfade)));
   return value * (1 - blend) + interpolate(samples, tail, end) * blend;

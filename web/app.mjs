@@ -10,8 +10,9 @@ import { spatialPlacement } from '../runtime/spatial-stage.mjs';
 import { engineStageCoordinates } from '../runtime/engine-units.mjs';
 import { drawCueEffects, projectWorldView } from '../runtime/visuals.mjs';
 import { decodePCM16Wav, mixTimelineChannels, previewFallbackSound, voicePreviewSamples } from '../runtime/audio.mjs';
-import { auditSound, compareTimbre, lowBandOverlap, mixedBusStats, sampleChannels, snapSampleIndex, soundFingerprint, speakerBand, stereoFoldReport, waveformStats } from '../runtime/audio-processing.mjs';
-import { audioLoopMetadata, inspectLoop, sampleWindow } from '../runtime/sample-loop.mjs';
+import { auditSound, compareTimbre, lowBandOverlap, mixedBusStats, sampleChannels, snapSampleIndex, soundFingerprint, soundMeter, speakerBand, stereoFoldReport, waveformStats } from '../runtime/audio-processing.mjs';
+import { audioLoopMetadata, inspectLoop, readSample, sampleWindow } from '../runtime/sample-loop.mjs';
+import { checkAudioContact, detectSampleAttacks, withVoiceCaptions } from '../runtime/audio-sync.mjs';
 import { scoreAlignment } from '../runtime/score.mjs';
 import { scorePreview } from './score-preview.mjs';
 import { actorPreview } from './actor-preview.mjs';
@@ -181,7 +182,7 @@ const sampleGroups = {
   area: ['광역', ['violet_enclosure', 'water_glacier', 'elemental_proving_ground', 'particle_contact_course', 'halo_composition_lab', 'projected_depth_course', 'aurora_bastion', 'faultline_watch', 'fieldcraft_lab', 'particle_emitter_study', 'frost_spell', 'flame_breath_spell', 'storm_patterns', 'pressure_front', 'thunder_domain', 'violet_rift', 'arc_circuit', 'crowd_pulse', 'mine_resonance']],
   environment: ['환경', ['stormglass_weather', 'beacon_director', 'dusk_rainline', 'snowfall_environment', 'after_the_rain', 'load_test', 'window_hours']],
   interface: ['UI 피드백', ['relay_console', 'frost_field_kit', 'soft_ui_sound', 'reward_reveal', 'puzzle_chain', 'screen_alert', 'board_feedback', 'window_hours']],
-  audio: ['효과음', ['sound_palette_lab', 'harmonic_workbench', 'contact_studio', 'shield_impact', 'valve_gallery', 'reservoir_loop', 'relay_score', 'jingle_signals', 'soft_ui_sound', 'surface_audio_lab', 'mix_bridge_lab', 'element_sound_lab', 'projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
+  audio: ['효과음', ['sound_sync_studio', 'sound_palette_lab', 'harmonic_workbench', 'contact_studio', 'shield_impact', 'valve_gallery', 'reservoir_loop', 'relay_score', 'jingle_signals', 'soft_ui_sound', 'surface_audio_lab', 'mix_bridge_lab', 'element_sound_lab', 'projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
   motion: ['모션', ['courier_steps', 'patrol_scene', 'mixed_patrol_scene', 'ranger_split_rig', 'survey_walk', 'survey_fixtures', 'field_operator', 'motion_trace_lab', 'motion_route_lab', 'platform_contacts', 'relay_intercept', 'signal_relay', 'inspection_cycle', 'recovery_drill', 'landing_profile', 'counter_step', 'range_patterns']],
 };
 get('example-category').replaceChildren(new Option('전체', ''), ...Object.entries(sampleGroups).map(([key, [label]]) => new Option(label, key)));
@@ -853,6 +854,8 @@ get('audio-scrub-play').addEventListener('click', async () => {
   }
 });
 
+const sampleAttackCache = new WeakMap();
+
 function selectedSample() {
   const event = timeline?.events.find(({ id, audio }) => id.split(':')[0] === String(selectedCue) && audio === 'sample');
   const asset = event && audioAssets.get(event.sample);
@@ -881,17 +884,49 @@ function updateSampleTrim() {
   get('sample-position-value').value = `${position}ms · ${start}–${end}ms${asset.left ? ' · Stereo' : ''}`;
   const { main } = sampleChannels(event, asset);
   const window = sampleWindow(event, asset);
+  const attacks = get('sample-attacks');
+  const key = [event.sample, event.sampleChannels, window.start, window.end].join(' ');
+  if (attacks.dataset.window !== key || attacks.asset !== asset) {
+    const before = attacks.value;
+    if (!sampleAttackCache.has(asset)) sampleAttackCache.set(asset, new Map());
+    const cache = sampleAttackCache.get(asset);
+    const channel = event.sampleChannels ?? 'mono';
+    if (!cache.has(channel)) cache.set(channel, detectSampleAttacks(main, asset.rate, 16));
+    const candidates = cache.get(channel).filter(({ frame }) => frame >= window.start && frame < window.end);
+    attacks.replaceChildren(...candidates.map(({ frame, at }) => new Option(`${at.toFixed(1)}ms · ${frame}`, String(frame))));
+    if ([...attacks.options].some(({ value }) => value === before)) attacks.value = before;
+    attacks.dataset.window = key;
+    attacks.asset = asset;
+  }
+  const contactMarker = get('sample-contact-marker');
+  const markers = timeline.markers ?? [];
+  const selection = contactMarker.value;
+  const cueKey = `${event.id}:${event.name}:${event.sample}:${event.sync ?? ''}`;
+  const pointKey = markers.map(({ name, timeMs }) => `${name}:${timeMs}`).join(',');
+  if (contactMarker.dataset.markers !== pointKey) {
+    contactMarker.replaceChildren(...markers.map(({ name, timeMs }) => new Option(`${name} · ${timeMs}ms`, name)));
+    if (markers.some(({ name }) => name === selection)) contactMarker.value = selection;
+    contactMarker.dataset.markers = pointKey;
+  }
+  if (contactMarker.dataset.cue !== cueKey) {
+    const bound = event.sync?.replace(/^@|^marker\./, '');
+    const closest = bound || markers.reduce((best, next) => !best || Math.abs(next.timeMs - event.time) < Math.abs(best.timeMs - event.time) ? next : best, undefined)?.name;
+    if (closest && markers.some(({ name }) => name === closest)) contactMarker.value = closest;
+    contactMarker.dataset.cue = cueKey;
+  }
+  get('sample-align-contact').disabled = Boolean(readOnly) || event.sampleLoop || !attacks.options.length || !markers.length;
+  get('sample-contact-report').value = event.sampleContact == null ? '' : `타격 기준 ${event.sampleContact}ms · WAV를 트리밍해도 연결된 마커에 맞춥니다.`;
   const form = get('sample-loop-editor');
   form.hidden = !event.sampleLoop;
   if (!form.hidden) {
     const { elements } = form;
-    const fields = { start: window.loopIn, end: window.loopOut, fade: window.crossfade };
+    const fields = { start: window.loopIn, end: window.loopOut, fade: window.crossfade, phase: event.sampleLoopPhase ?? 0, exitPhase: event.sampleExitPhase ?? 0 };
     for (const [name, value] of Object.entries(fields)) {
       const field = elements[name];
       field.disabled = Boolean(readOnly);
       if (document.activeElement !== field) field.value = String(value);
     }
-    form.querySelector('button').disabled = Boolean(readOnly);
+    form.querySelector('button[type=submit]').disabled = Boolean(readOnly);
     elements.start.min = window.start;
     elements.start.max = window.end - 2;
     elements.end.max = window.end;
@@ -1244,6 +1279,31 @@ get('sound-palette-review').addEventListener('click', () => {
     add(`${repeated[0].name ?? repeated[0].audio} · ${repeated.length}회 검사 · 음색이 가까운 연속 재생 ${close.length}회${close.length ? ' · ' + close.slice(0, 12).join(', ') + 'ms' : ''}`);
   }
   if (!result.children.length) add('측정할 소리가 없습니다.');
+});
+
+get('sound-meter-review').addEventListener('click', () => {
+  if (!timeline || preparingAudio) return;
+  const mix = mixTimelineChannels(timeline, sampleRate, audioAssets, { includeGroupStems: true });
+  const readings = [['전체', mix], ...mix.groupStems ?? []];
+  if (selectedCue !== undefined) readings.unshift(['선택 레이어', mixTimelineChannels(timeline, sampleRate, audioAssets, { solo: selectedCue })]);
+  const db = (value) => value > 0 ? (20 * Math.log10(value)).toFixed(1) : '−∞';
+  get('sound-meter-report').replaceChildren(...readings.map(([name, track]) => {
+    const point = soundMeter(track, sampleRate);
+    const row = document.createElement('li');
+    row.textContent = `${name} · RMS ${db(point.audibleRms)} dBFS · 피크 ${db(point.peak)} dBFS · 4배 트루피크 ${db(point.truePeak)} dBTP`;
+    return row;
+  }));
+});
+
+get('sound-contact-check').addEventListener('click', () => {
+  const output = get('sound-contact-result');
+  const layer = timeline?.events.find(({ audio, id }) => audio !== 'none' && id.split(':')[0] === String(selectedCue));
+  if (preparingAudio || !layer) { output.value = '오디오 레이어를 선택하세요.'; return; }
+  const named = get('sample-contact-marker').value;
+  const marker = layer.sampleContact != null && timeline.markers?.find(({ name }) => name === named);
+  const frames = checkAudioContact(timeline, layer, marker ? marker.timeMs : layer.time, effect.timeline.fps ?? 60, audioAssets);
+  output.value = `영상 ${frames.frame}프레임 · ${frames.visualMs.toFixed(2)}ms` + (frames.audioMs === undefined ? ' · 인접 어택 없음'
+    : ` · 오디오 ${frames.audioMs.toFixed(2)}ms · 오차 ${frames.errorMs.toFixed(2)}ms`);
 });
 
 function render() {
@@ -1870,9 +1930,9 @@ function updateComparison() {
     : preset && effect.flight && !gameEvent?.flightContacts ? { ...previewScene, flightContacts: sampleScene(effect, origin, preset.inputs).flightContacts }
       : previewScene;
   comparisonTimeline = weatherComparison ? timeline : timeline && (motionComparison || comparing && variant != null)
-    ? planTimeline(effect, alternateScene, preset ? preset.inputs : inputValues, {
+    ? withVoiceCaptions(planTimeline(effect, alternateScene, preset ? preset.inputs : inputValues, {
       variant, spriteClips: spriteClipMap(spriteAssets), spriteMasks: spriteMaskMap(effect, spriteAssets),
-    }) : undefined;
+    }), audioAssets) : undefined;
   get('flash-effect-field').hidden = ![timeline, comparisonTimeline].some((plan) => plan?.events.some(({ visual }) => ['flash', 'hitwash'].includes(visual)));
   get('comparison-stage').hidden = !comparisonTimeline;
   get('primary-variant-label').hidden = !comparisonTimeline;
@@ -2010,9 +2070,9 @@ function prepareScene(draft = effect, nextOrigin = origin, fetchSprites = true) 
   get('preview-material').value = previewMaterial;
   const nextPreview = sceneFromGameEvent(gameEvent, { ...sampleScene(draft, nextOrigin, inputValues), event: previewEvent, material: previewMaterial });
   if (previewPlacement) nextPreview.impact = previewPlacement;
-  const nextTimeline = draft.timeline ? planTimeline(draft, nextPreview, inputValues, {
+  const nextTimeline = draft.timeline ? withVoiceCaptions(planTimeline(draft, nextPreview, inputValues, {
     variant: activeVariant, spriteClips: spriteClipMap(spriteAssets), spriteMasks: spriteMaskMap(draft, spriteAssets),
-  }) : undefined;
+  }), audioAssets) : undefined;
   const mix = nextTimeline ? mixTimelineChannels(nextTimeline, sampleRate, audioAssets) : {
     left: nextStorm ? synthesizeStorm(draft, nextStorm.strikes, sampleRate) : synthesizeEffect(draft, sampleRate),
   };
@@ -2099,6 +2159,8 @@ async function loadAudioAssets(generation) {
   comparisonNotice = unavailable(secondary);
   showAuditionNotice();
   preparingAudio = false;
+  timeline = withVoiceCaptions(timeline, audioAssets);
+  comparisonTimeline = withVoiceCaptions(comparisonTimeline, audioAssets);
   mixStats = mixTimelineChannels(timeline, sampleRate, audioAssets);
   ({ left: samples, right: rightSamples } = mixStats);
   updateAudition();
@@ -3519,8 +3581,11 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
       runtime.audioMetrics = { onsetsMs: audioOnsets(current.samples, current.rightSamples, sampleRate), sampleRate,
         left: auditSound(current.samples, sampleRate), ...(current.rightSamples && { right: auditSound(current.rightSamples, sampleRate) }),
         mono: stereoFoldReport(current.samples, current.rightSamples), dropped: measured.dropped,
-        buses: Object.fromEntries([...measured.groupStems].map(([name, track]) => [name, mixedBusStats(track, measured.busLevels[name], sampleRate)])) };
+        mix: soundMeter(measured, sampleRate),
+        buses: Object.fromEntries([...measured.groupStems].map(([name, track]) => [name, { ...mixedBusStats(track, measured.busLevels[name], sampleRate),
+          truePeak: soundMeter(track, sampleRate).truePeak }])) };
     }
+    if (runtime && current.timeline.captions?.some(({ voiceCue }) => voiceCue)) runtime.captionTimings = current.timeline.captions;
     if (score && runtime && hasAudio) {
       const name = `${layout.name}.score.json`;
       runtime.scoreFile = name;
@@ -4963,19 +5028,80 @@ get('save-audio-recipe').addEventListener('click', () => {
 });
 const samplePosition = get('sample-position');
 samplePosition.addEventListener('input', updateSampleTrim);
+get('sample-align-contact').addEventListener('click', () => {
+  const cue = effect?.cues[selectedCue];
+  const selected = selectedSample();
+  const frame = Number(get('sample-attacks').value);
+  const marker = get('sample-contact-marker').value;
+  if (!cue || cue.component || !selected || !marker || !Number.isInteger(frame)) return;
+  const at = Number((frame * 1000 / selected.asset.rate).toFixed(6));
+  editVariantCueSettings(cue, { sync: `marker.${marker}`, offset: '0ms', sampleContact: `${at}ms` });
+});
+
+function sampleLoopDraft(form, selected) {
+  const { event, asset } = selected;
+  const { start, end, fade, phase, exitPhase } = form.elements;
+  const window = sampleWindow(event, asset);
+  const [inFrame, outFrame, overlap, inPhase, outPhase] = [start, end, fade, phase, exitPhase].map((field) => field.valueAsNumber);
+  if (![inFrame, outFrame, overlap, inPhase, outPhase].every(Number.isInteger) || inFrame < window.start || outFrame > window.end
+      || outFrame <= inFrame + 1 || overlap < 0 || overlap > (outFrame - inFrame) / 2 || inPhase < 0 || outPhase < 0) return undefined;
+  return { sampleLoopIn: inFrame, sampleLoopOut: outFrame, sampleLoopFade: overlap, sampleLoopPhase: inPhase, sampleExitPhase: outPhase };
+}
+
+get('sample-loop-editor').addEventListener('input', (event) => {
+  const selected = selectedSample();
+  if (!selected) return;
+  const recipe = sampleLoopDraft(event.currentTarget, selected);
+  const output = get('sample-loop-report');
+  if (!recipe) { output.value = 'WAV 내부의 두 지점과 반복 구간 절반 이하의 겹침을 지정하세요.'; return; }
+  const { main } = sampleChannels(selected.event, selected.asset);
+  const window = sampleWindow({ ...selected.event, ...recipe }, selected.asset);
+  const seam = inspectLoop(main, window.loopIn, window.loopOut, selected.asset.rate, window.crossfade);
+  const boundary = window.loopOut - window.start;
+  const jump = Math.abs(readSample(main, window, boundary, true) - readSample(main, window, boundary - 1, true));
+  output.value = `미리듣기 경계 차이 ${(100 * jump).toFixed(1)}% · 에너지 차이 ${seam.energyDeltaDb.toFixed(1)} dB`;
+});
+
+get('sample-loop-audition').addEventListener('click', async () => {
+  const selected = selectedSample();
+  const recipe = selected && sampleLoopDraft(get('sample-loop-editor'), selected);
+  if (!recipe) return;
+  const { asset } = selected;
+  const settings = { ...selected.event, ...recipe };
+  const window = sampleWindow(settings, asset);
+  const { main } = sampleChannels(settings, asset);
+  const boundary = window.loopOut - window.start;
+  const before = Math.max(0, boundary - Math.floor(asset.rate * .120));
+  const count = Math.round(asset.rate * .28);
+  stopPlayback();
+  synthDetails.stop();
+  const request = run;
+  try {
+    await resumePreviewAudio();
+    if (request !== run) return;
+    const buffer = audioContext.createBuffer(1, count, asset.rate);
+    const voice = buffer.getChannelData(0);
+    const fade = Math.max(1, Math.round(asset.rate * .005));
+    for (let i = 0; i < voice.length; i++) voice[i] = readSample(main, window, before + i, true) * Math.min(1, i / fade, (voice.length - i - 1) / fade);
+    const node = audioContext.createBufferSource();
+    player = node;
+    node.buffer = buffer;
+    node.connect(volume);
+    node.onended = () => { node.disconnect(); if (player === node) player = undefined; };
+    node.start();
+  } catch (error) { get('sample-loop-report').value = error.message; }
+});
 get('sample-loop-editor').addEventListener('submit', (event) => {
   event.preventDefault();
   const cue = effect?.cues[selectedCue];
   const selected = selectedSample();
   if (!cue || cue.component || !selected || !event.target.reportValidity()) return;
-  const window = sampleWindow(selected.event, selected.asset);
-  const { start, end, fade } = event.target.elements;
-  const inFrame = start.valueAsNumber, outFrame = end.valueAsNumber, overlap = fade.valueAsNumber;
-  if (inFrame < window.start || outFrame > window.end || outFrame <= inFrame + 1 || overlap > (outFrame - inFrame) / 2) {
+  const recipe = sampleLoopDraft(event.currentTarget, selected);
+  if (!recipe) {
     get('sample-loop-report').value = 'WAV 내부의 두 지점과 반복 구간 절반 이하의 겹침을 지정하세요.';
     return;
   }
-  editVariantCueSettings(cue, { sampleLoopIn: inFrame, sampleLoopOut: outFrame, sampleLoopFade: overlap });
+  editVariantCueSettings(cue, recipe);
 });
 get('sample-waveform').addEventListener('click', (event) => {
   const bounds = event.currentTarget.getBoundingClientRect();
@@ -4995,6 +5121,10 @@ for (const [id, field] of [['sample-set-start', 'sampleStart'], ['sample-set-end
       const index = snapSampleIndex(main, Math.round(at * asset.rate / 1000), Math.round((event.trimSnap || 8) * asset.rate / 1000));
       const snapped = index * 1000 / asset.rate;
       if (field === 'sampleStart' ? snapped < (event.sampleEnd ?? Number(samplePosition.max)) : snapped > (event.sampleStart ?? 0)) at = snapped;
+    }
+    if (event.sampleContact != null && (field === 'sampleStart' ? at > event.sampleContact : at <= event.sampleContact)) {
+      get('sample-contact-report').value = `타격 기준 ${event.sampleContact}ms를 포함하는 범위를 선택하세요.`;
+      return;
     }
     editVariantCue(cue, field, `${Number(at.toFixed(5))}ms`);
   });

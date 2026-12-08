@@ -6,11 +6,19 @@ export function interruptionFor(timeline, signals = []) {
     restore: ['camera', 'lights', 'captions'] };
 }
 
-export function planCaptions(captions, markers, end) {
-  return (captions ?? []).flatMap(({ text, speaker, at, sync, offset = 0, duration, captionPosition = 'bottom' }) => {
+export function matchesLocale(value, selected = 'en') {
+  const locale = typeof selected === 'string' ? selected.toLowerCase() : 'en';
+  const entry = value?.toLowerCase();
+  return !entry || entry === locale || locale.startsWith(entry + '-');
+}
+
+export function planCaptions(captions, markers, end, locale) {
+  return (captions ?? []).flatMap(({ text, speaker, at, sync, offset = 0, duration, captionPosition = 'bottom', captionCue, locale: language }) => {
+    if (!matchesLocale(language, locale)) return [];
     const start = sync ? markers.get(sync.slice(1)) + offset : at;
     if (!(start < end)) return [];
-    return [{ text, ...(speaker && { speaker }), position: captionPosition, start: Math.max(0, start), end: Math.min(end, start + duration) }];
+    return [{ text, ...(speaker && { speaker }), position: captionPosition, start: Math.max(0, start), end: Math.min(end, start + duration),
+      ...(captionCue && { voiceCue: captionCue }) }];
   }).filter(({ start, end: stop }) => start < stop).sort((a, b) => a.start - b.start);
 }
 

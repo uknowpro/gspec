@@ -339,6 +339,12 @@ export function sceneFromGameEvent(event, scene = {}) {
     if (!soundRooms.includes(event.audioSpace)) throw new TypeError('Invalid game event audio space.');
     result.audioSpace = event.audioSpace;
   }
+  if (event.locale != null) {
+    if (typeof event.locale !== 'string' || !/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i.test(event.locale) || event.locale.length > 35) {
+      throw new TypeError('Invalid audio locale.');
+    }
+    result.locale = event.locale.toLowerCase();
+  }
   if (event.ambience != null) {
     const ambience = event.ambience;
     if (typeof ambience !== 'object' || Array.isArray(ambience)) throw new TypeError('Invalid game event ambience.');
@@ -447,6 +453,16 @@ export function sceneFromGameEvent(event, scene = {}) {
         const value = rectangle[field];
         if (!Number.isFinite(value) || value < 0 || value > 1) throw new TypeError(`Invalid audio obstacle ${field}.`);
         bounds[field] = value;
+      }
+      if (key === 'audioObstacles' && rectangle.track != null) {
+        bounds.track = timeTrack(rectangle.track, 128, 'audio obstacle', (frame) => {
+          const result = { ...eventRectangle({ ...bounds, ...frame }, 'audio obstacle position'),
+            openness: frame.openness ?? bounds.openness ?? 0, transmission: frame.transmission ?? bounds.transmission ?? 0 };
+          if (![result.openness, result.transmission].every((value) => Number.isFinite(value) && value >= 0 && value <= 1)) {
+            throw new TypeError('Invalid tracked audio transmission.');
+          }
+          return result;
+        });
       }
       return bounds;
     });

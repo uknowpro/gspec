@@ -1,4 +1,4 @@
-import { eventAudioDuration } from './audio.mjs';
+import { eventAudioDuration, eventAudioStart } from './audio.mjs';
 import { motionPoint } from './motion.mjs';
 import { runtimeMarkers } from './runtime.mjs';
 import { scheduledPoses } from './motion-state.mjs';
@@ -35,8 +35,8 @@ export function timingReport(plan, { spriteClips = {}, audioAssets = new Map() }
     if (event.visual !== 'none') rows.push({ type: 'visual', name: name ?? id, start: time,
       end: Math.min(plan.duration, time + (event.visualDuration ?? event.activeFor)), x, y });
     const duration = eventAudioDuration(event, audioAssets, plan);
-    const start = time + (event.delay ?? 0);
-    if (duration && start < plan.duration) rows.push({ type: 'audio', name: name ?? id, start,
+    const start = eventAudioStart(event, audioAssets, plan);
+    if (duration && start < plan.duration && start + duration > 0) rows.push({ type: 'audio', name: name ?? id, start: Math.max(0, start),
       end: Math.min(plan.duration, start + duration), x, y });
   }
   return rows.sort((a, b) => a.start - b.start || a.type.localeCompare(b.type) || a.name.localeCompare(b.name));
