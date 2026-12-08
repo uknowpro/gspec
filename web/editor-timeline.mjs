@@ -81,7 +81,7 @@ function inactiveReason(cue, timeline) {
     scene?.event && '현재 입력 ' + scene.event].filter(Boolean).join(' · ');
 }
 
-export function drawLayerTracks({ tracks, markers, cues, timeline, duration, selection, folders, onFolder, onGroup, sprites, audioAssets, onCue, seek, onMarker, onCamera, onCueEdit, keyframes, onKeyEdit }) {
+export function drawLayerTracks({ tracks, markers, cues, timeline, duration, selection, folders, onFolder, onGroup, sprites, audioAssets, onCue, seek, onMarker, onCamera, onCueEdit, keyframes, onKeyEdit, onDuel }) {
   tracks.replaceChildren();
   markers.replaceChildren();
   if (!timeline || !duration) return [];
@@ -148,6 +148,28 @@ export function drawLayerTracks({ tracks, markers, cues, timeline, duration, sel
       marker.title = `${from} · ${event} · ${reasons[reason]}${to ? ` · ${to}` : ''}${availableAt ? ` · ${availableAt}ms` : ''}`;
       marker.setAttribute('aria-label', marker.title);
       marker.addEventListener('click', () => seek(at / 1000, false));
+      track.append(marker);
+    }
+    rows.append(label, track);
+  }
+  if (timeline.beamDuel) {
+    const label = document.createElement('span');
+    label.className = 'track-label';
+    label.textContent = '빔 대치점';
+    const track = document.createElement('div');
+    track.className = 'track lane-track';
+    for (const [index, { at }] of timeline.beamDuel.points.entries()) {
+      const marker = document.createElement('button');
+      marker.type = 'button';
+      marker.className = 'lane-marker';
+      marker.dataset.kind = 'transition';
+      marker.style.left = `clamp(0px, calc(${percent(at)}% - 14px), calc(100% - 28px))`;
+      marker.title = `대치점 · ${at} ms`;
+      marker.setAttribute('aria-label', marker.title);
+      marker.addEventListener('click', () => {
+        seek(at / 1000, false);
+        onDuel?.(index);
+      });
       track.append(marker);
     }
     rows.append(label, track);

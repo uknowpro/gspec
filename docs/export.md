@@ -122,6 +122,12 @@ Use `attackPhase = prepare|release|contact|recovery|cancel` in a cue's timing bl
 
 Open the [Combat Exchange example](../examples/combat_exchange.gspec) and edit **Attack phases** to move the timeline markers and their linked actions. The gameplay host supplies the actual hit outcome, damage, and movement.
 
+### Moving anchors and beam duels
+
+`event.anchorTracks` maps each named anchor to ordered points with `at`, `x`, and `y`. A cue with `anchorTo` follows the midpoint of its two anchors. `anchorSpan` sets the reference distance for effect scale. Beam endpoints use the same tracked coordinates. A rectangle in `event.beamObstacles` can supply a `track` for its upper-left point. `beamResponse` delays the beam's trace against that tracked geometry in milliseconds. Pass ordered `beamHits` with a unique `name`, `at`, `kind`, and `point` for reactions from the game. A cue with `onBeamContact` selects `pass`, `reflect`, or `stop`.
+
+Use the [Energy Arena](../examples/energy_arena.gspec) connection JSON as a host example. A `beamDuel` includes `left` and `right` emitter points, `start`, `stop`, `fade`, and power `samples`. A sample supplies `at`, `leftPower`, and `rightPower`. An explicit sample `point` overrides the position inferred from relative power. Set `duringDuel=true` on related cues. Two beams ending at `duel-contact` share the same position. Pass `sampleAtMs` to the live engine planner for sampled beam paths, width profiles, and opacity. Engine audio events also carry their fade boundaries.
+
 ## Engine import
 
 - **Unity** — Place [GSpecFramesImporter.cs](../integrations/unity/GSpecFramesImporter.cs) and [GSpecPlaybackImporter.cs](../integrations/unity/GSpecPlaybackImporter.cs) in `Assets/Editor`. Place `GSpecPlayback.cs`, `GSpecImportProfile.cs`, `GSpecMarkerRelay.cs` and the unpacked export in `Assets`. Enable the built-in Audio, Animation, JSON Serialization and Particle System modules. Select the `.frames.json` file and choose **Assets → GSpec → Import Playback Prefab**. Add the prefab to a scene, call `Play()`, subscribe to `MarkerReached`, and read motion and joint positions through `TryGetPoint`. Projects that animate a UI Image also use the Unity UI package. [Unity adapter files](../integrations/unity) · [Unity Sprite API](https://docs.unity3d.com/ScriptReference/Sprite.Create.html)

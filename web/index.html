@@ -596,6 +596,19 @@
               <output role="status"></output>
             </form>
           </details>
+          <details id="beam-duel-review" class="advanced-fields" hidden>
+            <summary>빔 대치 트랙</summary>
+            <form id="beam-duel-editor" class="inspector-settings">
+              <label>대치점 <select name="sample"></select></label>
+              <label>왼쪽 힘 <input name="leftPower" type="number" min="0" max="100" required></label>
+              <label>오른쪽 힘 <input name="rightPower" type="number" min="0" max="100" required></label>
+              <label>고정 X <input name="x" type="number" step="any" placeholder="힘에서 계산"></label>
+              <label>고정 Y <input name="y" type="number" step="any" placeholder="힘에서 계산"></label>
+              <label>잔광 시간 (ms) <input name="fade" type="number" min="0" max="2000" required></label>
+              <button class="button subtle compact" type="submit">대치점 적용</button>
+              <output role="status"></output>
+            </form>
+          </details>
           <form id="replay-scenes" class="inspector-settings">
             <label>리플레이 <select name="scene"></select></label>
             <label>저장 이름 <input name="label" maxlength="40" placeholder="금속 충돌"></label>

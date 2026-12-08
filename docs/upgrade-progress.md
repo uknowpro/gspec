@@ -37,3 +37,14 @@ Run `go test ./...` and `node --test` from the repository root. Build the portab
 | 038–041 | Tests check the scabbard mask until draw, stationary imprints at two different blink locations, independent body and blade decay, and the fast-motion smear threshold. |
 | 042–044 | Tests verify both sides of a reflected trail, overlapping light in one ribbon group, and pose-specific layer changes during the blink swing. |
 | 045 | The browser smoke test opens and renders Crossing Slash, Scabbard Flash, and Blink Cut after changing weapon or reach presets. |
+
+## 04 Energy beams and beam duels
+
+| Items | Verification |
+| --- | --- |
+| 046–047 | The energy tests check hand midpoint tracking and the change in orb and ribbon scale as the hands move closer. |
+| 048–053 | Tests inspect tapered and turbulent beam geometry, distance-triggered pressure rings and sparks, camera-independent anchors, delayed moving-mirror reflections, and pass/reflect/stop markers. |
+| 054–055 | The browser smoke test moves a shared clash point and exports it. The engine test passes a new clash point to the same exported effect and samples both beam paths. |
+| 056 | Tests compare the sound with and without the fade envelope, verify the shared visual fade window, and check silence after the cutoff. |
+| 057–059 | Tests verify the oversize orb options, separate ground reference, distance-triggered effects, contact shock, rising debris, and late rumble. |
+| 060 | Energy Arena contains the charge shot, short volley, opposed beams, and boss landing. Its stronger preset is rendered by the browser smoke test. |

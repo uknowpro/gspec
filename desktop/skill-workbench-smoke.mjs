@@ -145,6 +145,7 @@ try {
       ['crossing_slash', '교차 검기', 'greatsword'],
       ['scabbard_flash', '칼집 섬광 발도', 'short_blade'],
       ['blink_cut', '순간 이동 참격', 'long_dash'],
+      ['energy_arena', '에너지 대치 경기장', 'arena_overload'],
     ]) {
       change(get('example-picker'), name);
       await waitFor(() => get('effect-title').textContent === title, title + ' loaded');
@@ -157,13 +158,23 @@ try {
       }, title + ' rendered');
       get('example-clip-toggle').click();
     }
+    const duel = get('beam-duel-editor');
+    change(duel.elements.sample, '2');
+    duel.elements.x.value = '211';
+    duel.elements.y.value = '88';
+    duel.elements.fade.value = '260';
+    duel.requestSubmit();
+    await waitFor(() => duel.querySelector('output').value.includes('적용됨'), 'duel point applied');
+    get('example-connection').click();
+    const arena = JSON.parse(await saved.get('energy_arena.connection.json').text());
+    expect(arena.event.beamDuel.samples[2].point.x === 211 && arena.event.beamDuel.fade === 260, 'editable duel track exports game coordinates');
     get('source').value = 'gspec 1\neffect "extraction_proof" {\n  timeline length=650ms\n  cue name=ring at=200ms visual=ring lifetime=200ms\n}';
     get('source').dispatchEvent(new Event('input', { bubbles: true }));
     await waitFor(() => get('effect-title').textContent === 'extraction_proof', 'test source loaded');
     get('extract-component').click();
     await waitFor(() => saved.has('extraction_proof-component.gspec'), 'extracted component downloaded');
     expect(get('cue-copy-status').value.includes('이벤트 일치') && get('cue-copy-status').value.includes('1/1'), 'extracted event and frame match');
-    return 'Skill workbench passed, including combat timing and all three sword effects.';
+    return 'Skill workbench passed, including combat timing, sword effects, and the editable beam-duel track.';
   };
   for (let tries = 0; tries < 60; tries++) {
     const loaded = await cdp('Runtime.evaluate', { expression: 'document.readyState === "complete" && !!document.getElementById("example-picker")',

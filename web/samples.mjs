@@ -1,6 +1,7 @@
 import { buildBackdrop } from '../runtime/cinematic.mjs';
 import { drawTerrain, ground, tile } from '../runtime/terrain.mjs';
 import { boardPositions } from '../runtime/game-event.mjs';
+import { beamObstaclesAt } from '../runtime/fields.mjs';
 
 export const skillStarters = {
   combat: { label: '2D 전투', visual: 'arc', placement: { target: 'impact' }, visualFields: { direction: '-18deg' } },
@@ -53,6 +54,8 @@ export const examples = {
     scene: 'range', origin: { x: 125, y: 113 }, poster: 450, clip: [65, 860], casterAnchors: ['hand'] },
   blink_cut: { title: '순간 이동 참격', description: '서로 다른 두 위치에 몸체 잔상을 남기고, 빠른 구간에서만 스미어를 더합니다.',
     scene: 'range', origin: { x: 90, y: 113 }, poster: 433, clip: [245, 790], casterAnchors: ['hand', 'foot'] },
+  energy_arena: { title: '에너지 대치 경기장', description: '양손 충전, 움직이는 대치점, 연사, 거대 구체 착탄을 한 장면에서 비교합니다.',
+    scene: 'range', origin: { x: 70, y: 105 }, poster: 1150, clip: [60, 3050], casterAnchors: ['hand', 'offhand'] },
   ember_breath_kit: { title: '불꽃 브레스 애셋 팩', description: '브레스와 효과음, 아이콘, 시전 게이지, 절차적 텍스처를 묶고 색상을 함께 바꿉니다.', scene: 'range', poster: 490 },
   palette_foundry: { title: '공유 팔레트 공방', description: '팔레트를 다른 파일에서 가져오고, 스프라이트와 효과를 함께 바꿉니다.', scene: 'range', poster: 340 },
   prism_reef: { title: '프리즘 암초 텍스처', description: '움직이는 물빛과 회전하는 오브, 합성 텍스처의 개별 채널을 확인합니다.' },
@@ -196,6 +199,35 @@ export function combatSample(inputs, point) {
   } };
 }
 
+export function energyArenaScene() {
+  return {
+    anchors: { 'focus-target': { x: 312, y: 102 }, 'mirror-focus': { x: 291, y: 107 } },
+    anchorTracks: {
+      'left-hand': [{ at: 0, x: 52, y: 96 }, { at: 165, x: 87, y: 77 }, { at: 395, x: 94, y: 103 }],
+      'right-hand': [{ at: 0, x: 94, y: 138 }, { at: 165, x: 123, y: 126 }, { at: 395, x: 111, y: 110 }],
+    },
+    beamDuel: {
+      start: 815, stop: 1470, fade: 190, left: { x: 47, y: 109 }, right: { x: 317, y: 104 },
+      samples: [
+        { at: 815, leftPower: 51, rightPower: 66 },
+        { at: 960, leftPower: 80, rightPower: 36 },
+        { at: 1135, leftPower: 48, rightPower: 87 },
+        { at: 1330, leftPower: 90, rightPower: 39 },
+        { at: 1470, leftPower: 99, rightPower: 18 },
+      ],
+    },
+    beamHits: [
+      { name: 'glass-pass', kind: 'pass', at: 457, point: { x: 145, y: 105 } },
+      { name: 'angled-mirror', kind: 'reflect', at: 532, point: { x: 217, y: 103 }, normal: { x: -0.8, y: -0.6 } },
+      { name: 'shield-stop', kind: 'stop', at: 621, point: { x: 307, y: 102 } },
+    ],
+    beamObstacles: [{
+      x: 227, y: 91, width: 7, height: 68, material: 'metal',
+      track: [{ at: 1260, x: 227, y: 95 }, { at: 1540, x: 190, y: 61 }],
+    }],
+  };
+}
+
 export function sampleScene(effect, origin, inputs = {}) {
   const fromAbove = effect.name === 'shooter_ricochet' && (inputs.range_view ?? effect.inputs?.range_view?.default) === 'top';
   const scene = fromAbove ? 'range-top' : examples[effect.name]?.scene ?? 'terrain';
@@ -234,6 +266,7 @@ export function sampleScene(effect, origin, inputs = {}) {
     scene, width: 360, height: 200, entities,
     impact,
     ...(effect.name === 'combat_exchange' && combatSample(inputs, impact)),
+    ...(effect.name === 'energy_arena' && energyArenaScene()),
     ...(effect.name === 'scabbard_flash' && {
       effectAreas: { blade_mouth: [{ x: 97, y: 106, width: 25, height: 24 }] },
     }),
@@ -694,7 +727,7 @@ export function drawSampleScene(canvas, preview, origin, time) {
     return;
   }
   if (preview.scene === 'range' || preview.scene === 'surface') {
-    testChamber(canvas, preview);
+    testChamber(canvas, { ...preview, beamObstacles: beamObstaclesAt(preview.beamObstacles, time * 1000) });
     return;
   }
   if (preview.scene === 'puzzle') {

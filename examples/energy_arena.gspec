@@ -1,0 +1,637 @@
+gspec 1
+
+effect "energy_arena" {
+  timeline {
+    length        = 3450ms
+    seed          = 25354
+    visualLimit   = 110
+    particleLimit = 375
+    voiceLimit    = 12
+  }
+
+  input "left_color" {
+    type    = color
+    default = #55ACFF
+    label   = "Left beam"
+  }
+
+  input "right_color" {
+    type    = color
+    default = #FF5386
+    label   = "Right beam"
+  }
+
+  input "orb_size" {
+    unit    = px
+    default = 131
+    min     = 58
+    max     = 240
+    label   = "Falling orb size"
+  }
+
+  input "orb_time" {
+    unit    = ms
+    default = 690
+    min     = 520
+    max     = 950
+    label   = "Orb flight time"
+  }
+
+  derive "orb_middle" {
+    unit  = ms
+    value = "1840ms + $orb_time * 0.52"
+  }
+
+  derive "orb_landing" {
+    unit  = ms
+    value = "1840ms + $orb_time"
+  }
+
+  marker "cast" {
+    at = 390ms
+  }
+
+  marker "duel-start" {
+    at = 815ms
+  }
+
+  marker "duel-stop" {
+    at = 1470ms
+  }
+
+  marker "duel-end" {
+    at = 1660ms
+  }
+
+  marker "fall" {
+    at = 1840ms
+  }
+
+  marker "land" {
+    at = derived.orb_landing
+  }
+
+  camera {
+    sync  = marker.duel-start
+    x     = 0px
+    scale = 100%
+  }
+
+  camera {
+    at    = 1180ms
+    x     = 21px
+    scale = 114%
+    ease  = smooth
+  }
+
+  camera {
+    sync  = marker.duel-end
+    x     = 0px
+    scale = 100%
+    ease  = smooth
+  }
+
+  motion "orb" {
+    visible = false
+
+    pose {
+      sync = marker.fall
+      x    = 111px
+      y    = -181px
+    }
+
+    pose {
+      at   = derived.orb_middle
+      x    = 146px
+      y    = -88px
+      ease = in
+    }
+
+    pose {
+      sync = marker.land
+      x    = 154px
+      y    = 38px
+      ease = in
+    }
+
+    joint "orb_core" {
+      x = 0px
+    }
+
+    joint "orb_halo" {
+      x = -7px
+      y = -5px
+    }
+  }
+
+  motion "landing_shadow" {
+    visible = false
+
+    pose {
+      sync = marker.fall
+      x    = 111px
+      y    = 44px
+    }
+
+    pose {
+      sync = marker.land
+      x    = 154px
+      y    = 44px
+    }
+
+    joint "landing_mark" {
+      x = 0px
+    }
+  }
+
+  cue "charge_between_hands" {
+    timing {
+      at       = 45ms
+      lifetime = 370ms
+    }
+    placement {
+      target     = attached
+      anchor     = left-hand
+      anchorTo   = right-hand
+      anchorSpan = 36px
+    }
+    visual "glow" {
+      color        = input.left_color
+      size         = 19px
+      blend        = add
+      opacityCurve = 0:0.25/0.24:1/0.86:0.85/1:0
+    }
+  }
+
+  cue "paired_charge_trace" {
+    timing {
+      at       = 45ms
+      lifetime = 445ms
+    }
+    placement {
+      target     = attached
+      anchor     = left-hand
+      anchorTo   = right-hand
+      anchorSpan = 36px
+    }
+    visual "ribbon" {
+      color         = #ADE6FF
+      tailColor     = #395FCD
+      trailWidth    = 8px
+      tailWidth     = 0px
+      ribbonHeadCap = round
+      ribbonTime    = 245ms
+      blend         = add
+    }
+  }
+
+  cue "first_charge_fire" {
+    timing {
+      at       = 0ms
+      sync     = marker.cast
+      lifetime = 280ms
+    }
+    visual "beam" {
+      beamFrom       = left-hand
+      beamTo         = focus-target
+      beamMode       = pass
+      beamWidthCurve = 0:0.4/0.34:1/0.85:0.65/1:0.18
+      beamTurbulence = 4px
+      thickness      = 17px
+      color          = input.left_color
+      coreColor      = #F0FDFF
+    }
+    audio "force" {
+      gain = 58%
+    }
+  }
+
+  cue "glass_contact" {
+    timing {
+      at            = 0ms
+      onBeamContact = pass
+      lifetime      = 155ms
+    }
+    placement {
+      target = impact
+    }
+    visual "ring" {
+      color     = #80DFFF
+      size      = 20px
+      thickness = 1.2px
+    }
+  }
+
+  cue "mirror_contact" {
+    timing {
+      at            = 0ms
+      onBeamContact = reflect
+      lifetime      = 190ms
+    }
+    placement {
+      target = impact
+      facing = surface
+    }
+    visual "particles" {
+      color = #D3CBFF
+      size  = 12px
+
+      particles {
+        amount = 13
+        cone   = 76deg
+      }
+    }
+  }
+
+  cue "wall_contact" {
+    timing {
+      at            = 0ms
+      onBeamContact = stop
+      lifetime      = 240ms
+    }
+    placement {
+      target = impact
+    }
+    visual "flash" {
+      color = #FFD0A3
+      size  = 27px
+    }
+    audio "impact" {
+      gain = 35%
+    }
+  }
+
+  cue "left_duel_beam" {
+    timing {
+      at         = 0ms
+      duringDuel = true
+      lifetime   = 2500ms
+    }
+    visual "beam" {
+      beamFrom       = duel-left
+      beamTo         = duel-contact
+      beamMode       = pass
+      thickness      = 29px
+      beamWidthCurve = 0:0.32/0.22:0.61/0.8:1.14/1:1.43
+      beamTurbulence = 6px
+      beamPulse      = 16%
+      color          = input.left_color
+      coreColor      = #C7F9FF
+      opacity        = 88%
+      layer          = 1
+    }
+  }
+
+  cue "right_duel_beam" {
+    timing {
+      at         = 0ms
+      duringDuel = true
+      lifetime   = 2500ms
+    }
+    visual "beam" {
+      beamFrom       = duel-right
+      beamTo         = duel-contact
+      beamMode       = pass
+      thickness      = 29px
+      beamWidthCurve = 0:0.38/0.23:0.75/0.81:1.2/1:1.4
+      beamTurbulence = 6px
+      beamPulse      = 13%
+      color          = input.right_color
+      coreColor      = #FFF0F4
+      opacity        = 88%
+      layer          = 1
+    }
+  }
+
+  cue "duel_contact" {
+    timing {
+      at         = 0ms
+      duringDuel = true
+      lifetime   = 2500ms
+    }
+    placement {
+      target = attached
+      anchor = duel-contact
+    }
+    visual "glow" {
+      color        = #F1C7FF
+      size         = 32px
+      blend        = add
+      opacityCurve = 0:0.88/1:0.88
+      layer        = 2
+    }
+  }
+
+  cue "duel_sparks" {
+    timing {
+      at         = 30ms
+      duringDuel = true
+      count      = 60
+      every      = 15ms
+      minTravel  = 12px
+      lifetime   = 190ms
+    }
+    placement {
+      target = attached
+      anchor = duel-contact
+      follow = false
+    }
+    visual "particles" {
+      color = #FFCDFA
+      size  = 14px
+      blend = add
+      layer = 3
+
+      particles {
+        amount     = 9
+        endOpacity = 0%
+      }
+    }
+  }
+
+  cue "duel_pressure" {
+    timing {
+      at         = 0ms
+      duringDuel = true
+      count      = 55
+      every      = 16ms
+      minTravel  = 21px
+      lifetime   = 185ms
+    }
+    placement {
+      target = attached
+      anchor = duel-contact
+      follow = false
+    }
+    visual "ring" {
+      color     = #F2C8EF
+      size      = 16px
+      thickness = 1px
+      layer     = 3
+    }
+  }
+
+  cue "duel_tone" {
+    timing {
+      at         = 0ms
+      duringDuel = true
+      lifetime   = 2500ms
+    }
+    visual "none" {
+    }
+    audio "lightning" {
+      gain       = 40%
+      attackSpan = 32ms
+      bodySpan   = 1000ms
+      tailSpan   = 160ms
+      bodyLevel  = 75%
+
+      envelope {
+        release = 120ms
+      }
+    }
+  }
+
+  cue "moving_reflector" {
+    timing {
+      at       = 1260ms
+      lifetime = 490ms
+    }
+    visual "beam" {
+      beamFrom     = duel-left
+      beamTo       = mirror-focus
+      beamMode     = reflect
+      beamBounces  = 1
+      beamRange    = 240px
+      beamResponse = 68ms
+      thickness    = 2.2px
+      color        = #E8C6FD
+      coreColor    = #FFF2F0
+      opacity      = 72%
+      layer        = 2
+    }
+  }
+
+  cue "short_volley" {
+    timing {
+      at       = 1640ms
+      count    = 4
+      every    = 32ms
+      lifetime = 178ms
+    }
+    placement {
+      target = line
+    }
+    visual "tracer" {
+      size        = 10px
+      trailLength = 24px
+      thickness   = 2px
+      color       = #FC92AF
+      blend       = add
+    }
+    audio "whoosh" {
+      gain = 16%
+    }
+  }
+
+  cue "orb_mass" {
+    timing {
+      at       = 0ms
+      sync     = marker.fall
+      lifetime = 970ms
+    }
+    placement {
+      target = attached
+      anchor = orb_core
+    }
+    visual "glow" {
+      color        = #D862FF
+      size         = input.orb_size
+      blend        = add
+      opacityCurve = 0:0.78/0.12:1/0.72:0.92/0.94:0.24/1:0
+    }
+  }
+
+  cue "orb_shell" {
+    timing {
+      at       = 0ms
+      sync     = marker.fall
+      lifetime = 970ms
+    }
+    placement {
+      target = attached
+      anchor = orb_halo
+    }
+    visual "ring" {
+      ringMode     = fixed
+      color        = #AD72F8
+      size         = input.orb_size
+      thickness    = 2.2px
+      opacityCurve = 0:0.67/0.74:0.76/0.95:0.2/1:0
+    }
+  }
+
+  cue "falling_wake" {
+    timing {
+      at       = 0ms
+      sync     = marker.fall
+      lifetime = 840ms
+    }
+    placement {
+      target = attached
+      anchor = orb_halo
+    }
+    visual "ribbon" {
+      color          = #E591FF
+      tailColor      = #554AC3
+      ribbonStyle    = energy
+      ribbonHeadCap  = round
+      ribbonSamples  = 36
+      ribbonSpacing  = 4px
+      ribbonTime     = 164ms
+      ribbonResample = true
+      trailWidth     = 15px
+      opacityCurve   = 0:0.65/0.7:0.78/1:0
+    }
+  }
+
+  cue "ground_projection" {
+    timing {
+      at       = 0ms
+      sync     = marker.fall
+      lifetime = input.orb_time
+    }
+    placement {
+      target = attached
+      anchor = landing_mark
+    }
+    visual "ring" {
+      color        = #816ED6
+      ringMode     = fixed
+      thickness    = 1.6px
+      size         = 38px
+      opacityCurve = 0:0.2/0.8:0.47/1:0
+    }
+  }
+
+  cue "falling_pressure" {
+    timing {
+      at        = 0ms
+      sync      = marker.fall
+      count     = 80
+      every     = 10ms
+      lifetime  = 190ms
+      minTravel = 16px
+    }
+    placement {
+      target = attached
+      anchor = orb_core
+      follow = false
+    }
+    visual "ring" {
+      size         = 23px
+      thickness    = 1px
+      color        = #CE98FF
+      opacityCurve = 0:0.75/1:0
+    }
+  }
+
+  cue "falling_sparks" {
+    timing {
+      at        = 0ms
+      sync      = marker.fall
+      count     = 80
+      every     = 10ms
+      lifetime  = 275ms
+      minTravel = 15px
+    }
+    placement {
+      target = attached
+      anchor = orb_halo
+      follow = false
+    }
+    visual "particles" {
+      size  = 15px
+      color = #F6BCFF
+
+      particles {
+        amount     = 7
+        speedMin   = 65px/s
+        speedMax   = 142px/s
+        gravity    = 151px/s2
+        endOpacity = 0%
+        direction  = -90deg
+        cone       = 68deg
+      }
+    }
+  }
+
+  cue "landing_shock" {
+    timing {
+      at       = 0ms
+      sync     = marker.land
+      lifetime = 545ms
+    }
+    placement {
+      target = attached
+      anchor = landing_mark
+      follow = false
+    }
+    visual "ring" {
+      color     = #FFB5FA
+      size      = 84px
+      thickness = 3px
+      blend     = add
+    }
+    audio "impact" {
+      gain = 82%
+    }
+  }
+
+  cue "upward_debris" {
+    timing {
+      at       = 0ms
+      sync     = marker.land
+      lifetime = 550ms
+    }
+    placement {
+      target = attached
+      anchor = landing_mark
+      follow = false
+    }
+    visual "particles" {
+      color = #FDC59F
+      size  = 25px
+
+      particles {
+        amount     = 41
+        direction  = -90deg
+        cone       = 138deg
+        speedMin   = 65px/s
+        speedMax   = 225px/s
+        gravity    = 309px/s2
+        endOpacity = 0%
+      }
+    }
+  }
+
+  cue "distant_rumble" {
+    timing {
+      at       = 0ms
+      sync     = marker.land
+      offset   = 152ms
+      lifetime = 475ms
+    }
+    audio "thunder" {
+      gain = 47%
+    }
+  }
+
+  preset "arena_overload" {
+    inputs = orb_time:795,orb_size:201,left_color:#69D4FF,right_color:#E650A2
+  }
+
+  preset "short_duel" {
+    inputs = orb_time:540,orb_size:71
+  }
+}

@@ -1,5 +1,6 @@
 import { beamThickness, breathAxis } from './beam-path.mjs';
-import { beamAt } from './fields.mjs';
+import { beamAt, beamObstaclesAt } from './fields.mjs';
+import { attachmentAt, beamDuelEnvelope } from './anchor-track.mjs';
 import { motionPoint } from './motion.mjs';
 import { impactAt, valueAt, visibilityAt } from './timeline.mjs';
 
@@ -20,13 +21,18 @@ export function opticsAt(plan, time) {
       direction: valueAt(event, 'direction', age, event.direction ?? 0) + (event.facingOffset ?? 0),
       color: valueAt(event, 'color', age), coreColor: valueAt(event, 'coreColor', age) };
     const progress = age / event.lifetime;
-    const appearance = { name: event.name, color: adjusted.color, coreColor: adjusted.coreColor, opacity: valueAt(event, 'opacity', age) };
+    const appearance = { name: event.name, color: adjusted.color, coreColor: adjusted.coreColor,
+      opacity: valueAt(event, 'opacity', age) * (event.duringDuel ? beamDuelEnvelope(plan.beamDuel, impact.time) : 1) };
     if (event.visual === 'beam') return { ...appearance, visual: 'beam', thickness: beamThickness(adjusted, progress),
+      ...(event.beamWidthCurve && { widthProfile: event.beamWidthCurve }),
+      ...(event.beamTurbulence && { turbulence: event.beamTurbulence }),
       ...beamAt(plan, adjusted, motionTime) };
     const joint = event.follows && plan.joints?.get(event.entity);
-    const attachment = joint ? motionPoint(plan.motionByName.get(joint.motion), motionTime, joint) : null;
+    const attachment = event.follows && event.trackedAttachment ? attachmentAt(plan, event.anchor, event.anchorTo, motionTime)
+      : joint ? motionPoint(plan.motionByName.get(joint.motion), motionTime, joint) : null;
     const origin = attachment ? { x: event.x + attachment.x - event.anchorX, y: event.y + attachment.y - event.anchorY } : { x: event.x, y: event.y };
-    const { angle, end, width, tipWidth, length, at, contact } = breathAxis(adjusted, progress, origin, plan.beamScene?.beamObstacles);
+    const { angle, end, width, tipWidth, length, at, contact } = breathAxis(adjusted, progress, origin,
+      beamObstaclesAt(plan.beamScene?.beamObstacles, motionTime));
     const points = Array.from({ length: 21 }, (_, index) => {
       const point = at(end * index / 20);
       return { x: origin.x + point.x * Math.cos(angle) - point.y * Math.sin(angle),

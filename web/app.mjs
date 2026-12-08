@@ -167,7 +167,7 @@ const builtInComponents = [
   ['part_lightning_arc', '전격과 저음 울림', 'sound impact lightning 효과음'],
 ];
 const sampleGroups = {
-  skills: ['전투 스킬', ['tide_katana', 'violet_piercer', 'combat_exchange', 'crossing_slash', 'scabbard_flash', 'blink_cut',
+  skills: ['전투 스킬', ['tide_katana', 'violet_piercer', 'combat_exchange', 'crossing_slash', 'scabbard_flash', 'blink_cut', 'energy_arena',
     'counter_step', 'arc_circuit', 'guided_fireball', 'guided_fire_arrow']],
   kits: ['장르별 예제 팩', ['fire_breath_collection', 'blizzard_front_kit', 'ballistics_range_pack', 'platform_contacts_pack',
     'puzzle_board_pack', 'shifting_weather_pack', 'prop_interaction_pack']],
@@ -1392,6 +1392,11 @@ function updateTimeline() {
   get('cue-markers').replaceChildren(...marks);
   markerSnapTimes = drawLayerTracks({ tracks: get('layer-tracks'), markers: get('marker-track'), cues: effect ? variantCues(effect, activeVariant) : [],
     timeline, duration, selection: cueSelection, sprites: spriteClipMap(spriteAssets), audioAssets, onCue: selectCue, seek: seekTime,
+    onDuel(index) {
+      get('beam-duel-review').open = true;
+      updateBeamDuelForm(index);
+      get('beam-duel-editor').elements.sample.focus();
+    },
     onCueEdit: activeVariant === 'base' ? dragCueTime : undefined,
     keyframes: effect?.clocks?.length ? undefined : effect?.keyframes,
     onKeyEdit: activeVariant === 'base' ? dragCueKey : undefined,
@@ -1830,6 +1835,7 @@ function prepareScene(draft = effect, nextOrigin = origin, fetchSprites = true) 
   timeline = nextTimeline;
   previewScene = nextPreview;
   updateAttackForm();
+  updateBeamDuelForm();
   ({ left: samples, right: rightSamples } = mix);
   mixStats = mix;
   const placement = timeline ? previewScene.impact : { x: origin * tile + 6, y: ground[origin] };
@@ -3950,7 +3956,7 @@ function updateAttackForm() {
   elements.contact.disabled = !attack.contacts.length;
 }
 
-function applyAttackEvent(next) {
+function applyPreviewEvent(next) {
   const previous = gameEvent;
   sceneFromGameEvent(next);
   try {
@@ -3977,7 +3983,7 @@ get('attack-phases').addEventListener('submit', (event) => {
   const next = { ...attack, start, release, recovery,
     contacts: attack.contacts.map((contact) => ({ ...contact, at: contact.at + delta })) };
   try {
-    applyAttackEvent({ ...gameEvent, attack: next });
+    applyPreviewEvent({ ...gameEvent, attack: next });
     report.value = '전투 마커와 접촉 시간 적용됨';
   } catch (error) {
     report.value = error.message;
@@ -3986,13 +3992,51 @@ get('attack-phases').addEventListener('submit', (event) => {
 get('attack-phases').elements.reset.addEventListener('click', () => {
   const { attack, ...rest } = gameEvent ?? {};
   try {
-    applyAttackEvent(Object.keys(rest).length ? rest : undefined);
+    applyPreviewEvent(Object.keys(rest).length ? rest : undefined);
     get('attack-phases').querySelector('output').value = '장면 기본값 적용됨';
   } catch (error) {
     get('attack-phases').querySelector('output').value = error.message;
   }
 });
 get('attack-phases').elements.positions.addEventListener('change', render);
+
+function updateBeamDuelForm(preferred) {
+  const duel = previewScene?.beamDuel;
+  get('beam-duel-review').hidden = !duel;
+  if (!duel) return;
+  const { elements } = get('beam-duel-editor');
+  const index = Math.min(duel.samples.length - 1, preferred ?? (Number(elements.sample.value) || 0));
+  elements.sample.replaceChildren(...duel.samples.map(({ at }, item) => new Option(`${at} ms`, item)));
+  elements.sample.value = index;
+  const current = duel.samples[index];
+  elements.leftPower.value = current.leftPower;
+  elements.rightPower.value = current.rightPower;
+  elements.x.value = current.point?.x ?? '';
+  elements.y.value = current.point?.y ?? '';
+  elements.fade.value = duel.fade;
+}
+
+get('beam-duel-editor').elements.sample.addEventListener('change', () => updateBeamDuelForm());
+get('beam-duel-editor').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const duel = previewScene?.beamDuel;
+  if (!duel) return;
+  const { elements } = event.currentTarget;
+  const report = event.currentTarget.querySelector('output');
+  try {
+    const index = Number(elements.sample.value);
+    const { at } = duel.samples[index];
+    const hasPoint = Boolean(elements.x.value || elements.y.value);
+    const sample = { at, leftPower: elements.leftPower.valueAsNumber, rightPower: elements.rightPower.valueAsNumber,
+      ...(hasPoint && { point: { x: elements.x.valueAsNumber, y: elements.y.valueAsNumber } }) };
+    const samples = duel.samples.map((key, item) => item === index ? sample : key);
+    applyPreviewEvent({ ...gameEvent, beamDuel: { ...duel, samples, fade: elements.fade.valueAsNumber } });
+    seekTime(at / 1000, false);
+    report.value = '공유 대치점 적용됨';
+  } catch (error) {
+    report.value = error.message;
+  }
+});
 
 function showReplayScenes(selected) {
   const { scene, play, remove } = get('replay-scenes').elements;
@@ -4409,12 +4453,13 @@ get('sample-panel').addEventListener('toggle', (event) => {
 });
 get('example-connection').addEventListener('click', () => {
   if (!valid || !timeline) return;
-  const { origin: at, impact, target, width, height, attack, effectAreas } = previewScene;
+  const { origin: at, impact, target, width, height, attack, effectAreas, anchorTracks, beamDuel, beamHits, beamObstacles } = previewScene;
   const inputs = Object.fromEntries(Object.entries(effect.inputs ?? {})
     .map(([name, field]) => [name, { type: field.type, unit: field.unit ?? '', default: field.default }]));
   const markerNames = (timeline.markers ?? []).map(({ name, timeMs }) => ({ name, timeMs }));
   const connection = { version: 1, effect: effect.name,
     event: { origin: at, ...(impact && { impact }), ...(target && { target }), ...(attack && { attack }), ...(effectAreas && { effectAreas }),
+      ...(anchorTracks && { anchorTracks }), ...(beamDuel && { beamDuel }), ...(beamHits && { beamHits }), ...(beamObstacles && { beamObstacles }),
       worldBounds: { x: 0, y: 0, width, height } },
     inputs, markers: markerNames };
   download(JSON.stringify(connection, null, 2), 'application/json', effect.name + '.connection.json');

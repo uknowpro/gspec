@@ -353,6 +353,10 @@ export function mixTimelineChannels(plan, rate = 44100, assets = new Map(), {
       const center = (sample + second) / 2;
       const side = (sample - second) / 2 * stereoWidth;
       let gain = groupGain;
+      if (event.duelFadeStart != null && event.duelFadeEnd > event.duelFadeStart) {
+        const time = (start + index) * 1000 / rate;
+        if (time > event.duelFadeStart) gain *= Math.max(0, (event.duelFadeEnd - time) / (event.duelFadeEnd - event.duelFadeStart));
+      }
       if (ducking) {
         const block = Math.floor(frame / width);
         const current = ducking[block];

@@ -4,6 +4,7 @@ import { beamPath } from './beam-path.mjs';
 import { areaContains } from './area-shapes.mjs';
 import { maskContains } from './mask.mjs';
 import { mixHexColor } from './color.mjs';
+import { hostAnchorAt, trackPoint } from './anchor-track.mjs';
 
 const radians = Math.PI / 180;
 const distance = (from, to) => Math.hypot(to.x - from.x, to.y - from.y);
@@ -94,23 +95,29 @@ export function beamAt(plan, event, time, anchors) {
     const joint = plan.joints?.get(name);
     if (joint) return motionPoint(plan.motionByName.get(joint.motion), time, joint, anchors);
     if (name === 'origin' || name === 'impact' || name === 'target') return scene[name] ?? (name === 'target' ? scene.impact : undefined) ?? fallback;
-    return anchors?.[name] ?? scene.anchors?.[name] ?? fallback;
+    return hostAnchorAt(scene, name, time, anchors) ?? fallback;
   }
   const from = endpoint(event.beamFrom ?? 'origin', { x: event.fromX, y: event.fromY });
   let to = endpoint(event.beamTo ?? 'target', { x: event.x, y: event.y });
   const length = distance(from, to);
   const range = event.beamRange ?? length;
+  const obstacles = beamObstaclesAt(scene.beamObstacles, Math.max(0, time - (event.beamResponse ?? 0)));
   if (event.beamMode === 'reflect' || event.beamBranches || event.beamMaterialRules) {
-    const trace = beamPath(from, to, event, scene.beamObstacles);
+    const trace = beamPath(from, to, event, obstacles);
     const main = trace.segments.filter(({ branch }) => !branch);
     const contact = trace.contacts.find(({ branch }) => !branch);
     return { from, to: main.at(-1)?.to ?? from, ...trace, ...(contact && { blocked: true, normal: contact.normal }) };
   }
   if (length > range) to = { x: from.x + (to.x - from.x) * range / length, y: from.y + (to.y - from.y) * range / length };
-  const hit = event.beamMode === 'blocked' && firstSweep(from, to, scene.beamObstacles ?? []);
+  const hit = event.beamMode === 'blocked' && firstSweep(from, to, obstacles ?? []);
   if (!hit) return { from, to };
   return { from, to: { x: from.x + (to.x - from.x) * hit.ratio, y: from.y + (to.y - from.y) * hit.ratio },
     blocked: true, normal: hit.normal };
+}
+
+export function beamObstaclesAt(obstacles, time) {
+  return obstacles?.some(({ track }) => track?.length) ? obstacles.map((obstacle) =>
+    obstacle.track?.length ? { ...obstacle, ...trackPoint(obstacle.track, time) } : obstacle) : obstacles;
 }
 
 export function mergeWaveEvents(events) {

@@ -7,6 +7,7 @@ export const contactKinds = ['impact', 'bounce', 'slide', 'break'];
 export const flightContactKinds = ['impact', 'bounce', 'pierce'];
 export const attackOutcomes = ['miss', 'hit', 'block', 'parry', 'immune'];
 export const attackPhases = ['prepare', 'release', 'contact', 'recovery', 'cancel'];
+export const beamContactKinds = ['pass', 'reflect', 'stop'];
 const musicBoundaries = ['beat', 'bar', 'end'];
 export const gameParameters = ['strength', 'impactSpeed', 'motionSpeed', 'stressRatio', 'friction', 'comboIndex', 'urgency', 'progress', 'timeOfDay'];
 
@@ -78,11 +79,53 @@ function attackEvent(value) {
     fullCharge, minTargetInterval, impactWindow, maxConcurrent, contacts: normalized };
 }
 
+function timeTrack(keys, maximum, what, read) {
+  if (!Array.isArray(keys) || !keys.length || keys.length > maximum) throw new TypeError(`Invalid ${what} track.`);
+  let previous = -1;
+  return keys.map((key) => {
+    const at = key?.at;
+    if (!Number.isFinite(at) || at < 0 || at > 120000 || at <= previous) throw new TypeError(`Invalid ${what} time.`);
+    previous = at;
+    return { ...read(key), at };
+  });
+}
+
+function beamDuelEvent(duel) {
+  const { left, right, start, stop, fade = 150, samples } = duel ?? {};
+  if (![start, stop, fade].every(Number.isFinite) || start < 0 || stop <= start || stop > 120000 || fade < 0 || fade > 2000) {
+    throw new TypeError('Invalid beam duel timing.');
+  }
+  const keys = timeTrack(samples, 128, 'beam duel', ({ leftPower, rightPower, point, at }) => {
+    if (at < start || at > stop || ![leftPower, rightPower].every((power) => Number.isFinite(power) && power >= 0 && power <= 100)) {
+      throw new TypeError('Invalid beam duel power sample.');
+    }
+    return { leftPower, rightPower, ...(point && { point: eventPoint(point, 'beam duel contact') }) };
+  });
+  return { left: eventPoint(left, 'left emitter'), right: eventPoint(right, 'right emitter'), start, stop, fade, samples: keys };
+}
+
 export function sceneFromGameEvent(event, scene = {}) {
   if (event == null) return scene;
   if (typeof event !== 'object' || Array.isArray(event)) throw new TypeError('Expected a game event object.');
   const result = { ...scene };
   if (event.attack != null) result.attack = attackEvent(event.attack);
+  if (event.beamDuel != null) result.beamDuel = beamDuelEvent(event.beamDuel);
+  if (event.anchorTracks != null) {
+    const entries = Object.entries(event.anchorTracks);
+    if (entries.length > 64 || entries.some(([name]) => !id.test(name))) throw new TypeError('Invalid anchor tracks.');
+    result.anchorTracks = Object.fromEntries(entries.map(([name, keys]) =>
+      [name, timeTrack(keys, 256, 'anchor ' + name, (key) => eventPoint(key, 'anchor ' + name))]));
+  }
+  if (event.beamHits != null) {
+    if (!Array.isArray(event.beamHits) || event.beamHits.length > 128) throw new TypeError('Invalid beam hits.');
+    result.beamHits = event.beamHits.map(({ name, at, kind, point, normal } = {}) => {
+      if (!id.test(name ?? '') || !Number.isFinite(at) || at < 0 || at > 120000 || !beamContactKinds.includes(kind)) {
+        throw new TypeError('Invalid beam hit.');
+      }
+      return { name, at, kind, point: eventPoint(point, 'beam hit point'), ...(normal && { normal: eventNormal(normal) }) };
+    }).sort((a, b) => a.at - b.at);
+    if (new Set(result.beamHits.map(({ name }) => name)).size !== result.beamHits.length) throw new TypeError('Duplicate beam hit name.');
+  }
   if (event.motionSignals != null) {
     if (!Array.isArray(event.motionSignals) || event.motionSignals.length > 256) throw new TypeError('Invalid motion signal list.');
     result.motionSignals = event.motionSignals.map((signal) => {
@@ -203,9 +246,13 @@ export function sceneFromGameEvent(event, scene = {}) {
     if (!Array.isArray(event[key]) || event[key].length > 128) throw new TypeError(`Invalid ${key}.`);
     result[key] = event[key].map((rectangle) => {
       const bounds = eventRectangle(rectangle, key);
-      if (key === 'beamObstacles' && rectangle.material != null) {
-        if (typeof rectangle.material !== 'string' || !id.test(rectangle.material)) throw new TypeError('Invalid beam obstacle material.');
-        return { ...bounds, material: rectangle.material };
+      if (key === 'beamObstacles') {
+        if (rectangle.material != null && (typeof rectangle.material !== 'string' || !id.test(rectangle.material))) {
+          throw new TypeError('Invalid beam obstacle material.');
+        }
+        const track = rectangle.track == null ? undefined : timeTrack(rectangle.track, 128, 'beam obstacle',
+          (key) => eventPoint(key, 'beam obstacle position'));
+        return { ...bounds, ...(rectangle.material != null && { material: rectangle.material }), ...(track && { track }) };
       }
       if (key === 'audioObstacles') for (const field of ['openness', 'transmission']) {
         if (rectangle[field] == null) continue;

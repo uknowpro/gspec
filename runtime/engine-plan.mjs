@@ -49,6 +49,8 @@ function engineEvent(cue) {
     visual, audio, x, y, fromX, fromY, gain: gain * (gainScale ?? 1), color, size, seed, ...(flightHit && { flightHit }),
     ...(audio !== 'none' && { audioGroup: cue.audioGroup, ...(cue.sample && { sample: cue.sample }), ...(cue.instrument && { instrument: cue.instrument, pitch: cue.pitch }) }),
     ...(spatial && { spatial }), ...(cue.sampleBlend && { sampleBlend: cue.sampleBlend }),
+    ...(cue.beamHit && { beamHit: cue.beamHit }),
+    ...(cue.duelFadeStart != null && { fade: { startMs: cue.duelFadeStart, endMs: cue.duelFadeEnd } }),
     ...(sampleLoop && { sampleLoop }),
     ...(feedback && { feedback: { ...feedback, opacity: cue.opacity, curves: cue.curves,
       space: cue.space ?? (visual === 'screen' ? 'screen' : 'world'), layer: cue.layer ?? 0 } }), ...(light && { light }) };
@@ -102,6 +104,9 @@ export function planEngineEvent(payload, options = {}) {
     markers: runtimeMarkers(plan, payload.spriteClips),
     events: plan.events.map(engineEvent),
     ...(plan.flight && { flight: plan.flight }),
+    ...(plan.beamDuel && { beamDuel: {
+      startMs: plan.beamDuel.start, stopMs: plan.beamDuel.stop, endMs: plan.beamDuel.end, samples: plan.beamDuel.points,
+    } }),
     ...(plan.music && { music: plan.music }),
     ...(actor && { actor }),
     ...(plan.areaPhases && { areaPhases: plan.areaPhases }),

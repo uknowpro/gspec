@@ -1,4 +1,4 @@
-import { attackOutcomes, attackPhases, contactKinds, flightContactKinds } from './game-event.mjs';
+import { attackOutcomes, attackPhases, beamContactKinds, contactKinds, flightContactKinds } from './game-event.mjs';
 import { blockChildren, closestSetting, quotedText, readStructure, sourceRows } from './spec-structure.mjs';
 import { triangulateOutline } from './area.mjs';
 import { footwearKinds, soundSurfaces, surfaceStates } from './sound-materials.mjs';
@@ -188,6 +188,9 @@ const ranges = {
   beamBranchAt: [1, 99, '%'],
   beamBranchAngle: [1, 120, 'deg'],
   beamPulse: [0, 100, '%'],
+  beamTurbulence: [0, 80, 'px'],
+  beamResponse: [0, 1200, 'ms'],
+  anchorSpan: [1, 4096, 'px'],
   beamPulseRate: [0.1, 30, 'Hz'],
   chainRange: [1, 4096, 'px'],
   breathSweep: [-720, 720, 'deg'],
@@ -276,7 +279,7 @@ export const echoFields = ['echoMode', 'echoClock', 'echoFadeClock', 'echoHold',
   'echoFade', 'echoTint', 'echoEndTint', 'echoEndScale', 'echoSpace'];
 
 const beamFields = ['beamFrom', 'beamTo', 'beamRange', 'beamMode', 'beamBounces', 'beamBranches', 'beamBranchAt', 'beamBranchAngle',
-  'beamPulse', 'beamPulseRate', 'beamMaterialRules'];
+  'beamPulse', 'beamPulseRate', 'beamMaterialRules', 'beamWidthCurve', 'beamTurbulence', 'beamResponse'];
 const breathFields = ['breathSweep', 'sweepMode', 'breathCone', 'breathTipWidth', 'breathPulses', 'breathDensity', 'breathProfile', 'breathCollision'];
 const weatherFields = ['weatherKind', 'weatherShelterRule', 'weatherCount', 'weatherSpeed', 'weatherLength', 'weatherWind',
   'weatherGust', 'weatherGustPeriod', 'weatherEdgeFade', 'weatherDensity', 'weatherVariation', 'weatherAccumulation', 'weatherDepositCurve', 'weatherFogHeight', 'weatherWorld', 'weatherSplash'];
@@ -305,9 +308,10 @@ const audioFields = ['audio', 'audioGroup', 'gain', 'gainCurve', 'gainJitter', '
   'distanceGainCurve', 'distanceCutoffCurve', 'distanceWidthCurve', 'audioSpace', 'reverbSend'];
 const sharedFields = ['at', 'offset', 'every', 'everyJitter', 'count', 'target', 'anchor', 'spread', 'areaWidth', 'areaHeight', 'outline', 'lifetime', 'when', 'material', 'contact', 'minImpact', 'minStress', 'flightOnly', 'flightContact',
   'innerRadius', 'frontSpeed', 'areaInclude', 'areaExclude', 'areaStencil', 'stencilMode', 'clipArea', 'chainRange', 'chainRule', 'tileResponse', 'waveGroup', 'waveMerge', 'mergeWindow',
-  'field', 'fieldPhase', 'attackPhase', 'attackOutcome', ...beamFields, ...breathFields, 'folder', 'spawnFrom', 'spawnOn',
+  'field', 'fieldPhase', 'attackPhase', 'attackOutcome', 'duringDuel', 'onBeamContact', ...beamFields, ...breathFields, 'folder', 'spawnFrom', 'spawnOn',
   'density', 'densityCurve', 'emission', 'burstSize', 'minTravel',
-  'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority', 'throughWalls', 'throughLevels', 'tileMaterial', 'speaker', 'onState', 'onPhase', 'stopWithState', 'follow'];
+  'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority', 'throughWalls', 'throughLevels', 'tileMaterial', 'speaker', 'onState', 'onPhase', 'stopWithState', 'follow',
+  'anchorTo', 'anchorSpan'];
 const cueSettings = [...sharedFields, ...visualFields, ...audioFields];
 const extendedParticleFields = ['emitterTime', 'emitterCurve', 'particleLife', 'vortexX', 'vortexY', 'vortexVX', 'vortexVY',
   'vortexRadius', 'vortexStrength', 'surfaceAngle', 'surfaceMode', 'contactEmit', 'contactScale', 'expireEmit', 'sparkLife',
@@ -321,8 +325,8 @@ const particleSettings = ['amount', 'shape', 'direction', 'cone', 'speedMin', 's
 export const specScopes = {
   cue: {
     timing: ['at', 'sync', 'offset', 'count', 'every', 'everyJitter', 'lifetime', 'emission', 'burstSize', 'minTravel', 'overlap', 'onState', 'onPhase',
-      'stopWithState', 'field', 'fieldPhase', 'attackPhase', 'attackOutcome', 'flightOnly', 'priority', 'spawnFrom', 'spawnOn'],
-    placement: ['target', 'anchor', 'offsetX', 'offsetY', 'spread', 'areaWidth', 'areaHeight', 'outline', 'facing', 'follow',
+      'stopWithState', 'field', 'fieldPhase', 'attackPhase', 'attackOutcome', 'duringDuel', 'onBeamContact', 'flightOnly', 'priority', 'spawnFrom', 'spawnOn'],
+    placement: ['target', 'anchor', 'anchorTo', 'anchorSpan', 'offsetX', 'offsetY', 'spread', 'areaWidth', 'areaHeight', 'outline', 'facing', 'follow',
       'frontSpeed', 'innerRadius', 'areaInclude', 'areaExclude', 'areaStencil', 'stencilMode', 'clipArea', 'chainRange', 'chainRule', 'waveGroup', 'waveMerge', 'mergeWindow', 'tileResponse',
       'throughWalls', 'throughLevels', 'tileMaterial', 'density', 'densityCurve', 'flightContact'],
     visual: [...visualFields, ...extendedParticleFields, ...beamFields, ...breathFields],
@@ -405,9 +409,9 @@ const colorFields = new Set(['color', 'endColor', 'tailColor', 'coreColor', 'ech
 const curveFields = new Set(['sizeCurve', 'opacityCurve', 'gainCurve', 'flightSpeedCurve', 'branchSpeedCurve', 'emitterCurve', 'densityCurve', 'stressCurve',
   'particleScaleCurve', 'particleOpacityCurve', 'particleSpinCurve', 'particleColorCurve', 'weatherDensity', 'weatherDepositCurve', 'flashRecovery',
   'attackCurve', 'bodyCurve', 'tailCurve', 'toneCurve', 'noiseCurve', 'resonanceCurve', 'textureCurve',
-  'distanceGainCurve', 'distanceCutoffCurve', 'distanceWidthCurve', 'ambientCurve']);
+  'distanceGainCurve', 'distanceCutoffCurve', 'distanceWidthCurve', 'ambientCurve', 'beamWidthCurve']);
 const booleanSettings = new Set(['loop', 'sampleLoop', 'sampleResume', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow', 'flightOnly',
-  'orient', 'tileResponse', 'pixelSnap', 'removeDC', 'breathCollision', 'clipArea', 'weatherWorld', 'weatherSplash', 'visible', 'ribbonResample']);
+  'orient', 'tileResponse', 'pixelSnap', 'removeDC', 'breathCollision', 'clipArea', 'weatherWorld', 'weatherSplash', 'visible', 'ribbonResample', 'duringDuel']);
 const enumValues = {
   background: ['stage', 'none'],
   sceneRole: ['caster', 'target', 'ally'],
@@ -476,6 +480,8 @@ const enumValues = {
   flightContact: ['any', ...flightContactKinds],
   attackPhase: attackPhases,
   attackOutcome: attackOutcomes,
+  onBeamContact: beamContactKinds,
+  duringDuel: ['true', 'false'],
   flightPath: ['straight', 'arc', 'curve', 'homing', 'spiral'],
   holdPolicy: ['max', 'extend', 'replace'],
   freeze: ['both', 'visual', 'motion', 'none'],
@@ -867,7 +873,7 @@ function parseValue(key, value, line, column, allowReference = false, fps = 60) 
   }
   if (['name', 'sceneName', 'variant', 'cue', 'when', 'anchor', 'socket', 'actionMarker', 'cameraTarget', 'mirrorAnchor', 'speaker', 'motion', 'initial', 'fromState', 'toState', 'onState', 'onPhase',
     'extends', 'startSignal', 'stopSignal', 'damageArea', 'visualArea', 'decalGroup', 'cancelSignal', 'skipSignal', 'cameraGroup',
-    'ribbonEdge', 'ribbonGroup',
+    'ribbonEdge', 'ribbonGroup', 'anchorTo',
     'slot', 'equipmentSlot', 'viewSet', 'spawnFrom', 'partSlot', 'tintChannel'].includes(key)) {
     if (/^[a-z][\w-]*$/i.test(value)) return value;
     throw invalid('name에는 영문으로 시작하는 식별자를 입력하세요.');
@@ -1239,6 +1245,10 @@ export function parseSpec(source) {
       if (item.attackPhase && (item.onState || item.onPhase || item.field || item.flightOnly || item.spawnFrom || item.sync)) {
         throw new SpecError(item.line, 'Use an attack phase as the sole timing scope.');
       }
+      if ((item.duringDuel || item.onBeamContact) && (item.attackPhase || item.onState || item.onPhase ||
+        item.field || item.flightOnly || item.spawnFrom || item.sync || (item.duringDuel && item.onBeamContact))) {
+        throw new SpecError(item.line, 'Use beam-duel or beam-contact timing as the sole timing scope.');
+      }
       if (item.onState && !states.has(item.onState)) throw new SpecError(item.line, `레이어에 사용할 상태를 찾을 수 없습니다: ${item.onState}`);
       if (item.onPhase && !phases.has(item.onPhase)) throw new SpecError(item.line, `레이어에 사용할 모션 구간을 찾을 수 없습니다: ${item.onPhase}`);
       if ((item.onState || item.onPhase) && item.sync?.startsWith('@')) throw new SpecError(item.line, '상태나 모션 구간 기준에서는 전역 마커를 사용할 수 없습니다.');
@@ -1247,6 +1257,10 @@ export function parseSpec(source) {
     function validateCue(cue) {
       validateScope(cue);
       const resolved = resolveFields(cue, defaults);
+      if ((resolved.anchorTo && (resolved.target !== 'attached' || !resolved.anchor || resolved.anchorTo === resolved.anchor)) ||
+        (resolved.anchorSpan && !resolved.anchorTo)) {
+        throw new SpecError(cue.line, 'A paired placement requires two distinct attached anchors.');
+      }
       if (Boolean(resolved.spawnFrom) !== Boolean(resolved.spawnOn) || (resolved.spawnFrom &&
         (resolved.target !== 'origin' || resolved.sync || resolved.onState || resolved.onPhase || resolved.field || resolved.flightOnly))) {
         throw new SpecError(cue.line, 'A particle-spawn cue needs spawnFrom and spawnOn with its default origin and no other timing scope.');
@@ -1292,11 +1306,12 @@ export function parseSpec(source) {
         throw new SpecError(cue.line, 'Letters need 1–48 characters and, when using an atlas, its complete glyphOrder.');
       }
       if (cue.target === 'mask' && !cue.sprite) throw new SpecError(cue.line, 'target=mask에는 sprite 경로가 필요합니다.');
-      if (resolved.minTravel > 0 && (resolved.target !== 'attached' || !joints.has(resolved.anchor) || resolved.visual !== 'particles' ||
+      if (resolved.minTravel > 0 && (resolved.target !== 'attached' ||
+        (!joints.has(resolved.anchor) && !resolved.duringDuel && !resolved.anchorTo) || !['particles', 'ring'].includes(resolved.visual) ||
           (resolved.emission ?? 'steady') !== 'steady' || !resolved.every || resolved.spawnFrom)) {
         throw new SpecError(cue.line, 'minTravel needs steady particles attached to a motion joint, with a positive every interval.');
       }
-      if (cue.visual === 'ribbon' && (cue.target !== 'attached' || !joints.has(cue.anchor))) {
+      if (cue.visual === 'ribbon' && (cue.target !== 'attached' || (!joints.has(cue.anchor) && !resolved.anchorTo))) {
         throw new SpecError(cue.line, 'visual=ribbon은 모션의 joint에 부착해야 합니다.');
       }
       if (resolved.ribbonEdge && (resolved.visual !== 'ribbon' || !joints.has(resolved.ribbonEdge) || resolved.ribbonEdge === resolved.anchor)) {

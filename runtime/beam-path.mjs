@@ -1,4 +1,5 @@
 import { firstSweep } from './geometry.mjs';
+import { curveAt } from './parameters.mjs';
 
 const radians = Math.PI / 180;
 
@@ -6,6 +7,21 @@ export function beamThickness(event, progress) {
   const pulse = 1 - (event.beamPulse ?? 0) / 100 *
     (0.5 - 0.5 * Math.cos(progress * event.lifetime / 1000 * (event.beamPulseRate ?? 4) * 2 * Math.PI));
   return Math.max(0.1, (event.thickness ?? Math.max(1, event.size * 0.16)) * pulse);
+}
+
+export function beamProfile(from, to, event, progress, width, start = 0, end = 1) {
+  const distance = Math.hypot(to.x - from.x, to.y - from.y);
+  if (!distance) return [];
+  const samples = Math.max(5, Math.min(48, Math.ceil(distance / 6)));
+  const phase = progress * (event.lifetime ?? 280) * 0.075 + (event.seed ?? 0) % 11;
+  return Array.from({ length: samples + 1 }, (_, index) => {
+    const t = index / samples;
+    const span = start + (end - start) * t;
+    const shape = event.beamWidthCurve ? curveAt(event.beamWidthCurve, span) : 1;
+    const edge = (event.beamTurbulence ?? 0) * Math.sin(Math.PI * t) *
+      (Math.sin(span * 31 - phase) * 0.7 + Math.sin(span * 73 - phase * 1.31) * 0.3);
+    return { ...position(from, to, t), radius: Math.max(0.05, width * shape * 0.5 + edge) };
+  });
 }
 
 function position(from, to, ratio) {

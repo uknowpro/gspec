@@ -1,5 +1,6 @@
 import { resolveDemoScenes, resolveFields, resolveMarkerTimes, resolveMotionFields, variantCues } from './spec.mjs';
 import { planAttack } from './attack.mjs';
+import { attachmentAt, planBeamDuel } from './anchor-track.mjs';
 import { eventSeed } from './game-event.mjs';
 import { curveAt, reference, resolveParameters } from './parameters.mjs';
 import { indexTerrainTiles, propagationPoints } from './terrain-wave.mjs';
@@ -154,6 +155,8 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const listener = context.listener ?? context.camera ?? context.origin;
   const { length, loop, visualLimit = 500, voiceLimit = 48, particleLimit, flashLimit, lodNear = 0, lodFar = 0 } = effect.timeline;
   const attack = planAttack(context.attack, length);
+  const beamDuel = planBeamDuel(context.beamDuel, length);
+  const anchorScene = { anchors: context.anchors, anchorTracks: { ...context.anchorTracks, ...beamDuel?.anchorTracks } };
   if (attack) context.strength = attack.strength;
   const lookup = resolveParameters(effect, values, context);
   const events = [];
@@ -183,6 +186,13 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const bindings = selectedCues.flatMap((cue, index) => Object.entries(cue).filter(([, value]) => typeof value === 'string' && reference.test(value))
     .map(([field, input]) => ({ cue: cue.name || String(index + 1), field, input, value: definitions[index][field] })));
   const overrides = new Map(attack?.markers);
+  const beamHits = (context.beamHits ?? []).filter(({ at }) => at < length);
+  for (const { name, at } of beamHits) overrides.set(name, at);
+  if (beamDuel) {
+    overrides.set('duel-start', beamDuel.start);
+    overrides.set('duel-stop', beamDuel.stop);
+    overrides.set('duel-end', beamDuel.end);
+  }
   const authored = effect.flight ? resolveMarkerTimes(effect, lookup, overrides) : undefined;
   const flight = effect.flight && planFlight(resolveFields(effect.flight, lookup), context, authored, length);
   if (flight) {
@@ -223,7 +233,10 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const cameraTrack = planCamera(effect.cameraKeys, markerTimes);
   const captions = planCaptions(effect.captions, markerTimes, playUntil);
   const phases = planMotionPhases(effect.phases, motionByName, length);
-  const spansFor = ({ onState, onPhase, flightOnly, field, fieldPhase, attackPhase, attackOutcome }) => {
+  const spansFor = ({ onState, onPhase, flightOnly, field, fieldPhase, attackPhase, attackOutcome, duringDuel, onBeamContact }) => {
+    if (duringDuel) return beamDuel ? [{ start: beamDuel.start, end: beamDuel.end }] : [];
+    if (onBeamContact) return beamHits.filter(({ kind }) => kind === onBeamContact)
+      .map((contact) => ({ start: contact.at, end: length, contact }));
     if (attackPhase) {
       const spans = attack?.ranges[attackPhase] ?? [];
       return attackOutcome ? spans.filter(({ contact }) => contact?.outcome === attackOutcome) : spans;
@@ -236,6 +249,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     return flightOnly && flight ? [{ start: flight.launch, end: flight.end }] : fullTimeline;
   };
   const joints = new Map((effect.joints ?? []).map((joint) => [joint.name, joint]));
+  const anchorsForPlan = { joints, motionByName, anchorScene };
   const spawnSources = new Set(definitions.map(({ spawnFrom }) => spawnFrom).filter(Boolean));
   const particleSources = new Map();
   const sourceSignals = new WeakMap();
@@ -298,6 +312,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     const intervalSeed = cue.everyJitter ? eventSeed(seed, `interval:${cue.name || cueIndex}`) : undefined;
     const count = cue.count;
     const joint = cue.target === 'attached' && joints.get(cue.anchor);
+    const tracked = cue.target === 'attached' && (cue.anchorTo || Object.hasOwn(anchorScene.anchorTracks, cue.anchor));
     const attachedMotion = joint && motionByName.get(joint.motion);
     if (joint && !attachedMotion) continue;
     const lastByPoint = new Map();
@@ -334,14 +349,17 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
       const operation = contact ? { ...context, impact: { ...contact.point, ...(contact.target && { id: contact.target }) },
         surfaceNormal: contact.normal ?? context.surfaceNormal,
         impactSpeed: contact.speed ?? (contact.area != null ? Math.sqrt(contact.area) * 12 : context.impactSpeed) } : context;
-      const scene = span.spawn ? { ...operation, origin: span.spawn } : joint ? { ...operation, anchors: { ...operation.anchors,
-        [joint.name]: motionPoint(attachedMotion, at, joint) } } : operation;
+      const attachment = tracked ? attachmentAt(anchorsForPlan, cue.anchor, cue.anchorTo, at)
+        : joint && motionPoint(attachedMotion, at, joint);
+      if (tracked && !attachment) continue;
+      const scene = span.spawn ? { ...operation, origin: span.spawn } : attachment ? { ...operation, anchors: { ...operation.anchors,
+        [cue.anchor]: attachment } } : operation;
       if (cue.attackPhase && !visibleToScene(cue, scene)) continue;
       const normal = scene.surfaceNormal;
       const facing = cue.facing === 'surface' && normal ? Math.atan2(normal.y, normal.x) * 180 / Math.PI
         : cue.facing === 'relative' && Number.isFinite(scene.direction) ? scene.direction : 0;
       const areaCue = span.visualArea ? { ...cue, fieldVisualArea: span.visualArea } : cue;
-      const minimumTravel = joint && cue.minTravel > 0 ? cue.minTravel : 0;
+      const minimumTravel = (joint || tracked) && cue.minTravel > 0 ? cue.minTravel : 0;
       const targets = pointsFor(areaCue, span.spawn ? 1 : count, scene, random, facing, spriteMasks, terrainIndex)
         .filter((point) => minimumTravel || areaCue.visual === 'weather' || insideEffectArea(areaCue, scene, point));
       let previousPoint;
@@ -374,8 +392,9 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
         const radians = targetFacing * Math.PI / 180;
         const offsetX = (cue.offsetX ?? 0) * Math.cos(radians) - (cue.offsetY ?? 0) * Math.sin(radians);
         const offsetY = (cue.offsetX ?? 0) * Math.sin(radians) + (cue.offsetY ?? 0) * Math.cos(radians);
-        const point = joint && (minimumTravel || cue.follow === false) && time !== at
-          ? { ...target, ...motionPoint(attachedMotion, time, joint) } : target;
+        const point = (joint || tracked) && (minimumTravel || cue.follow === false) && time !== at
+          ? { ...target, ...(tracked ? attachmentAt(anchorsForPlan, cue.anchor, cue.anchorTo, time)
+            : motionPoint(attachedMotion, time, joint)) } : target;
         if (minimumTravel) {
           if (previousPoint) traveled += distance(previousPoint, point);
           previousPoint = point;
@@ -473,8 +492,11 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
           ...(areaCue.fieldVisualArea && { fieldVisualArea: areaCue.fieldVisualArea }),
           ...(clipMask && { clipMask }),
           ...((cue.onState || cue.onPhase || cue.field) && { stateStart: span.start }),
-          ...((cue.stopWithState || cue.flightOnly || cue.field || cue.attackPhase) && { stateEnd: span.end }),
-          ...(contact && { attackContact: { outcome: contact.outcome, target: contact.target, at: contact.at } }),
+          ...((cue.stopWithState || cue.flightOnly || cue.field || cue.attackPhase || cue.duringDuel) && { stateEnd: span.end }),
+          ...(cue.duringDuel && { duelFadeStart: beamDuel.stop, duelFadeEnd: beamDuel.end }),
+          ...(tracked && { trackedAttachment: true, startSpan: attachment.span }),
+          ...(contact && (cue.onBeamContact ? { beamHit: contact.name }
+            : { attackContact: { outcome: contact.outcome, target: contact.target, at: contact.at } })),
         };
         if (segmentsByCue.has(cue.name)) event.segments = segmentsByCue.get(cue.name);
         events.push(event);
@@ -513,8 +535,12 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const visualWindow = visualEvents.reduce((maximum, event) => Math.max(maximum, event.visualDuration ?? event.activeFor), 0);
   const weatherScene = visualEvents.some(({ visual }) => visual === 'weather') ? { worldBounds: context.worldBounds, surfaces: context.weatherSurfaces } : undefined;
   const wardrobe = effect.actor && actorWardrobe(effect, context);
+  const reportedMarkers = new Map([...markerTimes, ...overrides]);
   return { duration: length, loop: loop && !interruption, width: context.width, height: context.height, events: scheduled, impacts,
     ...(attack && { attack }),
+    ...(beamDuel && { beamDuel }),
+    ...(beamHits.length && { beamHits }),
+    ...(Object.keys(anchorScene.anchorTracks).length || events.some(({ anchorTo }) => anchorTo) ? { anchorScene } : {}),
     ...(effect.demoScenes?.length && { demoScenes: resolveDemoScenes(effect, lookup) }),
     ...(interruption && { interruption }), ...(captions.length && { captions }), ...(score && { music: score.data }),
     ...(effect.actor && { actor: { facing: facingFor(context.direction, effect.actor.facings), facings: effect.actor.facings,
@@ -529,7 +555,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     ...(clippingMasks.size && { areaMasks: Object.fromEntries(clippingMasks),
       areaOrigin: context.origin, areaImpact: context.impact, areaAnchors: context.anchors }),
     ...(visualEvents.some(({ visual, breathCollision }) => visual === 'beam' || visual === 'flame' && breathCollision) && { beamScene: { origin: context.origin, target: context.target,
-      impact: context.impact, anchors: context.anchors, beamObstacles: context.beamObstacles } }),
+      impact: context.impact, ...anchorScene, beamObstacles: context.beamObstacles } }),
     ...((impacts.length || motionHolds.length) && { visualHolds, motionHolds }),
     visualLimit, voiceLimit, visualEvents, visualWindow, particleLimit, ...(flashLimit !== undefined && { flashLimit: flashLimit / 100 }),
     lodNear, lodFar, camera: context.camera ?? context.origin,
@@ -540,7 +566,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     sceneId: context.sceneId, ...(cameraTrack && { cameraTrack }), ...(Object.keys(clocks).length && { clocks }),
     ...(flight && { flight: { launch: flight.launch, end: flight.end, landing: flight.landing, contacts: flight.contacts, branches: flight.branches } }),
     ...(effect.buses?.length && { buses: Object.fromEntries(effect.buses.map((bus) => [bus.audioGroup, bus])) }),
-    ...(markerTimes.size && { markers: [...markerTimes].map(([name, timeMs]) => ({ name, timeMs })) }),
+    ...(reportedMarkers.size && { markers: [...reportedMarkers].map(([name, timeMs]) => ({ name, timeMs })) }),
     ...(states.length && { states }), ...(transitionWindows.length && { transitionWindows }), ...(decisions.length && { transitionDecisions: decisions }),
     ...(phases.length && { phases }), ...(motions.length && { motions, motionByName, joints,
       zones: (effect.zones ?? []).filter((zone) => motionByName.has(zone.motion)).flatMap((zone) => spansFor(zone).flatMap((span) => {
@@ -666,7 +692,7 @@ export function visibilityAt(plan, milliseconds, camera = plan.camera, stateTime
       if (event.visual !== 'none' && wallAge < (event.visualDuration ?? event.activeFor ?? event.lifetime) && segmentActive(event, wallAge)) {
         const age = clockElapsed(plan.clocks?.visual, event.time, at, plan.loop ? plan.duration : undefined);
         if (age >= (event.activeFor ?? event.lifetime)) continue;
-        if (budget.cull && event.visual !== 'beam' && outsideWorldViewport(event, viewport)) culled++;
+        if (budget.cull && event.visual !== 'beam' && !event.trackedAttachment && outsideWorldViewport(event, viewport)) culled++;
         else result.push({ event, age });
       }
     }
