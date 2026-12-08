@@ -6,6 +6,12 @@
 
 Use named blocks to group declarations, then place one setting on each line. A cue can contain `timing`, `placement`, `visual`, and `audio` blocks. Put specific controls in `visual → particles`, `visual → mask`, `audio → envelope`, or `audio → sample`. The parser checks which settings belong in each block.
 
+The [Recipe Workbench](../examples/recipe_workbench.gspec) shows nested `cuegroup` defaults, optional groups with `enabled`, and `repeat` blocks with ordered time offsets. The closest default supplies any omitted cue setting. Edit the source cue to change all repeated instances. The recipe inspector lists the originating default for each inherited value, compares compact and expanded playback, and saves the public input JSON Schema.
+
+An input of type `theme` can hold color and WAV slots such as `focus:#76DCAF|contact:audio/hit.wav`. Use `input.theme_name.focus` and `input.theme_name.contact` where a color or WAV is expected. A component can expose selected inputs, marker names, and parameter values through `exportInputs`, `exportMarkers`, and `exportValues`. Bind a public component input to a parent parameter to pass a whole curve or range, preserving its type and units. Match a component's `revision` in the `use` block to detect mismatches when loading a file.
+
+Declare `order` with `ordered` marker names and an optional `markerGap`. Keyframes accept a typed input value or a `formula`, whose result must fit the key property. The recipe checks evaluate authored presets and selected input bounds, with a path and resolved values for failures. `gspec inspect` includes the schema and checks in JSON. `gspec migrate --project . effect.gspec second.gspec` prints one JSON line per file with the original and proposed block source.
+
 ```gspec
 gspec 1
 

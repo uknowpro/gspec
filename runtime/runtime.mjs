@@ -64,6 +64,7 @@ export function serializeRuntime(effect, { variant, preset, inputs = {}, scene =
     ...(effect.buses?.length && { buses: effect.buses.map(withoutSourceLine) }),
     ...(effect.cameraKeys?.length && { cameraKeys: effect.cameraKeys.map(withoutSourceLine) }),
     ...(effect.captions?.length && { captions: effect.captions.map(withoutSourceLine) }),
+    ...(effect.markerOrders?.length && { markerOrders: effect.markerOrders.map(withoutSourceLine) }),
     ...(effect.segments?.length && { segments: effect.segments.map(withoutSourceLine) }),
     ...(effect.machine && { machine: effect.machine, states: effect.states.map(withoutSourceLine), transitions: effect.transitions.map(withoutSourceLine) }),
     ...(spriteClips && Object.keys(spriteClips).length > 0 && { spriteClips }),

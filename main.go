@@ -66,7 +66,7 @@ func run(args []string, output, diagnostics io.Writer) error {
 	if args[0] == "export" {
 		return runBatch(args[1:], output, diagnostics)
 	}
-	if args[0] == "fmt" || args[0] == "lint" || args[0] == "inspect" {
+	if args[0] == "fmt" || args[0] == "lint" || args[0] == "inspect" || args[0] == "migrate" {
 		return runSourceCommand(args[0], args[1:], output, diagnostics)
 	}
 	if args[0] == "verify" {
@@ -82,7 +82,7 @@ func run(args []string, output, diagnostics io.Writer) error {
 		return runUnityInspect(args[1:], output)
 	}
 	if args[0] != "serve" {
-		return fmt.Errorf("unknown command %q; use serve, export, fmt, lint, inspect, verify, builds, or unity", args[0])
+		return fmt.Errorf("unknown command %q; use serve, export, fmt, lint, inspect, migrate, verify, builds, or unity", args[0])
 	}
 
 	flags := flag.NewFlagSet("gspec serve", flag.ContinueOnError)

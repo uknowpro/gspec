@@ -1,0 +1,152 @@
+gspec 1
+
+effect "recipe_workbench" {
+  timeline {
+    length = 5200ms
+    fps    = 60
+    seed   = 84177
+  }
+
+  input "detail" {
+    type    = choice
+    default = full
+    choices = full,quiet
+  }
+
+  input "travel" {
+    default = 420
+    min     = 260
+    max     = 760
+    unit    = ms
+  }
+
+  input "fan" {
+    type    = range
+    min     = 18
+    max     = 130
+    unit    = px
+    default = 34:85
+  }
+
+  input "luminance" {
+    type    = curve
+    default = 0:0.28/0.16:1/0.7:0.42/1:0
+  }
+
+  input "colors" {
+    type    = theme
+    default = focus:#76DCAF|wake:#7673E5|contact:examples/media/mineral_grit.wav
+  }
+
+  derive "fall" {
+    unit  = ms
+    value = "820ms + $travel * 1.5"
+  }
+
+  require "minimum_charge" {
+    left  = "$travel"
+    op    = gte
+    right = "250ms"
+  }
+
+  marker "charge" {
+    at = 510ms
+  }
+
+  marker "release" {
+    at = derived.fall
+  }
+
+  marker "finish" {
+    at = 2800ms
+  }
+
+  order "attack_order" {
+    ordered   = charge,release,finish
+    markerGap = 150ms
+  }
+
+  use "core" {
+    path     = examples/recipe_orbit_component.gspec
+    sync     = marker.charge
+    revision = 3
+    inputs   = curve:$luminance,reach:$fan
+  }
+
+  cuegroup "skill" {
+    defaults {
+      color    = input.colors.focus
+      blend    = add
+      lifetime = 360ms
+    }
+
+    cue "gather" {
+      timing {
+        at   = 0ms
+        sync = marker.core_ready
+      }
+      visual "glow" {
+        size         = $core_reach.max
+        opacityCurve = $core_curve
+      }
+    }
+
+    cuegroup "projectiles" {
+      enabled = detail:full
+
+      defaults {
+        color     = input.colors.wake
+        thickness = 4px
+        size      = 42px
+      }
+
+      repeat "volley" {
+        offsets = 0ms,3f,124ms,230ms,322ms,420ms
+
+        cue "bolt" {
+          timing {
+            at   = 0ms
+            sync = marker.release
+          }
+          visual "tracer" {
+            direction = -12deg
+          }
+
+          key "size" {
+            at      = 110ms
+            formula = "input.fan.max * 1.2"
+          }
+        }
+      }
+    }
+
+    cue "shock" {
+      timing {
+        at   = 0ms
+        sync = marker.finish
+      }
+      placement {
+        target = impact
+      }
+      visual "ring" {
+        size      = input.fan.max
+        thickness = 3px
+      }
+      audio "sample" {
+        gain = 53%
+
+        sample {
+          sample = input.colors.contact
+        }
+      }
+    }
+  }
+
+  preset "quieter" {
+    inputs = detail:quiet,travel:530
+  }
+
+  preset "quicker" {
+    inputs = detail:full,travel:260
+  }
+}

@@ -1,0 +1,79 @@
+gspec 1
+
+effect "recipe_orbit_component" {
+  template {
+    phase         = cast
+    revision      = 3
+    exportInputs  = curve,reach
+    exportMarkers = ready
+    exportValues  = curve,reach
+  }
+
+  timeline {
+    length = 640ms
+    fps    = 60
+  }
+
+  input "curve" {
+    type    = curve
+    default = 0:0.2/0.28:1/1:0
+  }
+
+  input "reach" {
+    type    = range
+    unit    = px
+    min     = 12
+    max     = 130
+    default = 24:72
+  }
+
+  input "internal_gain" {
+    default = 46
+    min     = 0
+    max     = 80
+    unit    = %
+  }
+
+  marker "ready" {
+    at = 180ms
+  }
+
+  marker "internal_end" {
+    at = 420ms
+  }
+
+  cue "collar" {
+    timing {
+      at       = 0ms
+      lifetime = 540ms
+    }
+    visual "ring" {
+      size         = input.reach.min
+      color        = #5EBDCF
+      opacityCurve = input.curve
+      thickness    = 1.2px
+    }
+
+    key "size" {
+      at      = 450ms
+      formula = "input.reach.max * 1.2"
+    }
+  }
+
+  cue "carrier" {
+    timing {
+      at       = 96ms
+      lifetime = 440ms
+    }
+    visual "glow" {
+      size         = input.reach.max
+      color        = #8DA1ED
+      opacityCurve = input.curve
+      blend        = add
+    }
+    audio "charge" {
+      gain  = input.internal_gain
+      pitch = 244Hz
+    }
+  }
+}

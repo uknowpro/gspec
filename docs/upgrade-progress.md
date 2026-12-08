@@ -158,3 +158,11 @@ For an activated Unity Editor with URP, place the extracted archive in `Assets/G
 | 211–215 | Tests place a detected source transient at frame 132 within 2 ms after trimming either endpoint, and preserve contact even when the pre-roll starts before time zero. Chromium updates draft seam metrics and applies a selected source frame. Loop phase and the post-cancel tail have independent checks. |
 | 216–220 | Tests track gain, bandwidth and stereo width as a projectile passes a moving door, compare early and late indoor/outdoor returns, preserve a priority hit under ambience overload, and distinguish wall, stretch and follow clocks. |
 | 221–225 | Chromium shows the localized English and longer Spanish caption and compares the selected layer, buses and mix. Tests derive caption times from replacement speech, measure intersample peaks, and compare contact frames through synthesized, silent, and WAV hit variants. |
+
+## 16 Nested recipes, typed parameters, and component contracts
+
+| Items | Verification |
+| --- | --- |
+| 226–231 | Tests follow inherited fields to both levels of a nested group, resolve shared colors and WAVs, pass typed curves and ranges through a component, reject inverted marker order and invalid key formulas, and preserve a source line across six repeated cues. |
+| 232–235 | Tests flag disabled dependencies by preset, check public contract members and revision compatibility, retain cycle and duplicate validation, and rewrite caller references and preset keys through an alias change. Chromium applies the rename in the editor. |
+| 236–240 | Chromium compares schedules and PCM and draws five pixel-identical frames from the compact and expanded recipes. The inspector downloads the input JSON Schema. The CLI previews two files in order and reports their proposed changes. Tests include invalid bounds with the source path, selected preset, and resolved parameter trace. |

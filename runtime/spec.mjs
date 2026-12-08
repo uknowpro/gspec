@@ -7,7 +7,8 @@ import { musicModes, musicTiming, musicVoices, readScoreNote, readScorePattern }
 import { clipPlayback } from './motion-clip.mjs';
 import { actorDirections } from './actor-rig.mjs';
 import { demoSpritePath } from './demo-character.mjs';
-import { colorValue, convertParameter, declareInput, inputTypes, inputUnits, readCurve, readInputValue, reference, resolveParameters } from './parameters.mjs';
+import { colorValue, convertParameter, declareInput, evaluateFormula, inputTypes, inputUnits, readCurve, readInputValue, reference, resolveParameters } from './parameters.mjs';
+import { compileCueGroups } from './grouped-cues.mjs';
 
 const ranges = {
   speed: [1, 120, 'tiles/s'],
@@ -163,6 +164,9 @@ const ranges = {
   sampleExitPhase: [0, 23040000, ''],
   roomEarly: [0, 200, '%'],
   roomLate: [0, 200, '%'],
+  repeatOffset: [0, 120000, 'ms'],
+  markerGap: [0, 120000, 'ms'],
+  revision: [1, 100000, ''],
   chargeLevel: [0, 100, '%'],
   pulseRate: [1, 100, 'Hz'],
   duelMod: [0, 100, '%'],
@@ -388,7 +392,7 @@ const sharedFields = ['at', 'offset', 'every', 'everyJitter', 'count', 'target',
   ...beamFields, ...breathFields, 'folder', 'spawnFrom', 'spawnOn',
   'density', 'densityCurve', 'emission', 'burstSize', 'minTravel', 'spawnContact',
   'facing', 'offsetX', 'offsetY', 'overlap', 'sync', 'priority', 'throughWalls', 'throughLevels', 'tileMaterial', 'speaker', 'onState', 'onPhase', 'stopWithState', 'follow',
-  'anchorTo', 'anchorSpan', 'domainFollow', 'conductive', 'cameraView', ...spatialPlacementFields];
+  'anchorTo', 'anchorSpan', 'domainFollow', 'conductive', 'cameraView', 'enabled', 'repeatOffset', ...spatialPlacementFields];
 const cueSettings = [...sharedFields, ...visualFields, ...audioFields];
 const extendedParticleFields = ['emitterTime', 'emitterCurve', 'particleLife', 'particleWorld', 'particleRadius',
   'emitterSpacing', 'emitterWidthCurve', 'emitterCurvature', 'vortexX', 'vortexY', 'vortexVX', 'vortexVY',
@@ -421,6 +425,7 @@ export const specScopes = {
       'sampleLoopIn', 'sampleLoopOut', 'sampleLoopFade', 'sampleReleaseAt', 'sampleResume', 'trimSnap', 'tune', 'sampleAttackSpan', 'sampleAttackTune',
       'sampleContact', 'sampleLoopPhase', 'sampleExitPhase'],
   },
+  cuegroup: { defaults: cueSettings.filter((key) => !['enabled', 'repeatOffset'].includes(key)) },
 };
 specScopes.override = specScopes.cue;
 export const materials = ['stone', 'metal', 'wood', 'dirt', 'water', 'glass'];
@@ -430,17 +435,20 @@ const parameters = {
   sound: ['wave', 'from', 'to', 'duration', 'noise'],
   cinematic: ['windup', 'hitstop', 'shake', 'sparks', 'afterglow'],
   storm: ['bolts', 'reach', 'stagger', 'forks'],
-  input: ['name', 'default', 'min', 'max', 'step', 'type', 'unit', 'choices', 'label', 'description', 'group', 'visibleWhen'],
+  input: ['name', 'default', 'min', 'max', 'step', 'type', 'unit', 'choices', 'label', 'description', 'group', 'visibleWhen', 'binding', 'private'],
   derive: ['name', 'unit', 'value'],
   require: ['name', 'left', 'op', 'right'],
   timeline: ['length', 'loop', 'seed', 'seedScope', 'fps', 'visualLimit', 'voiceLimit', 'particleLimit', 'secondaryLimit', 'flashLimit', 'lodNear', 'lodFar', 'shakeMix',
     'cancelSignal', 'skipSignal'],
-  template: ['phase', 'tags', 'requires', 'exportMarkers', 'compatibleAnchors'],
-  use: ['as', 'path', 'sync', 'anchor', 'inputs'],
+  template: ['phase', 'tags', 'requires', 'exportMarkers', 'compatibleAnchors', 'exportInputs', 'exportValues', 'revision'],
+  use: ['as', 'path', 'sync', 'anchor', 'inputs', 'revision'],
   cue: ['name', ...cueSettings],
+  cuegroup: ['name', 'enabled'],
+  repeat: ['name', 'offsets'],
+  order: ['name', 'ordered', 'markerGap'],
   variant: ['name', 'cue', ...cueSettings],
   preset: ['name', 'variant', 'inputs', 'extends', 'overlays'],
-  key: ['cue', 'property', 'at', 'value', 'ease'],
+  key: ['cue', 'property', 'at', 'value', 'formula', 'ease'],
   impact: ['at', 'hold', 'shake', 'sync', 'offset', 'onState', 'onPhase', 'attackPhase', 'attackOutcome', 'motion', 'actors', 'holdPolicy', 'freeze', 'shakeAngle', 'shakeRate', 'shakeDecay', 'shakePriority', 'cameraView'],
   marker: ['name', 'at', 'sync', 'offset', 'beat'],
   music: ['bpm', 'meter', 'rootNote', 'mode', 'initial', 'sectionBars'],
@@ -478,9 +486,9 @@ const parameters = {
 
 const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'secondaryLimit', 'priority', 'frame', 'layer', 'echoCount', 'impactSparks', 'burstSize', 'ribbonSamples', 'occurrence', 'fps', 'contactEmit', 'expireEmit', 'billboardSides', 'screenFrames', 'shakePriority']);
 for (const field of ['beamBounces', 'beamBranches', 'breathPulses', 'weatherCount', 'flashRepeat', 'decalLimit', 'takeCount',
-  'sampleLoopIn', 'sampleLoopOut', 'sampleLoopFade', 'sampleLoopPhase', 'sampleExitPhase', 'sectionBars', 'alternateEvery', 'transpose', 'loopFrom', 'loopTo', 'repeat', 'cel', 'crystalBranches']) integerSettings.add(field);
+  'sampleLoopIn', 'sampleLoopOut', 'sampleLoopFade', 'sampleLoopPhase', 'sampleExitPhase', 'sectionBars', 'alternateEvery', 'transpose', 'loopFrom', 'loopTo', 'repeat', 'cel', 'crystalBranches', 'revision']) integerSettings.add(field);
 const repeatable = new Set(['input', 'derive', 'require', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'root', 'phase',
-  'field', 'motionmark', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'caption', 'segment', 'pattern', 'cel', 'clipmark', 'equipment', 'actorview', 'outfit', 'scene', 'cast']);
+  'field', 'motionmark', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'caption', 'segment', 'pattern', 'cel', 'clipmark', 'equipment', 'actorview', 'outfit', 'scene', 'cast', 'order']);
 const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'root', 'marker', 'flight', 'impact', 'cast']);
 const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playback', 'facing', 'flightPath', 'splitBy', 'emission', 'density', 'weatherShelterRule',
   'strikeTone', 'waterTone', 'windTone', 'toxicTone',
@@ -495,7 +503,7 @@ const curveFields = new Set(['sizeCurve', 'opacityCurve', 'gainCurve', 'flightSp
   'flameCoreProfile', 'flameRimProfile', 'vortexProfile', 'emitterWidthCurve', 'depthCurve', 'heightCurve']);
 const booleanSettings = new Set(['loop', 'sampleLoop', 'sampleResume', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow', 'flightOnly', 'plant', 'stitch',
   'orient', 'tileResponse', 'pixelSnap', 'removeDC', 'breathCollision', 'clipArea', 'weatherWorld', 'weatherSplash', 'visible', 'ribbonResample', 'duringDuel', 'domainFollow',
-  'conductive', 'particleWorld', 'depthShadow', 'surfaceTilt', 'audioFollow']);
+  'conductive', 'particleWorld', 'depthShadow', 'surfaceTilt', 'audioFollow', 'private']);
 const enumValues = {
   background: ['stage', 'none'],
   sceneRole: ['caster', 'target', 'ally'],
@@ -507,6 +515,7 @@ const enumValues = {
   plant: ['true', 'false'],
   stitch: ['true', 'false'],
   audioFollow: ['true', 'false'],
+  private: ['true', 'false'],
   loop: ['true', 'false'],
   sampleLoop: ['true', 'false'],
   sampleResume: ['true', 'false'],
@@ -729,6 +738,9 @@ export function resolveFields(item, lookup) {
         result[key] = selected;
       } else if (curveFields.has(key) && parameter.type === 'curve') {
         result[key] = selected;
+      } else if (['sample', 'farSample', 'textureSample'].includes(key) && typeof selected === 'string' && /^\w[\w./-]*\.wav$/i.test(selected)
+          && selected.split('/').every((part) => part && part !== '..')) {
+        result[key] = selected;
       } else if (parameterChoices.has(key) && parameter.choices?.every((choice) => enumValues[key].includes(choice))) {
         result[key] = selected;
       } else {
@@ -767,7 +779,34 @@ export function resolveMarkerTimes(effect, lookup, overrides) {
     return at;
   }
   for (const name of markers.keys()) markerTime(name);
+  for (const { name, ordered, markerGap = 0, line } of effect.markerOrders ?? []) {
+    for (let i = 1; i < ordered.length; i++) {
+      const [before, after] = ordered.slice(i - 1, i + 1);
+      const gap = markerTimes.get(after) - markerTimes.get(before);
+      if (!(gap > 0 && gap >= markerGap)) throw new SpecError(line, `Marker order ${name} needs ${before} before ${after} with ${markerGap}ms separation.`);
+    }
+  }
   return new Map([...markers.keys()].map((name) => [name, markerTimes.get(name)]));
+}
+
+export function resolveTimelineKey(key, lookup) {
+  const binding = typeof key.value === 'string' && reference.exec(key.value);
+  if (!binding && key.formula == null) return key;
+  try {
+    const limits = ranges[key.property];
+    if (!limits) {
+      if (binding && colorFields.has(key.property) && colorValue.test(lookup(binding[1], binding[2]).value)) {
+        return { ...key, value: lookup(binding[1], binding[2]).value };
+      }
+      throw new RangeError('A numeric key formula needs a numeric property.');
+    }
+    const [min, max, unit] = limits;
+    const value = binding ? convertParameter(lookup(binding[1], binding[2]), unit) : evaluateFormula(key.formula, lookup, unit);
+    if (!Number.isFinite(value) || value < min || value > max || integerSettings.has(key.property) && !Number.isInteger(value)) {
+      throw new RangeError(`Key ${key.property} needs a value from ${min} to ${max}${unit}. Received ${value}.`);
+    }
+    return { ...key, value };
+  } catch (error) { throw new SpecError(key.line ?? 1, error.message); }
 }
 
 export function resolveMotionFields(effect, lookup, overrides) {
@@ -942,6 +981,7 @@ function parseValue(key, value, line, column, allowReference = false, fps = 60) 
     return groups.map((group) => parseValue('audioGroup', group, line, column));
   }
   if (key === 'sample' || key === 'farSample' || key === 'textureSample') {
+    if (allowReference && reference.test(value)) return value;
     if (/^[\w./-]+\.wav$/i.test(value) && !value.startsWith('/') && !value.split('/').some((part) => !part || part === '..')) return value;
     throw invalid(`${key}에는 프로젝트 기준 WAV 경로를 입력하세요.`);
   }
@@ -949,12 +989,23 @@ function parseValue(key, value, line, column, allowReference = false, fps = 60) 
   if (key === 'type') throw invalid('type: ' + inputTypes.join(', '));
   if (key === 'unit' && inputUnits.includes(value)) return value;
   if (key === 'unit') throw invalid('지원하지 않는 단위입니다: ' + value);
-  if (['compatibleAnchors', 'exportMarkers'].includes(key)) {
+  if (['compatibleAnchors', 'exportMarkers', 'exportInputs', 'exportValues', 'ordered'].includes(key)) {
     const names = value.split(',');
     if (names.length > 64 || new Set(names).size !== names.length || names.some((name) => !/^[a-z][\w-]*$/i.test(name))) {
       throw invalid('Use up to 64 distinct ' + key + ' names.');
     }
     return names;
+  }
+  if (key === 'binding') {
+    if (reference.test(value)) return value;
+    throw invalid('Bind an input to a typed input reference.');
+  }
+  if (key === 'enabled') {
+    const pairs = value.split(',').map((entry) => entry.split(':'));
+    if (pairs.length > 12 || pairs.some((pair) => pair.length !== 2 || pair.some((item) => !/^[a-z][\w-]*$/i.test(item)))) {
+      throw invalid('Enable a cue with up to twelve input:choice comparisons.');
+    }
+    return pairs;
   }
   if (key === 'text') {
     let content;
@@ -970,7 +1021,7 @@ function parseValue(key, value, line, column, allowReference = false, fps = 60) 
     }
     return symbols.join('');
   }
-  if (['value', 'default', 'min', 'max', 'step', 'choices', 'label', 'description', 'group', 'visibleWhen', 'left', 'right'].includes(key)) {
+  if (['value', 'default', 'min', 'max', 'step', 'choices', 'label', 'description', 'group', 'visibleWhen', 'left', 'right', 'formula'].includes(key)) {
     try { return quotedText(value); }
     catch { throw invalid('Escape quotes, line breaks and backslashes in text.'); }
   }
@@ -1056,7 +1107,8 @@ export function readSpecCommands(source) {
 }
 
 export function parseSpec(source) {
-  const { name, header, footer, commands } = readSpecCommands(source);
+  const { name, header, footer, commands: authored } = readSpecCommands(source);
+  const commands = compileCueGroups(authored, SpecError);
   const effect = { name, version: 1 };
   const fpsWord = commands.find(({ name: command }) => command === 'timeline')?.assignments.find(({ word }) => word.startsWith('fps='));
   const fps = fpsWord ? parseValue('fps', fpsWord.word.slice(4), fpsWord.line, fpsWord.column) : 60;
@@ -1093,7 +1145,8 @@ export function parseSpec(source) {
   const actorViews = new Map();
   const outfits = new Map();
   const scenes = new Map();
-  for (const { name: command, line, assignments } of commands) {
+  const markerOrders = [];
+  for (const { name: command, line, assignments, lineage } of commands) {
     const expected = command !== 'use' && Object.hasOwn(parameters, command) ? parameters[command] : undefined;
     if (!expected) throw new SpecError(line, `지원하는 명령은 ${Object.keys(parameters).join(', ')}입니다. 입력값: ${command}`);
     if (!repeatable.has(command) && effect[command]) throw new SpecError(line, `${command} 명령은 한 번만 사용할 수 있습니다.`);
@@ -1127,6 +1180,7 @@ export function parseSpec(source) {
       motionclip: ['motion'], cel: ['frame', 'exposure'], clipmark: ['name', 'cel'],
       equipment: ['name', 'slot', 'sprite'], actorview: ['name', 'viewSet', 'viewDirection'], outfit: ['name'],
       segment: ['cue', 'at', 'length'],
+      key: ['cue', 'at', 'property'], order: ['name', 'ordered'],
       flight: ['motion', 'launch', 'land', 'flightSpeed'], field: ['name', 'activeFor'], bus: ['audioGroup'],
       scene: ['name'], cast: ['name', 'sceneName', 'sceneRole', 'character'] }[command] ?? expected;
     const missing = required.filter((key) => !Object.hasOwn(resolved, key));
@@ -1161,10 +1215,16 @@ export function parseSpec(source) {
     } else if (command === 'require') {
       if (constraints.has(resolved.name) || constraints.size >= 32) throw new SpecError(line, 'require는 고유한 이름으로 최대 32개까지 선언할 수 있습니다.');
       constraints.set(resolved.name, { ...resolved, line });
+    } else if (command === 'order') {
+      if (markerOrders.length >= 24 || resolved.ordered.length < 2 || markerOrders.some(({ name }) => name === resolved.name)) {
+        throw new SpecError(line, 'Declare up to 24 distinct marker orders with at least two markers each.');
+      }
+      markerOrders.push({ ...resolved, line });
     } else if (command === 'cue') {
       if (resolved.visual === 'none' && resolved.audio === 'none') throw new SpecError(line, 'cue에는 시각 효과 또는 소리가 필요합니다.');
       if (resolved.audio === 'sample' && !resolved.sample && !resolved.sampleSet) throw new SpecError(line, 'audio=sample에는 sample 경로가 필요합니다.');
-      cues.push({ ...resolved, line });
+      const origins = assignments.filter(({ origin }) => origin).map(({ word, line, origin }) => [word.slice(0, word.indexOf('=')), { group: origin, line }]);
+      cues.push({ ...resolved, line, ...(lineage && { lineage }), ...(origins.length && { fieldOrigins: Object.fromEntries(origins) }) });
     } else if (command === 'variant') {
       const { name, cue, ...overrides } = resolved;
       if (name === 'base') throw new SpecError(line, 'base는 기본 레이어에 예약된 이름입니다.');
@@ -1174,7 +1234,8 @@ export function parseSpec(source) {
       presets.set(resolved.name, { ...resolved, line });
       if (Object.hasOwn(values, 'variant')) presetVariants.add(resolved.name);
     } else if (command === 'key') {
-      keys.push({ ...resolved, value: parseValue(resolved.property, resolved.value, line, 1, false, fps), line });
+      if (Object.hasOwn(resolved, 'value') === Object.hasOwn(resolved, 'formula')) throw new SpecError(line, 'Set a key value or formula.');
+      keys.push({ ...resolved, ...(resolved.value != null && { value: parseValue(resolved.property, resolved.value, line, 1, true, fps) }), line });
     } else if (command === 'field') {
       if (fields.has(resolved.name) || fields.size === 32 || (resolved.sync && !resolved.sync.startsWith('@')) ||
           (resolved.startSignal && (resolved.sync || Object.hasOwn(values, 'at')))) {
@@ -1388,6 +1449,12 @@ export function parseSpec(source) {
       if (item.stopWithState && !item.onState && !item.onPhase) throw new SpecError(item.line, 'stopWithState에는 onState 또는 onPhase가 필요합니다.');
     }
     function validateCue(cue) {
+      for (const [name, choice] of cue.enabled ?? []) {
+        const spec = Object.hasOwn(inputs, name) && inputs[name];
+        if (!spec || !['choice', 'boolean'].includes(spec.type)) throw new SpecError(cue.line, 'Cue selection needs a choice or boolean input: ' + name);
+        try { readInputValue(spec, choice); }
+        catch (error) { throw new SpecError(cue.line, name + ': ' + error.message); }
+      }
       validateScope(cue);
       const resolved = resolveFields(cue, defaults);
       if ((resolved.visual === 'boundary' || resolved.onDomainCrossing || resolved.domainFollow) && !resolved.domain) {
@@ -1558,6 +1625,7 @@ export function parseSpec(source) {
         for (const [name, value] of Object.entries(preset.inputs)) {
           if (!Object.hasOwn(inputs, name)) throw new SpecError(preset.line, `프리셋의 입력을 찾을 수 없습니다: ${name}`);
           const input = inputs[name];
+          if (input.private || input.binding) throw new SpecError(preset.line, `Preset ${preset.name} cannot override ${name}.`);
           try { preset.inputs[name] = readInputValue(input, value); }
           catch (error) {
             const bounds = !input.type ? input.min + '–' + input.max + ' 범위의 값을 입력하세요.' : error.message;
@@ -1652,6 +1720,10 @@ export function parseSpec(source) {
       if (!motions.has(item.motion)) throw new SpecError(item.line, `모션을 찾을 수 없습니다: ${item.motion}`);
     }
     if (markers.size) effect.markers = [...markers.values()];
+    if (markerOrders.length) {
+      effect.markerOrders = markerOrders;
+      resolveMarkerTimes(effect, resolveParameters(effect));
+    }
     if (motions.size) {
       effect.motions = [...motions.values()];
       effect.poses = poses;
@@ -1766,6 +1838,12 @@ export function parseSpec(source) {
       const id = `${key.cue}:${key.property}:${key.at}`;
       if (keyTimes.has(id)) throw new SpecError(key.line, '같은 위치에 키프레임이 이미 있습니다.');
       keyTimes.add(id);
+      if (!key.formula && !(typeof key.value === 'string' && reference.test(key.value))) continue;
+      resolveTimelineKey(key, defaults);
+      for (const preset of effect.presets ?? []) {
+        try { resolveTimelineKey(key, resolveParameters(effect, preset.inputs)); }
+        catch (error) { throw new SpecError(key.line, `${preset.name}: ${error.message}`); }
+      }
     }
     if (impacts.length) {
       for (const impact of impacts) {

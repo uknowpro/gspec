@@ -4,14 +4,17 @@ import { blockChildren, blockLabels, sourceRows } from './spec-structure.mjs';
 const indent = (depth) => '  '.repeat(depth);
 
 function authoredNode(command) {
-  const fields = new Map(command.assignments.map((entry) => {
+  const assignments = (items) => new Map(items.map((entry) => {
     const equals = entry.word.indexOf('=');
     return [entry.word.slice(0, equals), { value: entry.word.slice(equals + 1), line: entry.line }];
   }));
+  const fields = assignments(command.assignments.filter(({ inherited }) => !inherited));
+  const inherited = assignments(command.assignments.filter(({ inherited }) => inherited));
   const labelKey = Object.hasOwn(blockLabels, command.name) && blockLabels[command.name];
   const label = labelKey && fields.get(labelKey)?.value;
   if (label) fields.delete(labelKey);
-  return { type: command.name, label, line: command.line, fields, children: [] };
+  return { type: command.name, label, line: command.line, fields, groupLine: command.block?.groupLine,
+    children: inherited.size ? [{ type: 'defaults', fields: inherited, children: [] }] : [] };
 }
 
 function moveFields(node, type, keys, useLabel = false) {
@@ -52,7 +55,9 @@ function nestDeclarations(commands) {
   const motions = new Map(nodes.filter(({ type }) => type === 'motion').map((node) => [node.label, node]));
   const cues = new Map(nodes.filter(({ type, label }) => type === 'cue' && label).map((node) => [node.label, node]));
   const scenes = new Map(nodes.filter(({ type }) => type === 'scene').map((node) => [node.label, node]));
-  const singular = Object.keys(blockChildren).filter((type) => !['cue', 'motion', 'scene'].includes(type));
+  const lexical = new Map(nodes.filter(({ type }) => ['cuegroup', 'repeat'].includes(type)).map((node) => [node.line, node]));
+  const relations = Object.keys(blockChildren).filter((type) => !['cuegroup', 'repeat'].includes(type));
+  const singular = relations.filter((type) => !['cue', 'motion', 'scene'].includes(type));
   const containers = new Map(nodes.filter(({ type }) => singular.includes(type)).map((node) => [node.type, node]));
   return nodes.flatMap((node) => {
     const { type, fields } = node;
@@ -70,9 +75,9 @@ function nestDeclarations(commands) {
       return first ? [block] : [];
     }
     if (type === 'cue') groupCue(node);
-    const relation = Object.keys(blockChildren).find((kind) => blockChildren[kind].includes(type));
+    const relation = relations.find((kind) => blockChildren[kind].includes(type));
     const parent = relation === 'motion' ? motions.get(fields.get('motion')?.value) :
-      relation === 'cue' ? cues.get(fields.get('cue')?.value) : relation === 'scene' ? scenes.get(fields.get('sceneName')?.value) : containers.get(relation);
+      relation === 'cue' ? cues.get(fields.get('cue')?.value) : relation === 'scene' ? scenes.get(fields.get('sceneName')?.value) : containers.get(relation) ?? lexical.get(node.groupLine);
     if (!parent) return [node];
     if (relation === 'motion' || relation === 'cue') fields.delete(relation);
     if (relation === 'scene') fields.delete('sceneName');
@@ -132,7 +137,8 @@ function renderBlock(node, depth, refs, comments) {
     const marker = ['sync', 'launch', 'land'].includes(key) && /^@[a-z][\w-]*$/i.test(value);
     const reference = /^\$([a-z][\w-]*)(?:\.[a-z][\w-]*)?$/i.exec(value);
     const scope = reference && refs.get(reference[1]);
-    const setting = marker ? 'marker.' + value.slice(1) : scope ? scope + '.' + value.slice(1) : value;
+    const setting = marker ? 'marker.' + value.slice(1) : scope ? scope + '.' + value.slice(1) : key === 'formula'
+      ? value.replace(/\$([a-z][\w-]*)/gi, (_, name) => (refs.get(name) ?? 'input') + '.' + name) : value;
     rows.push(...notes(line, inside), inside + key.padEnd(width) + ' = ' + setting);
   }
   for (const [index, child] of node.children.entries()) {
@@ -183,5 +189,5 @@ export function effectSchemaMarkdown() {
   return ['# Effect block schema', '', 'Generated from the parser and editor schema in `runtime/spec.mjs`.', '',
     '| Block | Settings | Children |', '| --- | --- | --- |',
     ...effectStatements.map((name) => entry(name)),
-    ...['cue', 'visual', 'audio'].flatMap((parent) => Object.keys(specScopes[parent]).map((child) => entry(child, parent))), ''].join('\n');
+    ...['cue', 'visual', 'audio', 'cuegroup'].flatMap((parent) => Object.keys(specScopes[parent]).map((child) => entry(child, parent))), ''].join('\n');
 }

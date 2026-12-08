@@ -1,4 +1,5 @@
-import { resolveDemoScenes, resolveFields, resolveMarkerTimes, resolveMotionFields, variantCues } from './spec.mjs';
+import { resolveDemoScenes, resolveFields, resolveMarkerTimes, resolveMotionFields, resolveTimelineKey, variantCues } from './spec.mjs';
+import { cueEnabled } from './grouped-cues.mjs';
 import { planAttack } from './attack.mjs';
 import { attachmentAt, planBeamDuel } from './anchor-track.mjs';
 import { domainBounds, domainCenter, domainShapesAt, planDomains } from './domains.mjs';
@@ -182,7 +183,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   for (const key of effect.keyframes ?? []) {
     if (!curvesByCue.has(key.cue)) curvesByCue.set(key.cue, {});
     const curves = curvesByCue.get(key.cue);
-    (curves[key.property] ??= []).push(key);
+    (curves[key.property] ??= []).push(resolveTimelineKey(key, lookup));
   }
   for (const segment of effect.segments ?? []) {
     if (!segmentsByCue.has(segment.cue)) segmentsByCue.set(segment.cue, []);
@@ -193,7 +194,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     && (!current.contact || !cue.contact || cue.contact === 'any' || cue.contact === current.contact)
     && (!current.speaker || !cue.speaker || cue.speaker === 'any' || cue.speaker === current.speaker)
     && (!Number.isFinite(current.impactSpeed) || current.impactSpeed >= (cue.minImpact ?? 0))
-    && (!Number.isFinite(current.stressRatio) || current.stressRatio * 100 >= (cue.minStress ?? 0));
+    && (!Number.isFinite(current.stressRatio) || current.stressRatio * 100 >= (cue.minStress ?? 0)) && cueEnabled(cue, lookup);
   const selectedCues = variantCues(effect, variant);
   const definitions = selectedCues.map((cue) => resolveFields(cue, lookup));
   const bindings = selectedCues.flatMap((cue, index) => Object.entries(cue).filter(([, value]) => typeof value === 'string' && reference.test(value))
@@ -286,24 +287,26 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     .map((cue) => [cue.name, cue]));
   const derivedMarkers = new Set(effect.motionMarks?.map(({ name }) => name));
   const cueStart = (cue, { start: base, end }) => {
-    const fallback = base + cue.at;
+    const additional = cue.repeatOffset ?? 0;
+    const fallback = base + cue.at + additional;
     if (!cue.sync) return fallback;
     if (cue.sync.startsWith('@')) {
       const name = cue.sync.slice(1);
       const marker = markerTimes.get(name);
-      return marker === undefined ? derivedMarkers.has(name) ? Infinity : fallback : marker + (cue.offset ?? 0);
+      return marker === undefined ? derivedMarkers.has(name) ? Infinity : fallback : marker + (cue.offset ?? 0) + additional;
     }
     const [name, marker] = cue.sync.split('.');
     const source = markerSources.get(name);
     const markers = source && spriteClips?.[source.sprite]?.markers;
     const time = markers?.find((entry) => entry.name === marker)?.time;
     if (!Number.isFinite(time) || time >= source.lifetime) return fallback;
-    const start = source.sync?.startsWith('@') ? markerTimes.get(source.sync.slice(1)) ?? base + source.at : base + source.at;
+    const markerStart = source.sync?.startsWith('@') ? markerTimes.get(source.sync.slice(1)) : undefined;
+    const start = (markerStart == null ? base + source.at : markerStart + (source.offset ?? 0)) + (source.repeatOffset ?? 0);
     const limit = Math.max(0, end - start);
     if (clocks.visual && clockElapsed(clocks.visual, start, end) <= time) return fallback;
     const elapsed = clocks.visual ? wallDuration(clocks.visual, start, time, limit) : time;
     if (((cue.onState || cue.onPhase) && start + elapsed >= end) || !segmentActive({ segments: segmentsByCue.get(source.name) }, elapsed)) return fallback;
-    const scheduled = start + elapsed + (cue.offset ?? 0);
+    const scheduled = start + elapsed + (cue.offset ?? 0) + additional;
     return clocks.visual ? Math.round(scheduled * 1e6) / 1e6 : scheduled;
   };
 

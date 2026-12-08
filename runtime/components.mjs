@@ -2,10 +2,11 @@ import { effectBlockFields, parseSpec, readSpecCommands, resolveFields, resolveM
 import { resolveParameters } from './parameters.mjs';
 import { motionSpriteDefinitions } from './actor-rig.mjs';
 import { formatEffectBlocks } from './spec-authoring.mjs';
+import { compileCueGroups } from './grouped-cues.mjs';
 
 const identifier = /^[a-z][\w-]*$/i;
 const pathPattern = /^(?:[a-z\d][\w.-]*\/)*[a-z\d][\w.-]*\.gspec$/i;
-const reusableCommands = new Set(['input', 'derive', 'require', 'marker', 'cue', 'key', 'segment']);
+const reusableCommands = new Set(['input', 'derive', 'require', 'marker', 'order', 'cue', 'key', 'segment']);
 const phases = new Set(['cast', 'flight', 'impact', 'tail']);
 const maximumDepth = 8;
 const maximumParts = 64;
@@ -28,18 +29,20 @@ export function componentImports(source) {
     const alias = settings.get('as');
     const sync = settings.get('sync');
     const anchor = settings.get('anchor');
+    const version = settings.get('revision');
     if (!path || !pathPattern.test(path) || !alias || !identifier.test(alias) || aliases.has(alias) ||
         !sync?.startsWith('@') || !identifier.test(sync.slice(1)) || (anchor && !identifier.test(anchor))) {
       throw new SpecError(line, '구성요소 경로, 고유 별칭과 @마커를 확인하세요.');
     }
     aliases.add(alias);
+    if (version && !/^[1-9]\d{0,5}$/.test(version)) throw new SpecError(line, 'Use a positive integer component revision.');
     const inputs = {};
     for (const binding of settings.get('inputs')?.split(',') ?? []) {
       const pair = /^([a-z][\w-]*):([^\s,=]+)$/i.exec(binding);
       if (!pair || Object.hasOwn(inputs, pair[1])) throw new SpecError(line, 'use inputs에는 서로 다른 이름:값을 지정하세요.');
       Object.defineProperty(inputs, pair[1], { value: pair[2], enumerable: true });
     }
-    return { line, lastLine: block?.end ?? end, path, alias, sync, anchor, ...(Object.keys(inputs).length && { inputs }) };
+    return { line, lastLine: block?.end ?? end, path, alias, sync, anchor, ...(version && { revision: Number(version) }), ...(Object.keys(inputs).length && { inputs }) };
   });
 }
 
@@ -74,10 +77,15 @@ function contractFor(commands) {
   };
   const markers = declared('marker');
   const exports = template.exportMarkers ? names('exportMarkers') : markers;
-  const missing = exports.filter((name) => !markers.includes(name));
+  const inputs = declared('input');
+  const publicInputs = template.exportInputs ? names('exportInputs') : inputs;
+  const exposed = names('exportValues');
+  const locals = [...inputs, ...declared('derive')];
+  const missing = [...exports.filter((name) => !markers.includes(name)), ...publicInputs.filter((name) => !inputs.includes(name)),
+    ...exposed.filter((name) => !locals.includes(name))];
   if (missing.length) throw new SpecError(row.line, 'Unknown exported component markers: ' + missing.join(', ') + '.');
-  return { phase: template.phase, inputs: declared('input'), markers: exports, anchors: names('compatibleAnchors'),
-    needsAnchor: template.requires === 'anchor' };
+  return { phase: template.phase, inputs, markers: exports, anchors: names('compatibleAnchors'), needsAnchor: template.requires === 'anchor',
+    ...(template.exportInputs && { publicInputs }), ...(template.exportValues && { values: exposed }), ...(template.revision && { revision: Number(template.revision) }) };
 }
 
 function localTime(value, fps) {
@@ -85,12 +93,40 @@ function localTime(value, fps) {
   return match ? `${Number((Number(match[1]) * 1000 / fps).toFixed(9))}ms` : value;
 }
 
+function verifyComponentExports(source, part, childSource) {
+  const { commands: child } = readSpecCommands(childSource);
+  const contract = contractFor(child);
+  const local = (kind) => child.filter(({ name }) => name === kind).map(({ assignments }) => fieldsOf(assignments).name);
+  const sources = [
+    ...local('marker').filter((name) => !contract.markers.includes(name)).map((name) => '@' + part.alias + '_' + name),
+    ...(contract.publicInputs || contract.values ? [...contract.inputs, ...local('derive')]
+      .filter((name) => !(contract.publicInputs ?? contract.inputs).includes(name) && !contract.values?.includes(name))
+      .map((name) => '$' + part.alias + '_' + name) : []),
+  ];
+  if (!sources.length) return;
+  for (const command of readSpecCommands(source).commands) for (const property of command.assignments) {
+    const [key] = property.word.split('=', 1);
+    if (['text', 'label', 'description'].includes(key)) continue;
+    const value = property.word.slice(key.length + 1);
+    for (const token of sources) {
+      const index = value.indexOf(token);
+      if (index >= 0 && !/[\w-]/.test(value[index + token.length] ?? '')) {
+        throw new SpecError(property.line, `Component ${part.path} does not expose ${token}.`, property.column);
+      }
+    }
+  }
+}
+
 function componentRows(source, part, loadCached, chain, counter) {
-  if (chain.includes(part.path) || chain.length >= maximumDepth) throw new Error('구성요소 경로가 순환하거나 중첩 깊이가 너무 큽니다.');
+  if (chain.includes(part.path) || chain.length >= maximumDepth) throw new Error('구성요소 경로가 순환하거나 중첩 깊이가 너무 큽니다. ' + [...chain, part.path].join(' → '));
   if (++counter.count > maximumParts) throw new Error('구성요소는 최대 64개까지 연결할 수 있습니다.');
-  const { commands } = readSpecCommands(source);
+  const { commands: authored } = readSpecCommands(source);
+  const commands = compileCueGroups(authored, SpecError);
   const nested = componentImports(source);
   const contract = contractFor(commands);
+  if (part.revision != null && part.revision !== (contract.revision ?? 1)) {
+    throw new Error(`Component revision ${part.revision} was requested, but ${part.path} has revision ${contract.revision ?? 1}.`);
+  }
   const timeline = fieldsOf(commands.find(({ name }) => name === 'timeline')?.assignments);
   const { phase } = contract;
   if (!phases.has(phase) || !timeline.length || !nested.length && !commands.some(({ name }) => name === 'cue')) {
@@ -108,9 +144,9 @@ function componentRows(source, part, loadCached, chain, counter) {
   const rename = (name) => part.alias + '_' + name;
   const localInputs = new Set(contract.inputs);
   const localParameters = new Set([...localInputs, ...commands.filter(({ name }) => name === 'derive').map(({ assignments }) => fieldsOf(assignments).name)]);
-  for (const name of Object.keys(part.inputs ?? {})) if (!localInputs.has(name)) throw new Error(`구성요소 입력을 찾을 수 없습니다: ${name}`);
+  for (const name of Object.keys(part.inputs ?? {})) if (!(contract.publicInputs ?? contract.inputs).includes(name)) throw new Error(`Component input ${name} is unavailable.`);
   const bind = (value) => value.replace(/\$([a-z][\w]*(?:-[\w]+)*)/gi,
-    (token, name) => localParameters.has(name) ? '$' + rename(name) : token);
+    (token, name) => localParameters.has(name) || nested.some(({ alias }) => name.startsWith(alias + '_')) ? '$' + rename(name) : token);
   let cueCount = 0;
   const rows = commands.filter(({ name }) => reusableCommands.has(name)).map(({ name, assignments }) => {
     const fields = fieldsOf(assignments);
@@ -118,10 +154,17 @@ function componentRows(source, part, loadCached, chain, counter) {
       if (!['label', 'description', 'group'].includes(key) && (key !== 'value' || name === 'derive')) fields[key] = bind(value);
       if (['at', 'length', 'lifetime', 'every', 'offset', 'hold', 'delay', 'attack', 'release', 'echoGap', 'echoLife'].includes(key)) fields[key] = localTime(fields[key], fps);
     }
-    if (name === 'input' && Object.hasOwn(part.inputs ?? {}, fields.name)) fields.default = part.inputs[fields.name];
+    if (name === 'input' && Object.hasOwn(part.inputs ?? {}, fields.name)) {
+      const value = part.inputs[fields.name];
+      if (value.startsWith('$')) fields.binding = value;
+      else fields.default = value;
+    }
+    if (name === 'input' && contract.publicInputs && !contract.publicInputs.includes(fields.name)) fields.private = 'true';
     if (fields.visibleWhen) fields.visibleWhen = rename(fields.visibleWhen);
+    if (fields.enabled) fields.enabled = fields.enabled.split(',').map(rename).join(',');
     if (fields.name) fields.name = rename(fields.name);
     if (fields.cue) fields.cue = rename(fields.cue);
+    if (name === 'order') fields.ordered = fields.ordered.split(',').map(rename).join(',');
     if (name === 'marker') {
       if (fields.sync) fields.sync = '@' + rename(fields.sync.slice(1));
       else {
@@ -161,7 +204,9 @@ function componentRows(source, part, loadCached, chain, counter) {
   for (const child of nested) {
     const module = loadCached(child.path);
     if (typeof module !== 'string') throw new Error(`${child.path}: 구성요소 파일을 찾을 수 없습니다.`);
+    verifyComponentExports(source, child, module);
     rows.push(...componentRows(module, { ...child, alias: rename(child.alias), sync: '@' + rename(child.sync.slice(1)),
+      ...(child.inputs && { inputs: Object.fromEntries(Object.entries(child.inputs).map(([key, value]) => [key, bind(value)])) }),
       anchor: child.anchor ?? part.anchor }, loadCached, [...chain, part.path], counter));
   }
   return rows.flat();
@@ -196,12 +241,14 @@ function expand(source, loadCached) {
     try {
       const module = loadCached(part.path);
       if (typeof module !== 'string') throw new Error('구성요소 파일을 찾을 수 없습니다.');
+      verifyComponentExports(source, part, module);
       const rows = componentRows(module, part, loadCached, [], counter);
       const start = footer.number + expanded.length;
       blocks.push({ start, end: start + rows.length, part });
       expanded.push(...rows);
       for (let i = part.line - 1; i < part.lastLine; i++) lines[i] = '';
     } catch (error) {
+      if (error instanceof SpecError && error.line !== part.line && error.message.startsWith(`Component ${part.path} does not expose`)) throw error;
       throw new SpecError(part.line, part.path + ': ' + error.message);
     }
   }
@@ -210,7 +257,41 @@ function expand(source, loadCached) {
 }
 
 export function expandedSource(source, loadCached) {
-  return expand(source, loadCached).text;
+  const { text } = expand(source, loadCached);
+  const { name, commands } = readSpecCommands(text);
+  const compiled = compileCueGroups(commands, SpecError);
+  if (compiled === commands) return text;
+  return ['gspec 1', '', `effect "${name}" {`, ...compiled.map(({ name, assignments }) => `  ${name} ` + assignments.map(({ word }) => word).join(' ')), '}', ''].join('\n');
+}
+
+export function renameComponentAlias(source, previous, replacement) {
+  if (!identifier.test(replacement) || previous === replacement) throw new Error('Provide a different component alias.');
+  const imports = componentImports(source);
+  const target = imports.find(({ alias }) => alias === previous);
+  if (!target || imports.some(({ alias }) => alias === replacement)) throw new Error('The selected alias is missing or the new alias is already in use.');
+  const prefix = new RegExp(`(?<![\\w-])${previous}_`, 'g');
+  const symbolic = /^(?:as|sync|name|cue|spawnFrom|inputs|binding|at|offset|enabled|value|formula|left|right|ordered|exportMarkers|exportValues)$/;
+  const rows = source.split(/\r?\n/);
+  let offset = 0;
+  const offsets = rows.map((row) => { const start = offset; offset += row.length + 1; return start; });
+  const ranges = [];
+  for (const command of readSpecCommands(source).commands) for (const property of command.assignments) {
+    const key = property.word.split('=', 1)[0];
+    if (!symbolic.test(key) && !property.word.includes('$' + previous + '_')) continue;
+    if (['text', 'label', 'description'].includes(key)) continue;
+    if (!property.source && !rows[property.line - 1].startsWith(key + '=', property.column - 1)) continue;
+    const start = offsets[property.line - 1] + (property.source?.start ?? property.column + key.length);
+    const lastLine = (property.source?.endLine ?? property.line) - 1;
+    const end = offsets[lastLine] + (property.source?.end ?? property.column - 1 + property.word.length);
+    if (end > start) ranges.push({ start, end, alias: command.name === 'use' && command.line === target.line && key === 'as' });
+  }
+  let text = rows.join('\n');
+  for (const { start, end, alias } of ranges.sort((a, b) => b.start - a.start)) {
+    const raw = text.slice(start, end);
+    const value = alias ? raw.replace(previous, replacement) : raw.replace(prefix, replacement + '_');
+    text = text.slice(0, start) + value + text.slice(end);
+  }
+  return source.includes('\r\n') ? text.replace(/\n/g, '\r\n') : text;
 }
 
 export function parseComposedSpec(source, loadCached) {
@@ -328,11 +409,21 @@ export async function inspectDependencyLock(lock, readFile) {
 export function effectMediaReferences(effect) {
   const media = [...effect.cues, ...motionSpriteDefinitions(effect), ...(effect.variants ?? []).map(({ overrides }) => overrides)];
   const cast = (effect.demoScenes ?? []).flatMap((scene) => scene.cast.map(({ sprite }) => sprite));
+  const sounds = media.flatMap(({ sample, sampleSet, farSample, textureSample }) => [sample, ...(sampleSet ?? []), farSample, textureSample]).filter(Boolean);
+  const templates = sounds.filter((path) => path.startsWith('$'));
+  const resolvedSounds = [];
+  if (templates.length) for (const entries of [{}, ...(effect.presets ?? []).map(({ inputs }) => inputs)]) {
+    const lookup = resolveParameters(effect, entries);
+    for (const reference of templates) {
+      const [name, member] = reference.slice(1).split('.');
+      const { value } = lookup(name, member);
+      if (typeof value === 'string' && /\.wav$/i.test(value)) resolvedSounds.push(value);
+    }
+  }
   return {
     spritePaths: new Set([...media.flatMap(({ sprite, maskWith, areaStencil }) => [sprite, maskWith, areaStencil]), ...cast].filter(Boolean)),
     castPaths: new Set(cast.filter(Boolean)),
-    soundPaths: new Set(media.flatMap(({ sample, sampleSet, farSample, textureSample }) =>
-      [sample, ...(sampleSet ?? []), farSample, textureSample]).filter(Boolean)),
+    soundPaths: new Set([...sounds.filter((path) => !path.startsWith('$')), ...resolvedSounds]),
   };
 }
 

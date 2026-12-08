@@ -79,6 +79,8 @@ export const examples = {
     scene: 'range', origin: { x: 90, y: 122 }, poster: 1730, clip: [180, 3250] },
   sound_sync_studio: { title: 'WAV 동기화 시험장', description: '접촉에 맞춘 WAV, 이동하는 음원과 문, 스킬 중단과 두 언어의 자막을 시험합니다.',
     scene: 'range', origin: { x: 78, y: 121 }, poster: 2210, clip: [170, 3850] },
+  recipe_workbench: { title: '중첩 레시피 작업실', description: '공통 테마, 구성요소, 반복 목록으로 작성한 연출을 확장된 코드와 비교합니다.',
+    scene: 'range', origin: { x: 100, y: 110 }, poster: 1590, clip: [510, 3230] },
   ember_breath_kit: { title: '불꽃 브레스 애셋 팩', description: '브레스와 효과음, 아이콘, 시전 게이지, 절차적 텍스처를 묶고 색상을 함께 바꿉니다.', scene: 'range', poster: 490 },
   palette_foundry: { title: '공유 팔레트 공방', description: '팔레트를 다른 파일에서 가져오고, 스프라이트와 효과를 함께 바꿉니다.', scene: 'range', poster: 340 },
   prism_reef: { title: '프리즘 암초 텍스처', description: '움직이는 물빛과 회전하는 오브, 합성 텍스처의 개별 채널을 확인합니다.' },

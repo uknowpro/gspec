@@ -4,12 +4,14 @@ export const blockLabels = {
   input: 'name', derive: 'name', require: 'name', cue: 'name', marker: 'name', motion: 'name', preset: 'name',
   field: 'name', phase: 'name', joint: 'name', zone: 'name', motionmark: 'name', state: 'name',
   use: 'as', bus: 'audioGroup', clock: 'channel', key: 'property', pattern: 'name', clipmark: 'name', actorview: 'name', equipment: 'name', outfit: 'name',
-  scene: 'name', cast: 'name',
+  scene: 'name', cast: 'name', cuegroup: 'name', repeat: 'name', order: 'name',
 };
-const named = ['input', 'derive', 'require', 'marker', 'motion', 'preset', 'field', 'phase', 'joint', 'zone', 'motionmark', 'state', 'use', 'bus', 'clock', 'pattern', 'clipmark', 'actorview', 'equipment', 'outfit', 'scene', 'cast'];
+const named = ['input', 'derive', 'require', 'marker', 'motion', 'preset', 'field', 'phase', 'joint', 'zone', 'motionmark', 'state', 'use', 'bus', 'clock', 'pattern', 'clipmark', 'actorview', 'equipment', 'outfit', 'scene', 'cast', 'cuegroup', 'repeat', 'order'];
 export const blockChildren = {
   motion: ['pose', 'root', 'phase', 'joint', 'zone', 'motionmark', 'flight'],
   cue: ['key', 'segment'],
+  cuegroup: ['cuegroup', 'cue', 'repeat'],
+  repeat: ['cue'],
   actor: ['actorview', 'equipment', 'outfit'],
   machine: ['state', 'transition'],
   motionclip: ['cel', 'clipmark'],
@@ -39,11 +41,11 @@ export function closestSetting(value, candidates) {
   return best ? ' Did you mean ' + best + '?' : '';
 }
 const listFields = new Set(['choices', 'sampleSet', 'branches', 'duckGroups', 'areaInclude', 'areaExclude', 'overlays', 'tags', 'notes',
-  'alternate', 'musicStates', 'partJoints', 'exportMarkers', 'compatibleAnchors']);
+  'alternate', 'musicStates', 'partJoints', 'exportMarkers', 'compatibleAnchors', 'offsets', 'ordered', 'exportInputs', 'exportValues']);
 const mapFields = new Map([['inputs', ','], ['wear', ','], ['swatches', ','], ['default', '/'],
   ['surfaceResponses', '/'], ['beamMaterialRules', '/']]);
-const quotedFields = new Set(['value', 'default', 'min', 'max', 'choices', 'label', 'description', 'group', 'visibleWhen', 'left', 'right', 'text']);
-const expressionFields = new Set(['value', 'left', 'right']);
+const quotedFields = new Set(['value', 'default', 'min', 'max', 'choices', 'label', 'description', 'group', 'visibleWhen', 'left', 'right', 'text', 'formula']);
+const expressionFields = new Set(['value', 'left', 'right', 'formula']);
 const stringPattern = /"(?:\\.|[^"\\])*"/;
 const comments = new RegExp(stringPattern.source + '|(^|\\s)\\/\\/.*$', 'g');
 const cleanLine = (line) => /^\s*#/.test(line) ? '' : line.replace(comments, (part, comment) => comment === undefined ? part : '').trimEnd();
@@ -217,7 +219,7 @@ export function readStructure(lines, header, commandsAllowed, scopes, SpecError)
           throw problem(current, 'Unknown setting in ' + kind + ': ' + key +
             (owner ? '. Move it to the ' + owner + ' block.' : closestSetting(key, section.keys)));
         }
-        command.assignments.push(attribute(current, assignment));
+        command.assignments.push({ ...attribute(current, assignment), ...(section?.kind === 'defaults' && { inherited: true }) });
         continue;
       }
       const header = heading.exec(text);
@@ -243,7 +245,7 @@ export function readStructure(lines, header, commandsAllowed, scopes, SpecError)
         const owner = kind === 'scene' ? implicit('sceneName', id, row)
           : (kind === 'motion' || kind === 'cue') && implicit(kind, id, row);
         if (owner && !id) throw problem(current, 'Name the ' + kind + ' before declaring a ' + child + ' block.');
-        block(current, child, fragment, owner);
+        block(current, child, fragment, owner, ['cuegroup', 'repeat'].includes(kind) ? row.number : undefined);
       } else {
         const owners = Object.keys(blockChildren).filter((parent) => blockChildren[parent].includes(child));
         const holders = [...owners, ...Object.keys(scopes).filter((parent) => Object.hasOwn(scopes[parent], child) && parent !== 'override')];
@@ -254,7 +256,7 @@ export function readStructure(lines, header, commandsAllowed, scopes, SpecError)
     throw problem(row, 'Close the ' + kind + ' block with }.');
   }
 
-  function block(row, kind, fragment, parent) {
+  function block(row, kind, fragment, parent, groupLine) {
     const labelKey = kind === 'override' ? 'cue' : Object.hasOwn(blockLabels, kind) && blockLabels[kind];
     const acceptsLabel = labelKey || kind === 'variant';
     const id = acceptsLabel && fragment ? labelFor(row, fragment) : undefined;
@@ -266,7 +268,7 @@ export function readStructure(lines, header, commandsAllowed, scopes, SpecError)
       name: kind === 'override' ? 'variant' : kind, line: row.number,
       assignments: [...(parent ? [parent] : []), ...(id ? [implicit(labelKey, id, row,
         labelSource(row, kind === 'override' ? 'cue' : kind, fragment))] : [])],
-      block: { sections: [] },
+      block: { sections: [], ...(groupLine && { groupLine }) },
     };
     const count = commands.length;
     if (command) commands.push(command);

@@ -582,13 +582,47 @@ try {
     get('sample-attacks').selectedIndex = 1;
     get('sample-align-contact').click();
     await waitFor(() => get('source').value.includes('129.666667ms'), 'selected source attack attached to the shared marker');
+    get('reset').click();
+    change(get('example-category'), 'production');
+    change(get('example-picker'), 'recipe_workbench');
+    await waitFor(() => get('effect-title').textContent.includes('중첩 레시피') && !get('export-assets').disabled, 'typed recipe studio loaded');
+    get('recipe-review').open = true;
+    get('recipe-expand').click();
+    const expandedText = get('recipe-expanded').textContent;
+    expect(get('source').value.includes('cuegroup') && expandedText.includes('volley_bolt_6') && !expandedText.includes('cuegroup'), 'compact and expanded source views');
+    get('recipe-check').click();
+    expect(get('recipe-report').value.includes('이벤트 일치 · 프레임 일치 · 오디오 일치'), 'recipe comparison: ' + get('recipe-report').value);
+    expect(get('recipe-details').textContent.includes('volley_bolt_2.color') && get('recipe-details').textContent.includes('projectiles 기본값'), 'inherited property source is visible');
+    const recipeParser = await import('/runtime/components.mjs');
+    const recipeSpec = await import('/runtime/spec.mjs');
+    const componentText = await (await fetch('/examples/recipe_orbit_component.gspec')).text();
+    const originalRecipe = recipeParser.parseComposedSpec(get('source').value, () => componentText);
+    const flatRecipe = recipeSpec.parseSpec(expandedText);
+    const canvasFor = document.createElement('canvas');
+    canvasFor.width = 360;
+    canvasFor.height = 200;
+    for (const moment of [690, 1450, 1540, 1670, 2815]) {
+      const frame = (effect) => {
+        drawCueEffects(canvasFor, planTimeline(effect), moment, { transparent: true });
+        return canvasFor.getContext('2d').getImageData(0, 0, 360, 200).data;
+      };
+      const authored = frame(originalRecipe), compiled = frame(flatRecipe);
+      expect(pixelsChanged(authored, compiled, 0) === 0, 'expanded frame matches at ' + moment + 'ms');
+    }
+    get('recipe-schema').click();
+    const schema = JSON.parse(await saved.get('recipe_workbench.schema.json').text());
+    expect(schema.properties.fan.items['x-unit'] === 'px' && schema.properties.colors.additionalProperties.anyOf.length === 2, 'engine input schema downloaded');
+    const alias = get('recipe-alias');
+    alias.elements.replacement.value = 'orbit';
+    alias.requestSubmit();
+    await waitFor(() => get('source').value.includes('orbit_ready') && get('recipe-report').value.includes('orbit 적용'), 'alias changes callers and keeps recipe valid');
     get('source').value = 'gspec 1\neffect "extraction_proof" {\n  timeline length=650ms\n  cue name=ring at=200ms visual=ring lifetime=200ms\n}';
     get('source').dispatchEvent(new Event('input', { bubbles: true }));
     await waitFor(() => get('effect-title').textContent === 'extraction_proof', 'test source loaded');
     get('extract-component').click();
     await waitFor(() => saved.has('extraction_proof-component.gspec'), 'extracted component downloaded');
     expect(get('cue-copy-status').value.includes('이벤트 일치') && get('cue-copy-status').value.includes('1/1'), 'extracted event and frame match');
-    return { log: 'Skill workbench passed, including localized captions, contact alignment, and mix metering.',
+    return { log: 'Skill workbench passed, including compact/expanded frame equality and component alias editing.',
       archive: captureArchive ? btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join('')) : undefined };
   };
   for (let tries = 0; tries < 60; tries++) {

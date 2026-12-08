@@ -42,6 +42,9 @@ func runSourceCommand(operation string, args []string, output, diagnostics io.Wr
 		}
 		return err
 	}
+	if operation == "migrate" && flags.NArg() > 0 && *timeout > 0 {
+		return previewSourceMigration(flags.Args(), *project, *browser, *timeout, output)
+	}
 	if flags.NArg() != 1 || *timeout <= 0 {
 		return fmt.Errorf("usage: gspec %s [options] relative.gspec", operation)
 	}
@@ -109,4 +112,35 @@ func runSourceCommand(operation string, args []string, output, diagnostics io.Wr
 	}
 	_, err = fmt.Fprintln(output, file+": valid")
 	return err
+}
+
+func previewSourceMigration(files []string, directory, browser string, timeout time.Duration, output io.Writer) error {
+	jobs := make([]batchJob, 0, len(files))
+	for _, file := range files {
+		if _, err := projectPath(file); err != nil || !strings.HasSuffix(file, ".gspec") {
+			return fmt.Errorf("expected a project-relative .gspec file: %q", file)
+		}
+		body, err := json.Marshal(map[string]string{"file": file, "operation": "migrate"})
+		if err != nil {
+			return err
+		}
+		jobs = append(jobs, batchJob{file: file, index: len(jobs) + 1, data: body})
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	var buffer bytes.Buffer
+	batchErr := executeBatchJobs(ctx, directory, jobs, "", browser, timeout, &buffer, io.Discard)
+	decoder := json.NewDecoder(&buffer)
+	for decoder.More() {
+		var report batchExportReport
+		if err := decoder.Decode(&report); err != nil {
+			return err
+		}
+		if len(report.Inspection) != 0 {
+			if _, err := fmt.Fprintln(output, string(report.Inspection)); err != nil {
+				return err
+			}
+		}
+	}
+	return batchErr
 }

@@ -266,6 +266,20 @@
             <output id="source-symbol-status" role="status"></output>
             <ul id="source-outline-list"></ul>
           </section>
+          <details class="source-outline" id="recipe-review">
+            <summary>레시피 구조 및 진단</summary>
+            <button class="button subtle compact" id="recipe-expand" type="button" aria-pressed="false">확장된 코드 보기</button>
+            <button class="button subtle compact" id="recipe-check" type="button">프리셋·이벤트 비교</button>
+            <button class="button subtle compact" id="recipe-schema" type="button">입력 JSON 스키마 저장</button>
+            <form class="source-outline-actions" id="recipe-alias">
+              <label>기존 별칭 <select name="previous"></select></label>
+              <label>새 별칭 <input name="replacement" pattern="[A-Za-z][A-Za-z0-9_\-]*" required></label>
+              <button class="button subtle compact" type="submit">별칭 바꾸기</button>
+            </form>
+            <pre id="recipe-expanded" hidden></pre>
+            <output id="recipe-report" role="status"></output>
+            <ul id="recipe-details"></ul>
+          </details>
         </div>
         <output class="source-position" id="source-position" aria-label="커서 위치">1행 1열</output>
       </section>

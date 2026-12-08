@@ -23,7 +23,8 @@ import { cueFields, effectBlockFields, effectField, keyProperties, materials, re
 import { buildFingerprint, effectFiles, exportEffect, layoutFrames, motionExport, renderBufferBytes, zipFiles } from './export-assets.mjs';
 import { namedPreset, runtimeMarkers, serializeRuntime } from '../runtime/runtime.mjs';
 import { formatInputValue, readInputValue, reference as parameterReference, resolveParameters } from '../runtime/parameters.mjs';
-import { componentContract, componentImports, effectMediaReferences as mediaReferences, expandedSource, extractComponent, inspectDependencyLock, isolateCues, missingComponentPaths, parseComposedSpec, projectBundleFiles } from '../runtime/components.mjs';
+import { componentContract, componentImports, effectMediaReferences as mediaReferences, expandedSource, extractComponent, inspectDependencyLock, isolateCues, missingComponentPaths, parseComposedSpec, projectBundleFiles, renameComponentAlias } from '../runtime/components.mjs';
+import { compareRecipes, recipeSchema, reviewRecipe } from '../runtime/recipe-review.mjs';
 import { attackTargetPositions } from '../runtime/attack.mjs';
 import { drawSampleScene, examples, sampleScene, skillStarter, skillStarters } from './samples.mjs';
 import { decodeSpritePages, importSpriteFiles, readPng, replaceSpriteSource, spriteFileSelection, spritePath, spriteStore } from './sprite-project.mjs';
@@ -174,7 +175,7 @@ const sampleGroups = {
     'counter_step', 'arc_circuit', 'guided_fireball', 'guided_fire_arrow']],
   kits: ['장르별 예제 팩', ['genre_field_guide', 'fire_breath_collection', 'blizzard_front_kit', 'ballistics_range_pack', 'platform_contacts_pack',
     'puzzle_board_pack', 'shifting_weather_pack', 'prop_interaction_pack']],
-  production: ['제작 예제', ['rig_contact_lab', 'boss_camera_sequence', 'frost_gate_workbench', 'expedition_wardrobe', 'torchtrap_room']],
+  production: ['제작 예제', ['recipe_workbench', 'rig_contact_lab', 'boss_camera_sequence', 'frost_gate_workbench', 'expedition_wardrobe', 'torchtrap_room']],
   pack: ['멀티 자산', ['ember_breath_kit', 'thunder_kit', 'palette_foundry', 'prism_reef', 'furnace_seal', 'ion_materials', 'bastion_tiles', 'aurora_switchyard', 'walkway_control', 'relay_tokens', 'relay_console', 'survey_fixtures', 'particle_pressure']],
   impact: ['충돌', ['surface_response', 'rail_contact_particles', 'ground_impact', 'projectile_lab', 'material_lab', 'counter_step', 'mine_resonance', 'load_test']],
   projectile: ['투사체', ['prism_repeater', 'drone_range', 'twin_drone_range', 'drone_reload_loop', 'flight_corridor', 'flight_response_lab', 'guided_fireball', 'guided_fire_arrow', 'projectile_lab', 'range_patterns', 'shooter_ricochet']],
@@ -2850,6 +2851,7 @@ function showInputs() {
     return button;
   };
   for (const [name, input] of Object.entries(effect.inputs ?? {})) {
+    if (input.private || input.binding) continue;
     if (input.visibleWhen && String(inputValues[input.visibleWhen.name] ?? effect.inputs[input.visibleWhen.name].default) !== input.visibleWhen.value) continue;
     let current;
     try { current = readInputValue(input, inputValues[name] ?? input.default, false); }
@@ -2866,7 +2868,7 @@ function showInputs() {
     const section = groups.get(group) ?? fields;
     const range = input.type === 'range';
     const vector = input.type === 'vector';
-    const compound = ['palette', 'curve'].includes(input.type);
+    const compound = ['palette', 'curve', 'theme'].includes(input.type);
     const values = range || vector ? [...current] : [compound ? formatInputValue(current) : current];
     const controls = [];
     const outputs = [];
@@ -3728,7 +3730,23 @@ async function sourceOperation(job) {
   const text = source.value;
   const isPack = isPackDocument(text);
   const read = (path) => componentSources.get(path);
-  if (job.operation === 'lint') return {};
+  if (job.operation === 'lint') {
+    if (!isPack && (effect.markerOrders?.length || effect.keyframes?.some(({ formula }) => formula) || effect.cues?.some(({ enabled }) => enabled))) {
+      const report = reviewRecipe(effect, job.file);
+      if (report.diagnostics.length) {
+        const finding = report.diagnostics[0];
+        const message = `${finding.path} · ${finding.preset} · ${finding.message} · ${JSON.stringify(finding.inputs)}`;
+        return { error: message, diagnostic: { message, line: finding.line, column: finding.column } };
+      }
+    }
+    return {};
+  }
+  if (job.operation === 'migrate') {
+    const after = isPack ? formatPackSource(formatPackBlocks(text)) : formatEffectBlocks(text);
+    if (isPack) parsePack(after, read);
+    else editorSpec(after);
+    return { inspection: { file: job.file, changed: after !== text, before: text, after } };
+  }
   if (job.operation === 'fmt') {
     const formatted = isPack ? formatPackSource(formatPackBlocks(text)) : formatEffectBlocks(text);
     if (isPack) parsePack(formatted, read);
@@ -3745,8 +3763,9 @@ async function sourceOperation(job) {
   }
   const active = editorSpec(text);
   const trace = buildTrace(text, job.file, undefined, read, {}, { effect: active });
-  return { inspection: { kind: 'effect', name: active.name, timeline: active.timeline, inputs: active.inputs, presets: active.presets,
-    cues: active.cues?.map(({ name, line, visual, audio }) => ({ name, line, visual, audio })),
+  const review = active.timeline ? reviewRecipe(active, job.file) : { schema: recipeSchema(active) };
+  return { inspection: { kind: 'effect', name: active.name, timeline: active.timeline, inputs: active.inputs, presets: active.presets, review,
+    cues: active.cues?.map(({ name, line, visual, audio, lineage, fieldOrigins }) => ({ name, line, visual, audio, lineage, fieldOrigins })),
     markers: timeline?.markers, dependencies: [...trace.sources.keys()].slice(1), media: trace.media } };
 }
 
@@ -3893,6 +3912,68 @@ function formatSource({ selected = false } = {}) {
 }
 get('format-source').addEventListener('click', () => formatSource());
 get('format-selected-source').addEventListener('click', () => formatSource({ selected: true }));
+const recipeReview = get('recipe-review');
+const recipeExpanded = get('recipe-expanded');
+const recipeReport = get('recipe-report');
+const recipeAliases = get('recipe-alias');
+const readRecipePart = (path) => componentSources.get(path);
+function updateRecipeReview() {
+  if (!recipeReview.open) return;
+  const usable = valid && timeline && !isPackDocument(source.value);
+  get('recipe-expand').disabled = !usable;
+  get('recipe-check').disabled = !usable;
+  get('recipe-schema').disabled = !usable;
+  if (!usable) return;
+  const before = recipeAliases.elements.previous.value;
+  const imports = componentImports(source.value);
+  recipeAliases.hidden = !imports.length;
+  recipeAliases.elements.previous.replaceChildren(...imports.map(({ alias }) => new Option(alias)));
+  if (imports.some(({ alias }) => alias === before)) recipeAliases.elements.previous.value = before;
+  if (!recipeExpanded.hidden) recipeExpanded.textContent = expandedSource(source.value, readRecipePart);
+}
+recipeReview.addEventListener('toggle', updateRecipeReview);
+get('recipe-expand').addEventListener('click', (event) => {
+  recipeExpanded.hidden = !recipeExpanded.hidden;
+  event.currentTarget.setAttribute('aria-pressed', String(!recipeExpanded.hidden));
+  try { updateRecipeReview(); }
+  catch (error) { recipeReport.value = error.message; }
+});
+get('recipe-check').addEventListener('click', () => {
+  if (!valid || !timeline) return;
+  const details = get('recipe-details');
+  details.replaceChildren();
+  const add = (text) => {
+    const item = document.createElement('li');
+    item.textContent = text;
+    details.append(item);
+  };
+  try {
+    const audit = reviewRecipe(effect, projectFiles.documentKey());
+    const flat = parseSpec(expandedSource(source.value, readRecipePart));
+    const compare = compareRecipes(effect, flat, { scene: previewScene, inputs: inputValues, variant: activeVariant,
+      spriteClips: spriteClipMap(spriteAssets), assets: audioAssets });
+    recipeReport.value = `프리셋 ${audit.checkedPresets}개 · 한계값 ${audit.checkedBounds}개 · 이벤트 ${compare.events ? '일치' : '차이'} · 프레임 ${compare.frames ? '일치' : '차이'} · 오디오 ${compare.audio ? '일치' : '차이'}`;
+    for (const finding of audit.diagnostics) add(`${finding.path} · ${finding.line ?? ''}행 · ${finding.preset} · ${finding.message} · ${JSON.stringify(finding.inputs)}`);
+    for (const cue of effect.cues ?? []) for (const [key, origin] of Object.entries(cue.fieldOrigins ?? {})) {
+      add(`${cue.name}.${key} · ${origin.group} 기본값 · ${origin.line}행`);
+    }
+  } catch (error) { recipeReport.value = error.message; }
+});
+get('recipe-schema').addEventListener('click', () => {
+  if (valid && timeline) download(JSON.stringify(recipeSchema(effect), null, 2), 'application/json', `${effect.name}.schema.json`);
+});
+recipeAliases.addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (!valid) return;
+  const { previous, replacement } = recipeAliases.elements;
+  try {
+    const changed = renameComponentAlias(source.value, previous.value, replacement.value);
+    editorSpec(changed);
+    applyEffectEdit(changed);
+    recipeReport.value = `별칭 ${replacement.value} 적용`;
+    updateRecipeReview();
+  } catch (error) { recipeReport.value = error.message; }
+});
 get('format-on-save').addEventListener('change', ({ currentTarget }) => {
   if (!preferences) return;
   preferences.panels.formatOnSave = currentTarget.checked;
