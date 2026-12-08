@@ -103,3 +103,12 @@ Run `go test ./...` and `node --test` from the repository root. Build the portab
 The material smoke test saves the selected export ZIP when given a third output path. For the Godot comparison, extract the archive into a test project's `pack` directory, copy the Godot material integration and `desktop/material-engine-smoke.gd` to its root, import the textures, and run the script with the Compatibility renderer.
 
 For an activated Unity Editor with URP, place the extracted archive in `Assets/GSpecSmoke/pack`, the Unity sprite material shader in `Assets/GSpecSmoke`, and the Unity material importer and `desktop/MaterialUnitySmoke.cs` in `Assets/GSpecSmoke/Editor`. Run `MaterialUnitySmoke.Run` in batch mode with graphics enabled.
+
+## 10 Depth, height, and occlusion
+
+| Items | Verification |
+| --- | --- |
+| 136–140 | Tests vary height and depth independently, measure the shadow gap and depth-scaled blur, check two overlapping actor hulls, and verify the fog silhouette data. |
+| 141–144 | Tests compare perspective and parallel views of the same world position, check rolling ribbon rails and stable UV direction, and exercise billboard transitions and ring alignment. |
+| 145–148 | Tests apply a host normal to a ground decal, check friction after a bounce and height-bounded masking, and trigger a new contact from engine event JSON. |
+| 149–150 | Chromium renders three presets and checks the world-to-engine readout and exported contact tracks. The engine test samples the beam and confirms that each preset reproduces its world coordinates. |

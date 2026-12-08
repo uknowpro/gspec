@@ -6,6 +6,8 @@ import { projectEditor } from './project-ui.mjs';
 import { unityInspector } from './unity-inspector.mjs';
 import { impactAt, planTimeline, visibilityAt } from '../runtime/timeline.mjs';
 import { particleReport, particleTrace } from '../runtime/particles.mjs';
+import { spatialPlacement } from '../runtime/spatial-stage.mjs';
+import { engineStageCoordinates } from '../runtime/engine-units.mjs';
 import { drawCueEffects, projectWorldView } from '../runtime/visuals.mjs';
 import { decodePCM16Wav, mixTimelineChannels, previewFallbackSound } from '../runtime/audio.mjs';
 import { auditSound, lowBandOverlap, mixedBusStats, sampleChannels, snapSampleIndex, stereoFoldReport, waveformStats } from '../runtime/audio-processing.mjs';
@@ -176,7 +178,7 @@ const sampleGroups = {
   impact: ['충돌', ['surface_response', 'rail_contact_particles', 'ground_impact', 'projectile_lab', 'material_lab', 'counter_step', 'mine_resonance', 'load_test']],
   projectile: ['투사체', ['prism_repeater', 'drone_range', 'twin_drone_range', 'drone_reload_loop', 'flight_corridor', 'flight_response_lab', 'guided_fireball', 'guided_fire_arrow', 'projectile_lab', 'range_patterns', 'shooter_ricochet']],
   breath: ['브레스', ['flame_breath_spell', 'refracted_breath', 'ember_breath_kit', 'fieldcraft_lab']],
-  area: ['광역', ['violet_enclosure', 'water_glacier', 'elemental_proving_ground', 'particle_contact_course', 'halo_composition_lab', 'aurora_bastion', 'faultline_watch', 'fieldcraft_lab', 'particle_emitter_study', 'frost_spell', 'flame_breath_spell', 'storm_patterns', 'pressure_front', 'thunder_domain', 'violet_rift', 'arc_circuit', 'crowd_pulse', 'mine_resonance']],
+  area: ['광역', ['violet_enclosure', 'water_glacier', 'elemental_proving_ground', 'particle_contact_course', 'halo_composition_lab', 'projected_depth_course', 'aurora_bastion', 'faultline_watch', 'fieldcraft_lab', 'particle_emitter_study', 'frost_spell', 'flame_breath_spell', 'storm_patterns', 'pressure_front', 'thunder_domain', 'violet_rift', 'arc_circuit', 'crowd_pulse', 'mine_resonance']],
   environment: ['환경', ['stormglass_weather', 'beacon_director', 'dusk_rainline', 'snowfall_environment', 'after_the_rain', 'load_test', 'window_hours']],
   interface: ['UI 피드백', ['relay_console', 'frost_field_kit', 'soft_ui_sound', 'reward_reveal', 'puzzle_chain', 'screen_alert', 'board_feedback', 'window_hours']],
   audio: ['효과음', ['harmonic_workbench', 'contact_studio', 'shield_impact', 'valve_gallery', 'reservoir_loop', 'relay_score', 'jingle_signals', 'soft_ui_sound', 'surface_audio_lab', 'mix_bridge_lab', 'element_sound_lab', 'projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
@@ -1198,6 +1200,9 @@ function render() {
   const legacyTransparent = Boolean(transparent || customBackdrop || scene?.background === 'none');
   const showActor = !characters?.overrides('caster');
   get('audio-diagnostics').hidden = !timeline;
+  const depthPanel = get('depth-inspector');
+  depthPanel.hidden = !timeline?.spatial;
+  if (!depthPanel.hidden && depthPanel.open) readDepthCoordinates();
   if (timeline) {
     const weatherComparison = Boolean(comparingWeather && timeline.weatherScene && comparisonTimeline);
     const focus = comparisonTimeline && !weatherComparison ? comparisonFocus : 'all';
@@ -1271,6 +1276,25 @@ function render() {
   if (get('audio-buses').open) groupMeters.update(auditionPosition());
   reference.sync(position, playing && !reverse);
 }
+
+function readDepthCoordinates() {
+  if (!timeline?.spatial) return;
+  const { projection, tracks } = timeline.spatial;
+  const age = position * 1000;
+  const active = timeline.events.find((event) => event.spaceTrack && age >= event.time && age < event.time + event.activeFor);
+  const frame = active && spatialPlacement(timeline, active, age - active.time, age);
+  const mode = projection.mode === 'perspective' ? '원근 투영' : '평행 투영';
+  const rows = [mode, '트랙 단위 ' + (projection.heightUnit ?? 'px'), '앵커 ' + (Object.keys(tracks).join(', ') || '—')];
+  if (frame) {
+    const units = projection.pixelsPerUnit ?? 100;
+    const output = engineStageCoordinates('unity', frame.source, units);
+    rows.push('미리보기 ' + frame.x.toFixed(1) + ', ' + frame.y.toFixed(1) + ' px',
+      'Unity XY ' + output.x.toFixed(2) + ', ' + output.y.toFixed(2) + ' · 깊이 ' + output.depth.toFixed(2) + ' · 높이 ' + output.height.toFixed(2));
+  }
+  get('depth-coordinates').value = rows.join(' · ');
+}
+
+get('depth-inspector').addEventListener('toggle', ({ currentTarget }) => { if (currentTarget.open) readDepthCoordinates(); });
 
 async function measurePreview() {
   if (!valid || !timeline) return;
@@ -4498,7 +4522,8 @@ get('sample-panel').addEventListener('toggle', (event) => {
 get('example-connection').addEventListener('click', () => {
   if (!valid || !timeline) return;
   const { origin: at, impact, target, width, height, attack, effectAreas, anchors, anchorTracks, beamDuel, beamHits, beamObstacles,
-    domains, domainRoutes, domainPaths, chain, entities, terrainGraph, elementContacts, particleSurfaces, particleForces } = previewScene;
+    domains, domainRoutes, domainPaths, chain, entities, terrainGraph, elementContacts, particleSurfaces, particleForces,
+    projection, spaceTracks, spatialContacts, depthActors, surfaceNormal3D } = previewScene;
   const inputs = Object.fromEntries(Object.entries(effect.inputs ?? {})
     .map(([name, field]) => [name, { type: field.type, unit: field.unit ?? '', default: field.default }]));
   const markerNames = (timeline.markers ?? []).map(({ name, timeMs }) => ({ name, timeMs }));
@@ -4509,6 +4534,7 @@ get('example-connection').addEventListener('click', () => {
       ...(domains && { domains }), ...(domainRoutes && { domainRoutes }), ...(domainPaths && { domainPaths }),
       ...(chain && { chain, entities }), ...(terrainGraph && { terrainGraph }), ...(elementContacts && { elementContacts }),
       ...(particleSurfaces && { particleSurfaces }), ...(particleForces && { particleForces }),
+      ...(projection && { projection, spaceTracks, spatialContacts, depthActors, surfaceNormal3D }),
       worldBounds: { x: 0, y: 0, width, height } },
     inputs, markers: markerNames };
   download(JSON.stringify(connection, null, 2), 'application/json', effect.name + '.connection.json');

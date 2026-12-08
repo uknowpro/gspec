@@ -1,0 +1,242 @@
+gspec 1
+
+effect "projected_depth_course" {
+  timeline {
+    length        = 3500ms
+    seed          = 552071
+    particleLimit = 240
+  }
+
+  input "projection" {
+    type    = choice
+    default = perspective
+    choices = parallel,perspective
+    label   = "Projection"
+  }
+
+  input "layout" {
+    type    = choice
+    default = top_down
+    choices = top_down,side_view,air_lane
+    label   = "Scene layout"
+  }
+
+  input "track_unit" {
+    type    = choice
+    default = px
+    choices = px,unit
+    label   = "Host track height and depth units"
+  }
+
+  input "camera_yaw" {
+    unit    = deg
+    default = 28
+    min     = -180
+    max     = 180
+    label   = "Camera yaw"
+  }
+
+  input "alignment" {
+    unit    = %
+    default = 43
+    min     = 0
+    max     = 100
+    label   = "World and camera ring alignment"
+  }
+
+  cue "twisted_path" {
+    timing {
+      at       = 230ms
+      lifetime = 1570ms
+    }
+    placement {
+      spaceTrack = lance
+    }
+    visual "ribbon" {
+      color         = #81DED2
+      coreColor     = #E9FFF1
+      tailColor     = #7B6ABF
+      trailWidth    = 32px
+      tailWidth     = 3px
+      ribbonTime    = 600ms
+      ribbonTwist   = 740deg
+      ribbonRepeat  = 20px
+      ribbonScroll  = 53px/s
+      ribbonSamples = 44
+      ribbonStyle   = energy
+      bloom         = 7px
+      layer         = 1
+    }
+  }
+
+  cue "flight_prism" {
+    timing {
+      at       = 230ms
+      lifetime = 1520ms
+    }
+    placement {
+      spaceTrack = lance
+    }
+    visual "billboard" {
+      size           = 11px
+      color          = #A4B5FA
+      coreColor      = #EDFFFF
+      billboardSides = 5
+      depthShadow    = true
+      depthBlur      = 4px
+      layer          = 1
+    }
+  }
+
+  cue "facing_ring" {
+    timing {
+      at       = 540ms
+      lifetime = 650ms
+    }
+    placement {
+      spaceTrack = lance
+    }
+    visual "ring" {
+      color           = #DCEBAE
+      size            = 16px
+      ringCameraAlign = input.alignment
+      thickness       = 1.6px
+      depthBlur       = 3px
+      layer           = 2
+    }
+  }
+
+  cue "far_mist" {
+    timing {
+      at       = 420ms
+      lifetime = 840ms
+    }
+    placement {
+      target     = impact
+      spaceDepth = 24px
+    }
+    visual "depthFog" {
+      size         = 102px
+      color        = #657B9B
+      opacityCurve = 0:0.24/0.28:0.69/0.65:0.54/1:0
+      layer        = 3
+    }
+  }
+
+  cue "high_beam" {
+    timing {
+      at       = 1230ms
+      lifetime = 385ms
+    }
+    placement {
+      target     = origin
+      spaceTrack = lance
+    }
+    visual "beam" {
+      beamFrom       = launch
+      beamTo         = target
+      beamWidthCurve = 0:0.55/0.38:1.1/1:0.75
+      beamRange      = 255px
+      thickness      = 8px
+      color          = #8598E7
+      coreColor      = #E5FBFF
+      layer          = 4
+    }
+  }
+
+  cue "imported_impact" {
+    timing {
+      at               = 0ms
+      onSpatialContact = impact
+      lifetime         = 430ms
+    }
+    placement {
+      target     = impact
+      spaceTrack = lance
+      spaceDepth = 14px
+    }
+    visual "decal" {
+      decalKind   = crack
+      surfaceTilt = true
+      decalWidth  = 54px
+      decalDepth  = 25px
+      color       = #CFDFDD
+      coreColor   = #F2F5FA
+      opacity     = 84%
+      layer       = -1
+    }
+  }
+
+  cue "loose_chunk" {
+    timing {
+      at               = 0ms
+      onSpatialContact = impact
+      lifetime         = 1240ms
+    }
+    placement {
+      target         = impact
+      spaceTrack     = lance
+      offsetX        = -18px
+      spaceDepth     = 47px
+      depthCurve     = 0:1/0.65:0.78/1:0.4
+      spaceHeight    = 9px
+      heightSpeed    = 102px/s
+      heightGravity  = 365px/s2
+      heightBounce   = 46%
+      heightFriction = 65%
+      depthTravelX   = 44px/s
+      depthTravelY   = -17px/s
+      spaceMask      = collapse_lane
+      maskMinHeight  = 0px
+      maskMaxHeight  = 37px
+    }
+    visual "particles" {
+      color       = #DBB3A5
+      size        = 22px
+      depthBlur   = 6px
+      depthShadow = true
+      layer       = 1
+
+      particles {
+        amount     = 19
+        shape      = square
+        speedMin   = 7px/s
+        speedMax   = 31px/s
+        spin       = 204deg/s
+        endOpacity = 0%
+      }
+    }
+  }
+
+  cue "rebound_sign" {
+    timing {
+      at               = 15ms
+      onSpatialContact = bounce
+      lifetime         = 290ms
+    }
+    placement {
+      target     = impact
+      spaceTrack = lance
+      spaceDepth = 24px
+    }
+    visual "ring" {
+      color           = #CEDCFD
+      size            = 24px
+      ringCameraAlign = input.alignment
+      thickness       = 2px
+      depthShadow     = true
+    }
+  }
+
+  preset "top_down" {
+    inputs = layout:top_down,projection:perspective,camera_yaw:28,alignment:32
+  }
+
+  preset "side_view" {
+    inputs = layout:side_view,projection:parallel,camera_yaw:0,alignment:68
+  }
+
+  preset "air_lane" {
+    inputs = layout:air_lane,projection:perspective,track_unit:unit,camera_yaw:62,alignment:54
+  }
+}

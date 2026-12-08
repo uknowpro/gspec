@@ -674,3 +674,11 @@ Use `visual = grade` with `gradeScope = effect`, `character`, or `background` to
 On a pack material, use one `effectMask` with separate wave, glow, and dissolve regions and phases. Each region can be `all`, `interior`, `edge`, or `padding`. `glowBlend = screen` preserves color in bright overlapping areas. Use `edgeRepair` to brighten contaminated partially transparent edges, and `lightAngle` and `spriteAngle` to set the angle of normal-map lighting.
 
 Use a separate `distortionMap` and `refractionFeather` for refraction. Choose one refraction pass or stack up to four passes inside a material. Unity URP Forward samples the camera's opaque texture. Godot reads the screen texture and can use a BackBufferCopy between separate screen-reading nodes. The export includes a transparent PNG fallback with normal alpha blending. [Ion Materials](../examples/ion_materials.gspec) · [Unity camera texture](https://docs.unity3d.com/6000.0/Documentation/Manual/urp/universalrp-asset.html) · [Godot screen-reading shaders](https://docs.godotengine.org/en/stable/tutorials/shaders/screen-reading_shaders.html)
+
+## 2.5D placement
+
+Set `event.projection` to use parallel or perspective projection. The canvas uses top-left pixel coordinates. Depth increases away from the camera and height increases above the ground. Cue fields `spaceDepth` and `spaceHeight` use pixels. In host `spaceTracks`, height and depth can use engine units when `heightUnit = unit` supplies `pixelsPerUnit`.
+
+Use an authored `spaceTrack` to follow a host path. `onSpatialContact` schedules a cue from a contact on that track. `surfaceTilt` applies a 3D contact normal to a decal. For a simple collapse, set height, vertical speed, gravity, bounce, and friction, then use a `spaceMask` with a height range. `depthShadow` marks the ground position.
+
+Set `ribbonTwist` to roll the two rails along a spatial ribbon. The engine sample includes projected faces and world-length UV spacing. `billboardSides` controls the number of selectable faces, and `ringCameraAlign` blends a world plane with the camera plane. The 2.5D preview shows both projected pixels and converted Unity coordinates. [Projected Depth Course](../examples/projected_depth_course.gspec)

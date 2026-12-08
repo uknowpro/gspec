@@ -3,6 +3,7 @@ import { drawTerrain, ground, tile } from '../runtime/terrain.mjs';
 import { boardPositions, sceneFromGameEvent } from '../runtime/game-event.mjs';
 import { beamObstaclesAt } from '../runtime/fields.mjs';
 import { particleSurfacePose } from '../runtime/particle-world.mjs';
+import { spatialOccluders, stagePoint } from '../runtime/spatial-stage.mjs';
 
 export const skillStarters = {
   combat: { label: '2D 전투', visual: 'arc', placement: { target: 'impact' }, visualFields: { direction: '-18deg' } },
@@ -67,6 +68,8 @@ export const examples = {
     scene: 'particle-course', origin: { x: 49, y: 57 }, poster: 790, clip: [180, 2710] },
   halo_composition_lab: { title: '발광과 색보정', description: '리본 질감의 흐름과 카메라 확대에서 월드 광원·화면 광원을 비교합니다.',
     scene: 'range', origin: { x: 168, y: 114 }, poster: 915, clip: [140, 1720] },
+  projected_depth_course: { title: '2.5D 깊이 시험장', description: '깊이와 높이, 그림자, 비행 경로를 탑다운·횡스크롤·공중 장면에서 비교합니다.',
+    scene: 'depth-stage', origin: { x: 70, y: 122 }, poster: 890, clip: [260, 2520] },
   ember_breath_kit: { title: '불꽃 브레스 애셋 팩', description: '브레스와 효과음, 아이콘, 시전 게이지, 절차적 텍스처를 묶고 색상을 함께 바꿉니다.', scene: 'range', poster: 490 },
   palette_foundry: { title: '공유 팔레트 공방', description: '팔레트를 다른 파일에서 가져오고, 스프라이트와 효과를 함께 바꿉니다.', scene: 'range', poster: 340 },
   prism_reef: { title: '프리즘 암초 텍스처', description: '움직이는 물빛과 회전하는 오브, 합성 텍스처의 개별 채널을 확인합니다.' },
@@ -354,6 +357,42 @@ function particleCourse() {
   });
 }
 
+function projectedDepthScene(effect, inputs) {
+  const value = (name) => inputs[name] ?? effect.inputs[name].default;
+  const layout = value('layout');
+  const heightUnit = value('track_unit');
+  const pixelsPerUnit = 64;
+  const units = heightUnit === 'unit' ? pixelsPerUnit : 1;
+  const air = layout === 'air_lane';
+  const side = layout === 'side_view';
+  const launch = { x: 73, y: 112 };
+  const impact = { x: 259, y: side ? 132 : 123 };
+  const hull = [[0.2, 0.16], [0.31, 0.05], [0.66, 0.08], [0.81, 0.29], [0.98, 0.48], [0.85, 0.66],
+    [0.77, 0.89], [0.57, 1], [0.41, 0.8], [0.23, 1], [0.07, 0.91], [0.14, 0.61], [0, 0.47], [0.13, 0.31]];
+  const path = [
+    [230, launch.x, launch.y + 3, 18, 3, -15], [480, 110, 110, 67, 40, 20], [725, 143, 109, 94, 52, 69],
+    [940, 178, 111, 41, 70, 125], [1160, 211, 115, -18, 55, 211], [1390, 245, 120, 16, 31, 277],
+    [1620, impact.x, impact.y, 14, 0, 344], [1760, 278, 115, 30, 13, 385],
+  ];
+  return sceneFromGameEvent({
+    origin: launch, impact, target: { x: 282, y: 128 },
+    projection: { mode: value('projection'), yaw: value('camera_yaw'), horizon: 91, focalLength: 226,
+      heightScale: air ? 0.86 : 1, depthSlope: side ? 0.045 : 0.39, heightUnit, pixelsPerUnit },
+    anchors: { launch, target: { x: 293, y: 126 } },
+    spaceTracks: { lance: path.map(([at, x, y, depth, height, angle]) => ({ at, x, y,
+      depth: depth / units, height: (height + (air && at < 1620 ? 12 : 0)) / units, angle })) },
+    spatialContacts: [{ at: 1620, track: 'lance', kind: 'impact', point: impact, normal: { x: -0.51, y: 0.37, z: 0.77 } },
+      { at: 1850, track: 'lance', kind: 'bounce', point: { x: 282, y: 132 }, normal: { x: 0, y: 0.1, z: 1 } }],
+    depthActors: [
+      { x: 124, y: 76, width: 31, height: 62, depth: 11, hull, outline: '#87AAAD' },
+      { x: 146, y: 69, width: 35, height: 65, depth: 34, hull, outline: '#A89BAF' },
+      { x: 202, y: 63, width: 29, height: 64, depth: 84, hull, silhouette: true, outline: '#AFC7DE' },
+    ],
+    effectAreas: { collapse_lane: [{ x: 220, y: 98, width: 74, height: 51 }] },
+    surfaceNormal3D: { x: -0.51, y: 0.37, z: 0.77 },
+  });
+}
+
 export function sampleScene(effect, origin, inputs = {}) {
   const fromAbove = effect.name === 'shooter_ricochet' && (inputs.range_view ?? effect.inputs?.range_view?.default) === 'top';
   const scene = fromAbove ? 'range-top' : examples[effect.name]?.scene ?? 'terrain';
@@ -396,6 +435,7 @@ export function sampleScene(effect, origin, inputs = {}) {
     ...(effect.name === 'violet_enclosure' && violetEnclosureScene(inputs)),
     ...(effect.name === 'elemental_proving_ground' && elementalScene(inputs.chain_style ?? effect.inputs.chain_style.default)),
     ...(effect.name === 'particle_contact_course' && particleCourse()),
+    ...(effect.name === 'projected_depth_course' && projectedDepthScene(effect, inputs)),
     ...(effect.name === 'water_glacier' && {
       waterLighting: inputs.light_view ?? effect.inputs.light_view.default,
       impact: { x: 214, y: 123 },
@@ -840,6 +880,38 @@ function woodlandScene(canvas, time) {
 }
 
 export function drawSampleScene(canvas, preview, origin, time) {
+  if (preview.scene === 'depth-stage') {
+    const context = canvas.getContext('2d');
+    context.setTransform(canvas.width / 360, 0, 0, canvas.height / 200, 0, 0);
+    const background = context.createLinearGradient(0, 0, 0, 200);
+    background.addColorStop(0, '#1A233A');
+    background.addColorStop(1, '#343D58');
+    rectangle(context, background, 0, 0, 360, 200);
+    const surface = (x, y, depth) => stagePoint({ x, y, depth }, preview.projection, 360, 200);
+    context.strokeStyle = '#637A981F';
+    context.lineWidth = 1;
+    for (let depth = -15; depth <= 146; depth += 20) {
+      const from = surface(14, 119, depth), to = surface(346, 119, depth);
+      context.beginPath(); context.moveTo(from.x, from.y); context.lineTo(to.x, to.y); context.stroke();
+    }
+    for (let x = 22; x < 350; x += 26) {
+      const near = surface(x, 119, -15), far = surface(x, 119, 146);
+      context.beginPath(); context.moveTo(near.x, near.y); context.lineTo(far.x, far.y); context.stroke();
+    }
+    const stage = { width: 360, height: 200, spatial: { projection: preview.projection, occluders: preview.depthActors } };
+    for (const actor of spatialOccluders(stage).sort((a, b) => b.depth - a.depth)) {
+      if (actor.silhouette) continue;
+      context.beginPath();
+      actor.hull.forEach(([x, y], index) => index ? context.lineTo(actor.x + x * actor.width, actor.y + y * actor.height)
+        : context.moveTo(actor.x + x * actor.width, actor.y + y * actor.height));
+      context.closePath();
+      context.fillStyle = actor.outline + '65';
+      context.fill();
+      context.strokeStyle = actor.outline + 'C0';
+      context.stroke();
+    }
+    return;
+  }
   if (preview.scene === 'particle-course') {
     const context = canvas.getContext('2d');
     context.setTransform(canvas.width / 360, 0, 0, canvas.height / 200, 0, 0);

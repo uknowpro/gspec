@@ -6,9 +6,10 @@ import { echoFields } from './spec.mjs';
 
 const withoutSourceLine = ({ line, component, ...item }) => item;
 const v3Cue = (cue) => ['force', 'fire', 'frost', 'lightning', 'breakage', 'friction', 'step', 'flyby', 'mechanism'].includes(cue.audio) ||
-  ['ribbon', 'flame', 'smear', 'beam', 'weather', 'hitwash', 'decal', 'screen', 'letters', 'crystal', 'grade'].includes(cue.visual)
+  ['ribbon', 'flame', 'smear', 'beam', 'weather', 'hitwash', 'decal', 'screen', 'letters', 'crystal', 'grade', 'billboard', 'depthFog'].includes(cue.visual)
   || ['mask', 'annulus', 'front', 'chain'].includes(cue.target) || ['domain', 'attackPhase', 'duringDuel', 'onBeamContact', 'anchorTo', 'beamWidthCurve', 'beamTurbulence', 'beamResponse',
     'onElementContact', 'conductive', 'boltJitter', 'vortexDensity', 'vortexHeight', 'vortexProfile', 'particleWorld', 'emitterSpacing',
+    'spaceTrack', 'spaceDepth', 'spaceHeight', 'onSpatialContact', 'ringCameraAlign', 'surfaceTilt', 'spaceMask',
     'arcMode', 'arcCoreThickness', 'smearMinSpeed', 'drive', 'soundStage', 'sampleCrossfade', 'sampleChannels', 'sampleRepeat', 'emission', 'density', 'densityCurve',
     'tileResponse', 'areaInclude', 'areaExclude', 'areaStencil', 'waveGroup', 'waveMerge', 'breathSweep', 'emitterTime', 'emitterCurve', 'particleLife',
     'vortexStrength', 'surfaceAngle', 'surfaceMode', 'contactEmit', 'contactScale', 'expireEmit', 'spawnFrom', 'maskChannel', 'maskMode', 'maskWith',

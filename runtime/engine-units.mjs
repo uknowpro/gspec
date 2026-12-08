@@ -13,3 +13,10 @@ export function engineCoordinates(engine, { x = 0, y = 0, degrees = 0, milliseco
   const angle = degrees * target.angle * (target.radians ? Math.PI / 180 : 1);
   return { x: x / scale, y: y * target.y / scale, angle, seconds: milliseconds / 1000 };
 }
+
+export function engineStageCoordinates(engine, { x, y, depth = 0, height = 0, angle = 0 }, pixelsPerUnit) {
+  if (![depth, height].every(Number.isFinite)) throw new RangeError('Depth and height must be finite.');
+  const flat = engineCoordinates(engine, { x, y, degrees: angle }, pixelsPerUnit);
+  const scale = pixelsPerUnit ?? engines[engine].units;
+  return { ...flat, depth: depth / scale, height: height / scale };
+}

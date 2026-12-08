@@ -7,6 +7,10 @@ import { cameraAt } from './camera.mjs';
 import { lightsAt } from './lighting.mjs';
 import { motionFrameAt, motionPoseAt, worldMotionPose } from './motion.mjs';
 import { activeMotionTime } from './motion-state.mjs';
+import { engineStageCoordinates } from './engine-units.mjs';
+import { impactAt, visibilityAt } from './timeline.mjs';
+import { spatialPlacement, spatialRibbonPoints } from './spatial-stage.mjs';
+import { ribbonMesh } from './ribbon.mjs';
 
 function directorFor(plan, time) {
   if (!plan.cameraTrack && !plan.captions && !plan.interruption && !plan.events.some(({ visual }) => visual === 'light')) return undefined;
@@ -51,10 +55,32 @@ function engineEvent(cue) {
     ...(spatial && { spatial }), ...(cue.sampleBlend && { sampleBlend: cue.sampleBlend }),
     ...(cue.beamHit && { beamHit: cue.beamHit }),
     ...(cue.domainCrossing && { domainCrossing: cue.domainCrossing }),
+    ...(cue.spatialContact && { spatialContact: cue.spatialContact }),
     ...(cue.duelFadeStart != null && { fade: { startMs: cue.duelFadeStart, endMs: cue.duelFadeEnd } }),
     ...(sampleLoop && { sampleLoop }),
     ...(feedback && { feedback: { ...feedback, opacity: cue.opacity, curves: cue.curves,
       space: cue.space ?? (visual === 'screen' ? 'screen' : 'world'), layer: cue.layer ?? 0 } }), ...(light && { light }) };
+}
+
+export function engineSpatialFrame(plan, time, engine = 'web', pixelsPerUnit) {
+  if (!plan.spatial) return undefined;
+  const impact = impactAt(plan, time);
+  const motion = impact.motionTime ?? impact.time;
+  const rows = [];
+  for (const { event, age } of visibilityAt(plan, impact.time, plan.camera, time).visible) {
+    const placement = spatialPlacement(plan, event, age, motion);
+    if (!placement) continue;
+    const points = event.visual === 'ribbon' && spatialRibbonPoints(plan, event, motion);
+    const mesh = points?.length ? ribbonMesh(points, event.tailWidth ?? 2, event.trailWidth ?? 12, {
+      repeat: event.ribbonRepeat, offset: -(event.ribbonScroll ?? 0) * age / 1000,
+      join: event.ribbonJoin, widthCurve: event.ribbonWidthCurve, roll: event.ribbonRoll,
+      headCap: event.ribbonHeadCap, tailCap: event.ribbonTailCap,
+    }) : undefined;
+    rows.push({ name: event.name, anchor: event.spaceTrack, visual: event.visual, ...placement,
+      engine: engineStageCoordinates(engine, placement.source, pixelsPerUnit),
+      ...(mesh && { mesh: { faces: mesh, doubleSided: true, textureUnits: 'px' } }) });
+  }
+  return { projection: plan.spatial.projection, rows };
 }
 
 function enginePack(payload, options) {
@@ -108,6 +134,9 @@ export function planEngineEvent(payload, options = {}) {
     ...(plan.beamDuel && { beamDuel: {
       startMs: plan.beamDuel.start, stopMs: plan.beamDuel.stop, endMs: plan.beamDuel.end, samples: plan.beamDuel.points,
     } }),
+    ...(plan.spatial && { spatial: options.sampleAtMs === undefined ? { projection: plan.spatial.projection,
+      tracks: plan.spatial.tracks, contacts: plan.spatial.contacts }
+      : engineSpatialFrame(plan, options.sampleAtMs, options.engine ?? 'web', options.pixelsPerUnit) }),
     ...(plan.music && { music: plan.music }),
     ...(actor && { actor }),
     ...(plan.areaPhases && { areaPhases: plan.areaPhases }),

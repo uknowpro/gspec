@@ -9,6 +9,7 @@ export const attackOutcomes = ['miss', 'hit', 'block', 'parry', 'immune'];
 export const attackPhases = ['prepare', 'release', 'contact', 'recovery', 'cancel'];
 export const beamContactKinds = ['pass', 'reflect', 'stop'];
 export const domainCrossingKinds = ['enter', 'exit', 'listener-enter', 'listener-exit'];
+export const spatialContactKinds = ['impact', 'bounce', 'settle'];
 const musicBoundaries = ['beat', 'bar', 'end'];
 export const gameParameters = ['strength', 'impactSpeed', 'motionSpeed', 'stressRatio', 'friction', 'comboIndex', 'urgency', 'progress', 'timeOfDay'];
 
@@ -46,6 +47,14 @@ function eventNormal(value) {
   const length = Math.hypot(x, y);
   if (!length) throw new TypeError('A surface normal must have a direction.');
   return { x: x / length, y: y / length };
+}
+
+function worldNormal(value) {
+  const { x, y } = eventPoint(value, '3D contact normal');
+  const z = value.z;
+  const length = Math.hypot(x, y, z);
+  if (!Number.isFinite(length) || length <= 0) throw new TypeError('Invalid 3D contact normal.');
+  return { x: x / length, y: y / length, z: z / length };
 }
 
 function attackEvent(value) {
@@ -142,6 +151,50 @@ export function sceneFromGameEvent(event, scene = {}) {
   if (event == null) return scene;
   if (typeof event !== 'object' || Array.isArray(event)) throw new TypeError('Expected a game event object.');
   const result = { ...scene };
+  if (event.projection != null) {
+    const { mode = 'parallel', horizon, focalLength = 260, depthSlope = 0.35, heightScale = 1, yaw = 0,
+      heightUnit = 'px', pixelsPerUnit = 100 } = event.projection;
+    if (!['parallel', 'perspective'].includes(mode) || !['px', 'unit'].includes(heightUnit) ||
+      ![focalLength, heightScale, pixelsPerUnit].every((value) => Number.isFinite(value) && value >= 0.01 && value <= 4096) ||
+      ![depthSlope, yaw].every((value) => Number.isFinite(value) && Math.abs(value) <= 360) ||
+      (horizon != null && (!Number.isFinite(horizon) || Math.abs(horizon) > 4096))) throw new TypeError('Invalid 2.5D projection.');
+    result.projection = { mode, horizon, focalLength, depthSlope, heightScale, yaw, heightUnit, pixelsPerUnit };
+  }
+  if (event.spaceTracks != null) {
+    const entries = Object.entries(event.spaceTracks);
+    if (entries.length > 64 || entries.some(([name]) => !id.test(name))) throw new TypeError('Invalid 2.5D tracks.');
+    result.spaceTracks = Object.fromEntries(entries.map(([name, keys]) => [name, timeTrack(keys, 256, '2.5D ' + name, (key) => {
+      const { depth = 0, height = 0, angle = 0 } = key;
+      if (![depth, height, angle].every((value) => Number.isFinite(value) && Math.abs(value) <= 20000) || height < 0) {
+        throw new TypeError('Invalid depth, height, or angle.');
+      }
+      return { ...eventPoint(key, '2.5D track point'), depth, height, angle };
+    })]));
+  }
+  if (event.spatialContacts != null) {
+    if (!Array.isArray(event.spatialContacts) || event.spatialContacts.length > 128) throw new TypeError('Invalid 2.5D contacts.');
+    result.spatialContacts = event.spatialContacts.map((contact) => {
+      const { track, at, kind, point, normal } = contact ?? {};
+      if (typeof track !== 'string' || !id.test(track) || !Number.isFinite(at) || at < 0 || at > 120000 ||
+        !spatialContactKinds.includes(kind)) throw new TypeError('Invalid 2.5D contact.');
+      return { track, at, kind, point: eventPoint(point, '2.5D contact point'), ...(normal && { normal: worldNormal(normal) }) };
+    }).sort((a, b) => a.at - b.at);
+  }
+  if (event.surfaceNormal3D != null) result.surfaceNormal3D = worldNormal(event.surfaceNormal3D);
+  if (event.depthActors != null) {
+    if (!Array.isArray(event.depthActors) || event.depthActors.length > 24) throw new TypeError('Invalid 2.5D actors.');
+    result.depthActors = event.depthActors.map((actor) => {
+      const { depth, outline = '#BCD8EA', silhouette = false, hull } = actor ?? {};
+      if (!Number.isFinite(depth) || Math.abs(depth) > 20000 || !/^#[0-9a-f]{6}$/i.test(outline) || typeof silhouette !== 'boolean') {
+        throw new TypeError('Invalid 2.5D actor depth or outline.');
+      }
+      if (hull != null && (!Array.isArray(hull) || hull.length < 3 || hull.length > 32 ||
+        hull.some((point) => !Array.isArray(point) || point.length !== 2 || !point.every((channel) => Number.isFinite(channel) && channel >= 0 && channel <= 1)))) {
+        throw new TypeError('A 2.5D actor hull needs 3 to 32 normalized points.');
+      }
+      return { ...eventRectangle(actor, '2.5D actor'), depth, outline, silhouette, ...(hull && { hull }) };
+    });
+  }
   if (event.entities != null) {
     if (!Array.isArray(event.entities) || event.entities.length > 256) throw new TypeError('Invalid game event entities.');
     const used = new Set();

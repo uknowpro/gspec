@@ -3,6 +3,7 @@ import { beamAt, beamObstaclesAt } from './fields.mjs';
 import { attachmentAt, beamDuelEnvelope } from './anchor-track.mjs';
 import { motionFacingAt, motionPoint } from './motion.mjs';
 import { impactAt, valueAt, visibilityAt } from './timeline.mjs';
+import { spatialBeam, spatialPlacement } from './spatial-stage.mjs';
 
 export function opticFields(event, age) {
   const keys = event.visual === 'beam' ? ['thickness', 'beamRange', 'beamPulse']
@@ -29,7 +30,7 @@ export function opticsAt(plan, time) {
     if (event.visual === 'beam') return { ...appearance, visual: 'beam', thickness: beamThickness(adjusted, progress),
       ...(event.beamWidthCurve && { widthProfile: event.beamWidthCurve }),
       ...(event.beamTurbulence && { turbulence: event.beamTurbulence }),
-      ...beamAt(plan, adjusted, motionTime) };
+      ...spatialBeam(plan, beamAt(plan, adjusted, motionTime), spatialPlacement(plan, adjusted, age, motionTime)) };
     const attachment = event.follows && event.trackedAttachment ? attachmentAt(plan, event.anchor, event.anchorTo, motionTime)
       : motion ? motionPoint(motion, motionTime, joint) : null;
     const origin = attachment ? { x: event.x + attachment.x - event.anchorX, y: event.y + attachment.y - event.anchorY } : { x: event.x, y: event.y };

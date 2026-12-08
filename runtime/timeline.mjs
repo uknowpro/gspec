@@ -23,6 +23,7 @@ import { mixHexColor } from './color.mjs';
 import { interruptionFor, planCaptions } from './director.mjs';
 import { planScore } from './score.mjs';
 import { actorCoverage, actorWardrobe, facingFor } from './actor-rig.mjs';
+import { spatialMaskAllows, spatialPlacement, usesSpatialPlacement } from './spatial-stage.mjs';
 
 export { seededRandom } from './random.mjs';
 
@@ -246,7 +247,9 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const captions = planCaptions(effect.captions, markerTimes, playUntil);
   const phases = planMotionPhases(effect.phases, motionByName, length);
   const spansFor = ({ onState, onPhase, flightOnly, field, fieldPhase, attackPhase, attackOutcome, duringDuel, onBeamContact, domain,
-    onDomainCrossing, onElementContact }) => {
+    onDomainCrossing, onElementContact, onSpatialContact, spaceTrack }) => {
+    if (onSpatialContact) return (context.spatialContacts ?? []).filter(({ track, kind }) => track === spaceTrack && kind === onSpatialContact)
+      .map((contact) => ({ start: contact.at, end: length, contact, spatialContact: contact }));
     if (onElementContact) return (context.elementContacts ?? []).filter(({ reaction }) => reaction === onElementContact)
       .map((contact) => ({ start: contact.at, end: length, contact }));
     if (onDomainCrossing) return (domainTimeline?.crossings ?? []).filter((contact) => contact.domain === domain &&
@@ -547,11 +550,12 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
           ...(tracked && { trackedAttachment: true, startSpan: attachment.span }),
           ...(span.crossing && { domainCrossing: span.crossing }),
           ...(cue.onElementContact && { elementContact: contact }),
+          ...(span.spatialContact && { spatialContact: span.spatialContact, spatialNormal: span.spatialContact.normal }),
           ...(cue.particleWorld && { particleEnvironment }),
           ...(span.secondary && { secondary: span.secondary }),
           ...(domain && cue.domainFollow && bounds && { domainOrigin: domainCenter(
             time === at ? bounds : domainBounds(domainShapesAt(domain, time, domainScene))) }),
-          ...(contact && !span.crossing && (cue.onBeamContact ? { beamHit: contact.name }
+          ...(contact && !span.crossing && !span.spatialContact && !cue.onElementContact && (cue.onBeamContact ? { beamHit: contact.name }
             : { attackContact: { outcome: contact.outcome, target: contact.target, at: contact.at } })),
         };
         if (segmentsByCue.has(cue.name)) event.segments = segmentsByCue.get(cue.name);
@@ -583,6 +587,13 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
   const scheduled = interruption ? merged.filter(({ time }) => time < playUntil)
     .map((event) => ({ ...event, stateEnd: Math.min(event.stateEnd ?? Infinity, playUntil) })) : merged;
   const visualEvents = scheduled.filter((event) => event.visual !== 'none' && event.activeFor > 0);
+  const spatial = context.projection || visualEvents.some(usesSpatialPlacement) ? {
+    projection: context.projection ?? { mode: 'parallel' },
+    tracks: context.spaceTracks ?? {},
+    occluders: context.depthActors ?? [],
+    surfaceNormal: context.surfaceNormal3D,
+    contacts: context.spatialContacts ?? [],
+  } : undefined;
   for (const event of visualEvents) {
     if (!clocks.visual && event.stateEnd === undefined) continue;
     const limit = event.activeFor < event.lifetime ? event.activeFor : loop ? length : length - event.time;
@@ -597,6 +608,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
     ...(attack && { attack }),
     ...(beamDuel && { beamDuel }),
     ...(beamHits.length && { beamHits }),
+    ...(spatial && { spatial }),
     ...(domainTimeline && { domainTimeline, domainScene }),
     ...(Object.keys(anchorScene.anchorTracks).length || events.some(({ anchorTo }) => anchorTo) ? { anchorScene } : {}),
     ...(effect.demoScenes?.length && { demoScenes: resolveDemoScenes(effect, lookup) }),
@@ -761,6 +773,7 @@ export function visibilityAt(plan, milliseconds, camera = plan.camera, stateTime
       if (event.visual !== 'none' && wallAge < (event.visualDuration ?? event.activeFor ?? event.lifetime) && segmentActive(event, wallAge)) {
         const age = clockElapsed(plan.clocks?.visual, event.time, at, plan.loop ? plan.duration : undefined);
         if (age >= (event.activeFor ?? event.lifetime)) continue;
+        if (event.spaceMask && !spatialMaskAllows(plan, event, spatialPlacement(plan, event, age, at % plan.duration))) continue;
         if (budget.cull && (outsideDomain(event, at) || (!event.domain && event.visual !== 'beam' &&
           !event.trackedAttachment && outsideWorldViewport(event, viewport)))) culled++;
         else result.push({ event, age });

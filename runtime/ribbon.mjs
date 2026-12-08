@@ -25,7 +25,7 @@ export function ribbonMesh(points, tail, head, { join = 'smooth', repeat = 0, he
   const sections = points.map(({ x, y }, i) => {
     const last = points.length - 1;
     const t = i / last;
-    const u = period ? (distances[i] + (offset ?? -length)) / period : t;
+    const u = period ? ((points[i].textureDistance ?? distances[i]) + (offset ?? -length)) / period : t;
     const width = widthCurve ? curveAt(widthCurve, t) : 1;
     const turn = roll * Math.sin(t * Math.PI) * 0.005;
     if (points[i].edge) {
@@ -82,7 +82,10 @@ export function ribbonMesh(points, tail, head, { join = 'smooth', repeat = 0, he
       const [left, right] = from.outgoing;
       const [nextLeft, nextRight] = to.incoming;
       faces.push({ points: [between(left, nextLeft, a), between(left, nextLeft, b), between(right, nextRight, b), between(right, nextRight, a)],
-        uv: [[start, 0], [end, 0], [end, 1], [start, 1]], t: from.t + (to.t - from.t) * (a + b) / 2 });
+        uv: [[start, 0], [end, 0], [end, 1], [start, 1]], t: from.t + (to.t - from.t) * (a + b) / 2,
+        ...(points[index].spatialDepth != null && {
+          depth: points[index - 1].spatialDepth + (points[index].spatialDepth - points[index - 1].spatialDepth) * (a + b) / 2,
+        }) });
     }
     if (to.corner) faces.push({ points: to.corner, uv: [[to.u, .5], [to.u, 0], [to.u, 1]], t: to.t, corner: true });
   }

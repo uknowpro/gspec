@@ -17,6 +17,7 @@ import { ribbonMesh } from './ribbon.mjs';
 import { attachmentAt, beamDuelEnvelope, beamDuelPressure, placementScale } from './anchor-track.mjs';
 import { boundarySegments, domainBounds, domainCenter, domainShapesAt } from './domains.mjs';
 import { crystalFacets } from './crystal.mjs';
+import { spatialBeam, spatialOccluders, spatialPlacement, spatialRibbonPoints } from './spatial-stage.mjs';
 
 export { particleStates } from './particles.mjs';
 
@@ -441,6 +442,8 @@ function crystal(context, event, progress) {
 }
 
 export function ribbonPoints(plan, event, time, anchors) {
+  const spatial = spatialRibbonPoints(plan, event, time);
+  if (spatial) return spatial;
   const joint = plan.joints?.get(event.anchor);
   const motion = joint && plan.motionByName.get(joint.motion);
   if (!motion && !event.trackedAttachment) return [];
@@ -523,7 +526,7 @@ export function ribbonTextureOffset(plan, event, start, age, anchors) {
   return distance - (event.ribbonScroll ?? 0) * age / 1000;
 }
 
-function ribbon(context, event, plan, time, age, anchors, limited, blurCap) {
+function ribbon(context, event, plan, time, age, anchors, limited, blurCap, viewport) {
   const points = limited?.points ?? ribbonPoints(plan, event, time, anchors);
   const scale = placementScale(points.at(-1)?.span ?? event.startSpan, event.anchorSpan);
   const tail = (event.tailWidth ?? 0) * scale;
@@ -550,7 +553,8 @@ function ribbon(context, event, plan, time, age, anchors, limited, blurCap) {
   const faces = ribbonMesh(points, tail, head, {
     join: event.ribbonJoin, repeat, headCap: event.ribbonHeadCap, tailCap: event.ribbonTailCap,
     widthCurve: event.ribbonWidthCurve, roll: event.ribbonRoll,
-    offset: repeat && ribbonTextureOffset(plan, event, points[0]?.sampleTime, age, anchors),
+    offset: repeat && (points[0]?.textureDistance != null ? -(event.ribbonScroll ?? 0) * age / 1000
+      : ribbonTextureOffset(plan, event, points[0]?.sampleTime, age, anchors)),
   });
   if (event.ribbonStyle === 'energy') {
     context.shadowColor = event.color;
@@ -563,7 +567,12 @@ function ribbon(context, event, plan, time, age, anchors, limited, blurCap) {
     const highlight = repeat && u - Math.floor(u) < 1 / 3;
     context.fillStyle = highlight ? mixColor(base, event.coreColor ?? white, .43) : base;
     context.globalAlpha = opacity * (0.07 + 0.93 * t);
+    if (face.depth != null) {
+      context.save();
+      clipDepthActors(context, plan, { source: { depth: face.depth } }, viewport);
+    }
     quad(context, face.points);
+    if (face.depth != null) context.restore();
   }
 }
 
@@ -594,6 +603,55 @@ export function ribbonLightBudget(drawables, plan, time, anchors) {
 }
 
 const painters = { ring, flash, glow, particles, trail, tracer, arc, bolt, beam, rain, veil, flame, crystal, decal: paintDecal, light: paintLight };
+
+function paintBillboard(context, event, board) {
+  const { size, color, coreColor } = event;
+  const faceColor = (index) => mixColor(color, coreColor ?? white, 0.16 + (index * 7 % 11) / 20);
+  const extent = Math.max(0.34, 1 - board.blend * 0.6) * size * 0.82;
+  context.fillStyle = faceColor(board.face);
+  quad(context, [[-extent, -size * 0.63], [extent * 0.8, -size * 0.38], [extent * 0.77, size * 0.57], [-extent, size * 0.44]]);
+  context.fillStyle = faceColor(board.next);
+  quad(context, [[extent * 0.8, -size * 0.38], [size, -size * 0.55], [size, size * 0.41], [extent * 0.77, size * 0.57]]);
+  stroke(context, coreColor ?? white, 0.9, [[extent * 0.8, -size * 0.38], [extent * 0.77, size * 0.57]]);
+}
+
+function traceDepthActor(context, { x, y, width, height, hull }) {
+  if (!hull) return context.rect(x, y, width, height);
+  hull.forEach(([u, v], index) => index ? context.lineTo(x + u * width, y + v * height) : context.moveTo(x + u * width, y + v * height));
+  context.closePath();
+}
+
+function clipDepthActors(context, plan, placement, viewport) {
+  for (const actor of spatialOccluders(plan, placement)) {
+    if (actor.silhouette) continue;
+    context.beginPath();
+    context.rect(viewport.x, viewport.y, viewport.width, viewport.height);
+    traceDepthActor(context, actor);
+    context.clip('evenodd');
+  }
+}
+
+function paintDepthFog(context, plan, event, placement, age) {
+  const radius = event.size * placement.scale;
+  const opacity = valueAt(event, 'opacity', age, event.opacity);
+  context.save();
+  context.translate(placement.x, placement.y);
+  context.scale(1, 0.48);
+  light(context, event.color, radius, opacity);
+  context.restore();
+  context.save();
+  context.globalAlpha = opacity;
+  context.lineWidth = 1.1;
+  for (const actor of spatialOccluders(plan)) {
+    const center = actor.x + actor.width / 2;
+    if (!actor.silhouette || actor.depth <= placement.source.depth || Math.abs(center - placement.x) > radius) continue;
+    context.strokeStyle = actor.outline;
+    context.beginPath();
+    traceDepthActor(context, actor);
+    context.stroke();
+  }
+  context.restore();
+}
 
 function paintLight(context, { size, color, bloom, lightIntensity, lightAngle, direction }) {
   const amount = (lightIntensity ?? bloom ?? 90) / 100;
@@ -979,9 +1037,12 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     const { event, age } = item;
     const sprite = event.visual === 'sprite' ? sprites?.get(event.sprite) : undefined;
     const frame = visibleCel(sprite, event, age);
-    drawables.push({ ...item, sprite, frame, layer: (event.layer ?? (event.lightRole === 'background' ? -8 : 0)) + (frame?.layer ?? 0) });
+    const spatial = event.space !== 'screen' ? spatialPlacement(plan, event, age, motionTime) : undefined;
+    drawables.push({ ...item, sprite, frame, spatial, layer: (event.layer ?? (event.lightRole === 'background' ? -8 : 0)) + (frame?.layer ?? 0) });
   }
-  if (drawables.some(({ layer }) => layer !== 0)) drawables.sort((a, b) => a.layer - b.layer);
+  if (drawables.some(({ layer, spatial }) => layer !== 0 || spatial)) {
+    drawables.sort((a, b) => a.layer - b.layer || (b.spatial?.source.depth ?? 0) - (a.spatial?.source.depth ?? 0));
+  }
   const ribbonLimits = ribbonLightBudget(drawables, plan, motionTime, anchors);
   let cast = drawCast;
   const compositeCast = () => {
@@ -993,10 +1054,14 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     cast = undefined;
   };
   for (const drawable of drawables) {
-    const { motion, event, age, layer, particlePoints, sprite, frame } = drawable;
+    const { motion, event, age, layer, particlePoints, sprite, frame, spatial } = drawable;
     if (cast && layer > 0) compositeCast();
     if (event?.visual === 'grade') continue;
     if (grades.effect || grades.character) context.filter = (motion ? grades.character : grades.effect) ?? 'none';
+    if (event?.visual === 'depthFog' && spatial) {
+      paintDepthFog(context, plan, event, spatial, age);
+      continue;
+    }
     if (motion) {
       context.save();
       clipForeground(context, plan, layer, view, viewport);
@@ -1101,17 +1166,18 @@ export function drawCueEffects(canvas, plan, milliseconds, {
       clipForeground(context, plan, layer, view, viewport);
       clipCueAreas(context, plan, event, areas);
       context.globalCompositeOperation = blendModes[event.blend] ?? 'source-over';
-      ribbon(context, event, plan, motionTime, age, anchors, ribbonLimits.get(event), blurCap);
+      ribbon(context, event, plan, motionTime, age, anchors, ribbonLimits.get(event), blurCap, viewport);
       context.restore();
       continue;
     }
     const paint = painters[event.visual];
-    if (!paint && !frame && !['weather', 'letters'].includes(event.visual)) continue;
+    if (!paint && !frame && !['weather', 'letters', 'billboard'].includes(event.visual)) continue;
     if (event.visual === 'flash' && !flashStrength && event.flashFallback !== 'outline') continue;
     const t = age / event.lifetime;
     context.save();
     if (event.space === 'screen' || screenDomain) context.setTransform(canvas.width / plan.width, 0, 0, canvas.height / plan.height, 0, 0);
     else clipForeground(context, plan, layer, view, viewport);
+    if (spatial) clipDepthActors(context, plan, spatial, viewport);
     clipCueAreas(context, plan, event, areas);
     if (view && event.parallax != null && event.parallax !== 100) {
       const { x, y, scale } = parallaxOffset(plan, view, event.parallax);
@@ -1125,10 +1191,23 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     const offsetX = anchor ? anchor.x - event.anchorX : 0;
     const offsetY = anchor ? anchor.y - event.anchorY : 0;
     const reference = event.domainOrigin && domainCenter(domainBounds(areas?.[event.domain] ?? []));
-    const x = event.x + offsetX + (reference ? reference.x - event.domainOrigin.x : 0);
-    const y = event.y + offsetY + (reference ? reference.y - event.domainOrigin.y : 0);
+    const x = (spatial?.x ?? event.x) + offsetX + (reference ? reference.x - event.domainOrigin.x : 0);
+    const y = (spatial?.y ?? event.y) + offsetY + (reference ? reference.y - event.domainOrigin.y : 0);
+    if (spatial && event.depthShadow) {
+      context.save();
+      context.globalAlpha = spatial.shadow.opacity * valueAt(event, 'opacity', age, event.opacity);
+      context.fillStyle = '#09131C';
+      context.beginPath();
+      context.ellipse(x, spatial.shadow.y + offsetY, Math.max(2, event.size * spatial.scale * 0.6),
+        Math.max(1, event.size * spatial.scale * 0.18), 0, 0, fullCircle);
+      context.fill();
+      context.restore();
+    }
     if (event.pixelSnap) context.imageSmoothingEnabled = false;
     context.translate(event.pixelSnap ? Math.round(x) : x, event.pixelSnap ? Math.round(y) : y);
+    if (spatial?.scale && event.visual !== 'beam') context.scale(spatial.scale, spatial.scale);
+    if (spatial?.blur) context.filter = ((grades.effect ?? '') + ' blur(' + canvasBlur(context, spatial.blur) + 'px)').trim();
+    if (spatial?.source.angle && ['billboard','sprite'].includes(event.visual)) context.rotate(spatial.source.angle * radians);
     context.globalCompositeOperation = blendModes[event.blend] ?? (domain && blendModes[domain.blend]) ??
       blendModes[sprite?.clip.blend] ?? (transparent ? 'source-over' : 'screen');
     const paired = placementScale(anchor?.span ?? event.startSpan, event.anchorSpan);
@@ -1136,7 +1215,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     const pressure = event.duringDuel ? 0.45 + 0.7 * beamDuelPressure(plan.beamDuel, duelTime) : 1;
     const heading = (event.facing === 'socket' && joint ? motionFacingAt(plan.motionByName.get(joint.motion), motionTime, anchors) : undefined)
       ?? event.facingOffset ?? 0;
-    const adjusted = event.curves || event.sizeCurve || heading || paired !== 1 || pressure !== 1
+    const adjusted = event.curves || event.sizeCurve || heading || paired !== 1 || pressure !== 1 || spatial
       ? { ...event, size: valueAt(event, 'size', age) * paired * pressure,
       direction: valueAt(event, 'direction', age, event.direction ?? 0) + heading,
       bloom: valueAt(event, 'bloom', age), color: valueAt(event, 'color', age), coreColor: valueAt(event, 'coreColor', age) } : event;
@@ -1144,6 +1223,14 @@ export function drawCueEffects(canvas, plan, milliseconds, {
       Object.assign(adjusted, opticFields(event, age));
     }
     if (event.visual === 'light' && event.curves?.lightIntensity) adjusted.lightIntensity = valueAt(event, 'lightIntensity', age);
+    if (spatial?.ring) {
+      adjusted.ringAspect = spatial.ring.aspect * 100;
+      adjusted.direction += spatial.ring.angle;
+    }
+    if (spatial?.surface) {
+      adjusted.direction += spatial.surface.angle;
+      adjusted.decalDepth = (event.decalDepth ?? event.size) * spatial.surface.aspect;
+    }
     context.globalAlpha = event.curves?.opacity || event.opacityCurve ? valueAt(event, 'opacity', age)
       : sprite || event.visual === 'weather' || (event.visual === 'particles' && (event.endOpacity !== undefined || event.particleOpacityCurve))
         ? event.opacity : event.opacity * (1 - t) ** 0.8;
@@ -1173,9 +1260,10 @@ export function drawCueEffects(canvas, plan, milliseconds, {
       precipitation += output.points.length;
       paintWeather(context, weather, output);
     }
-    else if (event.visual !== 'flash' || flashStrength) paint(context, event.visual === 'beam' || event.visual === 'flame'
+    else if (spatial?.billboard) paintBillboard(context, adjusted, spatial.billboard);
+    else if (paint && (event.visual !== 'flash' || flashStrength)) paint(context, event.visual === 'beam' || event.visual === 'flame'
       ? { ...adjusted, x: event.pixelSnap ? Math.round(x) : x, y: event.pixelSnap ? Math.round(y) : y,
-        ...(event.visual === 'beam' && { beam: beamAt(plan, adjusted, motionTime, anchors) }) }
+        ...(event.visual === 'beam' && { beam: spatialBeam(plan, beamAt(plan, adjusted, motionTime, anchors), spatial) }) }
       : adjusted, t, plan, particlePoints, profile === 'balanced' && event.visual === 'particles' ? 0 : blurCap);
     context.restore();
   }

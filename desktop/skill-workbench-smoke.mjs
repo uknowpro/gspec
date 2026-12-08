@@ -294,6 +294,30 @@ try {
     const world = lightPlan('world'), screen = lightPlan('screen');
     expect(lightPixels(world, 1.8) > 2.5 * lightPixels(world, 1) &&
       lightPixels(screen, 1.8) === lightPixels(screen, 1) && lightPixels(screen, 1) > 80, 'world light zooms while screen light keeps its radius');
+    change(get('example-picker'), 'projected_depth_course');
+    await waitFor(() => get('effect-title').textContent === '2.5D 깊이 시험장', 'depth course loaded');
+    get('depth-inspector').open = true;
+    const settings = [
+      ['top_down', 'perspective', 'px', '원근 투영'],
+      ['side_view', 'parallel', 'px', '평행 투영'],
+      ['air_lane', 'perspective', 'unit', '원근 투영'],
+    ];
+    for (const [preset, mode, unit, readout] of settings) {
+      change(get('preset-picker'), preset);
+      await waitFor(() => get('preset-status').value.includes(preset), preset + ' depth preset loaded');
+      const first = capture(170);
+      const painted = capture(1010);
+      expect(get('depth-coordinates').value.includes(readout) && get('depth-coordinates').value.includes('Unity XY') &&
+        get('depth-coordinates').value.includes('앵커 lance'), preset + ' readout shows projection and coordinates');
+      let changedPixels = 0;
+      for (let index = 0; index < first.length; index += 4) if (Math.abs(painted[index + 1] - first[index + 1]) > 23) changedPixels++;
+      expect(changedPixels > 200, preset + ' renders the ribbon and projected scene');
+      get('example-connection').click();
+      const connection = JSON.parse(await saved.get('projected_depth_course.connection.json').text());
+      expect(connection.event.projection.mode === mode && connection.event.projection.heightUnit === unit &&
+        connection.event.spatialContacts.some(({ kind }) => kind === 'bounce') &&
+        connection.event.depthActors.filter(({ silhouette }) => silhouette).length === 1, 'export includes ' + preset + ' coordinates and occluders');
+    }
     change(get('example-category'), 'pack');
     change(get('example-picker'), 'ion_materials');
     const packSelect = await waitFor(() => {
