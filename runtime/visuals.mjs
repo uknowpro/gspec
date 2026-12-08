@@ -16,6 +16,7 @@ import { cameraAt } from './camera.mjs';
 import { ribbonMesh } from './ribbon.mjs';
 import { attachmentAt, beamDuelEnvelope, beamDuelPressure, placementScale } from './anchor-track.mjs';
 import { boundarySegments, domainBounds, domainCenter, domainShapesAt } from './domains.mjs';
+import { crystalFacets } from './crystal.mjs';
 
 export { particleStates } from './particles.mjs';
 
@@ -42,20 +43,22 @@ function light(context, color, radius, strength) {
   context.fillRect(-radius, -radius, radius * 2, radius * 2);
 }
 
-function ring(context, { size, color, bloom, thickness, ringMode }, t, _plan, _points, blurCap) {
+function ring(context, { size, color, bloom, thickness, ringMode, ringAspect, direction }, t, _plan, _points, blurCap) {
   const radius = ringMode === 'fixed' ? size : size * (0.24 + t * 1.55);
+  const aspect = ringAspect == null ? 0.54 : ringAspect / 100;
+  if (ringAspect != null) context.rotate((direction ?? 0) * radians);
   context.shadowBlur = Math.min(bloom ?? 7, blurCap);
   context.shadowColor = color;
   context.strokeStyle = color;
   context.lineWidth = thickness ?? 0.6 + (1 - t) * 2.2;
   context.beginPath();
-  context.ellipse(0, 0, radius, radius * 0.54, 0, 0, fullCircle);
+  context.ellipse(0, 0, radius, radius * aspect, 0, 0, fullCircle);
   context.stroke();
   if (ringMode === 'fixed') return;
   context.strokeStyle = white;
   context.lineWidth = 0.55;
   context.beginPath();
-  context.ellipse(0, 0, radius * 0.9, radius * 0.45, 0, 0, fullCircle);
+  context.ellipse(0, 0, radius * 0.9, radius * aspect * (0.45 / 0.54), 0, 0, fullCircle);
   context.stroke();
 }
 
@@ -363,6 +366,18 @@ function quad(context, points) {
   context.fill();
 }
 
+function crystal(context, event, progress) {
+  context.rotate((event.direction ?? 0) * radians);
+  for (const { outline, face, edge, brightness } of crystalFacets(event, progress)) {
+    const shine = event.coreColor ?? white;
+    context.fillStyle = event.color;
+    quad(context, outline);
+    context.fillStyle = mixColor(event.color, shine, 0.12 + 0.68 * brightness);
+    quad(context, face);
+    stroke(context, shine, 0.7, edge);
+  }
+}
+
 export function ribbonPoints(plan, event, time, anchors) {
   const joint = plan.joints?.get(event.anchor);
   const motion = joint && plan.motionByName.get(joint.motion);
@@ -449,6 +464,7 @@ function ribbon(context, event, plan, time, age, anchors, limited) {
   const repeat = event.ribbonRepeat;
   const faces = ribbonMesh(points, tail, head, {
     join: event.ribbonJoin, repeat, headCap: event.ribbonHeadCap, tailCap: event.ribbonTailCap,
+    widthCurve: event.ribbonWidthCurve, roll: event.ribbonRoll,
   });
   if (event.ribbonStyle === 'energy') {
     context.shadowColor = event.color;
@@ -491,7 +507,7 @@ export function ribbonLightBudget(drawables, plan, time, anchors) {
   return result;
 }
 
-const painters = { ring, flash, glow, particles, trail, tracer, arc, bolt, beam, rain, veil, flame, decal: paintDecal, light: paintLight };
+const painters = { ring, flash, glow, particles, trail, tracer, arc, bolt, beam, rain, veil, flame, crystal, decal: paintDecal, light: paintLight };
 
 function paintLight(context, { size, color, bloom, lightIntensity, lightAngle, direction }) {
   const amount = (lightIntensity ?? bloom ?? 90) / 100;

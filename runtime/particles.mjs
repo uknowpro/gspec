@@ -103,7 +103,7 @@ export function particleStates(event, t, collect, traceAll = false) {
   const { size, seed, amount = 17, cone = 360, direction = 0, lifetime = 280, gravity, speedMin, speedMax, lifeSpread = 0, spin = 0,
     floor, bounce = 0, friction = 0, impactSparks = 0, endScale, endColor, endOpacity,
     swirl = 0, swirlRate = 2.4, contactEmit = 0, contactScale = 100, expireEmit = 0, speedBias = 0, windX = 0, windY = 0,
-    particleScaleCurve, particleOpacityCurve, particleSpinCurve, particleColorCurve } = event;
+    particleScaleCurve, particleOpacityCurve, particleSpinCurve, particleColorCurve, dropletGravity = 0, dropletSplit = 0 } = event;
   const random = seededRandom(seed);
   const particles = [];
   const sparks = [];
@@ -112,7 +112,7 @@ export function particleStates(event, t, collect, traceAll = false) {
   const drag = -Math.log1p(-(event.drag ?? 0) / 100);
   const alongWind = windX * Math.cos(surface) + windY * Math.sin(surface);
   const normalWind = windY * Math.cos(surface) - windX * Math.sin(surface);
-  const acceleration = (gravity ?? 0) + normalWind;
+  const gravityBase = (gravity ?? 0) + normalWind;
   const sparkDuration = (event.sparkLife ?? 95) / 1000;
   function rotate(point) {
     if (!surface) return point;
@@ -123,6 +123,8 @@ export function particleStates(event, t, collect, traceAll = false) {
     const angle = (direction + (random() - (cone === 360 ? 0 : 0.5)) * cone) * radians;
     const variation = random();
     const sizeVariation = random();
+    const gravityScale = 1 + dropletGravity / 100 * (sizeVariation - 0.5);
+    const acceleration = gravityBase * gravityScale;
     const lifespan = lifeSpread ? 1 - random() * lifeSpread / 100 : 1;
     const age = t * lifetime - emit[index];
     if (age < 0) continue;
@@ -141,7 +143,7 @@ export function particleStates(event, t, collect, traceAll = false) {
           ? { x: distanceAt(Math.cos(angle - surface) * initial, alongWind, seconds, drag),
             y: distanceAt(Math.sin(angle - surface) * initial, acceleration, seconds, drag) }
           : { x: Math.cos(angle - surface) * radius, y: Math.sin(angle - surface) * radius
-            + (gravity == null ? progress ** 2 * size * 1.3 : gravity * seconds ** 2 / 2) };
+            + (gravity == null ? progress ** 2 * size * 1.3 * gravityScale : acceleration * seconds ** 2 / 2) };
       if (!point) return point;
       if (event.vortexStrength) {
         const dx = point.x - ((event.vortexX ?? 0) + (event.vortexVX ?? 0) * seconds);
@@ -172,7 +174,8 @@ export function particleStates(event, t, collect, traceAll = false) {
       continue;
     }
     if (local >= lifespan) {
-      if (expireEmit) {
+      if (expireEmit && (!dropletSplit || seededRandom(seed ^ Math.imul(index + 1, 0x7f4a7c15))() <
+        1 - dropletSplit / 100 * (1 - sizeVariation))) {
         const end = position(lifespan);
         if (end) emitSparks(sparks, (age - lifespan * particleLife) / 1000, end.x, end.y, 115, 0, size, expireEmit,
           seed ^ Math.imul(index + 1, 0x9e3779b1), sparkDuration, 'expire');

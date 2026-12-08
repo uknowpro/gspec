@@ -69,6 +69,16 @@ const ranges = {
   arcCoreThickness: [0, 128, 'px'],
   boundaryBreak: [0, 100, '%'],
   boundaryDrawTime: [1, 120000, 'ms'],
+  ringAspect: [8, 100, '%'],
+  ribbonRoll: [-100, 100, '%'],
+  bendDensity: [0, 250, '%'],
+  dropletGravity: [0, 160, '%'],
+  dropletSplit: [0, 100, '%'],
+  crystalBranches: [0, 10, ''],
+  crystalFacet: [8, 85, 'deg'],
+  crystalShine: [-360, 360, 'deg'],
+  weatherWake: [0, 360, 'px'],
+  weatherSnowStreak: [0, 100, '%'],
   glyphSpacing: [0, 128, 'px'],
   trailLength: [0, 2048, 'px'],
   bloom: [0, 128, 'px'],
@@ -284,13 +294,15 @@ const beamFields = ['beamFrom', 'beamTo', 'beamRange', 'beamMode', 'beamBounces'
   'beamPulse', 'beamPulseRate', 'beamMaterialRules', 'beamWidthCurve', 'beamTurbulence', 'beamResponse'];
 const breathFields = ['breathSweep', 'sweepMode', 'breathCone', 'breathTipWidth', 'breathPulses', 'breathDensity', 'breathProfile', 'breathCollision'];
 const weatherFields = ['weatherKind', 'weatherShelterRule', 'weatherCount', 'weatherSpeed', 'weatherLength', 'weatherWind',
-  'weatherGust', 'weatherGustPeriod', 'weatherEdgeFade', 'weatherDensity', 'weatherVariation', 'weatherAccumulation', 'weatherDepositCurve', 'weatherFogHeight', 'weatherWorld', 'weatherSplash'];
+  'weatherGust', 'weatherGustPeriod', 'weatherEdgeFade', 'weatherDensity', 'weatherVariation', 'weatherAccumulation', 'weatherDepositCurve', 'weatherFogHeight', 'weatherWorld', 'weatherSplash',
+  'weatherWake', 'weatherSnowStreak'];
 const feedbackFields = ['flashRepeat', 'flashRecovery', 'washKind', 'washWidth', 'decalKind', 'decalWidth', 'decalDepth',
   'decalGroup', 'decalLimit', 'decalFade', 'screenKind', 'screenAmount', 'space'];
 const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness', 'trailLength', 'bloom', 'text', 'glyphOrder', 'glyphMotion', 'glyphSpacing',
-  'sizeCurve', 'opacityCurve', 'ringMode', 'arcMode', 'arcCoreThickness', 'boundaryDirection', 'boundaryBreak', 'boundaryDrawTime',
+  'sizeCurve', 'opacityCurve', 'ringMode', 'ringAspect', 'arcMode', 'arcCoreThickness', 'boundaryDirection', 'boundaryBreak', 'boundaryDrawTime',
+  'crystalBranches', 'crystalFacet', 'crystalShine',
   'trailWidth', 'tailWidth', 'tailColor', 'ribbonTime', 'ribbonSamples', 'ribbonSpacing', 'ribbonBreak', 'ribbonStyle', 'ribbonJoin', 'ribbonRepeat',
-  'ribbonEdge', 'ribbonHeadCap', 'ribbonTailCap', 'ribbonGroup', 'ribbonLightLimit', 'ribbonResample',
+  'ribbonEdge', 'ribbonHeadCap', 'ribbonTailCap', 'ribbonGroup', 'ribbonLightLimit', 'ribbonResample', 'ribbonWidthCurve', 'ribbonRoll',
   'endColor', 'endScale', 'endOpacity', 'swirl', 'swirlRate',
   'flameLength', 'flameWidth', 'coreWidth', 'coreColor', 'flameBend',
   'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape', 'flashShape', 'sprite', 'motion', 'echoCount', 'echoGap',
@@ -319,7 +331,7 @@ const extendedParticleFields = ['emitterTime', 'emitterCurve', 'particleLife', '
   'vortexRadius', 'vortexStrength', 'surfaceAngle', 'surfaceMode', 'contactEmit', 'contactScale', 'expireEmit', 'sparkLife',
   'drag', 'windX', 'windY', 'speedBias', 'particleHeading', 'surfaceResponses', 'lodCoverage',
   'particleScaleCurve', 'particleOpacityCurve', 'particleSpinCurve', 'particleColorCurve',
-  'pixelSnap', 'edgeLight', 'maskChannel', 'maskMode', 'maskWith', 'maskOp', 'maskThreshold', 'flashFallback'];
+  'pixelSnap', 'edgeLight', 'maskChannel', 'maskMode', 'maskWith', 'maskOp', 'maskThreshold', 'flashFallback', 'bendDensity', 'dropletGravity', 'dropletSplit'];
 cueSettings.push(...extendedParticleFields);
 const particleSettings = ['amount', 'shape', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread',
   'floor', 'bounce', 'friction', 'impactSparks', 'endColor', 'endOpacity', 'endScale', 'swirl', 'swirlRate',
@@ -399,7 +411,7 @@ const parameters = {
 
 const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'priority', 'frame', 'layer', 'echoCount', 'impactSparks', 'burstSize', 'ribbonSamples', 'occurrence', 'fps', 'contactEmit', 'expireEmit']);
 for (const field of ['beamBounces', 'beamBranches', 'breathPulses', 'weatherCount', 'flashRepeat', 'decalLimit', 'takeCount',
-  'sampleLoopIn', 'sampleLoopOut', 'sampleLoopFade', 'sectionBars', 'alternateEvery', 'transpose', 'loopFrom', 'loopTo', 'repeat', 'cel']) integerSettings.add(field);
+  'sampleLoopIn', 'sampleLoopOut', 'sampleLoopFade', 'sectionBars', 'alternateEvery', 'transpose', 'loopFrom', 'loopTo', 'repeat', 'cel', 'crystalBranches']) integerSettings.add(field);
 const repeatable = new Set(['input', 'derive', 'require', 'cue', 'variant', 'preset', 'key', 'impact', 'marker', 'motion', 'pose', 'root', 'phase',
   'field', 'motionmark', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'caption', 'segment', 'pattern', 'cel', 'clipmark', 'equipment', 'actorview', 'outfit', 'scene', 'cast']);
 const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'root', 'marker', 'flight', 'impact', 'cast']);
@@ -411,7 +423,7 @@ const colorFields = new Set(['color', 'endColor', 'tailColor', 'coreColor', 'ech
 const curveFields = new Set(['sizeCurve', 'opacityCurve', 'gainCurve', 'flightSpeedCurve', 'branchSpeedCurve', 'emitterCurve', 'densityCurve', 'stressCurve',
   'particleScaleCurve', 'particleOpacityCurve', 'particleSpinCurve', 'particleColorCurve', 'weatherDensity', 'weatherDepositCurve', 'flashRecovery',
   'attackCurve', 'bodyCurve', 'tailCurve', 'toneCurve', 'noiseCurve', 'resonanceCurve', 'textureCurve',
-  'distanceGainCurve', 'distanceCutoffCurve', 'distanceWidthCurve', 'ambientCurve', 'beamWidthCurve']);
+  'distanceGainCurve', 'distanceCutoffCurve', 'distanceWidthCurve', 'ambientCurve', 'beamWidthCurve', 'ribbonWidthCurve']);
 const booleanSettings = new Set(['loop', 'sampleLoop', 'sampleResume', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow', 'flightOnly',
   'orient', 'tileResponse', 'pixelSnap', 'removeDC', 'breathCollision', 'clipArea', 'weatherWorld', 'weatherSplash', 'visible', 'ribbonResample', 'duringDuel', 'domainFollow']);
 const enumValues = {
@@ -447,7 +459,7 @@ const enumValues = {
   weatherWorld: ['true', 'false'],
   weatherSplash: ['true', 'false'],
   washKind: ['solid', 'rim', 'sweep'],
-  decalKind: ['scorch', 'frost', 'crack'],
+  decalKind: ['scorch', 'frost', 'crack', 'wet'],
   screenKind: ['border', 'direction', 'vignette', 'blur'],
   space: ['world', 'screen', 'attached'],
   lightRole: ['foreground', 'background'],
@@ -500,7 +512,7 @@ const enumValues = {
   contact: ['any', ...contactKinds],
   overlap: ['stack', 'restart', 'ignore'],
   glyphMotion: ['rise', 'bounce', 'scatter'],
-  visual: ['none', 'boundary', 'ring', 'flash', 'glow', 'light', 'particles', 'trail', 'tracer', 'arc', 'bolt', 'beam', 'rain', 'weather', 'letters',
+  visual: ['none', 'boundary', 'crystal', 'ring', 'flash', 'glow', 'light', 'particles', 'trail', 'tracer', 'arc', 'bolt', 'beam', 'rain', 'weather', 'letters',
     'sprite', 'veil', 'afterimage', 'ribbon', 'flame', 'smear', 'hitwash', 'decal', 'screen'],
   echoMode: ['time', 'cel', 'distance'],
   echoClock: ['motion', 'visual', 'wall'],

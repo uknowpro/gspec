@@ -1,0 +1,597 @@
+gspec 1
+
+effect "water_glacier" {
+  timeline {
+    length        = 4180ms
+    seed          = 82049
+    visualLimit   = 110
+    particleLimit = 435
+    voiceLimit    = 16
+  }
+
+  input "water_width" {
+    unit    = px
+    default = 36
+    min     = 14
+    max     = 62
+    label   = "Water width"
+  }
+
+  input "roll" {
+    unit    = %
+    default = 62
+    min     = -85
+    max     = 95
+    label   = "Wave roll"
+  }
+
+  input "shape" {
+    type    = curve
+    default = 0:0.07/0.36:0.58/0.72:1.2/1:0.4
+    label   = "Wave width along its length"
+  }
+
+  input "water_tint" {
+    type    = color
+    default = #2CDACC
+    label   = "Water color"
+  }
+
+  input "reflection" {
+    unit    = %
+    default = 65
+    min     = 8
+    max     = 95
+    label   = "Surface reflection"
+  }
+
+  input "droplet_speed" {
+    unit    = px/s
+    default = 115
+    min     = 44
+    max     = 225
+    label   = "Splash speed"
+  }
+
+  input "light_view" {
+    type    = choice
+    default = day
+    choices = day,dungeon,snowfield
+    label   = "Lighting check"
+  }
+
+  marker "water" {
+    at = 175ms
+  }
+
+  marker "splash" {
+    at = 673ms
+  }
+
+  marker "ice_launch" {
+    at = 1120ms
+  }
+
+  marker "freeze" {
+    at = 1420ms
+  }
+
+  marker "step" {
+    at = 1895ms
+  }
+
+  marker "thaw" {
+    at = 2310ms
+  }
+
+  marker "whiteout" {
+    at = 2430ms
+  }
+
+  motion "crest" {
+    visible = false
+
+    pose {
+      sync = marker.water
+      x    = -71px
+      y    = 12px
+    }
+
+    pose {
+      at = 290ms
+      x  = -32px
+      y  = -35px
+    }
+
+    pose {
+      at = 395ms
+      x  = 18px
+      y  = -44px
+    }
+
+    pose {
+      at = 480ms
+      x  = 66px
+      y  = -20px
+    }
+
+    pose {
+      at = 560ms
+      x  = 79px
+      y  = 15px
+    }
+
+    pose {
+      at = 617ms
+      x  = 67px
+      y  = 26px
+    }
+
+    pose {
+      sync = marker.splash
+      x    = 53px
+      y    = 19px
+      ease = out
+    }
+
+    joint "wave_tip" {
+      x = 0px
+    }
+  }
+
+  motion "ice_shot" {
+    target  = impact
+    visible = false
+
+    pose {
+      sync = marker.ice_launch
+      x    = -92px
+      y    = -34px
+    }
+
+    pose {
+      at = 1250ms
+      x  = -49px
+      y  = -41px
+    }
+
+    pose {
+      sync = marker.freeze
+      x    = 0px
+      y    = 0px
+    }
+
+    joint "ice_tip" {
+      x = 0px
+    }
+  }
+
+  cue "flowing_water" {
+    timing {
+      at       = 0ms
+      sync     = marker.water
+      lifetime = 695ms
+    }
+    placement {
+      target = attached
+      anchor = wave_tip
+    }
+    visual "ribbon" {
+      color            = input.water_tint
+      tailColor        = #165B95
+      trailWidth       = input.water_width
+      tailWidth        = 2px
+      ribbonWidthCurve = input.shape
+      ribbonRoll       = input.roll
+      ribbonTime       = 415ms
+      ribbonSpacing    = 2px
+      ribbonResample   = true
+      ribbonHeadCap    = round
+      opacityCurve     = 0:0.42/0.35:1/0.8:0.86/1:0
+      layer            = -2
+    }
+  }
+
+  cue "white_foam" {
+    timing {
+      at        = 0ms
+      sync      = marker.water
+      offset    = 46ms
+      count     = 33
+      every     = 18ms
+      lifetime  = 330ms
+      minTravel = 8px
+    }
+    placement {
+      target = attached
+      anchor = wave_tip
+      follow = false
+    }
+    visual "particles" {
+      color     = #E9FCF1
+      size      = 8px
+      thickness = 1.7px
+      layer     = 2
+
+      particles {
+        endColor       = #479FDA
+        amount         = 3
+        bendDensity    = 195%
+        shape          = dot
+        speedMin       = 14px/s
+        speedMax       = input.droplet_speed
+        gravity        = 290px/s2
+        dropletGravity = 124%
+        dropletSplit   = 78%
+        expireEmit     = 2
+        particleLife   = 190ms
+        lifeSpread     = 25%
+        endOpacity     = 0%
+      }
+    }
+  }
+
+  cue "surface_ripple" {
+    timing {
+      at       = 0ms
+      sync     = marker.splash
+      lifetime = 570ms
+    }
+    placement {
+      target = impact
+      facing = surface
+    }
+    visual "ring" {
+      direction  = 90deg
+      ringAspect = 22%
+      thickness  = 1.5px
+      color      = #B1F5F3
+      size       = 29px
+      opacity    = input.reflection
+    }
+  }
+
+  cue "wet_surface" {
+    timing {
+      at       = 0ms
+      sync     = marker.splash
+      offset   = 5ms
+      lifetime = 1120ms
+    }
+    placement {
+      target = impact
+      facing = surface
+    }
+    visual "decal" {
+      decalKind  = wet
+      decalWidth = 51px
+      decalDepth = 15px
+      color      = #14558B
+      coreColor  = #83D2D8
+      size       = 36px
+      opacity    = input.reflection
+      layer      = -2
+    }
+  }
+
+  cue "rising_bubbles" {
+    timing {
+      at       = 0ms
+      sync     = marker.water
+      offset   = 19ms
+      count    = 15
+      every    = 42ms
+      lifetime = 805ms
+    }
+    placement {
+      target = sector
+      spread = 60px
+    }
+    visual "particles" {
+      size      = 7px
+      thickness = 1.5px
+      color     = #A0E6E7
+      opacity   = 0%
+
+      particles {
+        direction  = -90deg
+        cone       = 105deg
+        shape      = dot
+        amount     = 3
+        gravity    = -40px/s2
+        speedMin   = 15px/s
+        speedMax   = 50px/s
+        endOpacity = 0%
+      }
+    }
+  }
+
+  cue "underwater_tint" {
+    timing {
+      at       = 0ms
+      sync     = marker.water
+      lifetime = 1020ms
+    }
+    placement {
+      target = screen
+    }
+    visual "veil" {
+      color        = #166BAE
+      opacity      = 0%
+      opacityCurve = 0:0/0.2:1/0.7:0.8/1:0
+    }
+  }
+
+  cue "ice_projectile" {
+    timing {
+      at       = 0ms
+      sync     = marker.ice_launch
+      lifetime = 300ms
+    }
+    placement {
+      target = attached
+      anchor = ice_tip
+    }
+    visual "crystal" {
+      size            = 13px
+      thickness       = 3.8px
+      crystalBranches = 0
+      crystalFacet    = 19deg
+      crystalShine    = 29deg
+      color           = #1B7BBA
+      coreColor       = #C6F2FF
+    }
+  }
+
+  cue "ice_water_contact" {
+    material = water
+    timing {
+      at       = 0ms
+      sync     = marker.freeze
+      lifetime = 820ms
+    }
+    placement {
+      target = impact
+      facing = surface
+    }
+    visual "crystal" {
+      direction       = -47deg
+      size            = 49px
+      thickness       = 8px
+      crystalBranches = 5
+      crystalFacet    = 26deg
+      crystalShine    = -35deg
+      color           = #3788CE
+      coreColor       = #DAFBFF
+      opacityCurve    = 0:0.65/0.4:0.95/1:0.16
+    }
+  }
+
+  cue "ice_stone_shatter" {
+    material = stone
+    timing {
+      at       = 0ms
+      sync     = marker.freeze
+      lifetime = 495ms
+    }
+    placement {
+      target = impact
+      facing = surface
+    }
+    visual "particles" {
+      size      = 19px
+      color     = #68BAFF
+      coreColor = #DFEAFF
+
+      particles {
+        amount     = 29
+        speedMin   = 44px/s
+        speedMax   = 160px/s
+        direction  = 0deg
+        cone       = 143deg
+        shape      = square
+        edgeLight  = 66%
+        endOpacity = 0%
+      }
+    }
+    audio "breakage" {
+      soundMaterial = glass
+      gain          = 38%
+    }
+  }
+
+  cue "ice_sheet" {
+    material = water
+    timing {
+      at       = 0ms
+      sync     = marker.freeze
+      lifetime = 920ms
+    }
+    placement {
+      target = impact
+    }
+    visual "decal" {
+      decalKind  = frost
+      size       = 55px
+      decalWidth = 62px
+      decalDepth = 18px
+      color      = #448CAC
+      coreColor  = #D7EFFC
+      opacity    = 60%
+      layer      = -3
+    }
+  }
+
+  cue "spreading_cracks" {
+    timing {
+      at       = 0ms
+      sync     = marker.step
+      count    = 13
+      lifetime = 580ms
+    }
+    placement {
+      target      = front
+      anchor      = impact
+      spread      = 80px
+      areaWidth   = 54px
+      frontSpeed  = 295px/s
+      clipArea    = true
+      areaInclude = ice-bank
+    }
+    visual "decal" {
+      direction  = 4deg
+      decalKind  = crack
+      color      = #C6E9FF
+      size       = 16px
+      decalWidth = 16px
+      decalDepth = 7px
+      opacity    = 62%
+    }
+  }
+
+  cue "thaw_drops" {
+    timing {
+      at       = 0ms
+      sync     = marker.thaw
+      count    = 11
+      every    = 17ms
+      lifetime = 405ms
+    }
+    placement {
+      target = impact
+    }
+    visual "particles" {
+      size  = 8px
+      color = #8DE4F5
+
+      particles {
+        shape          = dot
+        amount         = 3
+        speedMin       = 12px/s
+        speedMax       = 73px/s
+        gravity        = 185px/s2
+        dropletGravity = 87%
+        dropletSplit   = 55%
+        expireEmit     = 2
+        particleLife   = 165ms
+        endOpacity     = 0%
+      }
+    }
+  }
+
+  cue "thaw_puddle" {
+    timing {
+      at       = 0ms
+      sync     = marker.thaw
+      offset   = 77ms
+      lifetime = 782ms
+    }
+    placement {
+      target = impact
+      facing = surface
+    }
+    visual "decal" {
+      color        = #306A99
+      coreColor    = #A3EAF1
+      decalKind    = wet
+      decalWidth   = 41px
+      decalDepth   = 13px
+      size         = 28px
+      opacityCurve = 0:0.1/0.33:0.63/1:0
+      layer        = -2
+    }
+  }
+
+  cue "sideways_snow" {
+    timing {
+      at       = 0ms
+      sync     = marker.whiteout
+      lifetime = 1490ms
+    }
+    placement {
+      areaExclude = windbreak
+    }
+    visual "weather" {
+      weatherKind         = snow
+      weatherCount        = 185
+      weatherSpeed        = 26px/s
+      weatherLength       = 2.3px
+      weatherWind         = -228px/s
+      weatherGust         = 95px/s
+      weatherGustPeriod   = 790ms
+      weatherWake         = 52px
+      weatherSnowStreak   = 83%
+      weatherAccumulation = 32%
+      color               = #E3F8FF
+      coreColor           = #FFFFFF
+      opacityCurve        = 0:0.03/0.22:0.7/0.65:1/1:0
+      layer               = 2
+    }
+  }
+
+  cue "powder_haze" {
+    timing {
+      at       = 0ms
+      sync     = marker.whiteout
+      lifetime = 1720ms
+    }
+    visual "weather" {
+      weatherKind      = fog
+      weatherCount     = 20
+      weatherLength    = 83px
+      weatherWind      = -91px/s
+      weatherFogHeight = 52%
+      weatherDensity   = 0:0.15/0.21:0.7/0.65:1.25/1:0
+      color            = #A0C1DE
+      opacityCurve     = 0:0.04/0.38:0.59/0.76:0.8/1:0
+      layer            = -1
+    }
+  }
+
+  preset "water_screen" {
+    inputs = water_width:57,roll:28,shape:0:0.18/0.25:0.8/0.76:0.91/1:0.42,reflection:49,droplet_speed:59
+  }
+
+  preset "water_cutter" {
+    inputs = water_width:16,roll:-57,shape:0:0.07/0.35:0.36/0.69:0.7/1:0.12,water_tint:#55E6FF,reflection:38,droplet_speed:187
+  }
+
+  preset "breaking_wave" {
+    inputs = water_width:61,roll:89,shape:0:0.09/0.43:0.63/0.73:1.3/1:0.28,water_tint:#2DE4C5,reflection:89,droplet_speed:154
+  }
+
+  preset "submerged" {
+    variant = underwater
+    inputs  = water_width:44,water_tint:#458CCE,reflection:16,droplet_speed:51,light_view:dungeon
+  }
+
+  preset "snowfield" {
+    inputs = light_view:snowfield,reflection:49
+  }
+
+  variant "underwater" {
+    cue "rising_bubbles" {
+      visual {
+        opacity = 78%
+      }
+    }
+
+    cue "underwater_tint" {
+      visual {
+        opacity = 61%
+      }
+    }
+
+    cue "surface_ripple" {
+      visual {
+        opacity = 15%
+      }
+    }
+
+    cue "white_foam" {
+      visual {
+        opacity = 22%
+      }
+    }
+  }
+}

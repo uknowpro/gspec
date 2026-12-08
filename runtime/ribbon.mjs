@@ -1,3 +1,5 @@
+import { curveAt } from './parameters.mjs';
+
 const normal = (x, y) => {
   const length = Math.hypot(x, y);
   return length ? [-y / length, x / length] : [0, 0];
@@ -5,7 +7,7 @@ const normal = (x, y) => {
 
 const between = ([ax, ay], [bx, by], t) => [ax + (bx - ax) * t, ay + (by - ay) * t];
 
-export function ribbonMesh(points, tail, head, { join = 'smooth', repeat = 0, headCap = 'cut', tailCap = 'cut' } = {}) {
+export function ribbonMesh(points, tail, head, { join = 'smooth', repeat = 0, headCap = 'cut', tailCap = 'cut', widthCurve, roll = 0 } = {}) {
   if (points.length < 2) return [];
   let length = 0;
   const distances = [0];
@@ -24,15 +26,18 @@ export function ribbonMesh(points, tail, head, { join = 'smooth', repeat = 0, he
     const last = points.length - 1;
     const t = i / last;
     const u = period ? (distances[i] - length) / period : t;
+    const width = widthCurve ? curveAt(widthCurve, t) : 1;
+    const turn = roll * Math.sin(t * Math.PI) * 0.005;
     if (points[i].edge) {
-      const cross = [[x, y], [points[i].edge.x, points[i].edge.y]];
+      const start = [x, y], end = [points[i].edge.x, points[i].edge.y];
+      const cross = [between(start, end, 0.5 - width / 2 + turn), between(start, end, 0.5 + width / 2 + turn)];
       return { incoming: cross, outgoing: cross, t, u };
     }
-    const radius = (tail + (head - tail) * t) / 2;
+    const radius = (tail + (head - tail) * t) * width / 2;
     const previous = normals[Math.max(0, i - 1)];
     const next = normals[Math.min(last - 1, i)];
-    const edge = ([nx, ny], scale = 1) => [[x + nx * radius * scale, y + ny * radius * scale],
-      [x - nx * radius * scale, y - ny * radius * scale]];
+    const edge = ([nx, ny], scale = 1) => [[x + nx * radius * scale * (1 + turn), y + ny * radius * scale * (1 + turn)],
+      [x - nx * radius * scale * (1 - turn), y - ny * radius * scale * (1 - turn)]];
     if (join === 'smooth' || i === 0 || i === last) {
       const a = points[Math.max(0, i - 1)];
       const b = points[Math.min(last, i + 1)];

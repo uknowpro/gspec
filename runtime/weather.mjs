@@ -13,6 +13,22 @@ const profiles = {
 const depthLevels = [0.35, 0.68, 1];
 const modulo = (value, range) => ((value % range) + range) % range;
 
+export function weatherWakeAt(surfaces, x, y, wind, length) {
+  if (!length || Math.abs(wind) < 1) return 0;
+  let wake = 0;
+  for (const surface of surfaces) {
+    if (!['roof', 'ledge'].includes(surface.kind)) continue;
+    const edge = wind > 0 ? surface.x + surface.width : surface.x;
+    const distance = (x - edge) * Math.sign(wind);
+    const height = surface.height ?? 0;
+    const spread = Math.max(10, height * 1.25);
+    const cross = Math.abs(y - surface.y - height / 2);
+    if (distance < 0 || distance > length || cross > spread) continue;
+    wake = Math.max(wake, (1 - distance / length) * (1 - cross / spread));
+  }
+  return wake;
+}
+
 export function weatherFrame(event, plan, progress, time, view, detail = 'authored') {
   const mode = event.weatherKind ?? 'rain';
   const profile = profiles[mode];
@@ -62,7 +78,10 @@ export function weatherFrame(event, plan, progress, time, view, detail = 'author
     const dy = seconds * velocity;
     const x = bounds.x + modulo(xBase + dx + wave, bounds.width) + (view?.x ?? 0) * (1 - depth);
     const ySpan = mode === 'fog' ? bounds.height * fogHeight : bounds.height;
-    const y = bounds.y + bounds.height - ySpan + modulo(yBase + dy, Math.max(1, ySpan)) + (view?.y ?? 0) * (1 - depth);
+    let y = bounds.y + bounds.height - ySpan + modulo(yBase + dy, Math.max(1, ySpan)) + (view?.y ?? 0) * (1 - depth);
+    const wake = mode === 'snow' ? weatherWakeAt(surfaces, x, y, windAt, event.weatherWake) : 0;
+    if (wake && jitter < 0.55 + 0.37 * wake) continue;
+    y += wake * Math.sin(seconds * 11 + phase) * 9;
     if (!permitted({ x, y })) continue;
     const edge = edgeFade ? Math.max(0, Math.min(1, Math.min(x - bounds.x, bounds.x + bounds.width - x,
       y - bounds.y, bounds.y + bounds.height - y) / edgeFade)) : 1;
@@ -76,9 +95,9 @@ export function weatherFrame(event, plan, progress, time, view, detail = 'author
         contacts.push({ x: hitX, y: surface.y, age, depth });
       }
     }
-    const opacity = depth * (0.3 + jitter * 0.25) * Math.min(1, density) * edge;
+    const opacity = depth * (0.3 + jitter * 0.25) * Math.min(1, density) * edge * (1 - wake * 0.48);
     points.push({ x, y, depth, length: length * (0.35 + depth * 0.9) * jitter, opacity, angle: phase + seconds * depth,
-      trailX: windAt * depth * jitter * 0.032, trailY: velocity * 0.044 });
+      trailX: windAt * depth * jitter * 0.032 * (1 - wake * 0.68), trailY: velocity * 0.044 });
   }
   const height = event.weatherDepositCurve
     ? 8 * Math.max(0, Math.min(1, curveAt(event.weatherDepositCurve, progress)))
@@ -115,8 +134,11 @@ export function paintWeather(context, event, frame) {
       context.fill();
     } else {
       context.beginPath();
+      const snowStreak = kind === 'snow' ? (event.weatherSnowStreak ?? 0) / 100 : 0;
       const aspect = kind === 'leaves' ? 0.34 : kind === 'dust' ? 0.52 : 0.92;
-      context.ellipse(x, y, length, length * aspect, angle, 0, Math.PI * 2);
+      const ellipseAngle = snowStreak ? Math.atan2(trailY, trailX) : angle;
+      context.ellipse(x, y, length + Math.abs(trailX) * snowStreak, length * aspect * (1 - snowStreak * 0.37),
+        ellipseAngle, 0, Math.PI * 2);
       context.fill();
       if (kind === 'snow' && depth >= 0.68) {
         context.fillStyle = event.coreColor ?? '#FFFFFF';

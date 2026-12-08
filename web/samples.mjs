@@ -58,6 +58,8 @@ export const examples = {
     scene: 'range', origin: { x: 70, y: 105 }, poster: 1150, clip: [60, 3050], casterAnchors: ['hand', 'offhand'] },
   violet_enclosure: { title: '자색 봉쇄', description: '화면 전체와 전장, 좁은 구역에서 움직이는 경계와 안전지대, 연쇄 봉쇄를 비교합니다.',
     scene: 'range', origin: { x: 150, y: 108 }, poster: 950, clip: [100, 2320] },
+  water_glacier: { title: '물결·빙결·눈보라', description: '말리는 물결과 포말, 가지가 뻗는 얼음, 돌풍에 실린 눈을 비교합니다.',
+    scene: 'range', origin: { x: 149, y: 116 }, material: 'water', poster: 550, clip: [180, 3920] },
   ember_breath_kit: { title: '불꽃 브레스 애셋 팩', description: '브레스와 효과음, 아이콘, 시전 게이지, 절차적 텍스처를 묶고 색상을 함께 바꿉니다.', scene: 'range', poster: 490 },
   palette_foundry: { title: '공유 팔레트 공방', description: '팔레트를 다른 파일에서 가져오고, 스프라이트와 효과를 함께 바꿉니다.', scene: 'range', poster: 340 },
   prism_reef: { title: '프리즘 암초 텍스처', description: '움직이는 물빛과 회전하는 오브, 합성 텍스처의 개별 채널을 확인합니다.' },
@@ -323,6 +325,19 @@ export function sampleScene(effect, origin, inputs = {}) {
     ...(effect.name === 'combat_exchange' && combatSample(inputs, impact)),
     ...(effect.name === 'energy_arena' && energyArenaScene()),
     ...(effect.name === 'violet_enclosure' && violetEnclosureScene(inputs)),
+    ...(effect.name === 'water_glacier' && {
+      waterLighting: inputs.light_view ?? effect.inputs.light_view.default,
+      impact: { x: 214, y: 123 },
+      surfaceNormal: { x: 0, y: -1 },
+      weatherSurfaces: [
+        { x: 192, y: 87, width: 47, height: 24, kind: 'roof' },
+        { x: 48, y: 146, width: 288, height: 10, kind: 'ground' },
+      ],
+      effectAreas: {
+        'ice-bank': [{ x: 205, y: 104, width: 105, height: 47 }],
+        windbreak: [{ x: 196, y: 90, width: 40, height: 32 }],
+      },
+    }),
     ...(effect.name === 'scabbard_flash' && {
       effectAreas: { blade_mouth: [{ x: 97, y: 106, width: 25, height: 24 }] },
     }),
@@ -754,6 +769,25 @@ function woodlandScene(canvas, time) {
 }
 
 export function drawSampleScene(canvas, preview, origin, time) {
+  if (preview.waterLighting) {
+    const context = canvas.getContext('2d');
+    context.setTransform(canvas.width / 360, 0, 0, canvas.height / 200, 0, 0);
+    const palettes = {
+      day: ['#537B9D', '#324C70', '#203D51'],
+      dungeon: ['#202C3D', '#151D33', '#182A3C'],
+      snowfield: ['#94AFBD', '#718FAD', '#566F88'],
+    };
+    const [sky, ground, stone] = palettes[preview.waterLighting] ?? palettes.day;
+    const backdrop = context.createLinearGradient(0, 0, 0, 200);
+    backdrop.addColorStop(0, sky);
+    backdrop.addColorStop(1, ground);
+    rectangle(context, backdrop, 0, 0, 360, 200);
+    for (const surface of preview.weatherSurfaces ?? []) {
+      rectangle(context, stone, surface.x, surface.y, surface.width, surface.height);
+      rectangle(context, sky, surface.x, surface.y, surface.width, 1);
+    }
+    return;
+  }
   if (preview.scene === 'range-top') {
     overheadRange(canvas, preview);
     return;

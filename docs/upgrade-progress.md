@@ -58,3 +58,14 @@ Run `go test ./...` and `node --test` from the repository root. Build the portab
 | 068–069 | Projectile and listener paths each generate enter and exit events. Tests verify that the reactions match the crossing time and that listener cues fade visual and audio levels. |
 | 070–073 | Tests compare offscreen and visible particle counts, linked room activation times, interpolated split/merge, and fragments traveling out from a configurable boundary point. |
 | 074–075 | Tests check projected viewport proportions at different aspect ratios. The browser smoke test renders Violet Enclosure and verifies the actor, world, and screen exports. |
+
+## 06 Water, frost, and snow
+
+| Items | Verification |
+| --- | --- |
+| 076–079 | Tests check variable ribbon width and asymmetric roll, extra foam at bends, the size bias of gravity and splitting, and a compressed ripple aligned with a wet surface. |
+| 080–082 | Tests compare the wall, cutter, and breaker presets, verify the underwater bubbles and veil, and check reduced deep-water reflection and splash range. |
+| 083–084 | Crystal geometry tests check axial growth before branching, different face and edge polygons, and a moving highlight across stationary facets. |
+| 085–086 | Tests verify that spreading cracks stay inside the bank and droplets continue while the wet mark appears. |
+| 087–088 | Tests compare horizontal snow streaks and increasing fog density, name the sheltered side of a surface, and verify that the wake changes the particle pattern. |
+| 089–090 | Tests match the projectile's arrival to the material branch. Chromium verifies two different contact images and checks frame contrast in daylight, a dungeon, and a snowfield. |

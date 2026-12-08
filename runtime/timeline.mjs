@@ -146,6 +146,13 @@ function pointsFor(cue, count, scene, random, facing, spriteMasks, terrainIndex)
   }
 }
 
+export function bendGain(a, b, amount) {
+  const denominator = a && b ? Math.hypot(a.x, a.y) * Math.hypot(b.x, b.y) : 0;
+  if (!denominator || !amount) return 1;
+  const dot = Math.max(-1, Math.min(1, (a.x * b.x + a.y * b.y) / denominator));
+  return 1 + amount / 100 * Math.min(1, Math.acos(dot) / (Math.PI / 4));
+}
+
 export function planTimeline(effect, scene = {}, values = {}, { variant, spriteClips, spriteMasks } = {}) {
   const context = { width: 360, height: 200, origin: { x: 180, y: 122 }, terrain: [], entities: [], ...scene };
   if (spriteMasks) context.areaMasks = spriteMasks;
@@ -383,6 +390,7 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
       const targets = pointsFor(areaCue, span.spawn ? 1 : count, scene, random, facing, spriteMasks, terrainIndex)
         .filter((point) => minimumTravel || areaCue.visual === 'weather' || insideEffectArea(areaCue, scene, point));
       let previousPoint;
+      let previousFoam, previousVector;
       let traveled = minimumTravel;
       for (const [index, target] of targets.entries()) {
         const emission = cue.emission === 'single' ? 0 : cue.emission === 'pulse' ? Math.floor(index / (cue.burstSize ?? 4)) : index;
@@ -415,6 +423,13 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
         const point = (joint || tracked) && (minimumTravel || cue.follow === false) && time !== at
           ? { ...target, ...(tracked ? attachmentAt(anchorsForPlan, cue.anchor, cue.anchorTo, time)
             : motionPoint(attachedMotion, time, joint)) } : target;
+        let foamGain = 1;
+        if (cue.bendDensity) {
+          const vector = previousFoam && { x: point.x - previousFoam.x, y: point.y - previousFoam.y };
+          foamGain = bendGain(previousVector, vector, cue.bendDensity);
+          if (vector?.x || vector?.y) previousVector = vector;
+          previousFoam = point;
+        }
         if (minimumTravel) {
           if (previousPoint) traveled += distance(previousPoint, point);
           previousPoint = point;
@@ -486,7 +501,9 @@ export function planTimeline(effect, scene = {}, values = {}, { variant, spriteC
           fromY: from.y + offsetY,
           visual: cue.visual, audio: cue.audio, size: cue.size * (contact ? impactGain : 1), color: response?.color ?? cue.color,
           ...(cue.thunderDistance && { delay: (cue.delay ?? 0) + cue.thunderDistance / (cue.thunderSpeed ?? 343) * 1000 }),
-          ...(response?.amount !== undefined && { amount: Math.min(500, Math.round(cue.amount * response.amount)) }),
+          ...((response?.amount !== undefined || foamGain !== 1) && {
+            amount: Math.min(500, Math.round(cue.amount * (response?.amount ?? 1) * foamGain)),
+          }),
           ...(response?.speed !== undefined && cue.speedMin != null && { speedMin: cue.speedMin * response.speed }),
           ...(response?.speed !== undefined && cue.speedMax != null && { speedMax: cue.speedMax * response.speed }),
           gain: cue.gain / 100, pitch: cue.pitch, sample, gainScale: gainScale * (placement?.gain ?? 1) * impactGain * level * (response?.gain ?? 1), pitchOffset,

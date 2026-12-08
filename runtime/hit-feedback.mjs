@@ -19,6 +19,26 @@ export function paintDecal(context, event, progress) {
   const height = event.decalDepth ?? size * (decalKind === 'frost' ? 0.42 : 0.27);
   const opacity = context.globalAlpha;
   context.rotate(((event.direction ?? 0) + (event.surfaceAligned ? 90 : 0)) * radians);
+  if (decalKind === 'wet') {
+    context.save();
+    context.scale(width, height);
+    const gradient = context.createRadialGradient(-0.13, -0.15, 0.08, 0, 0, 1);
+    gradient.addColorStop(0, color);
+    gradient.addColorStop(0.68, color);
+    gradient.addColorStop(1, color + '00');
+    context.fillStyle = gradient;
+    context.beginPath();
+    context.ellipse(0, 0, 1, 1, 0, 0, fullCircle);
+    context.fill();
+    context.strokeStyle = coreColor;
+    context.globalAlpha = opacity * 0.44;
+    context.lineWidth = 0.04;
+    context.beginPath();
+    context.ellipse(0.05, -0.14, 0.73, 0.62, 0, Math.PI * 1.05, Math.PI * 1.7);
+    context.stroke();
+    context.restore();
+    return;
+  }
   if (decalKind === 'scorch' || decalKind === 'frost') {
     context.save();
     context.scale(width, height);

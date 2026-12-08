@@ -642,3 +642,11 @@ A bus can set its own `voiceLimit` and `ceiling`. Higher-priority layers claim v
 | Rendering budget | `particleLimit=200 lodNear=50px lodFar=150px` combines a frame-wide particle budget with distance falloff. Higher `priority` preserves cues in the draw and voice budgets. |
 
 Use the same event JSON in the preview and [runtime planner](export.md). The scene host supplies live attachment positions and stops playback when it replaces a scene.
+
+## Water, frost, and snow
+
+Set `ribbonWidthCurve` to shape a ribbon from tail to head. Signed `ribbonRoll` gives one rail more width. Repeated particle cues can raise `bendDensity` to emit more at sharper corners. `dropletGravity` adds size-dependent fall and `dropletSplit` scales the chance of the existing `expireEmit` by size.
+
+Use `ringAspect` to flatten a ripple and `facing = surface` to match the contact normal. `decalKind = wet` adds a flat wet mark. The `crystal` visual grows a central prism and up to eight `crystalBranches`. Use `crystalFacet` to turn the cut of the edge and `crystalShine` to set its light direction.
+
+Snow can set `weatherSnowStreak` to align flakes with the wind and `weatherWake` to scatter them behind surfaces in `event.weatherSurfaces`. A fog cue can supply its own wind, height, and density curve. [Water Glacier](../examples/water_glacier.gspec)

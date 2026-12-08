@@ -183,13 +183,42 @@ try {
       return pixels.some((value, index) => index % 4 === 2 && value > 120);
     }, 'violet enclosure boundary and tint rendered');
     get('example-clip-toggle').click();
+    change(get('example-category'), 'area');
+    change(get('example-picker'), 'water_glacier');
+    await waitFor(() => get('effect-title').textContent === '물결·빙결·눈보라', 'water glacier loaded');
+    const landscape = get('terrain');
+    const landscapeContext = landscape.getContext('2d');
+    const capture = (time) => {
+      change(get('timeline-position'), String(time));
+      return landscapeContext.getImageData(0, 0, landscape.width, landscape.height).data;
+    };
+    const lightLevels = [];
+    for (const [preset, time] of [['breaking_wave', 480], ['submerged', 1670], ['snowfield', 3260]]) {
+      change(get('preset-picker'), preset);
+      await waitFor(() => get('preset-status').value.includes(preset), preset + ' applied');
+      change(get('preview-material'), 'water');
+      const baseline = capture(0);
+      const visible = capture(time);
+      lightLevels.push(baseline[1]);
+      let changed = 0;
+      for (let i = 0; i < baseline.length; i += 4) {
+        if (Math.abs(baseline[i + 1] - visible[i + 1]) >= 18) changed++;
+      }
+      expect(changed >= 45, preset + ' shows the effect against the landscape (' + changed + ' pixels)');
+    }
+    expect(lightLevels[1] < lightLevels[0] && lightLevels[0] < lightLevels[2], 'dungeon, day and snowfield backgrounds have distinct light levels');
+    change(get('preview-material'), 'stone');
+    const shatter = capture(1580);
+    change(get('preview-material'), 'water');
+    const freezing = capture(1580);
+    expect(shatter.some((value, i) => Math.abs(value - freezing[i]) >= 30), 'stone and water contacts render differently');
     get('source').value = 'gspec 1\neffect "extraction_proof" {\n  timeline length=650ms\n  cue name=ring at=200ms visual=ring lifetime=200ms\n}';
     get('source').dispatchEvent(new Event('input', { bubbles: true }));
     await waitFor(() => get('effect-title').textContent === 'extraction_proof', 'test source loaded');
     get('extract-component').click();
     await waitFor(() => saved.has('extraction_proof-component.gspec'), 'extracted component downloaded');
     expect(get('cue-copy-status').value.includes('이벤트 일치') && get('cue-copy-status').value.includes('1/1'), 'extracted event and frame match');
-    return 'Skill workbench passed, including combat timing, sword effects, beam duels, and domain scopes.';
+    return 'Skill workbench passed, including combat timing, sword effects, beam duels, domain scopes, and water, ice and snow contrast.';
   };
   for (let tries = 0; tries < 60; tries++) {
     const loaded = await cdp('Runtime.evaluate', { expression: 'document.readyState === "complete" && !!document.getElementById("example-picker")',
