@@ -22,24 +22,25 @@ async function fixture(t) {
   return { root, assets, tag, names, manifest: join(assets, 'SHA256SUMS') };
 }
 
-test('release audit verifies seven named packages and writes stable checksums', async (t) => {
+test('release audit verifies five named packages and writes stable checksums', async (t) => {
   const { root, assets, tag, names, manifest } = await fixture(t);
   assert.equal(await releaseVersion(root), tag);
   const first = await auditRelease(assets, tag, { source: root, writeManifest: true });
   assert.equal(first.tag, tag);
   assert.deepEqual(first.assets.map(({ name }) => name), names);
   assert.deepEqual(await auditRelease(assets, tag, { source: root }), first);
-  assert.equal((await readFile(manifest, 'utf8')).trim().split('\n').length, 7);
+  assert.equal((await readFile(manifest, 'utf8')).trim().split('\n').length, 5);
 });
 
 test('release audit catches an out-of-sync version, alien packages, and missing or empty targets', async (t) => {
   const { root, assets, tag, names } = await fixture(t);
   await assert.rejects(auditRelease(assets, 'v0.7.3', { source: root }), /does not match v0.7.2/);
-  await rm(join(assets, names[5]));
+  const linux = names.find((name) => name.endsWith('linux-x64.tar.gz'));
+  await rm(join(assets, linux));
   await assert.rejects(auditRelease(assets, tag, { source: root }), /Missing release packages.*linux-x64/);
-  await writeFile(join(assets, names[5]), '');
+  await writeFile(join(assets, linux), '');
   await assert.rejects(auditRelease(assets, tag, { source: root }), /Empty or invalid release package/);
-  await writeFile(join(assets, names[5]), names[5]);
+  await writeFile(join(assets, linux), linux);
   await writeFile(join(assets, 'unrelated.zip'), 'wrong');
   await assert.rejects(auditRelease(assets, tag, { source: root }), /Unexpected release packages.*unrelated\.zip/);
   await writeFile(join(root, 'desktop/package-lock.json'), JSON.stringify({ version: '0.7.2', packages: { '': { version: '0.6.1' } } }));
@@ -57,7 +58,7 @@ test('release audit never replaces a wrong or duplicate manifest entry', async (
   await writeFile(manifest, original + `${'0'.repeat(64)}  extra.tar.gz\n`);
   await assert.rejects(auditRelease(assets, tag, { source: root }), /Unexpected checksum entries/);
   await writeFile(manifest, original);
-  await writeFile(join(assets, names[2]), 'modified installer');
+  await writeFile(join(assets, names.find((name) => name.endsWith('setup.exe'))), 'modified installer');
   await assert.rejects(auditRelease(assets, tag, { source: root, writeManifest: true }), /Checksum mismatch.*setup\.exe/);
   assert.equal(await readFile(manifest, 'utf8'), original);
 });

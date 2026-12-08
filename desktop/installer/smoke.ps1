@@ -79,8 +79,16 @@ try {
         throw 'The failed update left install files behind.'
     }
 
-    node $upgrade $installRoot $installer $priorVersion $Version
-    if ($LASTEXITCODE) { throw 'The desktop could not apply the update.' }
+    $lockedPriorFile = Join-Path (Split-Path -Parent $priorExe) 'resources/app.asar'
+    $fileLock = [IO.File]::Open($lockedPriorFile, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+    try {
+        node $upgrade $installRoot $installer $priorVersion $Version
+        if ($LASTEXITCODE) { throw 'The desktop could not install the candidate while the prior archive was locked.' }
+        if (!(Test-Path -LiteralPath $lockedPriorFile)) { throw 'The locked archive was unexpectedly removed during setup.' }
+    }
+    finally {
+        $fileLock.Dispose()
+    }
 
     $executable = Join-Path $appDir 'GSpec.exe'
     $backend = Join-Path $appDir 'resources/gspec.exe'

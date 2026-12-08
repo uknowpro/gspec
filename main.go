@@ -81,8 +81,11 @@ func run(args []string, output, diagnostics io.Writer) error {
 	if args[0] == "unity" {
 		return runUnityInspect(args[1:], output)
 	}
+	if args[0] == "library" {
+		return runLibrary(args[1:], output, diagnostics)
+	}
 	if args[0] != "serve" {
-		return fmt.Errorf("unknown command %q; use serve, export, fmt, lint, inspect, migrate, verify, builds, or unity", args[0])
+		return fmt.Errorf("unknown command %q; use serve, export, fmt, lint, inspect, migrate, verify, builds, unity, or library", args[0])
 	}
 
 	flags := flag.NewFlagSet("gspec serve", flag.ContinueOnError)

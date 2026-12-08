@@ -104,8 +104,9 @@ async function verifyEditor(window) {
         throw new Error('Fire Breath is missing from the first page of examples.');
       }
       select('example-category', 'kits');
-      if (get('example-picker').options.length !== 8 || get('example-more').hidden !== true) {
-        throw new Error('The seven genre packs should be available without paging.');
+      if (get('example-picker').options.length !== 9 || !get('example-picker').querySelector('option[value="genre_field_guide"]') ||
+          get('example-more').hidden !== true) {
+        throw new Error('All eight genre packs should be available without paging.');
       }
       select('example-picker', 'fire_breath_collection');
       const packSelection = document.querySelector('[data-pack-selection]');

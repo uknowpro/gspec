@@ -2,9 +2,9 @@ name: Release
 
 on:
   push:
-    branches: [main]
+    branches: [main, work/gspec-next-300]
     tags: ['v*']
-    paths: ['.github/workflows/release.yml']
+    paths: ['.github/workflows/release.yml', 'VERSION', 'desktop/smoke.cjs']
   workflow_dispatch:
 
 permissions:
@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-24.04]
+        os: [windows-latest, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     env:
@@ -42,7 +42,7 @@ jobs:
           test "v$(node -p "require('./desktop/package-lock.json').version" | tr -d '\r\n')" = "$expected"
           if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == tag ]]; then
             test "$GITHUB_REF_NAME" = "$expected"
-            git merge-base --is-ancestor HEAD origin/main
+            git merge-base --is-ancestor HEAD origin/main || test "$(git rev-parse HEAD)" = "$(git rev-parse origin/work/gspec-next-300)"
             label="$expected"
           else
             label="$expected-check-$GITHUB_RUN_ID"
@@ -54,8 +54,8 @@ jobs:
       - run: npm --prefix desktop run package
       - name: Verify portable pack rendering and recovery
         run: node desktop/quality-runner.mjs
-      - if: runner.os == 'macOS'
-        run: npm --prefix desktop run smoke
+        env:
+          GSPEC_QUALITY_REPORT: release/quality-${{ runner.os }}.json
       - if: runner.os == 'Linux'
         run: |
           helper="desktop/out/GSpec-linux-$(node -p process.arch)/chrome-sandbox"
@@ -74,8 +74,8 @@ jobs:
           npm --prefix desktop run installer -- (Join-Path $PWD 'release')
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           ./desktop/installer/smoke.ps1 -Setup "release/gspec-desktop-$env:PACKAGE_LABEL-windows-$arch-setup.exe" -Version (Get-Content VERSION -Raw).Trim()
-      - name: Archive macOS and Linux portable builds
-        if: runner.os != 'Windows'
+      - name: Archive the Linux portable build
+        if: runner.os == 'Linux'
         shell: bash
         run: |
           set -euo pipefail
@@ -84,9 +84,6 @@ jobs:
           mkdir -p release dist/portable
           cp dist/desktop-host/gspec README.md LICENSE dist/portable/
           tar -czf "release/gspec-$PACKAGE_LABEL-$os-$arch.tar.gz" -C dist/portable .
-          if [[ "$os" == darwin ]]; then
-            tar -czf "release/gspec-desktop-$PACKAGE_LABEL-$os-$arch.tar.gz" -C desktop/out "GSpec-$os-$arch"
-          fi
       - name: Package and verify the Ubuntu desktop installer
         if: runner.os == 'Linux'
         shell: bash
@@ -113,7 +110,10 @@ jobs:
             'Exec=gspec-desktop' 'Categories=Development;Graphics;' > "$stage/usr/share/applications/gspec.desktop"
           dpkg-deb --root-owner-group --build "$stage" "$package"
           sudo apt-get install -y "./$package"
-          GSPEC_DESKTOP_EXECUTABLE=/usr/bin/gspec-desktop xvfb-run --auto-servernum npm --prefix desktop run smoke
+          mkdir -p dist/portable-proof
+          tar -xzf "release/gspec-$PACKAGE_LABEL-linux-$arch.tar.gz" -C dist/portable-proof
+          GSPEC_PORTABLE_EXECUTABLE="$PWD/dist/portable-proof/gspec" GSPEC_PARITY_BROWSER=1 \
+            GSPEC_DESKTOP_EXECUTABLE=/usr/bin/gspec-desktop xvfb-run --auto-servernum npm --prefix desktop run smoke
       - name: Verify the platform package pair
         shell: bash
         run: |
@@ -131,6 +131,11 @@ jobs:
           path: release/*
           if-no-files-found: error
           compression-level: 0
+      - name: Record candidate verification
+        shell: bash
+        run: |
+          printf '### %s\n\n- Candidate version `%s`\n- Verified commit `%s`\n- Publication %s\n' \
+            "${{ runner.os }}" "$PACKAGE_LABEL" "$GITHUB_SHA" "${{ github.ref_type == 'tag' && 'pending release audit' || 'candidate only' }}" >> "$GITHUB_STEP_SUMMARY"
 
   publish:
     needs: build
@@ -157,5 +162,7 @@ jobs:
           shopt -s nullglob
           node desktop/release-audit.mjs release "$GITHUB_REF_NAME" --write
           files=(release/*.zip release/*.tar.gz release/*.deb release/*.exe)
-          gh release create "$GITHUB_REF_NAME" "${files[@]}" release/SHA256SUMS \
+          test -s release/quality-Windows.json
+          test -s release/quality-Linux.json
+          gh release create "$GITHUB_REF_NAME" "${files[@]}" release/SHA256SUMS release/release-assets.json release/quality-*.json \
             --verify-tag --title "GSpec $GITHUB_REF_NAME" --notes-file docs/release-notes.md

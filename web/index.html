@@ -21,6 +21,7 @@
         <output id="save-state" aria-live="polite"></output>
       </div>
       <button class="button outline desktop-update" id="desktop-update" type="button" hidden></button>
+      <output id="running-version" aria-label="실행 중인 GSpec 버전"></output>
       <label class="appearance-control">보기 <select id="editor-appearance"><option value="dark">어둡게</option><option value="light">밝게</option><option value="contrast">고대비</option><option value="system">시스템</option></select></label>
       <button class="button subtle" id="toggle-code" type="button" aria-expanded="false" aria-controls="source-panel">코드</button>
       <button class="button subtle top-action" id="save-spec" type="button">코드 저장 <span aria-hidden="true">↓</span></button>
@@ -110,7 +111,25 @@
             <label>새 스킬 <select id="skill-starter"></select></label>
             <button class="button subtle compact" id="save-skill-starter" type="button">시작 코드 저장</button>
           </div>
+          <details class="advanced-fields">
+            <summary>예제 필터</summary>
+            <form id="template-filters" class="inspector-settings">
+              <label>장르 <select name="genre"><option value="">전체</option><option value="action">액션</option><option value="shooter">슈팅</option><option value="platform">플랫폼</option><option value="puzzle">퍼즐</option><option value="strategy">전략</option><option value="environment">환경</option></select></label>
+              <label>공격 범위 <select name="range"><option value="">전체</option><option value="melee">근접</option><option value="ranged">원거리</option><option value="area">광역</option><option value="scene">장면 전체</option><option value="local">국소</option></select></label>
+              <label>시점 <select name="view"><option value="">전체</option><option value="side">측면</option><option value="top">탑다운</option></select></label>
+              <label>사운드 <select name="audio"><option value="">전체</option><option value="yes">있음</option><option value="no">없음</option></select></label>
+              <label>엔진 기능 <select name="engine"><option value="">전체</option><option value="baked">프레임 재생</option><option value="physics">충돌 연동</option><option value="compositing">굴절·깊이</option></select></label>
+              <button class="button subtle compact" type="reset">초기화</button>
+              <output role="status"></output>
+            </form>
+          </details>
           <canvas id="example-clip" width="360" height="200" aria-label="선택한 예제의 구간 미리보기" hidden></canvas>
+        </details>
+        <details class="effect-inspector" id="workspace-transfer">
+          <summary>작업공간 설정 이동</summary>
+          <button class="button subtle compact" type="button" id="export-workspace-profile">설정 JSON 저장</button>
+          <label class="inspector-settings">설정 JSON 열기 <input type="file" id="import-workspace-profile" accept="application/json,.json"></label>
+          <output role="status"></output>
         </details>
         <div class="library-section" id="layer-list-panel" hidden>
           <h3>레이어</h3>

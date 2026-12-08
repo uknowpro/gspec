@@ -675,6 +675,13 @@ try {
     expect(!get('play').disabled, 'last valid document remains playable');
     get('apply-source-fix').click();
     await waitFor(() => editorSource.value === beforeDrag && get('source-quick-fix').hidden, 'selected quick fix restores the valid source');
+    get('example-copy').click();
+    await waitFor(() => saved.has('editor_rehearsal-copy.gspec'), 'a template can be copied into a new project');
+    const customized = (await saved.get('editor_rehearsal-copy.gspec').text()).replace('default = 20', 'default = 32');
+    expect(recipeSpec.parseSpec(customized).inputs.grip.default === 32, 'the copied template retains editable inputs');
+    get('export-workspace-profile').click();
+    const transferProfile = JSON.parse(await saved.get('gspec-workspace.json').text());
+    expect(transferProfile.kind === 'gspec-workspace' && transferProfile.version === 1, 'workspace profile downloaded');
     const hostForm = get('host-recording');
     const transfer = new DataTransfer();
     transfer.items.add(new File([hostRecording], 'recorded-cast.json', { type: 'application/json' }));

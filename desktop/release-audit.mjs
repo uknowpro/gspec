@@ -27,11 +27,9 @@ export async function releaseVersion(source = root) {
 
 export function releaseAssetNames(tag) {
   return [
-    `gspec-desktop-${tag}-darwin-arm64.tar.gz`,
     `gspec-desktop-${tag}-linux-x64.deb`,
     `gspec-desktop-${tag}-windows-x64-setup.exe`,
     `gspec-samples-${tag}.zip`,
-    `gspec-${tag}-darwin-arm64.tar.gz`,
     `gspec-${tag}-linux-x64.tar.gz`,
     `gspec-${tag}-windows-x64.zip`,
   ];
@@ -88,13 +86,26 @@ export async function auditRelease(directory, tag, { source = root, writeManifes
   return { tag, assets };
 }
 
+function assetCompatibility(name) {
+  if (name.includes('-setup.exe')) return { platform: 'Windows x64', installation: 'Per-user installer', features: ['Desktop', 'In-app updates'] };
+  if (name.endsWith('.deb')) return { platform: 'Ubuntu 24.04 x64', installation: 'Debian package', features: ['Desktop', 'System launcher'] };
+  if (name.includes('-samples-')) return { platform: 'Any', installation: 'Extract to a project', features: ['Source samples', 'Rendered packs'] };
+  return { platform: name.endsWith('.zip') ? 'Windows x64' : 'Linux x64', installation: 'Extract and run',
+    features: ['Local editor in a browser', 'CLI export'] };
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [directory, tag, option, ...rest] = process.argv.slice(2);
   try {
     if (!directory || !tag || rest.length || (option !== undefined && option !== '--write')) {
       throw new Error('Usage: node desktop/release-audit.mjs <directory> <tag> [--write]');
     }
-    console.log(JSON.stringify(await auditRelease(directory, tag, { writeManifest: option === '--write' })));
+    const audited = await auditRelease(directory, tag, { writeManifest: option === '--write' });
+    if (option === '--write') await writeFile(join(directory, 'release-assets.json'), JSON.stringify({
+      tag, commit: process.env.GITHUB_SHA, state: 'verified', assets: audited.assets.map((asset) => ({ ...asset, ...assetCompatibility(asset.name) })),
+      verification: ['quality-Windows.json', 'quality-Linux.json'],
+    }, null, 2) + '\n');
+    console.log(JSON.stringify(audited));
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

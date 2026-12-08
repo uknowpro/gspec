@@ -292,7 +292,8 @@ effect distance_check {
     await writeFile(join(portableProject, parityJob.file), content);
     const portablePlan = join(portableProject, 'jobs.json');
     await writeFile(portablePlan, JSON.stringify({ project: '.', jobs: [parityJob] }));
-    const portableResult = JSON.parse(await runFixture(host, ['export', '--timeout', '25s', portablePlan]));
+    const portableHost = process.env.GSPEC_PORTABLE_EXECUTABLE ?? host;
+    const portableResult = JSON.parse(await runFixture(portableHost, ['export', '--timeout', '25s', portablePlan]));
     const files = storedFiles(await readFile(join(portableProject, portableResult.output)));
     const portableFrames = JSON.parse(files.get(`${name}.frames.json`));
     assert.deepEqual(portableFrames.frames.map(({ timeMs, durationMs }) => [timeMs, durationMs]),

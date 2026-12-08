@@ -14,6 +14,18 @@ The editor opens at `http://127.0.0.1:4173`. Run `go build -o dist/gspec .` for 
 
 After extracting a portable build, run `./gspec serve --project .` on macOS or Linux. In Windows PowerShell, run `.\gspec.exe serve --project .`. Run the command from the extracted directory and replace `.` with your game directory to save assets there.
 
+## Share a versioned library
+
+```sh
+gspec library pack --id spells --version 1.0.0 --origin "Your studio" --license MIT --redistribution "Keep the license" --requires frames --output spells.zip opening.gspec media/impact.wav
+gspec library preview spells.zip
+gspec library install spells.zip
+gspec library affected components/contact.gspec
+gspec library relink --output opening-relinked.gspec opening.gspec C:/Old/impact.wav media/impact.wav
+```
+
+Install packs under `gspec-library/<id>/<version>/` and use that directory as the project root to preserve shared paths. Preview lists each file and its install status before it is written. Use the workspace settings menu to move recent files, themes, and export size profiles between the desktop and browser editions.
+
 Use `Ctrl`/`Cmd` + `Enter` to play or pause, `Shift` + `←`/`→` to step one frame outside input fields, and `Ctrl`/`Cmd` + `S` to save the code. The editor remembers the last file, selected layer, timeline zoom, and panel widths.
 
 Use `go test ./...` and `node --test` to run the server and effect tests.

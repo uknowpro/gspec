@@ -1,7 +1,7 @@
 {
   "name": "gspec-desktop",
   "productName": "GSpec",
-  "version": "0.5.7",
+  "version": "0.5.8",
   "private": true,
   "description": "Offline 2D game effect and sound authoring",
   "license": "MIT",

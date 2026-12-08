@@ -1,8 +1,9 @@
-# GSpec 0.5.7
+# GSpec 0.5.8
 
-- Assign a caster and target to an effect preview. Choose the built-in Storm Summoner, Shield Knight, Star Ranger, Forest Courier, or Survey Walker, or bring your own sprite.
-- Import PNG sequences, Aseprite and TexturePacker atlases, and sprite animation from a local Unity project. Adjust each actor's position, scale, rotation, and attachment point.
-- Rehearse shots, defensive reactions, and footsteps with the built-in demos. Save the preview cast by document, share placement JSON, or capture a transparent effect export or a scene PNG.
-- Improve diagnostics, timeline editing, particle and weather controls, audio verification, and engine-pack workflow checks.
+- Author layered sword trails, energy duels, moving domains, weather, elemental contacts, and terrain-aware particles.
+- Edit attachments directly in the preview, compare presets and cameras, rehearse a timeline range, and recover drafts from an external edit.
+- Compose nested recipes with typed inputs, presets, synchronized sound, and component contracts.
+- Replay engine recordings, export stable atlases, and resume a fixed-frame export from verified PNG checkpoints.
+- Transfer workspace settings and share licensed, versioned source and media packs with the library commands.
 
-On Windows, run the `-setup.exe` or use **Help → Check for Updates** in GSpec Desktop. Portable archives, macOS and Ubuntu desktop packages, and the sample pack are also available. Verify downloads with `SHA256SUMS`.
+Use the Windows `-setup.exe` or **Help → Check for Updates** in GSpec Desktop. Ubuntu 24.04 uses the `.deb` installer. Windows and Linux portable archives open the editor in a local browser. The asset manifest lists platform support and SHA-256 digests for each download.

@@ -36,6 +36,7 @@ import { sceneFromGameEvent } from '../runtime/game-event.mjs';
 import { hostRecordingSchema, readHostRecording } from '../runtime/host-session.mjs';
 import { cueKind, cueName, drawLayerTracks, setCueSelection } from './editor-timeline.mjs';
 import { editorPreferences, readPreference, writePreference } from './editor-preferences.mjs';
+import { applyWorkspaceProfile, matchesTemplate, workspaceProfile } from './library-tools.mjs';
 import { drawImportPreview } from './sprite-import-preview.mjs';
 import { sourceHistory } from './source-history.mjs';
 import { effectSymbols, foldedSource, renameComponentMarkerReferences, renameEffectSymbol, sourceBlockEdit, sourceOutline, symbolAt } from './source-navigation.mjs';
@@ -197,7 +198,10 @@ get('save-skill-starter').addEventListener('click', () => {
   download(formatEffectBlocks(text), 'text/plain', name + '.gspec');
 });
 const examplePageSize = 14;
+const featuredExamples = ['flame_breath_spell', 'refracted_breath'];
 let visibleExamples = examplePageSize;
+let catalogSources = new Map();
+let catalogLoading;
 let exampleClipFrame;
 let exampleClipName;
 
@@ -212,7 +216,11 @@ function stopExampleClip() {
 function updateExamples() {
   const picker = get('example-picker');
   const group = get('example-category').value;
-  const names = sampleGroups[group]?.[1] ?? Object.keys(examples);
+  const form = get('template-filters');
+  const filters = Object.fromEntries(new FormData(form));
+  const pool = sampleGroups[group]?.[1] ?? [...new Set([...featuredExamples, ...Object.keys(examples)])];
+  const names = pool.filter((name) => matchesTemplate(name, examples[name], sampleGroups, filters, catalogSources.get(name)));
+  form.querySelector('output').value = filters.audio && catalogLoading ? '예제 사운드 확인 중' : `${names.length}개 예제`;
   const current = projectFiles.exampleName();
   const page = names.slice(0, visibleExamples);
   if (names.includes(current) && !page.includes(current)) page.push(current);
@@ -480,6 +488,11 @@ async function buildIdentity(signal) {
   const response = await fetch('/api/renderer', { signal });
   if (!response.ok) throw new Error('Could not identify the renderer.');
   return { renderer: await response.text(), applicationVersion: response.headers.get('X-GSpec-Version') ?? undefined };
+}
+if (!batchMode) {
+  void buildIdentity().then(({ applicationVersion }) => {
+    if (applicationVersion) get('running-version').value = `${window.gspecPreferences ? '설치판' : '포터블'} ${applicationVersion}`;
+  }).catch(() => {});
 }
 const toolForm = get('sprite-tool-form');
 toolForm.addEventListener('submit', async (event) => {
@@ -4904,6 +4917,27 @@ get('example-category').addEventListener('change', () => {
   visibleExamples = examplePageSize;
   updateExamples();
 });
+get('template-filters').addEventListener('change', async () => {
+  visibleExamples = examplePageSize;
+  if (get('template-filters').elements.audio.value && !catalogSources.size && !catalogLoading) {
+    catalogLoading = (async () => {
+      const names = Object.keys(examples);
+      for (let start = 0; start < names.length; start += 12) {
+        const texts = await Promise.allSettled(names.slice(start, start + 12).map(async (name) => {
+          const response = await fetch(examplePath(name));
+          if (!response.ok) throw new Error(name);
+          return [name, await response.text()];
+        }));
+        for (const text of texts) if (text.status === 'fulfilled') catalogSources.set(...text.value);
+      }
+    })().finally(() => { catalogLoading = undefined; updateExamples(); });
+  }
+  updateExamples();
+});
+get('template-filters').addEventListener('reset', () => queueMicrotask(() => {
+  visibleExamples = examplePageSize;
+  updateExamples();
+}));
 get('example-more').addEventListener('click', () => {
   visibleExamples += examplePageSize;
   updateExamples();
@@ -5596,6 +5630,26 @@ function schedulePreferences() {
   clearTimeout(preferenceTimer);
   preferenceTimer = setTimeout(savePreferences, 170);
 }
+
+get('export-workspace-profile').addEventListener('click', () =>
+  download(JSON.stringify(workspaceProfile(workspacePreferences(), preferences?.panels), null, 2), 'application/json', 'gspec-workspace.json'));
+get('import-workspace-profile').addEventListener('change', async ({ currentTarget: field }) => {
+  const file = field.files[0];
+  const workspace = workspacePreferences();
+  if (!file || !workspace) return;
+  const output = get('workspace-transfer').querySelector('output');
+  try {
+    if (file.size > 128 * 1024) throw new RangeError('설정 파일은 최대 128 KiB입니다.');
+    const profile = JSON.parse(await file.text());
+    const { recent, appearance } = applyWorkspaceProfile(workspace, profile);
+    const mode = get('editor-appearance');
+    mode.value = appearance;
+    mode.dispatchEvent(new Event('change'));
+    savePreferences();
+    output.value = `설정 적용 · 최근 문서 ${recent.length}개 · 다음 실행 때 마지막 문서를 엽니다.`;
+  } catch (error) { output.value = error.message; }
+  finally { field.value = ''; }
+});
 
 function workspacePreferences() {
   if (!preferenceKey) return undefined;
