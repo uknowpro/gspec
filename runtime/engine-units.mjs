@@ -11,7 +11,7 @@ export function engineCoordinates(engine, { x = 0, y = 0, degrees = 0, milliseco
   const scale = pixelsPerUnit ?? target.units;
   if (!Number.isFinite(scale) || scale <= 0) throw new RangeError('Pixels per unit must be positive.');
   const angle = degrees * target.angle * (target.radians ? Math.PI / 180 : 1);
-  return { x: x / scale, y: y * target.y / scale, angle, seconds: milliseconds / 1000 };
+  return { x: x / scale, y: y ? y * target.y / scale : 0, angle: angle || 0, seconds: milliseconds / 1000 };
 }
 
 export function engineStageCoordinates(engine, { x, y, depth = 0, height = 0, angle = 0 }, pixelsPerUnit) {

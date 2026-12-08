@@ -85,12 +85,15 @@ export function drawGSpecFrame(context, animation, time, x = 0, y = 0) {
   return frame;
 }
 
-export function createGSpecPlayer(animation, { onMarker, onFinish, playAudio } = {}) {
+export function createGSpecPlayer(animation, { onMarker, onFinish, playAudio, visibility = globalThis.document } = {}) {
   const markers = [...(animation.manifest.markers ?? [])].filter(({ timeMs }) =>
     Number.isFinite(timeMs) && timeMs >= 0 && timeMs <= animation.duration).sort((a, b) => a.timeMs - b.timeMs);
   const loop = animation.manifest.loop || animation.manifest.playback === 'loop';
   let state = { playing: false, elapsed: -1 };
   let clearAudio;
+  let skipToResume = false;
+  const onVisibility = () => { if (visibility.hidden && state.playing) skipToResume = true; };
+  visibility?.addEventListener('visibilitychange', onVisibility);
   function stop() {
     state = { ...state, playing: false };
     if (typeof clearAudio === 'function') clearAudio();
@@ -99,10 +102,15 @@ export function createGSpecPlayer(animation, { onMarker, onFinish, playAudio } =
   return {
     start() {
       stop();
+      skipToResume = Boolean(visibility?.hidden);
       state = { playing: true, elapsed: -1 };
       clearAudio = animation.audioURL ? playAudio?.(animation.audioURL, loop) : undefined;
     },
     stop,
+    dispose() {
+      stop();
+      visibility?.removeEventListener('visibilitychange', onVisibility);
+    },
     seek(elapsed) {
       const frame = frameAt(animation, elapsed);
       stop();
@@ -112,11 +120,13 @@ export function createGSpecPlayer(animation, { onMarker, onFinish, playAudio } =
     advance(elapsed) {
       if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed < state.elapsed) throw new RangeError('Player time must advance monotonically.');
       if (!state.playing) return frameAt(animation, state.elapsed);
+      const suppress = skipToResume || visibility?.hidden;
+      skipToResume = Boolean(visibility?.hidden);
       const current = state;
       const cycle = Math.floor(Math.max(0, state.elapsed) / animation.duration);
       const through = loop ? Math.floor(elapsed / animation.duration) : 0;
-      if (markers.length && (through - cycle) * markers.length > 10_000) throw new RangeError('Advance in shorter steps to preserve all animation markers.');
-      for (let pass = cycle; markers.length && pass <= through; pass++) {
+      if (!suppress && markers.length && (through - cycle) * markers.length > 10_000) throw new RangeError('Advance in shorter steps to preserve all animation markers.');
+      for (let pass = cycle; !suppress && markers.length && pass <= through; pass++) {
         const since = pass === cycle ? state.elapsed : -1;
         const base = pass * animation.duration;
         for (const marker of markers) {

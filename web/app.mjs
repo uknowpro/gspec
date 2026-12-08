@@ -32,6 +32,7 @@ import { spriteGenStates } from './sprite-gen.mjs';
 import { resolveSpriteEdit } from '../runtime/sprites.mjs';
 import { spriteEditor } from './sprite-editor.mjs';
 import { sceneFromGameEvent } from '../runtime/game-event.mjs';
+import { hostRecordingSchema, readHostRecording } from '../runtime/host-session.mjs';
 import { cueKind, cueName, drawLayerTracks, setCueSelection } from './editor-timeline.mjs';
 import { editorPreferences, readPreference, writePreference } from './editor-preferences.mjs';
 import { drawImportPreview } from './sprite-import-preview.mjs';
@@ -4327,6 +4328,50 @@ get('game-event-form').addEventListener('submit', (event) => {
     output.value = error.message;
   }
 });
+
+const hostInput = get('host-recording');
+let hostCasts = [];
+hostInput.elements.recording.addEventListener('change', async (event) => {
+  const output = hostInput.querySelector('output');
+  const file = event.target.files[0];
+  hostCasts = [];
+  hostInput.elements.cast.replaceChildren();
+  hostInput.elements.apply.disabled = true;
+  if (!file) return;
+  try {
+    if (file.size > 2_000_000) throw new RangeError('2 MB 이하의 호스트 기록을 선택하세요.');
+    const casts = readHostRecording(JSON.parse(await file.text()));
+    if (event.target.files[0] !== file) return;
+    hostCasts = casts;
+    hostInput.elements.cast.replaceChildren(...casts.map(({ id, player, startMs }, index) =>
+      new Option(`${player} · ${id} · ${startMs}ms`, String(index))));
+    hostInput.elements.apply.disabled = false;
+    output.value = `${casts.length}개 시전 기록 · px / ms`;
+  } catch (error) {
+    if (event.target.files[0] === file) output.value = error.message;
+  }
+});
+hostInput.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const cast = hostCasts[Number(hostInput.elements.cast.value)];
+  if (!cast || !valid || !timeline) return;
+  const output = hostInput.querySelector('output');
+  const previous = { gameEvent, previewPlacement };
+  try {
+    gameEvent = cast.event;
+    previewPlacement = undefined;
+    refreshPreview();
+    get('game-event-input').value = JSON.stringify(gameEvent, null, 2);
+    seekTime(0, false);
+    output.value = `${cast.player} · ${cast.startMs}ms 기록 적용`;
+  } catch (error) {
+    ({ gameEvent, previewPlacement } = previous);
+    refreshPreview(false);
+    output.value = error.message;
+  }
+});
+get('host-recording-schema').addEventListener('click', () =>
+  download(JSON.stringify(hostRecordingSchema, null, 2), 'application/schema+json', 'gspec-host.schema.json'));
 
 function replayScenes() {
   const workspace = workspacePreferences();

@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { createInterface } from 'node:readline';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 
 async function fromLines(stream, process, extract) {
   const lines = createInterface({ input: stream });
@@ -53,7 +53,7 @@ try {
       socket.send(JSON.stringify({ id: request, method, params }));
     });
   }
-  const check = async (captureArchive) => {
+  const check = async (captureArchive, hostRecording) => {
     const get = (id) => document.getElementById(id);
     const waitFor = async (predicate, label) => {
       for (let i = 0; i < 120; i++) {
@@ -675,6 +675,15 @@ try {
     expect(!get('play').disabled, 'last valid document remains playable');
     get('apply-source-fix').click();
     await waitFor(() => editorSource.value === beforeDrag && get('source-quick-fix').hidden, 'selected quick fix restores the valid source');
+    const hostForm = get('host-recording');
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([hostRecording], 'recorded-cast.json', { type: 'application/json' }));
+    hostForm.elements.recording.files = transfer.files;
+    hostForm.elements.recording.dispatchEvent(new Event('change', { bubbles: true }));
+    await waitFor(() => hostForm.elements.cast.options.length === 2, 'portable host recording loaded');
+    hostForm.requestSubmit();
+    await waitFor(() => hostForm.querySelector('output').value.includes('720ms 기록 적용'), 'host impact and time applied in preview');
+    expect(get('position-x').valueAsNumber === 172, 'preview positions the recorded contact');
     get('source').value = 'gspec 1\neffect "extraction_proof" {\n  timeline length=650ms\n  cue name=ring at=200ms visual=ring lifetime=200ms\n}';
     get('source').dispatchEvent(new Event('input', { bubbles: true }));
     await waitFor(() => get('effect-title').textContent === 'extraction_proof', 'test source loaded');
@@ -699,7 +708,9 @@ try {
     category.dispatchEvent(new Event('change', { bubbles: true }));
     document.getElementById('example-picker').focus();
     return { log: 'Editor keyboard smoke passed.' };
-  })()` : '(' + check + ')(' + Boolean(materialArchive) + ')', returnByValue: true, awaitPromise: true });
+  })()` : '(' + check + ')(' + Boolean(materialArchive) + ',' +
+    JSON.stringify(await readFile(new URL('../integrations/host-recording.json', import.meta.url), 'utf8')) + ')',
+  returnByValue: true, awaitPromise: true });
   assert.ok(result.result, JSON.stringify(result.error));
   assert.ok(!result.result.exceptionDetails, result.result.exceptionDetails?.exception?.description);
   const { log, archive } = result.result.result.value;

@@ -1,0 +1,12 @@
+config_version=5
+
+[application]
+config/name="GSpec Boundary Host"
+run/main_scene="res://boundary.tscn"
+
+[display]
+window/size/viewport_width=360
+window/size/viewport_height=200
+
+[rendering]
+renderer/rendering_method="gl_compatibility"

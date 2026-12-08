@@ -11,6 +11,7 @@
 
 # Local tooling and configuration
 node_modules/
+.godot/
 /.local-tools/
 /.cache/
 /.gspec/

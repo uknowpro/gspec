@@ -683,6 +683,16 @@
               <output role="status"></output>
             </form>
           </details>
+          <details class="advanced-fields">
+            <summary>엔진 시전 기록 가져오기</summary>
+            <form id="host-recording" class="inspector-settings">
+              <label>기록 파일 <input type="file" name="recording" accept=".json,application/json"></label>
+              <label>플레이어 및 시전 <select name="cast"></select></label>
+              <button class="button subtle compact" type="submit" name="apply" disabled>프리뷰에 적용</button>
+              <button class="button subtle compact" type="button" id="host-recording-schema">JSON Schema</button>
+              <output role="status"></output>
+            </form>
+          </details>
           <form id="replay-scenes" class="inspector-settings">
             <label>리플레이 <select name="scene"></select></label>
             <label>저장 이름 <input name="label" maxlength="40" placeholder="금속 충돌"></label>

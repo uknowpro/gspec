@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "units": { "distance": "px", "time": "ms", "y": "down" },
+  "casts": [
+    {
+      "id": "cast-a",
+      "player": "blue",
+      "startMs": 720,
+      "event": {
+        "origin": { "x": 64, "y": 112 },
+        "target": { "x": 284, "y": 89 },
+        "impact": { "x": 172, "y": 104 },
+        "anchorTracks": { "receiver": [{ "at": 0, "x": 284, "y": 89 }, { "at": 620, "x": 269, "y": 126 }, { "at": 1180, "x": 302, "y": 81 }] },
+        "beamObstacles": [{ "x": 166, "y": 58, "width": 16, "height": 64, "track": [{ "at": 0, "x": 166, "y": 58 }, { "at": 850, "x": 185, "y": 108 }] }],
+        "beamDuel": {
+          "left": { "x": 64, "y": 112 }, "right": { "x": 284, "y": 89 }, "start": 280, "stop": 1050,
+          "samples": [{ "at": 280, "leftPower": 50, "rightPower": 66 }, { "at": 780, "leftPower": 80, "rightPower": 42 }]
+        },
+        "domains": { "workshop": { "frames": [{ "at": 0, "shapes": [{ "type": "rect", "x": 132, "y": 62, "width": 106, "height": 96 }] }] } },
+        "domainPaths": [{ "name": "blue_probe", "domain": "workshop", "points": [{ "at": 0, "x": 80, "y": 105 }, { "at": 950, "x": 264, "y": 106 }] }]
+      }
+    },
+    {
+      "id": "cast-b", "player": "orange", "startMs": 1130,
+      "event": { "origin": { "x": 241, "y": 117 }, "target": { "x": 88, "y": 120 }, "impact": { "x": 111, "y": 118 } }
+    }
+  ]
+}
