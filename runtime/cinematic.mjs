@@ -302,7 +302,7 @@ export function cinematicDuration(effect, origin) {
   return (windup + hitstop) / 1000 + Math.max(travel + tail, 0.4);
 }
 
-export function drawCinematic(canvas, effect, time, origin, { transparent = false, screenStrength = 1 } = {}) {
+export function drawCinematic(canvas, effect, time, origin, { transparent = false, screenStrength = 1, showActor = true } = {}) {
   if (!transparent && (!backdrop || backdrop.width !== canvas.width || backdrop.height !== canvas.height)) {
     backdrop = buildBackdrop(canvas.width, canvas.height);
   }
@@ -328,7 +328,7 @@ export function drawCinematic(canvas, effect, time, origin, { transparent = fals
   if (strike) paintPulse(context, effect.pulse, age, origin, afterglow / 1000);
   else paintCharge(context, x, y, clamp(time / (windup / 1000)), color);
 
-  if (!transparent) actor(context, x, y, strike ? clamp(1 - age) : clamp(time * 2), strike && age < 0.34, color);
+  if (!transparent && showActor) actor(context, x, y, strike ? clamp(1 - age) : clamp(time * 2), strike && age < 0.34, color);
 
   if (strike) {
     paintSlash(context, x, y, age, color);

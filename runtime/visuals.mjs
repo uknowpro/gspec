@@ -532,7 +532,7 @@ function drawLetters(context, event, age, atlas) {
 }
 
 function motionDrawable(motion, time, sprites) {
-  if (motion.hidden) return undefined;
+  if (motion.hidden || motion.visible === false) return undefined;
   const local = activeMotionTime(motion, time);
   if (local === undefined) return undefined;
   const pose = motionPoseAt(motion, time, local);
@@ -839,6 +839,8 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     }
     if (event.visual === 'smear') {
       const motion = plan.motionByName?.get(event.motion);
+      const actor = motion && motionDrawable(motion, motionTime, sprites);
+      if (!actor) continue;
       const smear = smearAt(motion, motionTime, event);
       if (!smear) continue;
       context.save();
@@ -846,7 +848,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
       clipCueAreas(context, plan, event);
       context.globalCompositeOperation = blendModes[event.blend] ?? 'source-over';
       context.globalAlpha = valueAt(event, 'opacity', age, event.opacity) * (1 - age / event.lifetime);
-      drawMotion(context, motionDrawable(motion, motionTime, sprites), anchors, { smear });
+      drawMotion(context, actor, anchors, { smear });
       context.restore();
       continue;
     }

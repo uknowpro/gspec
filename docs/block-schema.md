@@ -22,7 +22,7 @@ Generated from the parser and editor schema in `runtime/spec.mjs`.
 | `marker` | `name`, `at`, `sync`, `offset`, `beat` | — |
 | `music` | `bpm`, `meter`, `rootNote`, `mode`, `initial`, `sectionBars` | `pattern` |
 | `pattern` | `name`, `instrument`, `notes`, `alternate`, `alternateEvery`, `transpose`, `musicStates`, `gain`, `pan`, `gate` | — |
-| `motion` | `name`, `target`, `anchor`, `sprite`, `size`, `color`, `layer`, `playback`, `flip`, `stride`, `partJoints`, `equipmentSlot`, `viewSet`, `speedReference`, `partSlot`, `tintChannel` | `pose`, `root`, `phase`, `joint`, `zone`, `motionmark`, `flight` |
+| `motion` | `name`, `target`, `anchor`, `sprite`, `size`, `color`, `layer`, `playback`, `flip`, `visible`, `stride`, `partJoints`, `equipmentSlot`, `viewSet`, `speedReference`, `partSlot`, `tintChannel` | `pose`, `root`, `phase`, `joint`, `zone`, `motionmark`, `flight` |
 | `actor` | `facings` | `actorview`, `equipment`, `outfit` |
 | `equipment` | `name`, `slot`, `sprite`, `hides`, `blocks` | — |
 | `outfit` | `name`, `extends`, `wear`, `swatches` | — |

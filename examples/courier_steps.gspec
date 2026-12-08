@@ -1,0 +1,65 @@
+gspec 1
+
+effect "courier_steps" {
+  timeline {
+    length = 1500ms
+    seed   = 39
+  }
+
+  motion "demo_route" {
+    visible = false
+
+    pose {
+      at = 0ms
+    }
+
+    root {
+      at = 0ms
+      x  = 0px
+    }
+
+    root {
+      at = 1320ms
+      x  = 132px
+    }
+
+    root {
+      at = 1500ms
+      x  = 132px
+    }
+
+    joint "courier_foot" {
+      y = 14px
+    }
+  }
+
+  marker "first_step" {
+    at = 105ms
+  }
+
+  cue "trail" {
+    timing {
+      sync     = marker.first_step
+      at       = 0ms
+      count    = 6
+      every    = 210ms
+      lifetime = 215ms
+    }
+    placement {
+      target = attached
+      anchor = courier_foot
+      follow = false
+    }
+    visual "ring" {
+      size    = 12px
+      color   = #D3BB81
+      opacity = 45%
+    }
+    audio "step" {
+      soundMaterial = wood
+      footwear      = boot
+      stepPhase     = heel
+      gain          = 56%
+    }
+  }
+}

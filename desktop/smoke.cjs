@@ -368,6 +368,23 @@ async function verifyEditor(window) {
       const edit = get('sprite-editor');
       const editStatus = edit.querySelector('[data-edit-status]');
       await waitFor(() => editStatus.value === 'sprites/smoke-burst.sprite.json' && !get('sprite-use').disabled, 'importing an external PNG and strip definition');
+      const demoPanel = get('demo-characters');
+      const demoRole = demoPanel.querySelector('[data-demo-role]');
+      const demoPick = demoPanel.querySelector('[data-demo-sprite]');
+      const sourceBeforeAssignment = get('source').value;
+      const timeBeforeAssignment = get('scrub').value;
+      demoRole.value = 'target';
+      demoRole.dispatchEvent(new Event('change'));
+      get('sprite-use-demo').click();
+      await waitFor(() => demoPick.value === 'sprites/smoke-burst.sprite.json', 'assigning imported pixels to a demo role');
+      if (get('source').value !== sourceBeforeAssignment || get('scrub').value !== timeBeforeAssignment) {
+        throw new Error('Changing the demo cast altered the authored effect or playhead.');
+      }
+      demoPanel.querySelector('[data-demo-reset]').click();
+      await waitFor(() => demoPick.value === '', 'restoring the original demo cast');
+      demoRole.value = 'caster';
+      demoRole.dispatchEvent(new Event('change'));
+      demoPanel.open = false;
       const durationField = edit.querySelector('[data-frame-duration]');
       durationField.value = '38';
       durationField.dispatchEvent(new Event('change'));

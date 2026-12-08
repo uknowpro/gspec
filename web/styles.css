@@ -265,6 +265,12 @@ summary { min-height: 27px; align-content: center; }
 .preview-scroll[data-scale] .stage, .preview-scroll[data-scale] figure { width: var(--canvas-width); flex-shrink: 0; }
 .preview-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; padding: 0 10px 6px; font-size: 12px; }
 .preview-controls .primary { min-height: 32px; min-width: 90px; }
+.demo-characters { margin: 0 10px 6px; }
+.demo-characters .inspector-settings { display: flex; flex-wrap: wrap; align-items: end; gap: 6px 10px; padding-block: 4px; }
+.demo-characters input[type="number"] { width: 70px; }
+.demo-characters textarea { width: 100%; min-width: 0; }
+.demo-characters output { display: block; font-size: 12px; }
+[data-pack] .demo-characters { display: none; }
 .audio-meter { margin-inline-start: auto; display: flex; gap: 5px; align-items: center; }
 .audio-meter meter { width: 53px; }
 #peak-value { min-width: 9ch; font: 11px var(--mono); }

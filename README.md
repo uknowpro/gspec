@@ -52,6 +52,8 @@ Use named blocks with one setting per line. The editor writes nested blocks when
 
 The featured packs cover spells, shooting, platforming, puzzles, weather, and interactive props. The production examples cover a [frost gate](examples/frost_gate_workbench.gspec), [character wardrobe](examples/expedition_wardrobe.gspec), and [dungeon room](examples/torchtrap_room.gspec). [Example packs and export walkthrough](docs/example-packs.md) · [Full library](examples/)
 
+Swap the caster or target in effect previews with the built-in characters or your own sprite frames. [Demo characters and import workflow](docs/demo-characters.md)
+
 Generated assets can be used in Unity, Godot, GameMaker, and the web. [Unity import](docs/language.md#unity-import) · [Godot, GameMaker, and web import](docs/language.md#godot-gamemaker-and-web-import)
 
 The shared editor lives in [web/](web/). The reusable JavaScript modules live in [runtime/](runtime/).

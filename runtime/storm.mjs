@@ -1,4 +1,5 @@
 import { buildBackdrop } from './cinematic.mjs';
+import { demoPhase } from './demo-character.mjs';
 import { distances, ground, tile } from './terrain.mjs';
 
 const width = 360;
@@ -154,6 +155,22 @@ function paintSummoner(context, x, y, charge, active, color) {
   context.restore();
 }
 
+function paintStormCharacters(context, demo, layout, time, charge, color) {
+  const milliseconds = time * 1000;
+  const phase = demoPhase(milliseconds, layout.first * 1000);
+  const target = layout.strikes.find(({ tile: cell }) => cell > layout.origin + 2) ?? layout.strikes.at(-1);
+  const targetTile = target.tile === layout.origin ? Math.max(0, Math.min(ground.length - 1, layout.origin + (layout.origin + 4 < ground.length ? 4 : -4))) : target.tile;
+  demo.paint(context, 'target', targetTile * tile + 6, ground[targetTile], milliseconds,
+    demoPhase(milliseconds, target.time * 1000));
+  const caster = demo.paint(context, 'caster', layout.origin * tile + 6, ground[layout.origin], milliseconds, phase);
+  if (!caster) return;
+  const energy = phase === 'charge' ? charge : phase === 'action' ? Math.exp(-(time - layout.first) * 7) : 0;
+  if (energy > 0) {
+    const [handX, handY] = caster.anchors[demo.anchor('caster')];
+    glow(context, handX, handY, 5 + energy * 9, color, energy * 0.74);
+  }
+}
+
 function paintCharge(context, layout, charge, time, color) {
   const center = layout.origin * tile + 6;
   glow(context, center, 39, 51 + charge * 70, color, charge * charge * 0.37);
@@ -284,7 +301,7 @@ function paintImpact(context, strike, age, sparks, color) {
   }
 }
 
-export function drawStorm(canvas, effect, layout, time, { transparent = false, screenStrength = 1 } = {}) {
+export function drawStorm(canvas, effect, layout, time, { transparent = false, screenStrength = 1, demo } = {}) {
   if (!transparent && (!backdrop || backdrop.width !== canvas.width || backdrop.height !== canvas.height)) backdrop = makeSky(canvas);
   const context = canvas.getContext('2d');
   const color = effect.pulse.color;
@@ -309,7 +326,9 @@ export function drawStorm(canvas, effect, layout, time, { transparent = false, s
 
   const x = layout.origin * tile + 6;
   const y = ground[layout.origin];
-  if (!transparent) paintSummoner(context, x, y, charge * (active ? Math.exp(-(time - layout.first) * 3) : 1), recent.length > 0, color);
+  if (!transparent && !demo?.overrides('caster')) {
+    paintSummoner(context, x, y, charge * (active ? Math.exp(-(time - layout.first) * 3) : 1), recent.length > 0, color);
+  }
   context.globalCompositeOperation = transparent ? 'source-over' : 'screen';
   if (!active) paintCharge(context, layout, charge, time, color);
   else {
@@ -324,6 +343,11 @@ export function drawStorm(canvas, effect, layout, time, { transparent = false, s
       const sparkCount = sparksPerStrike + Number(strike.order < extraSparks);
       paintImpact(context, strike, Math.max(0, age - effect.cinematic.hitstop / 1000), sparkCount, color);
     });
+  }
+  // Keep the preview character readable in front of the primary lightning strike.
+  if (!transparent && demo) {
+    context.globalCompositeOperation = 'source-over';
+    paintStormCharacters(context, demo, layout, time, charge, color);
   }
   context.restore();
 }

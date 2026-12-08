@@ -1,7 +1,7 @@
 import { inspectSpritePixels, resolveSpriteEdit, spriteEditFor, spriteFrameAt, spriteLimits, spritePixelDifference } from '../runtime/sprites.mjs';
 import { decodeSpritePages } from './sprite-project.mjs';
 
-export function spriteEditor({ element, store, onChange, onSave }) {
+export function spriteEditor({ element, store, onChange, onSave, onOpen }) {
   const find = (selector) => element.querySelector(selector);
   const list = find('[data-frames]');
   const message = find('[data-edit-status]');
@@ -202,6 +202,7 @@ export function spriteEditor({ element, store, onChange, onSave }) {
       find('[data-open-sprite]').elements.path.value = nextPath;
       message.value = nextPath;
       refresh();
+      onOpen?.(path, imageData.clip);
     } catch (error) {
       if (generation === loading) message.value = error.message;
     }

@@ -110,7 +110,7 @@ function paintActor(context, origin, time) {
   }
 }
 
-export function drawTerrain(canvas, pulse, time, origin, { transparent = false } = {}) {
+export function drawTerrain(canvas, pulse, time, origin, { transparent = false, showActor = true } = {}) {
   const context = canvas.getContext('2d');
   context.setTransform(canvas.width / 360, 0, 0, canvas.height / 200, 0, 0);
   if (transparent) context.clearRect(0, 0, 360, 200);
@@ -153,5 +153,5 @@ export function drawTerrain(canvas, pulse, time, origin, { transparent = false }
   const impactY = ground[origin] + 6;
   rect(context, pulse?.color ?? '#a78bfa', impactX - 1, impactY, 3, 1);
   rect(context, pulse?.color ?? '#a78bfa', impactX, impactY - 1, 1, 3);
-  paintActor(context, origin, time);
+  if (showActor) paintActor(context, origin, time);
 }

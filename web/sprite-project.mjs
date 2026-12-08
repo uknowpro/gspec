@@ -1,5 +1,6 @@
 import { normalizeSprite, resolveSpriteEdit } from '../runtime/sprites.mjs';
 import { isSpriteGenStrip, readSpriteGenAtlas, readSpriteGenStrip, spriteGenStates } from './sprite-gen.mjs';
+import { isFrameAtlas, readFrameAtlas } from './atlas-import.mjs';
 
 const packageSize = 32 * 1024 * 1024;
 const numericOrder = new Intl.Collator('en', { numeric: true });
@@ -143,9 +144,11 @@ export async function importSpriteFiles(files, { name, fps = 24, state, columns 
   if (metadata?.clip && metadata?.images) return validateSpritePackage({ ...metadata, clip: { ...metadata.clip, name } });
   const pngs = files.filter(({ name }) => /\.png$/i.test(name)).sort((a, b) => numericOrder.compare(a.name, b.name));
   if (!pngs.length || pngs.length > 64 || !Number.isFinite(fps) || fps < 1 || fps > 120) throw new Error('Select up to 64 PNGs at 1–120 FPS.');
-  const pageNames = metadata?.game_input ? [metadata.game_input] : metadata?.pages?.every((page) => page.file) ? metadata.pages.map(({ file }) => file) : null;
+  const pageNames = isFrameAtlas(metadata) ? [metadata.meta.image]
+    : metadata?.game_input ? [metadata.game_input] : metadata?.pages?.every((page) => page.file) ? metadata.pages.map(({ file }) => file) : null;
   const matchingFiles = pageNames ? pageNames.map((file) => pngs.find(({ name }) => name === file)) : pngs;
-  if (matchingFiles.some((file) => !file)) throw new Error('A PNG named by the descriptor is missing.');
+  const missing = matchingFiles.findIndex((file) => !file);
+  if (missing >= 0) throw new Error(`A PNG named by the descriptor is missing: ${pageNames[missing]}.`);
   if (autoSlice && (metadata || matchingFiles.length !== 1)) throw new RangeError('자동 분할에는 JSON 없이 PNG 시트 한 장을 선택하세요.');
   const pages = [];
   const images = [];
@@ -168,6 +171,7 @@ export async function importSpriteFiles(files, { name, fps = 24, state, columns 
   }
   if (isSpriteGenStrip(metadata)) return validateSpritePackage({ version: 1, clip: readSpriteGenStrip(metadata, pages, name), images });
   if (spriteGenStates(metadata).length) return validateSpritePackage({ version: 1, clip: readSpriteGenAtlas(metadata, pages, name, state), images });
+  if (isFrameAtlas(metadata)) return validateSpritePackage({ version: 1, clip: readFrameAtlas(metadata, pages, name, state, fps), images });
   const grid = columns !== 1 || rows !== 1;
   if (grid && (metadata || pages.length !== 1)) throw new RangeError('격자 분할에는 JSON 없이 PNG 시트 한 장을 선택하세요.');
   const fallbackFrames = detected ?? (grid ? spriteGrid(pages[0].width, pages[0].height, columns, rows, fps)

@@ -351,7 +351,7 @@ const parameters = {
   marker: ['name', 'at', 'sync', 'offset', 'beat'],
   music: ['bpm', 'meter', 'rootNote', 'mode', 'initial', 'sectionBars'],
   pattern: ['name', 'instrument', 'notes', 'alternate', 'alternateEvery', 'transpose', 'musicStates', 'gain', 'pan', 'gate'],
-  motion: ['name', 'target', 'anchor', 'sprite', 'size', 'color', 'layer', 'playback', 'flip', 'stride', 'partJoints', 'equipmentSlot', 'viewSet', 'speedReference', 'partSlot', 'tintChannel'],
+  motion: ['name', 'target', 'anchor', 'sprite', 'size', 'color', 'layer', 'playback', 'flip', 'visible', 'stride', 'partJoints', 'equipmentSlot', 'viewSet', 'speedReference', 'partSlot', 'tintChannel'],
   actor: ['facings'],
   equipment: ['name', 'slot', 'sprite', 'hides', 'blocks'],
   outfit: ['name', 'extends', 'wear', 'swatches'],
@@ -395,8 +395,9 @@ const curveFields = new Set(['sizeCurve', 'opacityCurve', 'gainCurve', 'flightSp
   'attackCurve', 'bodyCurve', 'tailCurve', 'toneCurve', 'noiseCurve', 'resonanceCurve', 'textureCurve',
   'distanceGainCurve', 'distanceCutoffCurve', 'distanceWidthCurve', 'ambientCurve']);
 const booleanSettings = new Set(['loop', 'sampleLoop', 'sampleResume', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow', 'flightOnly',
-  'orient', 'tileResponse', 'pixelSnap', 'removeDC', 'breathCollision', 'clipArea', 'weatherWorld', 'weatherSplash']);
+  'orient', 'tileResponse', 'pixelSnap', 'removeDC', 'breathCollision', 'clipArea', 'weatherWorld', 'weatherSplash', 'visible']);
 const enumValues = {
+  visible: ['true', 'false'],
   loop: ['true', 'false'],
   sampleLoop: ['true', 'false'],
   sampleResume: ['true', 'false'],

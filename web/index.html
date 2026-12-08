@@ -63,12 +63,14 @@
           </details>
           <details id="unity-inspector" hidden>
             <summary>Unity 소스 인벤토리</summary>
+              <p>연결한 프로젝트의 PNG Sprite와 스프라이트 교체 AnimationClip을 가져옵니다.</p>
             <button type="button" class="button subtle compact" data-unity-scan>Assets 검색</button>
             <label>검색 <input type="search" data-unity-filter></label>
             <label>파일 <select data-unity-list></select></label>
             <output data-unity-details></output>
             <label>저장 이름 <input data-unity-name maxlength="64"></label>
             <button type="button" class="button outline compact" data-unity-convert disabled>변환</button>
+              <button type="button" class="button outline compact" data-unity-preview disabled>변환 후 시연 적용</button>
             <output data-unity-status role="status"></output>
           </details>
         </div>
@@ -105,6 +107,7 @@
             <output id="sprite-import-info" role="status"></output>
           </div>
           <button id="sprite-use" class="button outline compact" type="button" disabled>현재 위치에 스프라이트 레이어 추가</button>
+          <button id="sprite-use-demo" class="button outline compact" type="button" disabled>시연 캐릭터로 사용</button>
           <output id="sprite-status" role="status"></output>
           <output id="sprite-errors" role="status"></output>
           <form id="sprite-tool-form" class="inspector-settings" hidden>
@@ -396,6 +399,33 @@
           <label>배율 <select id="preview-zoom"><option value="fit">맞춤</option><option value="1">100%</option><option value="2">200%</option></select></label>
           <label class="audio-meter" title="현재 재생 위치의 피크 레벨">피크 <meter id="peak-meter" min="0" max="1" low="0.5" high="0.9" optimum="0" value="0"></meter><span id="peak-value">−∞ dBFS</span></label>
         </div>
+        <details class="effect-inspector demo-characters" id="demo-characters">
+          <summary>시연 캐릭터</summary>
+          <div class="inspector-settings demo-character-actions">
+            <label>역할 <select data-demo-role><option value="caster">시전자</option><option value="target">피격 대상</option></select></label>
+            <label>캐릭터 <select data-demo-sprite></select></label>
+            <button class="button subtle compact" data-demo-import type="button">캐릭터 가져오기</button>
+            <button class="button subtle compact" data-demo-reset type="button">기본값 복구</button>
+            <button class="button subtle compact" data-demo-undo type="button" disabled>교체 취소</button>
+          </div>
+          <form class="inspector-settings" data-demo-fields>
+            <label>크기 (%) <input name="scale" type="number" min="25" max="300" value="100"></label>
+            <label>X (px) <input name="x" type="number" min="-240" max="240" value="0"></label>
+            <label>Y (px) <input name="y" type="number" min="-240" max="240" value="0"></label>
+            <label>회전 (°) <input name="angle" type="number" min="-180" max="180" value="0"></label>
+            <label>앵커 <select name="anchor"><option value="hand">손</option><option value="mouth">입</option><option value="muzzle">총구</option></select></label>
+            <label><input name="flip" type="checkbox"> 좌우 반전</label>
+          </form>
+          <div class="inspector-settings">
+            <label><input data-demo-guides type="checkbox"> 발·앵커 표시</label>
+            <button class="button subtle compact" data-demo-snapshot type="button">장면 PNG</button>
+            <button class="button subtle compact" data-demo-cue type="button">GSpec 코드 보기</button>
+            <button class="button subtle compact" data-demo-settings type="button">배치 JSON 보기</button>
+            <button class="button subtle compact" data-demo-apply type="button">배치 JSON 적용</button>
+          </div>
+          <textarea data-demo-config rows="5" aria-label="시연 캐릭터 코드 또는 배치 JSON" spellcheck="false" hidden></textarea>
+          <output data-demo-status role="status" aria-live="polite"></output>
+        </details>
         <p class="audio-status" id="audio-status" role="status" hidden></p>
       </div>
         </div>

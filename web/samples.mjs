@@ -51,6 +51,7 @@ export const examples = {
   motion_trace_lab: { title: '잔상·스미어 실험실', description: '같은 이동에서 포즈 기준, 거리 기준, 연속 리본, 스미어를 비교합니다.', scene: 'range', poster: 544 },
   motion_route_lab: { title: '루트 이동과 방향 전환', description: '독립 포즈와 루트 궤적을 편집하고, 방향 전환과 정지에 효과를 맞춥니다.', scene: 'range', poster: 765 },
   survey_walk: { title: '탐사 로봇 걸음 클립', description: '시트 프레임의 노출 시간과 발 접촉 지점을 편집하고, 루트 이동과 제자리 걸음을 비교합니다.', scene: 'relay', poster: 505 },
+  courier_steps: { title: '숲 배달부의 발걸음', description: '숲길에서 카툰 캐릭터의 걸음과 접지 소리를 재생하고 시연 캐릭터를 바꿔 봅니다.', scene: 'woodland', poster: 660 },
   survey_fixtures: { title: '탐사 모션 팩', description: '스프라이트 시트로 만든 걸음과 생성 스프라이트를 쓰는 밸브 점검 모션을 함께 엽니다.' },
   field_operator: { title: '탐사 로봇 상태와 장비', description: '플랫포머, 퍼즐, 슈팅 입력을 바꿔 이동과 피격을 비교하고 같은 손 접점에 장비를 연결합니다.', scene: 'relay', poster: 720 },
   parameter_lab: { title: '팔레트와 파라미터 실험실', description: '벡터·색상 세트·커브를 공유하고, 하나의 강도로 빛과 파편 크기를 바꿉니다.', scene: 'range', poster: 638 },
@@ -263,6 +264,7 @@ export function sampleScene(effect, origin, inputs = {}) {
     origin: intercept ? { x: 266, y: 55 } : scene === 'relay' ? { x: 66, y: 111 } : scene === 'range' ? { x: 60, y: 103 }
       : scene === 'crowd' ? { x: origin * tile + 6, y: 112 }
       : scene === 'puzzle' ? { x: 180 + (origin - 15) * tile, y: 102 }
+      : scene === 'woodland' ? { x: 70, y: 118 }
       : { x: origin * tile + 6, y: ground[origin] - 2 },
     terrain: ground.map((y, index) => ({ x: index * tile + 6, y })),
   };
@@ -481,7 +483,64 @@ function relayScene(canvas, preview, time) {
   }
 }
 
+function woodlandScene(canvas, time) {
+  const context = canvas.getContext('2d');
+  context.setTransform(canvas.width / 360, 0, 0, canvas.height / 200, 0, 0);
+  const sky = context.createLinearGradient(0, 0, 0, 142);
+  sky.addColorStop(0, '#152e38');
+  sky.addColorStop(.68, '#55736a');
+  sky.addColorStop(1, '#b4946c');
+  rectangle(context, sky, 0, 0, 360, 200);
+  const light = context.createRadialGradient(231, 57, 4, 231, 57, 108);
+  light.addColorStop(0, '#f5ce8cbe');
+  light.addColorStop(1, '#f5ce8c00');
+  rectangle(context, light, 0, 0, 360, 137);
+  for (const [band, ink, base] of [[0, '#55706a', 130], [1, '#325259', 134], [2, '#21423f', 137]]) {
+    context.fillStyle = ink;
+    for (let index = -1; index < 15; index++) {
+      const x = index * 29 + (index * index * 17 + band * 11) % 21;
+      const height = 37 + (index * index * 13 + band * 19) % 39 + band * 11;
+      const spread = 8 + band * 3 + (index * index) % 7;
+      const crown = base - height;
+      context.beginPath();
+      context.moveTo(x, crown);
+      for (let level = 1; level < 4; level++) {
+        context.lineTo(x - spread * level / 3, crown + height * (.15 + level * .21));
+        context.lineTo(x - spread * level / 5, crown + height * (.15 + level * .21));
+      }
+      context.lineTo(x - 1.6, base + 4);
+      context.lineTo(x + 1.6, base + 4);
+      for (let level = 3; level > 0; level--) {
+        context.lineTo(x + spread * level / 5, crown + height * (.15 + level * .21));
+        context.lineTo(x + spread * level / 3, crown + height * (.15 + level * .21));
+      }
+      context.fill();
+    }
+  }
+  const trail = context.createLinearGradient(0, 132, 0, 200);
+  trail.addColorStop(0, '#706953');
+  trail.addColorStop(.26, '#393f37');
+  trail.addColorStop(1, '#142a2a');
+  rectangle(context, trail, 0, 132, 360, 68);
+  rectangle(context, '#9b8b65', 0, 132, 360, 1);
+  for (let index = 0; index < 37; index++) {
+    const x = index * 53 % 360;
+    const y = 137 + index * index * 3 % 42;
+    rectangle(context, index % 4 ? '#464a3a' : '#9f8e60', x, y, 2 + index % 5, 1);
+  }
+  context.fillStyle = '#e8ce8e9c';
+  for (let index = 0; index < 13; index++) {
+    const x = (index * 65 + time * (4 + index % 3)) % 370 - 5;
+    const y = 35 + index * index * 11 % 87 + Math.sin(index + time * 1.8) * 3;
+    context.fillRect(x, y, index % 3 ? .8 : 1.4, .8);
+  }
+}
+
 export function drawSampleScene(canvas, preview, origin, time) {
+  if (preview.scene === 'woodland') {
+    woodlandScene(canvas, time);
+    return;
+  }
   if (preview.scene === 'relay') {
     relayScene(canvas, preview, time);
     return;

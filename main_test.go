@@ -23,12 +23,19 @@ func TestReleaseVersion(t *testing.T) {
 
 func TestEditorAssets(t *testing.T) {
 	files := map[string]string{
-		"/":                              "text/html",
-		"/web/index.html":                "text/html",
-		"/web/styles.css":                "text/css",
-		"/web/app.mjs":                   "text/javascript",
-		"/runtime/runtime.mjs":           "text/javascript",
-		"/examples/thunder_domain.gspec": "text/plain",
+		"/":                                          "text/html",
+		"/web/index.html":                            "text/html",
+		"/web/styles.css":                            "text/css",
+		"/web/app.mjs":                               "text/javascript",
+		"/runtime/runtime.mjs":                       "text/javascript",
+		"/runtime/demo-character.mjs":                "text/javascript",
+		"/web/demo-characters.mjs":                   "text/javascript",
+		"/examples/thunder_domain.gspec":             "text/plain",
+		"/examples/courier_steps.gspec":              "text/plain",
+		"/sprite-samples/storm-summoner.sprite.json": "application/json",
+		"/sprite-samples/shield-knight.sprite.json":  "application/json",
+		"/sprite-samples/star-ranger.sprite.json":    "application/json",
+		"/sprite-samples/forest-courier.sprite.json": "application/json",
 	}
 	handler := editorHandler()
 
