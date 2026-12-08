@@ -256,6 +256,7 @@ const ranges = {
   ribbonSamples: [2, 64, ''],
   ribbonSpacing: [0.5, 180, 'px'],
   ribbonBreak: [1, 180, 'deg'],
+  ribbonRepeat: [4, 240, 'px'],
   endScale: [0, 400, '%'],
   endOpacity: [0, 100, '%'],
   swirl: [0, 150, 'px'],
@@ -280,7 +281,7 @@ const feedbackFields = ['flashRepeat', 'flashRecovery', 'washKind', 'washWidth',
   'decalGroup', 'decalLimit', 'decalFade', 'screenKind', 'screenAmount', 'space'];
 const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness', 'trailLength', 'bloom', 'text', 'glyphOrder', 'glyphMotion', 'glyphSpacing',
   'sizeCurve', 'opacityCurve', 'ringMode',
-  'trailWidth', 'tailWidth', 'tailColor', 'ribbonTime', 'ribbonSamples', 'ribbonSpacing', 'ribbonBreak', 'ribbonStyle',
+  'trailWidth', 'tailWidth', 'tailColor', 'ribbonTime', 'ribbonSamples', 'ribbonSpacing', 'ribbonBreak', 'ribbonStyle', 'ribbonJoin', 'ribbonRepeat',
   'endColor', 'endScale', 'endOpacity', 'swirl', 'swirlRate',
   'flameLength', 'flameWidth', 'coreWidth', 'coreColor', 'flameBend',
   'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape', 'flashShape', 'sprite', 'motion', 'echoCount', 'echoGap',
@@ -393,7 +394,7 @@ const repeatable = new Set(['input', 'derive', 'require', 'cue', 'variant', 'pre
   'field', 'motionmark', 'joint', 'zone', 'clock', 'bus', 'state', 'transition', 'camera', 'caption', 'segment', 'pattern', 'cel', 'clipmark', 'equipment', 'actorview', 'outfit', 'scene', 'cast']);
 const parameterCommands = new Set(['cue', 'variant', 'motion', 'pose', 'root', 'marker', 'flight', 'impact', 'cast']);
 const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playback', 'facing', 'flightPath', 'splitBy', 'emission', 'density', 'weatherShelterRule',
-  'beamMode', 'chainRule', 'sweepMode', 'breathProfile', 'ribbonStyle', 'surfaceMode', 'particleHeading', 'maskChannel', 'maskMode', 'maskOp', 'flashFallback', 'soundMaterial', 'audioClock', 'sampleChannels',
+  'beamMode', 'chainRule', 'sweepMode', 'breathProfile', 'ribbonStyle', 'ribbonJoin', 'surfaceMode', 'particleHeading', 'maskChannel', 'maskMode', 'maskOp', 'flashFallback', 'soundMaterial', 'audioClock', 'sampleChannels',
   'echoMode', 'echoClock', 'echoFadeClock', 'echoHold', 'echoFade', 'echoSpace', 'stencilMode', 'waveMerge', 'weatherKind',
   'washKind', 'decalKind', 'screenKind', 'space', 'lightRole', 'soundStage', 'textureStage', 'footwear', 'surfaceState', 'stepPhase', 'propAction', 'audioSpace']);
 const colorFields = new Set(['color', 'endColor', 'tailColor', 'coreColor', 'echoTint', 'echoEndTint']);
@@ -425,6 +426,7 @@ const enumValues = {
   sweepMode: ['once', 'return', 'pulse'],
   breathProfile: ['flame', 'frost', 'poison', 'steam'],
   ribbonStyle: ['ribbon', 'thin', 'energy', 'echo'],
+  ribbonJoin: ['smooth', 'miter', 'bevel'],
   stencilMode: ['include', 'exclude'],
   clipArea: ['true', 'false'],
   weatherKind: ['rain', 'snow', 'dust', 'leaves', 'embers', 'fog'],

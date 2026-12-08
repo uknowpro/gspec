@@ -121,3 +121,48 @@ func TestProjectOutputAndPathBoundaries(t *testing.T) {
 		t.Fatalf("unexpected output: %q, %v", data, err)
 	}
 }
+
+func TestProjectExportHistorySurvivesReopening(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "gspec.json"), []byte(`{"output":"art/generated"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	project, err := openProject(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := project.handler(editorHandler())
+	const historyRoute = "/api/project/export-history"
+	const exportRoute = "/api/project/output?path=shots/ranger.zip"
+	if response := projectRequest(handler, "GET", historyRoute, nil, nil); response.Body.String() != "[]\n" {
+		t.Fatalf("empty history returned %s", response.Body)
+	}
+	if response := projectRequest(handler, "PUT", exportRoute, []byte("first"), nil); response.Code != http.StatusNoContent {
+		t.Fatalf("write returned %d: %s", response.Code, response.Body)
+	}
+	if response := projectRequest(handler, "PUT", exportRoute, []byte("second"), map[string]string{"If-None-Match": "*"}); response.Code != http.StatusPreconditionFailed {
+		t.Fatalf("conflicting write returned %d: %s", response.Code, response.Body)
+	}
+	const filename = "art/generated/shots/ranger.zip"
+	if data, err := project.root.ReadFile(filename); err != nil || string(data) != "first" {
+		t.Fatalf("original output was changed: %q, %v", data, err)
+	}
+	project.root.Close()
+	reopened, err := openProject(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.root.Close()
+	response := projectRequest(reopened.handler(editorHandler()), "GET", historyRoute, nil, nil)
+	var entries []exportLogEntry
+	if err := json.Unmarshal(response.Body.Bytes(), &entries); response.Code != http.StatusOK || err != nil || len(entries) != 2 {
+		t.Fatalf("reopened history returned %d %s: %v", response.Code, response.Body, err)
+	}
+	if entries[0].Path != filename || entries[0].Status != "exists" || entries[1].Path != filename || entries[1].Status != "saved" || entries[0].Time.Before(entries[1].Time) {
+		t.Fatalf("unexpected write history: %+v", entries)
+	}
+	_, other := projectFixture(t)
+	if response := projectRequest(other, "GET", historyRoute, nil, nil); response.Body.String() != "[]\n" {
+		t.Fatalf("another project exposed this history: %s", response.Body)
+	}
+}

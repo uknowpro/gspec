@@ -71,7 +71,7 @@ func validateBuildProfiles(profiles map[string]map[string]json.RawMessage) error
 	fields := map[string]bool{
 		"width": true, "height": true, "fps": true, "mode": true, "wavFormat": true, "vorbis": true,
 		"textureFormat": true, "textureQuality": true, "stems": true, "bakeCamera": true,
-		"outputDir": true, "includeSources": true, "incremental": true, "groupStems": true,
+		"outputDir": true, "includeSources": true, "incremental": true, "groupStems": true, "sceneCast": true,
 	}
 	for name, profile := range profiles {
 		if !profileName.MatchString(name) || profile == nil {

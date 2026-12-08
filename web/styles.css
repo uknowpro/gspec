@@ -220,6 +220,8 @@ summary { min-height: 27px; align-content: center; }
 #project-source-conflict pre { max-height: 12rem; overflow: auto; }
 #project-status { grid-column: 1 / -1; color: var(--muted); overflow-wrap: anywhere; }
 #project-status.project-error { color: var(--pink); }
+#project-export-history ol { max-height: 12rem; margin: 0; padding-inline-start: 1.5rem; overflow: auto; overflow-wrap: anywhere; }
+#project-export-history time { display: block; color: var(--muted); }
 .project-dialog { width: min(380px, calc(100% - 32px)); border: 1px solid var(--line); border-radius: 12px; padding: 20px; color: inherit; background: #1c1b2a; }
 .project-dialog::backdrop { background: #0c0b16aa; }
 .project-dialog form { display: grid; gap: 12px; }

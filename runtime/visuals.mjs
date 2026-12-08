@@ -13,6 +13,7 @@ import { opticFields } from './optics.mjs';
 import { paintWeather, weatherFrame } from './weather.mjs';
 import { hitEnvelope, paintDecal, paintScreenFeedback } from './hit-feedback.mjs';
 import { cameraAt } from './camera.mjs';
+import { ribbonMesh } from './ribbon.mjs';
 
 export { particleStates } from './particles.mjs';
 
@@ -397,30 +398,20 @@ function ribbon(context, event, plan, time, age, anchors) {
     }
     return;
   }
-  const rails = [];
-  for (let i = 0; i < points.length; i++) {
-    const point = points[i];
-    const a = points[Math.max(0, i - 1)];
-    const b = points[Math.min(points.length - 1, i + 1)];
-    const d = Math.hypot(b.x - a.x, b.y - a.y);
-    if (d < 0.0001) continue;
-    const t = i / (points.length - 1);
-    const radius = (tail + (head - tail) * t) / 2;
-    const nx = -(b.y - a.y) * radius / d;
-    const ny = (b.x - a.x) * radius / d;
-    rails.push({ left: [point.x + nx, point.y + ny], right: [point.x - nx, point.y - ny], t });
+  const repeat = event.ribbonRepeat;
+  const faces = ribbonMesh(points, tail, head, { join: event.ribbonJoin, repeat });
+  if (event.ribbonStyle === 'energy') {
+    context.shadowColor = event.color;
+    context.shadowBlur = event.bloom ?? 10;
   }
-  for (let i = 1; i < rails.length; i++) {
-    const from = rails[i - 1];
-    const to = rails[i];
-    const t = (from.t + to.t) / 2;
-    context.fillStyle = mixColor(event.tailColor ?? event.color, event.color, t);
+  for (const face of faces) {
+    const { t, uv } = face;
+    const base = mixColor(event.tailColor ?? event.color, event.color, t);
+    const u = (uv[0][0] + uv[1][0]) / 2;
+    const highlight = repeat && u - Math.floor(u) < 1 / 3;
+    context.fillStyle = highlight ? mixColor(base, event.coreColor ?? white, .43) : base;
     context.globalAlpha = opacity * (0.07 + 0.93 * t);
-    if (event.ribbonStyle === 'energy') {
-      context.shadowColor = event.color;
-      context.shadowBlur = event.bloom ?? 10;
-    }
-    quad(context, [from.left, to.left, to.right, from.right]);
+    quad(context, face.points);
   }
 }
 

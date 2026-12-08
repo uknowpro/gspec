@@ -1,4 +1,6 @@
 import { spriteFrameAt } from './sprites.mjs';
+import { motionPoint, motionPoseAt, worldMotionPose } from './motion.mjs';
+import { activeMotionTime } from './motion-state.mjs';
 
 export const demoRoles = ['caster', 'target'];
 export const demoPhases = ['idle', 'charge', 'action', 'recovery'];
@@ -56,6 +58,55 @@ export function demoGroundPoint(terrain, x) {
   if (!left || !right) return (left ?? right) && { y: (left ?? right).y, angle: 0 };
   const rise = (right.y - left.y) / (right.x - left.x);
   return { y: left.y + (x - left.x) * rise, angle: Math.atan(rise) * 180 / Math.PI };
+}
+
+export function demoCastPositions(plan, scene, time, floor) {
+  const contact = plan.flight?.landing ?? scene.impact;
+  const action = plan.flight?.launch ?? plan.markers?.find(({ name }) =>
+    ['trigger', 'cast', 'release', 'ignite', 'first_pulse'].includes(name))?.timeMs ?? plan.events[0]?.time ?? 0;
+  const impact = plan.flight?.end ?? action;
+  const route = plan.motionByName?.get('demo_route');
+  const travel = route && motionPoseAt(route, time);
+  const casterPhase = travel && time < plan.duration - 180
+    ? (Math.floor(time / 210) % 2 ? 'action' : 'charge')
+    : travel ? 'recovery' : demoPhase(time, action);
+  const atAction = route && motionPoseAt(route, action);
+  const originAt = (pose) => ({ x: scene.origin.x + (pose?.x ?? 0), y: scene.origin.y + (pose?.y ?? 0) });
+  const origin = originAt(travel);
+  const tooClose = Math.abs(contact.x - scene.origin.x) < 24 && Math.abs(contact.y - scene.origin.y) < 18;
+  const caster = { x: origin.x, y: floor === undefined ? Math.min(plan.height - 5, origin.y + 14) : floor + (travel?.y ?? 0) };
+  const target = { x: contact.x + (tooClose ? 34 : 0), y: floor ?? Math.min(plan.height - 5, contact.y + 14) };
+  const socket = (name, at) => {
+    const joint = plan.joints?.get(name);
+    const motion = joint && plan.motionByName.get(joint.motion);
+    const local = motion && activeMotionTime(motion, at);
+    if (local === undefined) return undefined;
+    const { angle, flip } = worldMotionPose(motion, at, local, scene.anchors);
+    return { ...motionPoint(motion, at, joint, scene.anchors), angle, flip };
+  };
+  return { caster, target, anchors: { caster: origin, target: contact }, reference: { caster: originAt(atAction), target: contact },
+    socket, terrain: floor === undefined ? scene.terrain : undefined, markers: plan.markers, time, action, impact, casterPhase };
+}
+
+export function paintDemoCast(context, members, assets, positions, { guides = false, onPlacement } = {}) {
+  const { time, action, impact, casterPhase } = positions;
+  for (const item of members) {
+    const asset = assets.get(item.sprite);
+    if (!asset) continue;
+    const anchors = item.anchorClock === 'action' ? positions.reference ?? positions.anchors : positions.anchors;
+    const marker = item.actionMarker && positions.markers?.find(({ name }) => name === item.actionMarker);
+    const clock = marker?.timeMs ?? (item.role === 'target' ? impact : action);
+    const socket = item.socket && positions.socket?.(item.socket, item.anchorClock === 'action' ? clock : time);
+    const position = item.align === 'anchor' ? socket || anchors?.[item.role] : undefined;
+    const { x, y } = position ?? positions[item.role] ?? positions.caster;
+    const ground = item.groundMode === 'surface' && !position && demoGroundPoint(positions.terrain, x + item.x);
+    const phase = marker ? demoPhase(time, clock) : item.role === 'target' ? demoPhase(time, impact) : item.role === 'ally' ? 'idle' : casterPhase;
+    const referenceFrame = item.anchorClock === 'action' && item.align === 'anchor'
+      ? demoFrame(asset, clock, item.role === 'ally' && !marker ? 'idle' : 'action') : undefined;
+    const placement = paintDemoCharacter(context, asset, { ...item, referenceFrame, angle: item.angle + (position?.angle ?? ground?.angle ?? 0),
+      flip: item.flip !== Boolean(position?.flip) }, x, ground?.y ?? y, time, phase, { guides });
+    if (placement) onPlacement?.(item, placement);
+  }
 }
 
 export function demoPlacement(frame, slot, x, y, scale) {

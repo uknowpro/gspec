@@ -55,13 +55,12 @@ import { flightInspector } from './flight-inspector.mjs';
 import { activeCaptions, directorExport } from '../runtime/director.mjs';
 import { synthInspector } from './synth-inspector.mjs';
 import { exportOutfitAtlas } from './outfit-atlas.mjs';
-import { demoPhase } from '../runtime/demo-character.mjs';
-import { demoCharacters } from './demo-characters.mjs';
+import { demoCastPositions, demoPhase, paintDemoCast } from '../runtime/demo-character.mjs';
+import { demoCharacters, prepareDemoCast } from './demo-characters.mjs';
 import { appendDemoScene, editDemoCast } from './demo-scene-source.mjs';
 import { atlasStates } from './atlas-import.mjs';
 import { engineSpriteDescriptor, isEngineSprite } from './engine-sprite-import.mjs';
-import { motionPoint, motionPoseAt, worldMotionPose } from '../runtime/motion.mjs';
-import { activeMotionTime } from '../runtime/motion-state.mjs';
+import { motionPoint, motionPoseAt } from '../runtime/motion.mjs';
 
 const get = (id) => document.getElementById(id);
 const pageParameters = new URLSearchParams(window.location.search);
@@ -1035,54 +1034,27 @@ function drawPreviewScene(canvas, plan, screenStrength, time, view, onlyVisual, 
   const clear = transparent || scene?.background === 'none';
   if (!clear && !projectView) drawPreviewBackground(canvas, time);
   function paintActors(context, transformed = false) {
-    const contact = plan.flight?.landing ?? previewScene.impact;
     const milliseconds = time * 1000;
-    const action = plan.flight?.launch ?? plan.markers?.find(({ name }) => ['trigger', 'cast', 'release', 'ignite', 'first_pulse'].includes(name))?.timeMs ?? plan.events[0]?.time ?? 0;
-    const impact = plan.flight?.end ?? action;
-    const route = plan.motionByName?.get('demo_route');
-    const travel = route && motionPoseAt(route, milliseconds);
-    const rangerReady = !scene && effect.name === 'prism_repeater' && characters.usingDefault('caster');
-    const casterPose = travel && milliseconds < plan.duration - 180
-      ? (Math.floor(milliseconds / 210) % 2 ? 'action' : 'charge')
-      : travel ? 'recovery' : demoPhase(milliseconds, action);
-    const tooClose = Math.abs(contact.x - previewScene.origin.x) < 24 && Math.abs(contact.y - previewScene.origin.y) < 18;
+    const localFloor = get('local-background-floor').valueAsNumber;
+    const floor = get('preview-background').value === 'local' && Number.isFinite(localFloor) ? Math.min(plan.height, localFloor) : undefined;
+    const positions = demoCastPositions(plan, previewScene, milliseconds, floor);
+    const { caster, target, impact, casterPhase } = positions;
     context.save();
     if (!transformed) {
       context.setTransform(canvas.width / plan.width, 0, 0, canvas.height / plan.height, 0, 0);
       if (projectView) projectWorldView(context, plan, view);
     }
-    const target = { x: contact.x + (tooClose ? 34 : 0), y: Math.min(plan.height - 5, contact.y + 14) };
-    const caster = { x: previewScene.origin.x + (travel?.x ?? 0) - (rangerReady ? 15 : 0),
-      y: Math.min(plan.height - 5, previewScene.origin.y + (rangerReady ? 28 : 14) + (travel?.y ?? 0)) };
-    const floor = get('local-background-floor').valueAsNumber;
-    if (get('preview-background').value === 'local' && Number.isFinite(floor)) {
-      const y = Math.min(plan.height, floor);
-      caster.y = y + (travel?.y ?? 0);
-      target.y = y;
-      if (get('show-origin').checked) {
-        context.save();
-        context.setLineDash([4, 3]);
-        context.strokeStyle = '#89f3d6';
-        context.beginPath();
-        context.moveTo(0, y);
-        context.lineTo(plan.width, y);
-        context.stroke();
-        context.restore();
-      }
+    if (floor !== undefined && get('show-origin').checked) {
+      context.save();
+      context.setLineDash([4, 3]);
+      context.strokeStyle = '#89f3d6';
+      context.beginPath();
+      context.moveTo(0, floor);
+      context.lineTo(plan.width, floor);
+      context.stroke();
+      context.restore();
     }
     if (scene) {
-      const atAction = route && motionPoseAt(route, action);
-      const originAt = (pose) => ({ x: previewScene.origin.x + (pose?.x ?? 0), y: previewScene.origin.y + (pose?.y ?? 0) });
-      const anchors = { caster: originAt(travel), target: contact };
-      const reference = { caster: originAt(atAction), target: contact };
-      const socket = (name, at) => {
-        const joint = plan.joints?.get(name);
-        const motion = joint && plan.motionByName.get(joint.motion);
-        const local = motion && activeMotionTime(motion, at);
-        if (local === undefined) return undefined;
-        const { angle, flip } = worldMotionPose(motion, at, local, previewScene.anchors);
-        return { ...motionPoint(motion, at, joint, previewScene.anchors), angle, flip };
-      };
       let inspection;
       if (inspectCast) {
         inspection = context.getTransform();
@@ -1091,12 +1063,14 @@ function drawPreviewScene(canvas, plan, screenStrength, time, view, onlyVisual, 
             .scaleSelf(view.scale, view.scale).translateSelf(-plan.width / 2 - view.x, -plan.height / 2 - view.y);
         }
       }
-      const terrain = get('preview-background').value === 'local' && Number.isFinite(floor) ? undefined : previewScene.terrain;
-      characters.paintCast(context, { caster, target, anchors, reference, socket, terrain, markers: plan.markers },
-        milliseconds, action, impact, casterPose, inspection);
+      characters.paintCast(context, positions, inspection);
     } else {
       characters.paint(context, 'target', target.x, target.y, milliseconds, demoPhase(milliseconds, impact));
-      characters.paint(context, 'caster', caster.x, caster.y, milliseconds, casterPose);
+      if (effect.name === 'prism_repeater' && characters.usingDefault('caster')) {
+        caster.x -= 15;
+        if (floor === undefined) caster.y = Math.min(plan.height - 5, positions.anchors.caster.y + 28);
+      }
+      characters.paint(context, 'caster', caster.x, caster.y, milliseconds, casterPhase);
     }
     context.restore();
   }
@@ -1231,8 +1205,8 @@ function render() {
     const targetPoint = { x: target * tile + 6, y: ground[target] };
     const caster = { x: origin * tile + 6, y: ground[origin] };
     if (scene) {
-      characters.paintCast(context, { caster, target: targetPoint, anchors: { caster, target: targetPoint } },
-        milliseconds, action, action + 110, pose, context.getTransform());
+      characters.paintCast(context, { caster, target: targetPoint, anchors: { caster, target: targetPoint },
+        time: milliseconds, action, impact: action + 110, casterPhase: pose }, context.getTransform());
     } else {
       characters.paint(context, 'target', targetPoint.x, targetPoint.y, milliseconds, demoPhase(milliseconds, action + 110));
       characters.paint(context, 'caster', caster.x, caster.y, milliseconds, pose);
@@ -3068,12 +3042,24 @@ function outputName() {
     ...(previewScene?.rootMotion === 'inPlace' ? ['in-place'] : [])].filter(Boolean).join('--');
 }
 
+function updateExportCast() {
+  const { sceneCast, channels } = get('export-form').elements;
+  const previous = sceneCast.value;
+  const scenes = timeline?.demoScenes?.filter(({ cast }) => cast.length) ?? [];
+  sceneCast.replaceChildren(new Option('효과만', ''), ...scenes.map(({ name }) => new Option(name)));
+  if (scenes.some(({ name }) => name === previous)) sceneCast.value = previous;
+  sceneCast.closest('label').hidden = !scenes.length;
+  sceneCast.disabled = !scenes.length || channels.value === 'audio';
+  return sceneCast;
+}
+
 function exportLayout(suffix = '') {
   const values = new FormData(get('export-form'));
   const width = Number(values.get('width'));
   const height = Number(values.get('height'));
   const pivot = timeline ? previewScene.origin : { x: origin * tile + 6, y: ground[origin] };
   const channels = values.get('channels');
+  const sceneCast = values.get('sceneCast');
   if (!['both', 'visual', 'audio'].includes(channels)) throw new RangeError('Choose visual, audio, or both output channels.');
   const pivotValue = (key, fallback) => {
     const raw = values.get(key);
@@ -3084,7 +3070,7 @@ function exportLayout(suffix = '') {
   const authoredFrames = values.get('frameTimesMs')?.trim();
   const clip = motionExport(timeline, values.get('clipTiming') === 'on' && !authoredFrames);
   const layout = layoutFrames({
-    name: [outputName(), channels === 'both' ? '' : channels, suffix].filter(Boolean).join('--'), width, height, duration,
+    name: [outputName(), channels === 'both' ? '' : channels, sceneCast && `cast-${sceneCast}`, suffix].filter(Boolean).join('--'), width, height, duration,
     fps: Number(values.get('fps')), mode: values.get('mode'), trim: values.get('trim') === 'on',
     padding: Number(values.get('padding')), alphaThreshold: Number(values.get('alphaThreshold')), matte: values.get('matte')?.trim() || undefined,
     measure: values.get('measure') === 'on',
@@ -3093,7 +3079,8 @@ function exportLayout(suffix = '') {
       y: pivotValue('pivotY', Math.round(pivot.y / (timeline?.height ?? 200) * height)) },
   });
   if (timeline) layout.selection = { variant: activeVariant, material: previewMaterial || null, event: previewEvent || null,
-    ...(activePreset && { preset: activePreset }), ...(previewScene.rootMotion === 'inPlace' && { rootMotion: 'inPlace' }) };
+    ...(activePreset && { preset: activePreset }), ...(previewScene.rootMotion === 'inPlace' && { rootMotion: 'inPlace' }),
+    ...(sceneCast && { sceneCast }) };
   if (timeline) layout.director = directorExport([timeline], values.get('bakeCamera') === 'on');
   if (clip.motionClip) Object.assign(layout, { motionClip: clip.motionClip, loop: clip.loop });
   return layout;
@@ -3101,6 +3088,7 @@ function exportLayout(suffix = '') {
 
 async function describeExport() {
   if (exportJob) return;
+  updateExportCast();
   get('export-clip-timing').hidden = !effect?.motionclip;
   const version = ++exportPreviewVersion;
   const output = get('export-status');
@@ -3141,6 +3129,7 @@ async function describeExport() {
     summary.value = [visual ? `${layout.frames.length}프레임 · ${layout.packing ? '가변 아틀라스' : `PNG ${layout.pages.length}개`} · ${layout.matte ?? '투명 배경'}${layout.version === 2 ? ' · 여백 자르기' : ''}` : '사운드 전용',
       ...(selection ? [`변형 ${selection.variant === 'base' ? '기본' : selection.variant} · 재질 ${selection.material ?? '전체'} · 이벤트 ${selection.event ?? '전체'}`] : []),
       ...(selection?.preset ? [`프리셋 ${selection.preset}`] : []),
+      ...(selection?.sceneCast ? [`장면 배역 ${selection.sceneCast}`] : []),
       ...(visual && direction ? [direction] : []),
       `${visual ? `피벗 ${layout.pivot.x}, ${layout.pivot.y}px · ` : ''}전체 WAV ${audio ? '포함' : '없음'} · 레이어 WAV ${stemNames.length}개 · 그룹 WAV ${groupStemNames.length}개`, destination].join('\n');
     if (timeline) {
@@ -3241,8 +3230,12 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
   const hasAudio = channels !== 'visual' && Boolean(current.samples?.length);
   if (!hasAudio && channels === 'audio') throw new Error('이 효과에 내보낼 오디오가 없습니다.');
   const options = { transparent: true, bakeCamera: controls.bakeCamera.checked };
+  let cast;
+  let members;
   const draw = (canvas, time) => {
-    if (current.timeline) drawCueEffects(canvas, current.timeline, time * 1000, { ...options, sprites: current.sprites });
+    const drawCast = cast && ((context) => paintDemoCast(context, members, cast.assets,
+      demoCastPositions(current.timeline, current.scene, time * 1000)));
+    if (current.timeline) drawCueEffects(canvas, current.timeline, time * 1000, { ...options, sprites: current.sprites, drawCast });
     else if (current.storm) drawStorm(canvas, current.effect, current.storm, time, options);
     else if (current.effect.cinematic) drawCinematic(canvas, current.effect, time, current.origin, options);
     else drawTerrain(canvas, current.effect.pulse, time, current.origin, options);
@@ -3250,6 +3243,14 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
   const controller = new AbortController();
   try {
     const layout = exportLayout(suffix);
+    const castName = layout.selection?.sceneCast;
+    exportJob = controller;
+    button.disabled = true;
+    if (castName) {
+      members = current.timeline.demoScenes?.find(({ name }) => name === castName)?.cast;
+      if (!members?.length) throw new Error(`Unknown scene cast: ${castName}`);
+      cast = await prepareDemoCast(members, async (path) => (await sprites.load(path)).data, controller.signal);
+    }
     const metrics = layout.measure ? { drawCalls: 0, maxFrameMs: 0, maxVoices: 0 } : undefined;
     const measureFrame = metrics && ((milliseconds) => {
       metrics.drawCalls++;
@@ -3257,10 +3258,9 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
     });
     const trace = buildTrace(current.source, buildSource ?? projectFiles.documentKey(), undefined, (path) => componentSources.get(path),
       { preset: current.preset }, { profile, effect: current.effect, options: { width: layout.width, height: layout.height, fps: layout.fps,
-        variant: current.variant, wavFormat } });
+        variant: current.variant, wavFormat, ...(castName && { sceneCast: castName }) } });
+    if (cast) trace.media = [...new Set([...trace.media, ...cast.dependencies.map(({ name }) => name)])].sort();
     const traceFiles = await buildGuide(trace, includeSources, (path) => readSourceMedia(path, controller.signal));
-    exportJob = controller;
-    button.disabled = true;
     const oggEncoder = controls.vorbis.checked && hasAudio ? await vorbisEncoder(controller.signal) : undefined;
     if (controls.vorbis.checked && hasAudio && !oggEncoder) throw new Error('Ogg Vorbis 내보내기에는 FFmpeg (libvorbis)가 필요합니다.');
     const media = current.timeline ? await runtimeMedia(current.effect, current.sprites, current.audioAssets, controller.signal, channels) : { files: [] };
@@ -3303,7 +3303,7 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
     let name = outputNameInFolder(`${layout.name}.zip`, outputDir, current.effect.name);
     if (incremental) {
       fingerprint = await buildFingerprint({ ...identity, source: current.source, sourcePath: trace.source, profile, runtime, layout, channels,
-        includeStems, includeGroupStems, wavFormat, oggEncoder }, [...media.files, ...(includeSources ? traceFiles : [])]);
+        includeStems, includeGroupStems, wavFormat, oggEncoder }, [...media.files, ...(cast?.dependencies ?? []), ...(includeSources ? traceFiles : [])]);
       name = outputNameInFolder(`${layout.name}--${fingerprint.slice(0, 20)}.zip`, outputDir, current.effect.name);
       if (await projectFiles.hasBuild(name, fingerprint, controller.signal)) return { output: outputPath(name), cached: true,
         ...(explainCache && { cacheReason: 'verified-fingerprint' }) };
@@ -3347,6 +3347,7 @@ async function exportCurrent({ includeStems, includeGroupStems, keepExisting = f
     return { output: outputPath(name), ...(fingerprint && { cached: false }), ...(metrics && { metrics }),
       ...(explainCache && { cacheReason: fingerprint ? 'no-verified-archive-for-fingerprint' : 'incremental-disabled' }) };
   } finally {
+    cast?.close();
     exportJob = undefined;
     for (const image of retiredSprites.splice(0)) image.close();
     button.disabled = false;
@@ -3359,8 +3360,10 @@ async function compareExportFrame() {
   const button = get('compare-export-frame');
   button.disabled = true;
   status.value = '';
+  let cast;
   try {
     const plan = timeline;
+    updateExportCast();
     const settings = exportLayout();
     const { width, height, fps, alphaThreshold, matte } = settings;
     const selected = settings.frames.findLast(({ timeMs }) => timeMs <= position * 1000) ?? settings.frames[0];
@@ -3374,8 +3377,15 @@ async function compareExportFrame() {
     const bakeCamera = options.bakeCamera.checked;
     const previewAudio = samples?.length && options.channels.value !== 'visual' ? audioOnsets(samples, rightSamples, sampleRate) : [];
     const audio = previewAudio.length ? encodeWav(samples, sampleRate, rightSamples, options.wavFormat.value) : undefined;
+    const scene = previewScene;
+    const members = plan.demoScenes?.find(({ name }) => name === settings.selection?.sceneCast)?.cast;
+    if (members) {
+      cast = await prepareDemoCast(members, async (path) => (await sprites.load(path)).data, new AbortController().signal);
+      if (timeline !== plan) return;
+    }
     const files = await effectFiles(layout, (canvas, seconds) => {
-      drawCueEffects(canvas, plan, seconds * 1000, { transparent: true, bakeCamera, sprites: spriteSnapshot });
+      const drawCast = cast && ((context) => paintDemoCast(context, members, cast.assets, demoCastPositions(plan, scene, seconds * 1000)));
+      drawCueEffects(canvas, plan, seconds * 1000, { transparent: true, bakeCamera, sprites: spriteSnapshot, drawCast });
     }, { audio });
     if (timeline !== plan) return;
     const png = files.find(({ name }) => name === 'frame-check.png');
@@ -3398,7 +3408,7 @@ async function compareExportFrame() {
     }
     status.value = `${selected.timeMs}ms · 픽셀 ${report.changed.toLocaleString()} / ${report.count.toLocaleString()} 변경${audioResult}`;
   } catch (error) { status.value = error.message; }
-  finally { button.disabled = false; }
+  finally { cast?.close(); button.disabled = false; }
 }
 
 async function runExport(event) {
@@ -3460,7 +3470,11 @@ if (batchMode) window.gspecExportJob = async (job) => {
       throw new Error(error);
     }
     if (sourceCommandMode) return await sourceOperation(job);
+    if (job.sceneCast != null && (typeof job.sceneCast !== 'string' || !job.sceneCast || job.channels === 'audio' || job.outfits === true)) {
+      throw new TypeError('sceneCast requires a named scene and a visual effect export.');
+    }
     if (isPackDocument(source.value)) {
+      if (job.sceneCast != null) throw new TypeError('sceneCast requires an effect document.');
       if ([Boolean(job.asset), Boolean(job.sequence), Boolean(job.atlas), Boolean(job.skin), Boolean(job.shaderMaterial), Boolean(job.tileset),
         Boolean(job.environment), Boolean(job.gameKit), job.bundle === true].filter(Boolean).length > 1) {
         throw new RangeError('Select one pack asset, sequence, atlas, material, tileset, environment, game kit, UI skin, or bundle.');
@@ -3513,6 +3527,9 @@ if (batchMode) window.gspecExportJob = async (job) => {
     controls.fps.value = job.fps ?? 30;
     controls.mode.value = job.mode ?? 'sheet';
     controls.channels.value = job.channels ?? 'both';
+    const sceneCast = updateExportCast();
+    sceneCast.value = job.sceneCast ?? '';
+    if (job.sceneCast != null && sceneCast.value !== job.sceneCast) throw new Error(`Unknown scene cast: ${job.sceneCast}`);
     controls.pivotX.value = job.pivot?.x ?? '';
     controls.pivotY.value = job.pivot?.y ?? '';
     controls.trim.checked = job.trim === true;

@@ -399,6 +399,8 @@ For a breath, select `breathProfile=flame`, `frost`, `poison`, or `steam`. `brea
 
 A ribbon can use `ribbonSpacing` for distance-based samples and `ribbonBreak` to drop the tail after turns beyond an angle. Set `ribbonStyle` to `ribbon`, `thin`, `energy`, or `echo` to compare shapes on the same route. [Refracted Breath](../examples/refracted_breath.gspec) includes staged emissions, medium presets, a reflecting beam, and trail variants.
 
+For `ribbon` and `energy`, set `ribbonJoin` to `smooth`, `miter`, or `bevel`. A miter that would extend more than 2.5 times the half-width uses a bevel. `ribbonRepeat` sets the length of a repeating highlight in scene pixels measured from the ribbon head. The renderer caps the visible path at 128 repeats.
+
 ## Weather
 
 Use `visual=weather` with `weatherKind=rain|snow|dust|leaves|embers|fog`. Weather uses three depth layers with different speed, size, and parallax. Set `weatherWorld=true` to use the scene's world bounds. `weatherWind`, `weatherSpeed`, `weatherCount`, and `weatherDensity` control direction, fall speed, amount, and intensity over time. Use `weatherVariation` for slower intensity changes across loops. The preview can display authored and economy density side by side.

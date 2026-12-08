@@ -49,6 +49,11 @@
           <div id="project-tabs" class="project-tabs" aria-label="열린 프로젝트 파일" hidden></div>
           <button id="project-save-as" class="button subtle compact" type="button">복사본 저장</button>
           <output id="project-status" role="status"></output>
+          <details id="project-export-history">
+            <summary>최근 내보내기</summary>
+            <output aria-live="polite"></output>
+            <ol></ol>
+          </details>
           <details id="project-source-conflict" hidden>
             <summary>외부 변경 확인</summary>
             <div class="project-source-versions">
@@ -949,6 +954,7 @@
       <label><input type="checkbox" name="vorbis"> Ogg Vorbis 포함 (FFmpeg)</label>
       <label><input type="checkbox" name="measure"> 픽셀과 발음 진단 포함</label>
       <label><input type="checkbox" name="bakeCamera"> 카메라 이동·회전·흔들림을 PNG에 굽기</label>
+      <label hidden>PNG에 포함할 장면 배역 <select name="sceneCast"></select></label>
       <label id="export-clip-timing" hidden><input type="checkbox" name="clipTiming" checked> 모션 클립의 프레임 시간 사용</label>
       <output id="export-summary"></output>
       <details id="export-files"><summary>ZIP 파일 목록</summary><ul id="export-list"></ul></details>

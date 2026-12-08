@@ -327,6 +327,8 @@ effect "refracted_breath" {
       ribbonSamples = 48
       ribbonSpacing = 6px
       ribbonBreak   = 83deg
+      ribbonJoin    = bevel
+      ribbonRepeat  = 16px
       trailWidth    = 10px
       tailWidth     = 1px
       color         = #A87CFC

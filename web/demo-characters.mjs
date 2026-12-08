@@ -1,4 +1,4 @@
-import { demoAnchorNames, demoCue, demoFrame, demoGroundPoint, demoPhase, demoPhases, demoRoles, demoSettings, demoSlot, demoSpritePath, paintDemoCharacter } from '../runtime/demo-character.mjs';
+import { demoAnchorNames, demoCue, demoFrame, demoPhases, demoRoles, demoSettings, demoSlot, demoSpritePath, paintDemoCast, paintDemoCharacter } from '../runtime/demo-character.mjs';
 import { decodeSpritePages } from './sprite-project.mjs';
 
 const pathFor = (id) => `sprite-samples/${id}.sprite.json`;
@@ -49,6 +49,24 @@ function updateFrames(asset, clip) {
 
 function dispose(asset) {
   asset?.images.forEach((image) => image.close());
+}
+
+export async function prepareDemoCast(members, load, signal) {
+  const assets = new Map();
+  const dependencies = [];
+  const close = () => { for (const asset of assets.values()) dispose(asset); assets.clear(); };
+  try {
+    for (const path of new Set(members.map(({ sprite }) => sprite))) {
+      signal.throwIfAborted();
+      const data = await load(path);
+      assets.set(path, await readAsset(data, builtins.get(path)));
+      dependencies.push({ name: path, bytes: new TextEncoder().encode(JSON.stringify(data)) });
+    }
+    return { assets, dependencies, close };
+  } catch (error) {
+    close();
+    throw error;
+  }
 }
 
 export function demoCharacters(element, { load, canStore, change, render, openImport, snapshot, writeScene, editCast }) {
@@ -382,27 +400,12 @@ export function demoCharacters(element, { load, canStore, change, render, openIm
       render();
       return true;
     },
-    paintCast(context, positions, time, action, impact, casterPhase = demoPhase(time, action), inspection) {
+    paintCast(context, positions, inspection) {
       if (inspection) targetAnchors.clear();
       let inspected = false;
-      for (const item of scene?.cast ?? []) {
-        const asset = sceneAssets.get(item.sprite);
-        if (!asset) continue;
-        const anchors = item.anchorClock === 'action' ? positions.reference ?? positions.anchors : positions.anchors;
-        const marker = item.actionMarker && positions.markers?.find(({ name }) => name === item.actionMarker);
-        const clock = marker?.timeMs ?? (item.role === 'target' ? impact : action);
-        const socket = item.socket && positions.socket?.(item.socket, item.anchorClock === 'action' ? clock : time);
-        const position = item.align === 'anchor' ? socket || anchors?.[item.role] : undefined;
-        const { x, y } = position ?? positions[item.role] ?? positions.caster;
-        const ground = item.groundMode === 'surface' && !position && demoGroundPoint(positions.terrain, x + item.x);
-        const phase = marker ? demoPhase(time, clock) : item.role === 'target' ? demoPhase(time, impact) : item.role === 'ally' ? 'idle' : casterPhase;
-        const referenceFrame = item.anchorClock === 'action' && item.align === 'anchor'
-          ? demoFrame(asset, clock, item.role === 'ally' && !marker ? 'idle' : 'action') : undefined;
-        const placement = paintDemoCharacter(context, asset, { ...item, referenceFrame, angle: item.angle + (position?.angle ?? ground?.angle ?? 0),
-          flip: item.flip !== Boolean(position?.flip) }, x, ground?.y ?? y, time, phase, { guides: guides.checked });
-        if (!inspection || !placement) continue;
+      const inspect = inspection && ((item, placement) => {
         if (item.role === 'target') targetAnchors.set(item.name, placement.anchors[placement.anchor]);
-        if (item.name !== sceneForm.elements.member.value) continue;
+        if (item.name !== sceneForm.elements.member.value) return;
         inspected = true;
         const names = [...new Set([...demoAnchorNames, ...Object.keys(placement.anchors)])];
         if (anchorOptions.dataset.names !== names.join(' ')) {
@@ -415,7 +418,8 @@ export function demoCharacters(element, { load, canStore, change, render, openIm
         const fallback = item.anchor === placement.anchor ? placement.anchor : item.anchor + ' → ' + placement.anchor;
         const label = fallback + ' · 크롭 ' + coords(placement.pixels) + ' · 월드 ' + coords([wx, wy]) + ' · 화면 ' + coords([screen.x, screen.y]);
         if (anchorInfo.value !== label) anchorInfo.value = label;
-      }
+      });
+      paintDemoCast(context, scene?.cast ?? [], sceneAssets, positions, { guides: guides.checked, onPlacement: inspect || undefined });
       if (inspection) anchorInfo.hidden = !inspected;
     },
     async reload(path) {

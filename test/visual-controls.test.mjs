@@ -9,11 +9,33 @@ import { planTimeline, visibilityAt } from '../runtime/timeline.mjs';
 import { parsePack } from '../runtime/pack.mjs';
 import { planPackSequence, sequenceVisibility } from '../runtime/pack-runtime.mjs';
 import { drawCueEffects, ribbonPoints } from '../runtime/visuals.mjs';
+import { ribbonMesh } from '../runtime/ribbon.mjs';
 import { beamAt } from '../runtime/fields.mjs';
 import { sampleScene } from '../web/samples.mjs';
 import { beamPath, breathAxis } from '../runtime/beam-path.mjs';
 import { planEngineEvent } from '../runtime/engine-plan.mjs';
 import { opticsAt } from '../runtime/optics.mjs';
+
+test('ribbon turns cap the miter and address repeated bands by world distance', async () => {
+  const turn = [{ x: 0, y: 0 }, { x: 24, y: 0 }, { x: 24, y: 16 }];
+  const points = ribbonMesh(turn, 8, 8, { join: 'bevel', repeat: 10 });
+  const corner = points.find(({ corner }) => corner);
+  assert.deepEqual(corner.points, [[20, 4], [24, -4], [28, 0]]);
+  assert.ok(corner.uv.every(([u]) => Math.abs(u + 1.6) < .0001));
+  assert.equal(points[0].uv[0][0], -4);
+  assert.equal(points.at(-1).uv[1][0], 0);
+  assert.ok(points.filter(({ corner }) => !corner).every(({ uv }) => uv[1][0] - uv[0][0] <= 1 / 3 + .0001));
+  assert.equal(ribbonMesh(turn, 8, 8, { join: 'miter' }).some(({ corner }) => corner), false);
+  const reversal = [{ x: 0, y: 0 }, { x: 24, y: 0 }, { x: .2, y: .2 }];
+  const capped = ribbonMesh(reversal, 8, 8, { join: 'miter' }).find(({ corner }) => corner);
+  assert.ok(capped.points.every(([x, y]) => Math.hypot(x - 24, y) <= 4.001));
+  const source = await readFile(new URL('../examples/refracted_breath.gspec', import.meta.url), 'utf8');
+  const effect = parseSpec(source);
+  const scene = sampleScene(effect);
+  const plan = planRuntime(serializeRuntime(effect, { scene }));
+  const ribbon = plan.events.find(({ visual }) => visual === 'ribbon');
+  assert.deepEqual([ribbon.ribbonJoin, ribbon.ribbonRepeat], ['bevel', 16]);
+});
 
 test('particle drag, material responses, lifecycle curves, and sequence budgets are independent', async () => {
   const source = await readFile(new URL('../examples/particle_pressure.gspec', import.meta.url), 'utf8');

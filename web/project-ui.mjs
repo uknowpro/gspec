@@ -23,6 +23,7 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
   const tabs = document.getElementById('project-tabs');
   const search = document.getElementById('project-search');
   const conflict = document.getElementById('project-source-conflict');
+  const history = document.getElementById('project-export-history');
   const sessions = new Map();
   let project;
   let samplePath = defaultSamplePath;
@@ -33,6 +34,33 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
   let sourceFormat = { bom: '', newline: '\n' };
   let busy = false;
   let tabState;
+  let historyRequest = 0;
+
+  async function refreshExportHistory() {
+    if (!project || !history.open) return;
+    const id = ++historyRequest;
+    const output = history.querySelector('output');
+    const list = history.querySelector('ol');
+    try {
+      const entries = await (await request('/api/project/export-history')).json();
+      if (id !== historyRequest) return;
+      const status = { saved: '저장됨', exists: '기존 파일 유지', failed: '실패' };
+      const formatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'medium' });
+      list.replaceChildren(...entries.map((entry) => {
+        const item = document.createElement('li');
+        const timestamp = document.createElement('time');
+        timestamp.dateTime = entry.time;
+        timestamp.textContent = formatter.format(new Date(entry.time));
+        item.append(`${status[entry.status] ?? entry.status} · ${entry.path}`, timestamp);
+        return item;
+      }));
+      output.value = entries.length ? '' : '내보내기 기록이 없습니다.';
+    } catch (error) {
+      if (id === historyRequest) output.value = error.message;
+    }
+  }
+
+  history.addEventListener('toggle', refreshExportHistory);
 
   function capture() {
     if (!activePath) return;
@@ -389,15 +417,20 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
       if (!project) return false;
       request(endpoint('output', filename), { method: 'PUT', body: data, headers: { 'Content-Type': type } })
         .then(() => announce(`저장됨 · ${project.output}/${filename}`))
-        .catch((error) => announce(error.message, true));
+        .catch((error) => announce(error.message, true))
+        .finally(refreshExportHistory);
       return true;
     },
     async saveBundle(filename, data, signal, keepExisting) {
       if (!project) return false;
-      await request(endpoint('output', filename), { method: 'PUT', body: data, signal,
-        headers: { 'Content-Type': 'application/zip', ...(keepExisting && { 'If-None-Match': '*' }) } });
-      announce(`저장됨 · ${project.output}/${filename}`);
-      return true;
+      try {
+        await request(endpoint('output', filename), { method: 'PUT', body: data, signal,
+          headers: { 'Content-Type': 'application/zip', ...(keepExisting && { 'If-None-Match': '*' }) } });
+        announce(`저장됨 · ${project.output}/${filename}`);
+        return true;
+      } finally {
+        void refreshExportHistory();
+      }
     },
     async hasBuild(filename, fingerprint, signal) {
       if (!project) return false;

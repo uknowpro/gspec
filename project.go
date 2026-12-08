@@ -94,6 +94,7 @@ func (p *project) handler(fallback http.Handler) http.Handler {
 	router.HandleFunc("PUT /api/project/source-edits", p.saveSourceEdits)
 	router.HandleFunc("PUT /api/project/output", p.writeOutput)
 	router.HandleFunc("HEAD /api/project/output", p.readOutputFingerprint)
+	router.HandleFunc("GET /api/project/export-history", p.exportHistory)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			host, _, err := net.SplitHostPort(r.Host)
@@ -342,13 +343,16 @@ func (p *project) writeOutput(w http.ResponseWriter, r *http.Request) {
 		err = p.replace(name, data)
 	}
 	if errors.Is(err, fs.ErrExist) {
+		p.recordExport(output, filename, "exists")
 		http.Error(w, "The output file already exists", http.StatusPreconditionFailed)
 		return
 	}
 	if err != nil {
+		p.recordExport(output, filename, "failed")
 		http.Error(w, "Could not write the output file", http.StatusInternalServerError)
 		return
 	}
+	p.recordExport(output, filename, "saved")
 	w.WriteHeader(http.StatusNoContent)
 }
 

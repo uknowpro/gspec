@@ -2,6 +2,8 @@
 
 **Export Assets** builds a ZIP with visual assets, sound, or both. The project edition saves it in the configured output directory. The browser edition also supports downloading it directly without an open project.
 
+Open the project's recent exports to see the last 30 write results. The project stores their timestamps, filenames, and outcomes in `.gspec-export-log.jsonl` inside its output directory and reads the log when reopened.
+
 | Output | Contents |
 | --- | --- |
 | Sheet | Equal-size frames packed left to right, row by row into one or more PNG pages. |
@@ -15,7 +17,7 @@
 | `audio/groups/*.wav` | Optional audio bus contributions with the same mix gain, panning, and ducking as the full WAV. |
 | `media/` | Sprite PNG pages and source WAV files. Runtime maps resolve project references to ZIP paths. |
 
-Each sheet is limited to 4096 pixels per side. For a single-sheet import, choose a smaller cell or lower FPS when multiple pages are generated. Camera shake and preview scenery stay out of the materialized images.
+Each sheet is limited to 4096 pixels per side. For a single-sheet import, choose a smaller cell or lower FPS when multiple pages are generated. Choose a named scene under **Cast in PNG** to bake the authored cast and effects onto the same transparent frames. The editor and web player use the same frame times and markers. By default, the images contain the effects and their authored motion layers. Preview backgrounds are excluded. Camera motion is optional.
 
 Atlas padding copies edge pixels into a gutter outside each frame rectangle. For manual or variable timing, list frame starts in milliseconds beginning at zero. Set an alpha threshold to discard faint pixels, or supply a matte color to composite each frame against a flat background.
 
@@ -37,6 +39,8 @@ Run `gspec export jobs.json` with the portable executable and an installed Chrom
 ```
 
 Jobs can also specify `material`, `trigger`, `event`, `variant`, `preset`, and `pivot` with `x` and `y` in output pixels. `channels` accepts `both`, `visual`, or `audio`. Incremental jobs reuse a verified output for the same renderer, source, settings, and media. Changed dependencies produce a new archive with a content hash in its filename. The command reports each output or error as JSON and exits with status 1 if any job failed.
+
+Use `"sceneCast": "woodland"` on a visual job to include that named scene's cast in a playback archive. The `.frames.json` selection records the scene name. Changes to cast sprites invalidate that export's cache.
 
 `mode: "atlas"` accepts `padding` from 0 to 16. All modes accept `frameTimesMs`, `alphaThreshold` from 0 to 254, an optional hex `matte`, and `wavFormat` set to `pcm16`, `pcm24`, or `float32`. Use `explainCache: true` to include a cache reason on each result. `gspec export --watch jobs.json` rebuilds on source, media, or job changes. With `incremental: true`, it reuses verified archives for unaffected jobs.
 
