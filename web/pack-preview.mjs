@@ -11,6 +11,8 @@ import { paintTerrainPreview, prepareTerrainPreview } from './tileset-preview.mj
 import { environmentPreview, paintEnvironment } from './environment-preview.mjs';
 import { paintGameKit, prepareGameKitPreview } from './game-kit-preview.mjs';
 import { kitAudioWindows } from '../runtime/game-kit.mjs';
+import { genreFixture } from './genre-scenes.mjs';
+import { drawSampleScene } from './samples.mjs';
 
 export function buildPackPreview(pack, selection, settings, { scene, sprites, audio, masks, preparePayload, images }) {
   if (selection.type === 'gamekit') {
@@ -82,8 +84,10 @@ export function buildPackPreview(pack, selection, settings, { scene, sprites, au
   }
   if (!asset.effect.timeline) throw new RangeError('Open this legacy effect in the standalone preview.');
   const payload = makePayload(asset);
-  const plan = planRuntime(payload, { scene, inputs, variant, event: settings.event });
+  const guide = genreFixture(pack.name, asset.name, inputs, settings);
+  const plan = planRuntime(payload, { scene: guide ?? scene, inputs, variant, event: guide ? undefined : settings.event });
   return { plan, payload, duration: plan.duration, markers: runtimeMarkers(plan, payload.spriteClips), overridesApplied,
+    ...(guide && { guide, guideName: asset.name }),
     mix: (rate, options) => mixTimelineChannels(plan, rate, audio, options) };
 }
 
@@ -174,7 +178,10 @@ export function paintPackPreview(canvas, preview, time, sprites, layer, view = {
   }
   if (preview.plan) {
     const camera = view.camera ?? Boolean(preview.plan.cameraTrack);
-    return drawCueEffects(canvas, preview.plan, time, { transparent: true, sprites, shake: camera, bakeCamera: camera, countParticles: view.measure });
+    const guide = view.guide && preview.guide;
+    if (guide) drawSampleScene(canvas, guide, Math.floor(guide.origin.x / 12), time / 1000);
+    return drawCueEffects(canvas, preview.plan, time, { transparent: !guide, sprites, shake: camera, bakeCamera: camera,
+      countParticles: view.measure, showZones: Boolean(guide && preview.guideName === 'fighter') });
   }
   const context = canvas.getContext('2d');
   context.clearRect(0, 0, canvas.width, canvas.height);

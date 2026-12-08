@@ -1,0 +1,1832 @@
+gspec 1
+
+pack "genre_field_guide" {
+  input "ink" {
+    type    = color
+    default = #87CBEF
+    label   = "Effect accent"
+  }
+
+  input "main_cast" {
+    type    = boolean
+    default = true
+    label   = "Primary performer"
+  }
+
+  input "alternate_cast" {
+    type    = boolean
+    default = false
+    label   = "Alternate performer"
+  }
+
+  effect "shooter" {
+    timeline {
+      length        = 2950ms
+      seed          = 5913
+      particleLimit = 270
+      visualLimit   = 110
+      voiceLimit    = 14
+    }
+
+    motion "performer" {
+      sprite  = sprite-samples/star-ranger.sprite.json
+      size    = 47px
+      target  = origin
+      visible = input.main_cast
+
+      pose {
+        at = 0ms
+        x  = -20px
+        y  = 18px
+      }
+    }
+
+    motion "alternate" {
+      sprite  = sprite-samples/orbit-drone.sprite.json
+      size    = 47px
+      target  = origin
+      visible = input.alternate_cast
+
+      pose {
+        at = 0ms
+        x  = -20px
+        y  = 18px
+      }
+    }
+
+    marker "warning" {
+      at = 150ms
+    }
+
+    marker "release" {
+      at = 880ms
+    }
+
+    marker "crossfire" {
+      at = 1080ms
+    }
+
+    cue "friendly_needles" {
+      timing {
+        at       = 240ms
+        lifetime = 560ms
+        count    = 4
+        every    = 97ms
+      }
+      placement {
+        target = nearest
+        spread = 224px
+      }
+      visual "tracer" {
+        thickness   = 1.65px
+        trailLength = 55px
+        color       = input.ink
+        size        = 7px
+      }
+    }
+
+    cue "enemy_spheres" {
+      timing {
+        at       = 395ms
+        lifetime = 1040ms
+      }
+      placement {
+        spaceTrack = enemy
+      }
+      visual "glow" {
+        color       = #D8799A
+        coreColor   = #F6D8E0
+        size        = 8px
+        depthShadow = true
+      }
+    }
+
+    cue "hazard_lance" {
+      timing {
+        at       = 420ms
+        lifetime = 1510ms
+      }
+      placement {
+        spaceTrack = hazard
+      }
+      visual "billboard" {
+        billboardSides = 3
+        color          = #C88D48
+        coreColor      = #FFF0AA
+        size           = 14px
+        depthShadow    = true
+      }
+    }
+
+    cue "safe_lane" {
+      timing {
+        at       = 0ms
+        sync     = marker.warning
+        lifetime = 1610ms
+        priority = 100
+      }
+      visual "beam" {
+        beamFrom  = lane_left
+        beamTo    = lane_right
+        beamRange = 330px
+        thickness = 0.9px
+        color     = #D5FCE1
+        opacity   = 59%
+      }
+    }
+
+    cue "laser_warning" {
+      timing {
+        at       = 0ms
+        sync     = marker.warning
+        lifetime = 680ms
+        priority = 98
+      }
+      visual "beam" {
+        beamFrom  = beam_left
+        beamTo    = beam_right
+        beamRange = 330px
+        thickness = 1.4px
+        color     = #D383A7
+        opacity   = 76%
+      }
+    }
+
+    cue "active_laser" {
+      timing {
+        at       = 0ms
+        sync     = marker.release
+        lifetime = 740ms
+        priority = 96
+      }
+      visual "beam" {
+        beamFrom       = beam_left
+        beamTo         = beam_right
+        beamRange      = 330px
+        beamTurbulence = 3px
+        thickness      = 14px
+        color          = input.ink
+        coreColor      = #F3E9FF
+      }
+    }
+
+    cue "crossfire" {
+      timing {
+        at       = 0ms
+        sync     = marker.crossfire
+        count    = 30
+        every    = 30ms
+        lifetime = 690ms
+        priority = 28
+      }
+      placement {
+        target = sector
+        spread = 185px
+      }
+      visual "particles" {
+        size      = 15px
+        thickness = 0.8px
+        color     = #C796B5
+
+        particles {
+          direction = 198deg
+          cone      = 72deg
+          shape     = streak
+          amount    = 3
+          speedMin  = 45px/s
+          speedMax  = 127px/s
+        }
+      }
+    }
+
+    cue "miss_wake" {
+      timing {
+        at            = 0ms
+        attackPhase   = contact
+        attackOutcome = miss
+        lifetime      = 300ms
+      }
+      placement {
+        target = impact
+      }
+      visual "trail" {
+        direction   = 6deg
+        trailLength = 48px
+        opacity     = 38%
+        color       = #B7D6E8
+      }
+    }
+
+    cue "shield_return" {
+      timing {
+        at            = 0ms
+        attackPhase   = contact
+        attackOutcome = block
+        lifetime      = 390ms
+      }
+      placement {
+        target = impact
+        facing = surface
+      }
+      visual "particles" {
+        color = #F1EAAA
+        size  = 19px
+
+        particles {
+          shape    = streak
+          amount   = 18
+          cone     = 77deg
+          speedMin = 49px/s
+          speedMax = 132px/s
+        }
+      }
+      audio "force" {
+        soundStage = attack
+        gain       = 39%
+      }
+    }
+  }
+
+  effect "fighter" {
+    timeline {
+      length        = 2140ms
+      seed          = 6721
+      particleLimit = 270
+      visualLimit   = 110
+      voiceLimit    = 14
+    }
+
+    motion "performer" {
+      sprite  = sprite-samples/shield-knight.sprite.json
+      size    = 47px
+      target  = origin
+      visible = input.main_cast
+
+      pose {
+        at = 0ms
+        x  = -20px
+        y  = 18px
+      }
+
+      zone "hand" {
+        lifetime = 1980ms
+        x        = 28px
+        y        = -29px
+        radius   = 15px
+        role     = contact
+      }
+
+      zone "guard" {
+        lifetime = 1980ms
+        x        = 7px
+        y        = -26px
+        radius   = 19px
+        role     = receiver
+      }
+    }
+
+    motion "alternate" {
+      sprite  = sprite-samples/frost-weaver.sprite.json
+      size    = 47px
+      target  = origin
+      visible = input.alternate_cast
+
+      pose {
+        at = 0ms
+        x  = -20px
+        y  = 18px
+      }
+
+      zone "alt_hand" {
+        lifetime = 1980ms
+        x        = 28px
+        y        = -29px
+        radius   = 15px
+        role     = contact
+      }
+
+      zone "alt_guard" {
+        lifetime = 1980ms
+        x        = 7px
+        y        = -26px
+        radius   = 19px
+        role     = receiver
+      }
+    }
+
+    cue "jab" {
+      timing {
+        at            = 0ms
+        attackPhase   = contact
+        attackOutcome = hit
+        lifetime      = 265ms
+      }
+      placement {
+        target = impact
+      }
+      visual "arc" {
+        arcMode   = fixed
+        size      = 15px
+        color     = input.ink
+        thickness = 2.1px
+      }
+      audio {
+        impactScale     = 100%
+        impactReference = 140px/s
+      }
+    }
+
+    cue "heavy_burst" {
+      minImpact = 170px/s
+      timing {
+        at            = 0ms
+        attackPhase   = contact
+        attackOutcome = hit
+        lifetime      = 365ms
+      }
+      placement {
+        target = impact
+      }
+      visual "particles" {
+        color     = #FFC78F
+        size      = 24px
+        thickness = 1.15px
+
+        particles {
+          amount   = 33
+          cone     = 155deg
+          gravity  = 120px/s2
+          speedMin = 45px/s
+          speedMax = 123px/s
+        }
+      }
+      audio "impact" {
+        impactScale     = 100%
+        impactReference = 140px/s
+        gain            = 53%
+      }
+    }
+
+    cue "guard" {
+      timing {
+        at            = 0ms
+        attackPhase   = contact
+        attackOutcome = block
+        lifetime      = 330ms
+      }
+      placement {
+        target = impact
+      }
+      visual "ring" {
+        size       = 24px
+        thickness  = 3px
+        ringAspect = 64%
+        color      = #9CDAB2
+      }
+      audio "breakage" {
+        soundMaterial = metal
+        gain          = 42%
+      }
+    }
+
+    cue "counter" {
+      timing {
+        at            = 0ms
+        attackPhase   = contact
+        attackOutcome = parry
+        lifetime      = 450ms
+      }
+      placement {
+        target = impact
+      }
+      visual "arc" {
+        direction   = 165deg
+        trailLength = 36px
+        size        = 38px
+        thickness   = 4px
+        color       = #FFE2AF
+      }
+      audio "force" {
+        soundStage = attack
+        gain       = 66%
+      }
+    }
+  }
+
+  effect "action_rpg" {
+    timeline {
+      length        = 2930ms
+      seed          = 2813
+      particleLimit = 270
+      visualLimit   = 110
+      voiceLimit    = 14
+    }
+
+    motion "performer" {
+      sprite  = sprite-samples/forest-courier.sprite.json
+      size    = 47px
+      target  = origin
+      visible = input.main_cast
+
+      pose {
+        at = 0ms
+        x  = -20px
+        y  = 18px
+      }
+    }
+
+    motion "alternate" {
+      sprite  = sprite-samples/storm-summoner.sprite.json
+      size    = 47px
+      target  = origin
+      visible = input.alternate_cast
+
+      pose {
+        at = 0ms
+        x  = -20px
+        y  = 18px
+      }
+    }
+
+    marker "cast" {
+      at = 260ms
+    }
+
+    marker "landing" {
+      at = 1440ms
+    }
+
+    cue "multi_target" {
+      timing {
+        at       = 0ms
+        sync     = marker.cast
+        count    = 4
+        every    = 82ms
+        lifetime = 545ms
+        priority = 85
+      }
+      placement {
+        target = nearest
+        spread = 310px
+      }
+      visual "bolt" {
+        boltJitter  = 15px
+        trailLength = 65px
+        size        = 23px
+        color       = input.ink
+        coreColor   = #E6FBFB
+        thickness   = 3px
+      }
+    }
+
+    cue "distant_callout" {
+      timing {
+        at       = 0ms
+        sync     = marker.cast
+        offset   = 160ms
+        lifetime = 590ms
+      }
+      placement {
+        target = screen
+      }
+      visual "screen" {
+        space        = screen
+        screenKind   = direction
+        direction    = 9deg
+        size         = 33px
+        screenAmount = 49%
+        color        = input.ink
+      }
+    }
+
+    cue "floor_field" {
+      timing {
+        at       = 870ms
+        lifetime = 1550ms
+      }
+      placement {
+        target = impact
+      }
+      visual "decal" {
+        decalKind  = frost
+        decalWidth = 100px
+        decalDepth = 33px
+        color      = #5D78A9
+        coreColor  = #AED8DE
+        size       = 42px
+        opacity    = 48%
+        layer      = -3
+      }
+    }
+
+    cue "falling_rune" {
+      timing {
+        at       = 910ms
+        lifetime = 530ms
+      }
+      placement {
+        spaceTrack = falling
+      }
+      visual "billboard" {
+        size           = 17px
+        depthShadow    = true
+        billboardSides = 6
+        color          = input.ink
+        coreColor      = #E1FFF2
+        layer          = 2
+      }
+    }
+
+    cue "aerial_burst" {
+      timing {
+        at       = 0ms
+        sync     = marker.landing
+        lifetime = 540ms
+      }
+      placement {
+        target      = impact
+        spaceHeight = 39px
+      }
+      visual "particles" {
+        color = input.ink
+        size  = 28px
+        layer = 1
+
+        particles {
+          shape    = streak
+          amount   = 26
+          speedMin = 48px/s
+          speedMax = 156px/s
+        }
+      }
+    }
+
+    cue "impact_pin" {
+      timing {
+        at       = 0ms
+        sync     = marker.landing
+        lifetime = 520ms
+        priority = 100
+      }
+      placement {
+        target = impact
+      }
+      visual "ring" {
+        size       = 32px
+        ringMode   = fixed
+        ringAspect = 52%
+        color      = #FFF2BB
+        opacity    = 94%
+        thickness  = 3.2px
+        layer      = 4
+      }
+    }
+  }
+
+  effect "platformer" {
+    input "ground_case" {
+      type    = choice
+      default = dry
+      choices = dry,wet,steel
+    }
+
+    timeline {
+      length        = 2840ms
+      seed          = 5140
+      particleLimit = 270
+      visualLimit   = 110
+      voiceLimit    = 14
+    }
+
+    motion "performer" {
+      sprite  = sprite-samples/survey-walker.sprite.json
+      size    = 47px
+      target  = origin
+      visible = input.main_cast
+
+      pose {
+        at = 0ms
+        x  = -20px
+        y  = 18px
+      }
+    }
+
+    motion "alternate" {
+      sprite  = sprite-samples/forest-courier.sprite.json
+      size    = 47px
+      target  = origin
+      visible = input.alternate_cast
+
+      pose {
+        at = 0ms
+        x  = -20px
+        y  = 18px
+      }
+    }
+
+    cue "wall_dust" {
+      timing {
+        at               = 0ms
+        onSpatialContact = impact
+        lifetime         = 440ms
+      }
+      placement {
+        spaceTrack = runner
+        target     = impact
+      }
+      visual "particles" {
+        size  = 23px
+        color = input.ink
+
+        particles {
+          shape     = streak
+          amount    = 22
+          direction = -60deg
+          cone      = 68deg
+          speedMin  = 22px/s
+          speedMax  = 89px/s
+          gravity   = 148px/s2
+        }
+      }
+    }
+
+    cue "air_dash" {
+      timing {
+        at               = 0ms
+        onSpatialContact = bounce
+        lifetime         = 380ms
+      }
+      placement {
+        spaceTrack = runner
+        target     = impact
+      }
+      visual "arc" {
+        arcMode     = fixed
+        size        = 22px
+        trailLength = 32px
+        direction   = 12deg
+        thickness   = 2.7px
+        color       = input.ink
+      }
+      audio "whoosh" {
+        gain = 46%
+      }
+    }
+
+    cue "landing_cloud" {
+      timing {
+        at               = 0ms
+        onSpatialContact = settle
+        lifetime         = 530ms
+      }
+      placement {
+        spaceTrack = runner
+        target     = impact
+      }
+      visual "particles" {
+        color = input.ink
+        size  = 21px
+
+        particles {
+          shape      = dot
+          amount     = 34
+          direction  = -84deg
+          cone       = 150deg
+          speedMin   = 20px/s
+          speedMax   = 68px/s
+          gravity    = 125px/s2
+          endScale   = 160%
+          endOpacity = 0%
+        }
+      }
+      audio "step" {
+        soundMaterial = scene
+        gain          = 54%
+      }
+    }
+
+    cue "contact_ripple" {
+      timing {
+        at               = 0ms
+        onSpatialContact = settle
+        lifetime         = 405ms
+      }
+      placement {
+        spaceTrack = runner
+        target     = impact
+      }
+      visual "decal" {
+        decalKind   = wet
+        decalWidth  = 38px
+        decalDepth  = 9px
+        color       = input.ink
+        surfaceTilt = true
+        size        = 27px
+        opacity     = 46%
+      }
+    }
+  }
+
+  effect "stealth" {
+    timeline {
+      length        = 3050ms
+      seed          = 110257
+      particleLimit = 270
+      visualLimit   = 110
+      voiceLimit    = 14
+    }
+
+    motion "performer" {
+      sprite  = sprite-samples/forest-courier.sprite.json
+      size    = 47px
+      target  = origin
+      visible = input.main_cast
+
+      pose {
+        at = 0ms
+        x  = -20px
+        y  = 18px
+      }
+    }
+
+    motion "alternate" {
+      sprite  = sprite-samples/survey-walker.sprite.json
+      size    = 47px
+      target  = origin
+      visible = input.alternate_cast
+
+      pose {
+        at = 0ms
+        x  = -20px
+        y  = 18px
+      }
+    }
+
+    field "exposure" {
+      startSignal = enter_lamp
+      stopSignal  = leave_lamp
+      warning     = 280ms
+      activeFor   = 930ms
+      linger      = 300ms
+    }
+
+    field "suspicion" {
+      startSignal = raise_alert
+      warning     = 110ms
+      activeFor   = 900ms
+      linger      = 280ms
+    }
+
+    cue "lamp_warning" {
+      timing {
+        at         = 0ms
+        field      = exposure
+        fieldPhase = warning
+        lifetime   = 390ms
+      }
+      placement {
+        target = impact
+      }
+      visual "ring" {
+        size       = 56px
+        ringAspect = 56%
+        color      = input.ink
+        thickness  = 1.5px
+        opacity    = 75%
+      }
+    }
+
+    cue "audible_steps" {
+      timing {
+        at         = 55ms
+        field      = exposure
+        fieldPhase = active
+        lifetime   = 210ms
+        count      = 6
+        every      = 170ms
+      }
+      placement {
+        target = origin
+      }
+      visual "decal" {
+        decalKind  = wet
+        decalWidth = 9px
+        decalDepth = 4px
+        size       = 7px
+        opacity    = 24%
+        color      = #ACABB8
+      }
+      audio "step" {
+        soundMaterial = wood
+        gain          = 37%
+        audioDistance = 20px:130px
+        farGain       = 0%
+        spatialPan    = 72%
+      }
+    }
+
+    cue "concealment" {
+      timing {
+        at       = 740ms
+        lifetime = 1110ms
+      }
+      placement {
+        target = impact
+      }
+      visual "weather" {
+        weatherKind      = fog
+        weatherCount     = 20
+        weatherFogHeight = 52%
+        color            = #526A81
+        opacity          = 78%
+      }
+    }
+
+    cue "suspicion_pulse" {
+      timing {
+        at         = 0ms
+        field      = suspicion
+        fieldPhase = active
+        lifetime   = 380ms
+        count      = 4
+        every      = 210ms
+      }
+      placement {
+        target  = impact
+        offsetY = -45px
+      }
+      visual "flash" {
+        flashShape = directional
+        color      = #FFD28C
+        size       = 11px
+        opacity    = 72%
+      }
+      audio "bell" {
+        pitch = 662Hz
+        gain  = 25%
+      }
+    }
+  }
+
+  effect "roguelike" {
+    timeline {
+      length        = 2750ms
+      seed          = 38214
+      particleLimit = 270
+      visualLimit   = 110
+      voiceLimit    = 14
+    }
+
+    motion "performer" {
+      sprite  = sprite-samples/storm-summoner.sprite.json
+      size    = 47px
+      target  = origin
+      visible = input.main_cast
+
+      pose {
+        at = 0ms
+        x  = -20px
+        y  = 18px
+      }
+    }
+
+    motion "alternate" {
+      sprite  = sprite-samples/frost-weaver.sprite.json
+      size    = 47px
+      target  = origin
+      visible = input.alternate_cast
+
+      pose {
+        at = 0ms
+        x  = -20px
+        y  = 18px
+      }
+    }
+
+    input "rank" {
+      default = 3
+      min     = 1
+      max     = 8
+    }
+
+    derive "radius" {
+      unit  = px
+      value = $rank*5px+17px
+    }
+
+    marker "cast" {
+      at = 325ms
+    }
+
+    marker "strike" {
+      at = 920ms
+    }
+
+    cue "element_core" {
+      timing {
+        at       = 0ms
+        sync     = marker.cast
+        lifetime = 795ms
+      }
+      placement {
+        target = impact
+      }
+      visual "flame" {
+        direction     = -77deg
+        flameLength   = 84px
+        flameWidth    = 15px
+        color         = input.ink
+        coreColor     = #FFF4DD
+        flameCoreLife = 65%
+      }
+    }
+
+    cue "rank_echo" {
+      timing {
+        at       = 0ms
+        sync     = marker.strike
+        count    = input.rank
+        every    = 70ms
+        lifetime = 555ms
+      }
+      placement {
+        target      = annulus
+        spread      = 56px
+        innerRadius = 13px
+      }
+      visual "arc" {
+        size      = derived.radius
+        color     = input.ink
+        coreColor = #E3F4FC
+        thickness = 2px
+        opacity   = 75%
+      }
+    }
+
+    cue "boost_marks" {
+      timing {
+        at       = 0ms
+        sync     = marker.strike
+        offset   = 200ms
+        count    = input.rank
+        every    = 90ms
+        lifetime = 520ms
+      }
+      placement {
+        target      = annulus
+        spread      = 66px
+        innerRadius = 37px
+      }
+      visual "ring" {
+        ringAspect = 58%
+        size       = 11px
+        color      = #CDD8F7
+        thickness  = 1.1px
+      }
+    }
+
+    variant "frost" {
+      cue "element_core" {
+        visual "crystal" {
+          crystalBranches = 6
+          crystalFacet    = 31deg
+          size            = 48px
+          color           = input.ink
+        }
+      }
+    }
+
+    variant "volt" {
+      cue "element_core" {
+        visual "bolt" {
+          trailLength = 112px
+          boltJitter  = 21px
+          thickness   = 4px
+          size        = 35px
+          color       = input.ink
+        }
+      }
+    }
+
+    preset "flame" {
+    }
+
+    preset "glacier" {
+      variant = frost
+      inputs  = rank:4,ink:#83D5F8
+    }
+
+    preset "voltage" {
+      variant = volt
+      inputs  = rank:8,ink:#B2B8FF
+    }
+  }
+
+  effect "defense" {
+    timeline {
+      length        = 2960ms
+      seed          = 19773
+      particleLimit = 110
+      visualLimit   = 110
+      voiceLimit    = 14
+    }
+
+    motion "performer" {
+      sprite  = sprite-samples/orbit-drone.sprite.json
+      size    = 47px
+      target  = origin
+      visible = input.main_cast
+
+      pose {
+        at = 0ms
+        x  = -20px
+        y  = 18px
+      }
+    }
+
+    motion "alternate" {
+      sprite  = sprite-samples/star-ranger.sprite.json
+      size    = 47px
+      target  = origin
+      visible = input.alternate_cast
+
+      pose {
+        at = 0ms
+        x  = -20px
+        y  = 18px
+      }
+    }
+
+    field "north" {
+      startSignal = north_fire
+      warning     = 100ms
+      activeFor   = 260ms
+      linger      = 210ms
+    }
+
+    field "south" {
+      startSignal = south_fire
+      warning     = 120ms
+      activeFor   = 280ms
+      linger      = 220ms
+    }
+
+    field "east" {
+      startSignal = east_fire
+      warning     = 120ms
+      activeFor   = 290ms
+      linger      = 210ms
+    }
+
+    cue "north_ray" {
+      timing {
+        at         = 0ms
+        field      = north
+        fieldPhase = active
+        lifetime   = 300ms
+        priority   = 98
+      }
+      visual "beam" {
+        beamFrom  = tower_north
+        beamTo    = target
+        beamRange = 226px
+        thickness = 4px
+        color     = input.ink
+      }
+      audio "flyby" {
+        gain = 21%
+      }
+    }
+
+    cue "south_ray" {
+      timing {
+        at         = 0ms
+        field      = south
+        fieldPhase = active
+        lifetime   = 300ms
+        priority   = 96
+      }
+      visual "beam" {
+        beamFrom  = tower_south
+        beamTo    = target
+        beamRange = 226px
+        thickness = 3.5px
+        color     = #E6BDA7
+      }
+      audio "flyby" {
+        gain = 21%
+      }
+    }
+
+    cue "east_ray" {
+      timing {
+        at         = 0ms
+        field      = east
+        fieldPhase = active
+        lifetime   = 300ms
+        priority   = 100
+      }
+      visual "beam" {
+        beamFrom  = tower_east
+        beamTo    = target
+        beamRange = 226px
+        thickness = 5px
+        color     = #BAE0CB
+      }
+      audio "flyby" {
+        gain = 22%
+      }
+    }
+
+    cue "turret_warning" {
+      timing {
+        at         = 0ms
+        field      = east
+        fieldPhase = warning
+        lifetime   = 190ms
+        priority   = 100
+      }
+      placement {
+        target = impact
+      }
+      visual "ring" {
+        size      = 24px
+        ringMode  = fixed
+        color     = #FFF8D4
+        thickness = 1.8px
+      }
+    }
+
+    cue "turret_contact_sparks" {
+      timing {
+        at         = 42ms
+        field      = east
+        fieldPhase = active
+        lifetime   = 180ms
+        priority   = 99
+      }
+      placement {
+        target = impact
+      }
+      visual "particles" {
+        color = input.ink
+        size  = 16px
+
+        particles {
+          amount     = 34
+          shape      = streak
+          speedMin   = 40px/s
+          speedMax   = 112px/s
+          endOpacity = 0%
+        }
+      }
+    }
+
+    cue "dust_budget" {
+      timing {
+        at       = 130ms
+        lifetime = 2120ms
+        priority = 5
+      }
+      placement {
+        target = impact
+      }
+      visual "particles" {
+        color   = #756B83
+        opacity = 38%
+        size    = 18px
+
+        particles {
+          shape      = dot
+          amount     = 233
+          speedMin   = 14px/s
+          speedMax   = 64px/s
+          endOpacity = 0%
+        }
+      }
+    }
+  }
+
+  effect "rhythm" {
+    timeline {
+      length        = 2040ms
+      seed          = 15571
+      particleLimit = 270
+      visualLimit   = 110
+      voiceLimit    = 14
+    }
+
+    motion "performer" {
+      sprite  = sprite-samples/star-ranger.sprite.json
+      size    = 47px
+      target  = origin
+      visible = input.main_cast
+
+      pose {
+        at = 0ms
+        x  = -20px
+        y  = 18px
+      }
+    }
+
+    motion "alternate" {
+      sprite  = sprite-samples/frost-weaver.sprite.json
+      size    = 47px
+      target  = origin
+      visible = input.alternate_cast
+
+      pose {
+        at = 0ms
+        x  = -20px
+        y  = 18px
+      }
+    }
+
+    marker "precise" {
+      at = 500ms
+    }
+
+    marker "close" {
+      at = 1000ms
+    }
+
+    marker "miss" {
+      at = 1500ms
+    }
+
+    marker "bar" {
+      at = 2000ms
+    }
+
+    music {
+      bpm      = 120
+      meter    = 4/4
+      rootNote = C3
+
+      pattern "click" {
+        instrument = kick
+        notes      = x,-,x,-,x,-,x,-
+        gain       = 34%
+      }
+    }
+
+    cue "exact_hit" {
+      timing {
+        at       = 0ms
+        sync     = marker.precise
+        lifetime = 255ms
+      }
+      placement {
+        target = impact
+      }
+      visual "flash" {
+        flashShape = radial
+        color      = input.ink
+        size       = 23px
+      }
+      audio "bell" {
+        pitch = 880Hz
+        gain  = 46%
+      }
+    }
+
+    cue "near_hit" {
+      timing {
+        at       = 0ms
+        sync     = marker.close
+        lifetime = 235ms
+      }
+      placement {
+        target = impact
+      }
+      visual "ring" {
+        size       = 24px
+        ringAspect = 72%
+        color      = #E6CAA8
+        thickness  = 2px
+      }
+      audio "bell" {
+        pitch = 660Hz
+        gain  = 43%
+      }
+    }
+
+    cue "miss_hit" {
+      timing {
+        at       = 0ms
+        sync     = marker.miss
+        lifetime = 310ms
+      }
+      placement {
+        target = impact
+      }
+      visual "arc" {
+        color       = #D991A5
+        size        = 22px
+        direction   = 180deg
+        trailLength = 20px
+      }
+      audio "impact" {
+        gain = 24%
+      }
+    }
+
+    cue "clear_bar" {
+      timing {
+        at       = 0ms
+        sync     = marker.bar
+        lifetime = 40ms
+      }
+      placement {
+        target = origin
+      }
+      visual "light" {
+        color   = input.ink
+        size    = 31px
+        opacity = 42%
+      }
+    }
+  }
+
+  effect "puzzle" {
+    timeline {
+      length        = 2260ms
+      seed          = 38301
+      particleLimit = 270
+      visualLimit   = 110
+      voiceLimit    = 14
+    }
+
+    motion "performer" {
+      sprite  = sprite-samples/survey-walker.sprite.json
+      size    = 47px
+      target  = origin
+      visible = input.main_cast
+
+      pose {
+        at = 0ms
+        x  = -20px
+        y  = 18px
+      }
+    }
+
+    motion "alternate" {
+      sprite  = sprite-samples/orbit-drone.sprite.json
+      size    = 47px
+      target  = origin
+      visible = input.alternate_cast
+
+      pose {
+        at = 0ms
+        x  = -20px
+        y  = 18px
+      }
+    }
+
+    marker "start" {
+      at = 300ms
+    }
+
+    marker "chain" {
+      at = 670ms
+    }
+
+    marker "resolve" {
+      at = 1260ms
+    }
+
+    cue "start_outline" {
+      timing {
+        at       = 0ms
+        sync     = marker.start
+        lifetime = 310ms
+      }
+      placement {
+        target = impact
+      }
+      visual "ring" {
+        ringMode  = fixed
+        size      = 17px
+        color     = input.ink
+        thickness = 1.55px
+        opacity   = 83%
+        layer     = -1
+      }
+      audio "bell" {
+        pitch = 522Hz
+        gain  = 36%
+      }
+    }
+
+    cue "middle_pips" {
+      timing {
+        at       = 0ms
+        sync     = marker.chain
+        lifetime = 260ms
+        every    = 110ms
+        count    = 7
+      }
+      placement {
+        target  = board-line
+        offsetY = 15px
+      }
+      visual "particles" {
+        color = input.ink
+        size  = 7px
+        layer = -1
+
+        particles {
+          shape    = dot
+          amount   = 4
+          speedMin = 18px/s
+          speedMax = 23px/s
+        }
+      }
+      audio "bell" {
+        pitch = 659Hz
+        gain  = 19%
+      }
+    }
+
+    cue "finish_glint" {
+      timing {
+        at       = 0ms
+        sync     = marker.resolve
+        lifetime = 380ms
+        every    = 37ms
+        count    = 7
+      }
+      placement {
+        target  = board-line
+        offsetY = -16px
+      }
+      visual "ring" {
+        size       = 14px
+        ringAspect = 55%
+        thickness  = 1.7px
+        color      = #EBE8AA
+        opacity    = 57%
+        layer      = -1
+      }
+      audio "bell" {
+        pitch = 784Hz
+        gain  = 16%
+      }
+    }
+  }
+
+  effect "sports" {
+    timeline {
+      length        = 2700ms
+      seed          = 86533
+      particleLimit = 270
+      visualLimit   = 110
+      voiceLimit    = 14
+    }
+
+    motion "performer" {
+      sprite  = sprite-samples/forest-courier.sprite.json
+      size    = 47px
+      target  = origin
+      visible = input.main_cast
+
+      pose {
+        at = 0ms
+        x  = -20px
+        y  = 18px
+      }
+    }
+
+    motion "alternate" {
+      sprite  = sprite-samples/star-ranger.sprite.json
+      size    = 47px
+      target  = origin
+      visible = input.alternate_cast
+
+      pose {
+        at = 0ms
+        x  = -20px
+        y  = 18px
+      }
+    }
+
+    input "effort" {
+      default = 55
+      min     = 14
+      max     = 100
+      unit    = %
+    }
+
+    input "aim" {
+      unit    = deg
+      default = -14
+      min     = -180
+      max     = 180
+    }
+
+    derive "stroke_size" {
+      unit  = px
+      value = $effort*0.46px+7px
+    }
+
+    marker "swing" {
+      at = 370ms
+    }
+
+    marker "contact" {
+      at = 1340ms
+    }
+
+    cue "swing_arc" {
+      timing {
+        at       = 0ms
+        sync     = marker.swing
+        lifetime = 360ms
+      }
+      placement {
+        target = origin
+        facing = relative
+      }
+      visual "arc" {
+        color       = input.ink
+        size        = derived.stroke_size
+        trailLength = derived.stroke_size
+        opacity     = 83%
+        thickness   = 2.5px
+      }
+      audio "whoosh" {
+        gain = input.effort
+      }
+    }
+
+    cue "running_ball" {
+      timing {
+        at       = 0ms
+        sync     = marker.swing
+        lifetime = 980ms
+      }
+      placement {
+        spaceTrack = ball
+      }
+      visual "billboard" {
+        billboardSides = 8
+        size           = 8px
+        color          = #F1F1D6
+        coreColor      = #FFFFFF
+        depthShadow    = true
+      }
+    }
+
+    cue "skid_debris" {
+      minImpact = 0px/s
+      timing {
+        at               = 0ms
+        onSpatialContact = settle
+        lifetime         = 460ms
+      }
+      placement {
+        spaceTrack = ball
+        target     = impact
+        facing     = relative
+      }
+      visual "particles" {
+        size  = derived.stroke_size
+        color = input.ink
+
+        particles {
+          amount    = 23
+          shape     = streak
+          cone      = 95deg
+          direction = 125deg
+          speedMin  = 38px/s
+          speedMax  = 119px/s
+        }
+      }
+      audio "friction" {
+        soundMaterial = leaves
+        gain          = input.effort
+      }
+    }
+
+    cue "ground_contact" {
+      timing {
+        at       = 0ms
+        sync     = marker.contact
+        lifetime = 410ms
+      }
+      placement {
+        target = impact
+      }
+      visual "ring" {
+        size       = derived.stroke_size
+        ringAspect = 32%
+        color      = #D4F4D5
+        thickness  = 1.9px
+      }
+    }
+  }
+
+  effect "life_exploration" {
+    timeline {
+      length        = 4300ms
+      seed          = 21905
+      particleLimit = 270
+      visualLimit   = 110
+      voiceLimit    = 14
+    }
+
+    motion "performer" {
+      sprite  = sprite-samples/forest-courier.sprite.json
+      size    = 47px
+      target  = origin
+      visible = input.main_cast
+
+      pose {
+        at = 0ms
+        x  = -20px
+        y  = 18px
+      }
+    }
+
+    motion "alternate" {
+      sprite  = sprite-samples/survey-walker.sprite.json
+      size    = 47px
+      target  = origin
+      visible = input.alternate_cast
+
+      pose {
+        at = 0ms
+        x  = -20px
+        y  = 18px
+      }
+    }
+
+    marker "harvest" {
+      at = 380ms
+    }
+
+    marker "interact" {
+      at = 1130ms
+    }
+
+    marker "restore" {
+      at = 2000ms
+    }
+
+    marker "weather" {
+      at = 2920ms
+    }
+
+    cue "seed_burst" {
+      timing {
+        at       = 0ms
+        sync     = marker.harvest
+        lifetime = 605ms
+      }
+      placement {
+        target = impact
+      }
+      visual "particles" {
+        color = input.ink
+        size  = 16px
+
+        particles {
+          amount    = 19
+          shape     = dot
+          direction = -93deg
+          cone      = 121deg
+          gravity   = 210px/s2
+          speedMin  = 29px/s
+          speedMax  = 87px/s
+        }
+      }
+      audio "step" {
+        soundMaterial = wood
+        gain          = 40%
+      }
+    }
+
+    cue "lever" {
+      timing {
+        at       = 0ms
+        sync     = marker.interact
+        lifetime = 570ms
+      }
+      placement {
+        target  = origin
+        offsetX = 37px
+        offsetY = -18px
+      }
+      visual "flash" {
+        flashShape = directional
+        size       = 14px
+        color      = #E6CC90
+        opacity    = 64%
+      }
+      audio "mechanism" {
+        propAction    = open
+        soundMaterial = wood
+        gain          = 38%
+      }
+    }
+
+    cue "soft_restore" {
+      timing {
+        at       = 0ms
+        sync     = marker.restore
+        lifetime = 830ms
+      }
+      placement {
+        target  = origin
+        offsetY = -24px
+      }
+      visual "particles" {
+        color = input.ink
+        size  = 24px
+
+        particles {
+          shape     = ring
+          amount    = 13
+          direction = -89deg
+          cone      = 43deg
+          speedMin  = 22px/s
+          speedMax  = 53px/s
+          gravity   = -52px/s2
+        }
+      }
+      audio "bell" {
+        pitch = 523Hz
+        gain  = 29%
+      }
+    }
+
+    cue "changing_weather" {
+      timing {
+        at       = 0ms
+        sync     = marker.weather
+        lifetime = 1260ms
+      }
+      placement {
+        target = screen
+      }
+      visual "weather" {
+        weatherKind    = rain
+        weatherCount   = 105
+        weatherWind    = -36px/s
+        weatherDensity = 0:0.07/0.31:0.68/0.61:1/1:0.24
+        color          = #AFCEF1
+        opacity        = 74%
+        layer          = -3
+      }
+      audio "rain" {
+        gain = 28%
+      }
+    }
+  }
+
+  preset "alternate_crew" {
+    inputs = ink:#F2A77A,main_cast:false,alternate_cast:true
+  }
+
+  preset "rainy_platform" {
+    inputs = ink:#94D8F3
+    override "platformer" {
+      inputs = ground_case:wet
+    }
+  }
+
+  preset "steel_platform" {
+    inputs = ink:#F4BD82
+    override "platformer" {
+      inputs = ground_case:steel
+    }
+  }
+
+  preset "forward_tap" {
+    override "sports" {
+      inputs = aim:-9,effort:29
+    }
+  }
+
+  preset "reverse_drive" {
+    override "sports" {
+      inputs = aim:145,effort:88
+    }
+  }
+
+  preset "frost_run" {
+    inputs = ink:#9CDFF6
+    override "roguelike" {
+      variant = frost
+      inputs = rank:4
+    }
+  }
+
+  preset "volt_run" {
+    inputs = ink:#C6B9FF
+    override "roguelike" {
+      variant = volt
+      inputs = rank:8
+    }
+  }
+}

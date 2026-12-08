@@ -608,6 +608,13 @@ function paintBillboard(context, event, board) {
   const { size, color, coreColor } = event;
   const faceColor = (index) => mixColor(color, coreColor ?? white, 0.16 + (index * 7 % 11) / 20);
   const extent = Math.max(0.34, 1 - board.blend * 0.6) * size * 0.82;
+  if (event.billboardSides === 3) {
+    context.fillStyle = faceColor(board.face);
+    quad(context, [[-extent, size * 0.6], [size * 0.1, -size], [extent, size * 0.57]]);
+    context.fillStyle = faceColor(board.next);
+    quad(context, [[0, size * 0.2], [size * 0.1, -size], [extent, size * 0.57]]);
+    return;
+  }
   context.fillStyle = faceColor(board.face);
   quad(context, [[-extent, -size * 0.63], [extent * 0.8, -size * 0.38], [extent * 0.77, size * 0.57], [-extent, size * 0.44]]);
   context.fillStyle = faceColor(board.next);

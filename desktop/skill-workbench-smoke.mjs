@@ -421,13 +421,59 @@ try {
     const fallback = await rasterizePNG(descriptor.bake.fallback, false);
     expect(live.data.every((value, index) => Math.abs(value - baked[index]) <= 1), 'preview pixels agree with the exported PNG');
     expect(fallback[3] === 0 && fallback.some((value, index) => index % 4 === 3 && value > 180), 'fallback PNG retains its silhouette and alpha');
+    change(get('example-category'), 'kits');
+    change(get('example-picker'), 'genre_field_guide');
+    const scenes = [['shooter', 1190], ['fighter', 835], ['action_rpg', 1520], ['platformer', 1880], ['stealth', 820],
+      ['roguelike', 980], ['defense', 790], ['rhythm', 1040], ['puzzle', 990], ['sports', 872], ['life_exploration', 2180]];
+    const option = (name) => [...packSelect.options].some(({ value }) => value === 'asset:' + name);
+    await waitFor(() => get('effect-title').textContent === '장르별 이펙트 실전집' && scenes.every(([name]) => option(name)),
+      'all eleven genre examples are selectable');
+    const packPreset = document.querySelector('[data-pack-preset]');
+    const genreLayer = document.querySelector('[data-pack-genre-guide]');
+    const packExport = document.querySelector('[data-pack-export]');
+    const packStatus = document.querySelector('[data-pack-status]');
+    const seekPack = (time) => { seek.value = String(time); seek.dispatchEvent(new Event('input', { bubbles: true })); };
+    const pixelsChanged = (first, second, threshold = 12) => {
+      let count = 0;
+      for (let i = 0; i < first.length; i += 4) {
+        if (Math.abs(first[i] - second[i]) > threshold || Math.abs(first[i + 1] - second[i + 1]) > threshold ||
+            Math.abs(first[i + 2] - second[i + 2]) > threshold) count++;
+      }
+      return count;
+    };
+    const packPixels = () => materialContext.getImageData(0, 0, materialCanvas.width, materialCanvas.height).data;
+    for (const [name, time] of scenes) {
+      change(packSelect, 'asset:' + name);
+      change(packPreset, '');
+      await waitFor(() => !packExport.disabled && packStatus.value.startsWith(name + ' ·') &&
+        !genreLayer.closest('[data-pack-genre-field]').hidden, name + ' scene prepared');
+      seekPack(time);
+      const normal = packPixels();
+      change(packPreset, 'alternate_crew');
+      await waitFor(() => !packExport.disabled && packStatus.value.startsWith(name + ' ·'), name + ' alternate crew prepared');
+      seekPack(time);
+      const difference = pixelsChanged(normal, packPixels());
+      expect(difference > 45, name + ' alternate performer and colors are visible (' + difference + ' pixels at ' + seek.value +
+        'ms, ' + document.querySelector('[data-pack-status]').value + ', ' + document.querySelector('[data-pack-trace]').value.slice(0, 100) + ')');
+    }
+    change(packSelect, 'asset:shooter');
+    change(packPreset, '');
+    await waitFor(() => !packExport.disabled, 'shooter export ready');
+    seekPack(1210);
+    const withGuide = packPixels();
+    genreLayer.click();
+    expect(pixelsChanged(withGuide, packPixels(), 6) > 2000, 'the optional genre background leaves the asset layer independent');
+    genreLayer.click();
+    packExport.click();
+    const shooterZip = await waitFor(() => saved.get('genre_field_guide--shooter.zip'), 'genre shooter archive downloaded');
+    expect(shooterZip.size > 4000, 'shooter archive includes playable frames and game event data');
     get('source').value = 'gspec 1\neffect "extraction_proof" {\n  timeline length=650ms\n  cue name=ring at=200ms visual=ring lifetime=200ms\n}';
     get('source').dispatchEvent(new Event('input', { bubbles: true }));
     await waitFor(() => get('effect-title').textContent === 'extraction_proof', 'test source loaded');
     get('extract-component').click();
     await waitFor(() => saved.has('extraction_proof-component.gspec'), 'extracted component downloaded');
     expect(get('cue-copy-status').value.includes('이벤트 일치') && get('cue-copy-status').value.includes('1/1'), 'extracted event and frame match');
-    return { log: 'Skill workbench passed, including material PNG parity, 2.5D paths, camera framing, and HUD scopes.',
+    return { log: 'Skill workbench passed, including eleven playable genre scenes and the shooter archive.',
       archive: captureArchive ? btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join('')) : undefined };
   };
   for (let tries = 0; tries < 60; tries++) {

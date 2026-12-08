@@ -72,6 +72,7 @@ export const examples = {
     scene: 'depth-stage', origin: { x: 70, y: 122 }, poster: 890, clip: [260, 2520] },
   boss_camera_sequence: { title: '보스 카메라 시퀀스', description: '충전, 안전 프레임, 타격 정지와 충돌, 두 시점의 카메라 복귀를 비교합니다.',
     scene: 'camera-stage', origin: { x: 91, y: 116 }, poster: 1440, clip: [280, 2920] },
+  genre_field_guide: { title: '장르별 이펙트 실전집', description: '슈팅·격투·RPG부터 리듬·퍼즐·탐험까지 실제 플레이 상황을 시연합니다.' },
   ember_breath_kit: { title: '불꽃 브레스 애셋 팩', description: '브레스와 효과음, 아이콘, 시전 게이지, 절차적 텍스처를 묶고 색상을 함께 바꿉니다.', scene: 'range', poster: 490 },
   palette_foundry: { title: '공유 팔레트 공방', description: '팔레트를 다른 파일에서 가져오고, 스프라이트와 효과를 함께 바꿉니다.', scene: 'range', poster: 340 },
   prism_reef: { title: '프리즘 암초 텍스처', description: '움직이는 물빛과 회전하는 오브, 합성 텍스처의 개별 채널을 확인합니다.' },
@@ -758,7 +759,7 @@ function bridgeScene(canvas, preview) {
   rectangle(context, '#3C303A', x - 3, y - 3, 6, 3);
 }
 
-function boardScene(canvas, preview) {
+function boardScene(canvas, preview, time) {
   const context = canvas.getContext('2d');
   context.setTransform(canvas.width / 360, 0, 0, canvas.height / 200, 0, 0);
   rectangle(context, '#182229', 0, 0, 360, 200);
@@ -769,7 +770,8 @@ function boardScene(canvas, preview) {
   }
   for (const [i, { x, y }] of preview.boardLine.entries()) {
     context.beginPath();
-    context.fillStyle = i % 2 ? '#34434a' : '#dfc6a5';
+    const revealed = preview.scene === 'genre-puzzle' && time >= 0.3 + i * 0.13;
+    context.fillStyle = revealed ? '#BBDCC1' : i % 2 ? '#34434a' : '#dfc6a5';
     context.arc(x, y, 5.5, 0, Math.PI * 2);
     context.fill();
   }
@@ -1000,8 +1002,8 @@ export function drawSampleScene(canvas, preview, origin, time) {
     dialogueScene(canvas, preview, time);
     return;
   }
-  if (preview.scene === 'board') {
-    boardScene(canvas, preview);
+  if (preview.scene === 'board' || preview.scene === 'genre-puzzle') {
+    boardScene(canvas, preview, time);
     return;
   }
   if (preview.scene === 'bridge') {

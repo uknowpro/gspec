@@ -16,6 +16,8 @@ import { kitResources } from '../runtime/game-kit.mjs';
 import { exportGameKit } from './game-kit-export.mjs';
 import { catalogItems } from '../runtime/pack-catalog.mjs';
 import { buildGuide, outputNameInFolder } from './build-provenance.mjs';
+import { resolvePackAsset } from '../runtime/pack.mjs';
+import { genreFixture } from './genre-scenes.mjs';
 
 const encoder = new TextEncoder();
 const rate = 44100;
@@ -24,7 +26,7 @@ function base64Bytes(data) {
   return Uint8Array.from(atob(data), (value) => value.charCodeAt(0));
 }
 
-async function mediaIndex(assets, { sprites, audio, masks }, scene, imageFiles) {
+async function mediaIndex(assets, { sprites, audio, masks }, sceneForAsset, imageFiles) {
   const files = new Map();
   async function intern(bytes, ext) {
     const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((byte) => byte.toString(16).padStart(2, '0')).join('');
@@ -56,7 +58,7 @@ async function mediaIndex(assets, { sprites, audio, masks }, scene, imageFiles) 
       const audioFiles = Object.fromEntries([...links.audio].map((path) => [path, audioPathsToFiles.get(path)]));
       const spriteClips = Object.fromEntries([...links.sprites].map((path) => [path, sprites.get(path).clip]));
       return serializeRuntime(asset.effect, {
-        scene, spriteFiles, spriteClips, spriteMasks: masks(asset.effect, sprites), audioFiles,
+        scene: sceneForAsset(asset), spriteFiles, spriteClips, spriteMasks: masks(asset.effect, sprites), audioFiles,
         channels: asset.kind === 'sound' ? 'audio' : 'both',
       });
     },
@@ -248,7 +250,8 @@ export async function preparePackExport(pack, selection, settings, resources, op
     gameKitIndex[item.name] = name;
   }
   resources = { ...resources, images, sprites: images.sprites(packMedia(timed).sprites, resources.sprites) };
-  const media = await mediaIndex(timed, resources, scene, imageFiles);
+  const media = await mediaIndex(timed, resources, (asset) => pack.name === 'genre_field_guide'
+    ? genreFixture(pack.name, asset.name, resolvePackAsset(pack, asset.name, settings).inputs, settings) ?? scene : scene, imageFiles);
   const scopedNames = new Set([selection.name, ...group.map(({ name }) => name)]);
   const declare = (name) => {
     const item = items.find((entry) => entry.name === name);

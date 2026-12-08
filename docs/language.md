@@ -690,3 +690,9 @@ Use `frameFrom`, `frameTo`, and `safeInset` on a camera key to keep two tracked 
 Set `shakeMix` to add, average, max, or priority. `shakePriority` ranks overlapping impacts. Match a key, impact, or cue's `cameraView` to the host view name to localize feedback. A host `cameraCancels` entry samples the current camera and restores its baseline over `returnMs`.
 
 Use `screenFrames` for wall-clock screen effects at the timeline's frame rate. `screenScope` selects scene, HUD, or both. `screenMotion` aligns speed lines with camera travel. The frame review checks 16:9, 4:3, and 9:16 crops and shows control, motion, and visual clocks. [Boss Camera Sequence](../examples/boss_camera_sequence.gspec)
+
+## Genre examples
+
+The Genre Field Guide includes eleven playable effect scenes. Use `alternate_crew` to change the performer and shared accent, `frost_run` or `volt_run` for ranked spell variations, and the platform and sports presets to change the surface or motion. The preview's genre background toggle exposes the effect and actor layers used for export.
+
+The examples ship with sample host data for attacks, targets, tracks, field signals, and board cells. The pack event editor accepts replacements in `event` and `scene`, and per-asset settings in `overrides`. [Genre Field Guide](../examples/genre_field_guide.gspec)

@@ -121,3 +121,13 @@ For an activated Unity Editor with URP, place the extracted archive in `Assets/G
 | 155–157 | Tests compare wall-clock inversion and monochrome durations, derive speed-line angle from camera travel, and confirm the same contact frame in normal, subdued, and silent presets. |
 | 158–161 | Tests verify shake blending and the return from a canceled shot. Chromium checks backdrop-only focus and separately measures the colors under scene, HUD, and combined inversion. |
 | 162–165 | Tests and Chromium compare control and presentation time, route feedback to one camera, and render three aspect crops. The boss sequence shows charge, hit stop, burst, and return. |
+
+## 12 Playable genre templates
+
+| Items | Verification |
+| --- | --- |
+| 166–168 | Tests distinguish projectile silhouettes and paths, keep the safe lane visible during a crossfire, and dispatch separate miss and shield responses. |
+| 169–171 | Tests exercise four combat outcomes with the same collision geometry, retain on- and offscreen RPG contacts, and keep the dungeon landing mark above ground and aerial layers. |
+| 172–175 | Tests compare three platform materials, check stealth footstep cutoff, distinguish ranked elemental presets, and enforce the defense particle budget. |
+| 176–179 | Tests compare timing and shapes at the rhythm bar, preserve puzzle piece centers, vary sports effort and direction, and rehearse four exploration interactions. |
+| 180 | Tests and Chromium replay all eleven scenes with the original and alternate performers and palettes. Chromium exports a shooter archive. A Linux x86-64 guest serves the project API, guide source, and camera runtime. |

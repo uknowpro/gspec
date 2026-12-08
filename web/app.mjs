@@ -171,7 +171,7 @@ const builtInComponents = [
 const sampleGroups = {
   skills: ['전투 스킬', ['tide_katana', 'violet_piercer', 'combat_exchange', 'crossing_slash', 'scabbard_flash', 'blink_cut', 'energy_arena', 'violet_enclosure',
     'counter_step', 'arc_circuit', 'guided_fireball', 'guided_fire_arrow']],
-  kits: ['장르별 예제 팩', ['fire_breath_collection', 'blizzard_front_kit', 'ballistics_range_pack', 'platform_contacts_pack',
+  kits: ['장르별 예제 팩', ['genre_field_guide', 'fire_breath_collection', 'blizzard_front_kit', 'ballistics_range_pack', 'platform_contacts_pack',
     'puzzle_board_pack', 'shifting_weather_pack', 'prop_interaction_pack']],
   production: ['제작 예제', ['boss_camera_sequence', 'frost_gate_workbench', 'expedition_wardrobe', 'torchtrap_room']],
   pack: ['멀티 자산', ['ember_breath_kit', 'thunder_kit', 'palette_foundry', 'prism_reef', 'furnace_seal', 'ion_materials', 'bastion_tiles', 'aurora_switchyard', 'walkway_control', 'relay_tokens', 'relay_console', 'survey_fixtures', 'particle_pressure']],

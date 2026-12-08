@@ -85,6 +85,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
   function paint(time = seek.valueAsNumber) {
     if (!preview) return;
     paintPackPreview(canvas, preview, time, previewSprites, layer, { tile: get('tile').checked, channel: get('channel').value, matte: get('matte').value,
+      guide: get('genre-guide').checked,
       ...(preview.skin && { uiWidget: get('ui-widget').value, uiState: get('ui-state').value, uiWidth: get('ui-width').valueAsNumber,
         uiHeight: get('ui-height').valueAsNumber, uiScale: Number(get('ui-scale').value), uiProgress: get('ui-progress').valueAsNumber,
         uiLocale: get('ui-locale').value }),
@@ -149,7 +150,8 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     const signals = parsed.signals ?? (pack.name === 'thunder_kit'
       ? [{ name: 'impact', at: 360, data: { impact: scene.impact, material: 'glass', impactSpeed: 180 } }] : []);
     const environment = preview?.environment && environmentSettings();
-    return { scene, event: parsed.event, signals, inputs: { ...parsed.inputs, ...catalog.inputs() }, preset: preset.value || undefined,
+    return { scene, sceneOverride: parsed.scene, event: parsed.event, signals, inputs: { ...parsed.inputs, ...catalog.inputs() },
+      ...(parsed.overrides && { overrides: parsed.overrides }), preset: preset.value || undefined,
       ...(preview?.material && { materialTimeMs: seek.valueAsNumber, materialDissolve: get('material-dissolve').valueAsNumber,
         materialBackground: get('material-background').checked }),
       ...(preview?.tileset && { terrainLayouts: { [preview.tileset.name]: preview.grids } }),
@@ -301,6 +303,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
           return row;
         }));
       }
+      get('genre-field').hidden = !preview.guide;
       if (preview.tileset) {
         get('terrain-controls').hidden = false;
         get('terrain-view').replaceChildren(...Object.keys(preview.grids)
@@ -624,6 +627,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     previewUiState('normal');
   });
   for (const key of ['material-dissolve', 'material-background']) get(key).addEventListener('input', () => paint());
+  get('genre-guide').addEventListener('change', () => paint());
   get('terrain-view').addEventListener('change', () => { get('terrain-info').value = ''; paint(); });
   get('terrain-region').addEventListener('change', () => { terrainCorner = undefined; });
   get('terrain-collision').addEventListener('input', () => paint());
