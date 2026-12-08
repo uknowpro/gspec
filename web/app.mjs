@@ -167,7 +167,8 @@ const builtInComponents = [
   ['part_lightning_arc', '전격과 저음 울림', 'sound impact lightning 효과음'],
 ];
 const sampleGroups = {
-  skills: ['전투 스킬', ['tide_katana', 'violet_piercer', 'combat_exchange', 'counter_step', 'arc_circuit', 'guided_fireball', 'guided_fire_arrow']],
+  skills: ['전투 스킬', ['tide_katana', 'violet_piercer', 'combat_exchange', 'crossing_slash', 'scabbard_flash', 'blink_cut',
+    'counter_step', 'arc_circuit', 'guided_fireball', 'guided_fire_arrow']],
   kits: ['장르별 예제 팩', ['fire_breath_collection', 'blizzard_front_kit', 'ballistics_range_pack', 'platform_contacts_pack',
     'puzzle_board_pack', 'shifting_weather_pack', 'prop_interaction_pack']],
   production: ['제작 예제', ['frost_gate_workbench', 'expedition_wardrobe', 'torchtrap_room']],
@@ -4408,12 +4409,12 @@ get('sample-panel').addEventListener('toggle', (event) => {
 });
 get('example-connection').addEventListener('click', () => {
   if (!valid || !timeline) return;
-  const { origin: at, impact, target, width, height, attack } = previewScene;
+  const { origin: at, impact, target, width, height, attack, effectAreas } = previewScene;
   const inputs = Object.fromEntries(Object.entries(effect.inputs ?? {})
     .map(([name, field]) => [name, { type: field.type, unit: field.unit ?? '', default: field.default }]));
   const markerNames = (timeline.markers ?? []).map(({ name, timeMs }) => ({ name, timeMs }));
   const connection = { version: 1, effect: effect.name,
-    event: { origin: at, ...(impact && { impact }), ...(target && { target }), ...(attack && { attack }),
+    event: { origin: at, ...(impact && { impact }), ...(target && { target }), ...(attack && { attack }), ...(effectAreas && { effectAreas }),
       worldBounds: { x: 0, y: 0, width, height } },
     inputs, markers: markerNames };
   download(JSON.stringify(connection, null, 2), 'application/json', effect.name + '.connection.json');

@@ -1,0 +1,496 @@
+gspec 1
+
+effect "crossing_slash" {
+  timeline {
+    length      = 1510ms
+    seed        = 8624
+    visualLimit = 32
+  }
+
+  input "weapon_length" {
+    unit    = px
+    default = 78
+    min     = 48
+    max     = 108
+    label   = "Weapon length"
+    group   = "Weapon"
+  }
+
+  input "rim_width" {
+    unit    = px
+    default = 8
+    min     = 3
+    max     = 18
+    label   = "Outer width"
+    group   = "Weapon"
+  }
+
+  input "core_width" {
+    unit    = px
+    default = 2.4
+    min     = 0.5
+    max     = 8
+    label   = "Inner width"
+    group   = "Weapon"
+  }
+
+  input "core_color" {
+    type    = color
+    default = #EFFFF9
+    label   = "Inner color"
+    group   = "Weapon"
+  }
+
+  input "rim_color" {
+    type    = color
+    default = #36B2F5
+    label   = "Outer color"
+    group   = "Weapon"
+  }
+
+  input "core_travel" {
+    unit    = ms
+    default = 318
+    min     = 235
+    max     = 460
+    label   = "Inner travel time"
+    group   = "Projectile"
+  }
+
+  input "rim_travel" {
+    unit    = ms
+    default = 360
+    min     = 255
+    max     = 490
+    label   = "Outer travel time"
+    group   = "Projectile"
+  }
+
+  derive "weapon_scale" {
+    unit  = %
+    value = "$weapon_length / 78px * 100%"
+  }
+
+  derive "core_end" {
+    unit  = ms
+    value = "300ms + $core_travel"
+  }
+
+  derive "rim_end" {
+    unit  = ms
+    value = "300ms + $rim_travel"
+  }
+
+  marker "draw" {
+    at = 105ms
+  }
+
+  marker "release" {
+    at = 300ms
+  }
+
+  marker "cross" {
+    at = 510ms
+  }
+
+  marker "redirect" {
+    at = 657ms
+  }
+
+  motion "sword" {
+    visible = false
+
+    pose {
+      at    = 0ms
+      x     = -8px
+      angle = -134deg
+      scale = derived.weapon_scale
+    }
+
+    pose {
+      sync  = marker.draw
+      x     = -8px
+      angle = -146deg
+      scale = derived.weapon_scale
+    }
+
+    pose {
+      at    = 185ms
+      x     = -2px
+      angle = -91deg
+      scale = derived.weapon_scale
+    }
+
+    pose {
+      at    = 245ms
+      x     = 8px
+      angle = -31deg
+      scale = derived.weapon_scale
+    }
+
+    pose {
+      sync  = marker.release
+      x     = 12px
+      angle = 25deg
+      scale = derived.weapon_scale
+    }
+
+    pose {
+      at    = 358ms
+      x     = 12px
+      angle = 42deg
+      scale = derived.weapon_scale
+    }
+
+    joint "tip" {
+      x = 78px
+    }
+
+    joint "guard" {
+      x = 13px
+    }
+  }
+
+  motion "upper" {
+    visible = false
+
+    pose {
+      sync = marker.release
+      x    = 48px
+      y    = -35px
+    }
+
+    pose {
+      at = 391ms
+      x  = 79px
+      y  = -38px
+    }
+
+    pose {
+      sync = marker.cross
+      x    = 136px
+      y    = 0px
+    }
+
+    pose {
+      at = derived.rim_end
+      x  = 202px
+      y  = 40px
+    }
+
+    joint "upper_wave" {
+      x = 0px
+    }
+  }
+
+  motion "lower" {
+    visible = false
+
+    pose {
+      sync = marker.release
+      x    = 42px
+      y    = 30px
+    }
+
+    pose {
+      at = 391ms
+      x  = 86px
+      y  = 30px
+    }
+
+    pose {
+      sync = marker.cross
+      x    = 136px
+      y    = 0px
+    }
+
+    pose {
+      at = derived.rim_end
+      x  = 202px
+      y  = -36px
+    }
+
+    joint "lower_wave" {
+      x = 0px
+    }
+  }
+
+  motion "core" {
+    visible = false
+
+    pose {
+      sync = marker.release
+      x    = 50px
+      y    = -30px
+    }
+
+    pose {
+      at = 400ms
+      x  = 86px
+      y  = -28px
+    }
+
+    pose {
+      sync = marker.cross
+      x    = 136px
+      y    = 0px
+    }
+
+    pose {
+      at = derived.core_end
+      x  = 201px
+      y  = 41px
+    }
+
+    joint "wave_core" {
+      x = 0px
+    }
+  }
+
+  motion "inbound" {
+    visible = false
+
+    pose {
+      sync = marker.cross
+      x    = 136px
+      y    = 0px
+    }
+
+    pose {
+      sync = marker.redirect
+      x    = 205px
+      y    = -38px
+    }
+
+    joint "incoming_trace" {
+      x = 0px
+    }
+  }
+
+  motion "outbound" {
+    visible = false
+
+    pose {
+      sync = marker.redirect
+      x    = 205px
+      y    = -38px
+    }
+
+    pose {
+      at   = 870ms
+      x    = 132px
+      y    = 31px
+      ease = out
+    }
+
+    joint "reflected_trace" {
+      x = 0px
+    }
+  }
+
+  cue "swept_blade" {
+    timing {
+      at       = 0ms
+      sync     = marker.draw
+      lifetime = 270ms
+    }
+    placement {
+      target = attached
+      anchor = tip
+    }
+    visual "ribbon" {
+      ribbonEdge       = guard
+      ribbonSamples    = 48
+      ribbonSpacing    = 2px
+      ribbonTime       = 238ms
+      ribbonHeadCap    = round
+      ribbonTailCap    = point
+      color            = input.rim_color
+      tailColor        = #2F3B77
+      opacity          = 41%
+      blend            = add
+      ribbonGroup      = sword
+      ribbonLightLimit = 82%
+    }
+  }
+
+  cue "swept_edge" {
+    timing {
+      at       = 0ms
+      sync     = marker.draw
+      lifetime = 270ms
+    }
+    placement {
+      target = attached
+      anchor = tip
+    }
+    visual "ribbon" {
+      trailWidth       = 5px
+      tailWidth        = 0px
+      ribbonSamples    = 48
+      ribbonSpacing    = 1.5px
+      ribbonTime       = 214ms
+      ribbonHeadCap    = round
+      color            = input.core_color
+      opacity          = 80%
+      blend            = add
+      ribbonGroup      = sword
+      ribbonLightLimit = 82%
+    }
+  }
+
+  cue "upper_projectile" {
+    timing {
+      at       = 0ms
+      sync     = marker.release
+      lifetime = 420ms
+    }
+    placement {
+      target = attached
+      anchor = upper_wave
+    }
+    visual "arc" {
+      arcMode          = fixed
+      direction        = 21deg
+      thickness        = input.rim_width
+      arcCoreThickness = 0px
+      size             = 22px
+      color            = input.rim_color
+      bloom            = 10px
+    }
+  }
+
+  cue "lower_projectile" {
+    timing {
+      at       = 0ms
+      sync     = marker.release
+      lifetime = 420ms
+    }
+    placement {
+      target = attached
+      anchor = lower_wave
+    }
+    visual "arc" {
+      arcMode          = fixed
+      direction        = -24deg
+      thickness        = input.rim_width
+      arcCoreThickness = 0px
+      size             = 22px
+      color            = #AC7BFF
+      bloom            = 10px
+    }
+  }
+
+  cue "projectile_core" {
+    timing {
+      at       = 0ms
+      sync     = marker.release
+      lifetime = 388ms
+    }
+    placement {
+      target = attached
+      anchor = wave_core
+    }
+    visual "arc" {
+      arcMode          = fixed
+      arcCoreThickness = 0px
+      direction        = 21deg
+      thickness        = input.core_width
+      size             = 21px
+      color            = input.core_color
+      bloom            = 4px
+      layer            = 2
+    }
+  }
+
+  cue "intersection" {
+    timing {
+      at       = 0ms
+      sync     = marker.cross
+      lifetime = 145ms
+    }
+    placement {
+      target = attached
+      anchor = upper_wave
+      follow = false
+    }
+    visual "flash" {
+      size  = 20px
+      color = #E1C5FF
+      layer = 3
+    }
+  }
+
+  cue "original_wake" {
+    timing {
+      at       = 0ms
+      sync     = marker.cross
+      lifetime = 351ms
+    }
+    placement {
+      target = attached
+      anchor = incoming_trace
+    }
+    visual "ribbon" {
+      color         = #9A81FF
+      tailColor     = #5546B5
+      trailWidth    = 9px
+      tailWidth     = 1px
+      ribbonTime    = 360ms
+      ribbonHeadCap = round
+    }
+  }
+
+  cue "return_wake" {
+    timing {
+      at       = 0ms
+      sync     = marker.redirect
+      lifetime = 331ms
+    }
+    placement {
+      target = attached
+      anchor = reflected_trace
+    }
+    visual "ribbon" {
+      color         = #F6B97E
+      tailColor     = #754D6F
+      trailWidth    = 12px
+      tailWidth     = 1px
+      ribbonTime    = 295ms
+      ribbonHeadCap = point
+    }
+  }
+
+  cue "deflection" {
+    timing {
+      at       = 0ms
+      sync     = marker.redirect
+      lifetime = 155ms
+    }
+    placement {
+      target = attached
+      anchor = reflected_trace
+      follow = false
+    }
+    visual "flash" {
+      size  = 18px
+      color = #FFC995
+    }
+    audio "bell" {
+      gain  = 38%
+      pitch = 1030Hz
+    }
+  }
+
+  preset "greatsword" {
+    inputs = weapon_length:96,rim_width:13,core_width:3.8,core_travel:415,rim_travel:460
+  }
+
+  preset "dagger" {
+    inputs = weapon_length:49,rim_width:5,core_width:1.4,core_travel:245,rim_travel:265
+  }
+
+  preset "spear" {
+    inputs = weapon_length:108,rim_width:6,core_width:2.6,core_travel:347,rim_travel:401
+  }
+}

@@ -66,6 +66,7 @@ const ranges = {
   speedBias: [-100, 100, '%'],
   lodCoverage: [0, 100, '%'],
   thickness: [0.25, 128, 'px'],
+  arcCoreThickness: [0, 128, 'px'],
   glyphSpacing: [0, 128, 'px'],
   trailLength: [0, 2048, 'px'],
   bloom: [0, 128, 'px'],
@@ -130,6 +131,7 @@ const ranges = {
   echoBreakDistance: [1, 4096, 'px'],
   smearWindow: [1, 250, 'ms'],
   smearStretch: [100, 400, '%'],
+  smearMinSpeed: [0, 4000, 'px/s'],
   stride: [1, 4096, 'px'],
   blendTime: [0, 2000, 'ms'],
   blendHold: [0, 2000, 'ms'],
@@ -255,6 +257,7 @@ const ranges = {
   ribbonTime: [10, 2500, 'ms'],
   ribbonSamples: [2, 64, ''],
   ribbonSpacing: [0.5, 180, 'px'],
+  ribbonLightLimit: [1, 100, '%'],
   ribbonBreak: [1, 180, 'deg'],
   ribbonRepeat: [4, 240, 'px'],
   endScale: [0, 400, '%'],
@@ -280,12 +283,13 @@ const weatherFields = ['weatherKind', 'weatherShelterRule', 'weatherCount', 'wea
 const feedbackFields = ['flashRepeat', 'flashRecovery', 'washKind', 'washWidth', 'decalKind', 'decalWidth', 'decalDepth',
   'decalGroup', 'decalLimit', 'decalFade', 'screenKind', 'screenAmount', 'space'];
 const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness', 'trailLength', 'bloom', 'text', 'glyphOrder', 'glyphMotion', 'glyphSpacing',
-  'sizeCurve', 'opacityCurve', 'ringMode',
+  'sizeCurve', 'opacityCurve', 'ringMode', 'arcMode', 'arcCoreThickness',
   'trailWidth', 'tailWidth', 'tailColor', 'ribbonTime', 'ribbonSamples', 'ribbonSpacing', 'ribbonBreak', 'ribbonStyle', 'ribbonJoin', 'ribbonRepeat',
+  'ribbonEdge', 'ribbonHeadCap', 'ribbonTailCap', 'ribbonGroup', 'ribbonLightLimit', 'ribbonResample',
   'endColor', 'endScale', 'endOpacity', 'swirl', 'swirlRate',
   'flameLength', 'flameWidth', 'coreWidth', 'coreColor', 'flameBend',
   'amount', 'direction', 'cone', 'speedMin', 'speedMax', 'gravity', 'spin', 'lifeSpread', 'shape', 'flashShape', 'sprite', 'motion', 'echoCount', 'echoGap',
-  ...echoFields, ...weatherFields, ...feedbackFields, 'smearWindow', 'smearStretch', 'floor', 'bounce', 'friction', 'impactSparks', 'layer', 'parallax',
+  ...echoFields, ...weatherFields, ...feedbackFields, 'smearWindow', 'smearStretch', 'smearMinSpeed', 'floor', 'bounce', 'friction', 'impactSparks', 'layer', 'parallax',
   'lightIntensity', 'lightAngle', 'lightRole'];
 const audioFields = ['audio', 'audioGroup', 'gain', 'gainCurve', 'gainJitter', 'pitch', 'pitchJitter', 'sample', 'sampleSet', 'sampleStart', 'sampleEnd',
   'delay', 'thunderDistance', 'thunderSpeed', 'attack', 'release',
@@ -403,7 +407,7 @@ const curveFields = new Set(['sizeCurve', 'opacityCurve', 'gainCurve', 'flightSp
   'attackCurve', 'bodyCurve', 'tailCurve', 'toneCurve', 'noiseCurve', 'resonanceCurve', 'textureCurve',
   'distanceGainCurve', 'distanceCutoffCurve', 'distanceWidthCurve', 'ambientCurve']);
 const booleanSettings = new Set(['loop', 'sampleLoop', 'sampleResume', 'mute', 'throughWalls', 'throughLevels', 'flip', 'active', 'stopWithState', 'follow', 'flightOnly',
-  'orient', 'tileResponse', 'pixelSnap', 'removeDC', 'breathCollision', 'clipArea', 'weatherWorld', 'weatherSplash', 'visible']);
+  'orient', 'tileResponse', 'pixelSnap', 'removeDC', 'breathCollision', 'clipArea', 'weatherWorld', 'weatherSplash', 'visible', 'ribbonResample']);
 const enumValues = {
   background: ['stage', 'none'],
   sceneRole: ['caster', 'target', 'ally'],
@@ -427,6 +431,9 @@ const enumValues = {
   breathProfile: ['flame', 'frost', 'poison', 'steam'],
   ribbonStyle: ['ribbon', 'thin', 'energy', 'echo'],
   ribbonJoin: ['smooth', 'miter', 'bevel'],
+  ribbonHeadCap: ['cut', 'round', 'point'],
+  ribbonTailCap: ['cut', 'round', 'point'],
+  ribbonResample: ['true', 'false'],
   stencilMode: ['include', 'exclude'],
   clipArea: ['true', 'false'],
   weatherKind: ['rain', 'snow', 'dust', 'leaves', 'embers', 'fog'],
@@ -510,6 +517,7 @@ const enumValues = {
   shape: ['streak', 'dot', 'square'],
   flashShape: ['radial', 'directional'],
   ringMode: ['expand', 'fixed'],
+  arcMode: ['sweep', 'fixed'],
   property: keyProperties,
   ease: ['linear', 'in', 'out', 'smooth', 'step'],
 };
@@ -859,6 +867,7 @@ function parseValue(key, value, line, column, allowReference = false, fps = 60) 
   }
   if (['name', 'sceneName', 'variant', 'cue', 'when', 'anchor', 'socket', 'actionMarker', 'cameraTarget', 'mirrorAnchor', 'speaker', 'motion', 'initial', 'fromState', 'toState', 'onState', 'onPhase',
     'extends', 'startSignal', 'stopSignal', 'damageArea', 'visualArea', 'decalGroup', 'cancelSignal', 'skipSignal', 'cameraGroup',
+    'ribbonEdge', 'ribbonGroup',
     'slot', 'equipmentSlot', 'viewSet', 'spawnFrom', 'partSlot', 'tintChannel'].includes(key)) {
     if (/^[a-z][\w-]*$/i.test(value)) return value;
     throw invalid('name에는 영문으로 시작하는 식별자를 입력하세요.');
@@ -1289,6 +1298,9 @@ export function parseSpec(source) {
       }
       if (cue.visual === 'ribbon' && (cue.target !== 'attached' || !joints.has(cue.anchor))) {
         throw new SpecError(cue.line, 'visual=ribbon은 모션의 joint에 부착해야 합니다.');
+      }
+      if (resolved.ribbonEdge && (resolved.visual !== 'ribbon' || !joints.has(resolved.ribbonEdge) || resolved.ribbonEdge === resolved.anchor)) {
+        throw new SpecError(cue.line, 'A ribbon edge must be a distinct motion joint.');
       }
       if (['afterimage', 'smear', 'hitwash'].includes(cue.visual) && !motions.has(cue.motion)) {
         throw new SpecError(cue.line, `visual=${cue.visual}에는 등록된 motion이 필요합니다.`);

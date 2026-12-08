@@ -401,6 +401,8 @@ A ribbon can use `ribbonSpacing` for distance-based samples and `ribbonBreak` to
 
 For `ribbon` and `energy`, set `ribbonJoin` to `smooth`, `miter`, or `bevel`. A miter that would extend more than 2.5 times the half-width uses a bevel. `ribbonRepeat` sets the length of a repeating highlight in scene pixels measured from the ribbon head. The renderer caps the visible path at 128 repeats.
 
+Set `ribbonEdge` to a second motion joint to fill the span between the two tracks. Set `ribbonHeadCap` and `ribbonTailCap` to `cut`, `round`, or `point`. With `ribbonResample=true`, a distance-spaced ribbon keeps its full recorded length within the chosen sample count. Ribbons with two edges use this sampling automatically. Use the same `ribbonGroup` on layers that overlap and set `ribbonLightLimit` to cap their combined opacity in overlapping bounds. For a moving crescent use `arcMode=fixed` on a cue attached to its flight motion. Separate rim and core tracks can travel independently. Set `smearMinSpeed` to reserve smearing for motion above a pixel-per-second threshold. [Crossing Slash](../examples/crossing_slash.gspec) · [Scabbard Flash](../examples/scabbard_flash.gspec) · [Blink Cut](../examples/blink_cut.gspec)
+
 ## Weather
 
 Use `visual=weather` with `weatherKind=rain|snow|dust|leaves|embers|fog`. Weather uses three depth layers with different speed, size, and parallax. Set `weatherWorld=true` to use the scene's world bounds. `weatherWind`, `weatherSpeed`, `weatherCount`, and `weatherDensity` control direction, fall speed, amount, and intensity over time. Use `weatherVariation` for slower intensity changes across loops. The preview can display authored and economy density side by side.

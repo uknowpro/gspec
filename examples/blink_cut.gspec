@@ -1,0 +1,356 @@
+gspec 1
+
+effect "blink_cut" {
+  timeline {
+    length      = 1230ms
+    seed        = 64938
+    visualLimit = 30
+  }
+
+  input "blink_from" {
+    type    = vector
+    unit    = px
+    default = 0:0
+    min     = -30:-30
+    max     = 30:30
+    label   = "Departure"
+  }
+
+  input "blink_to" {
+    type    = vector
+    unit    = px
+    default = 100:-7
+    min     = 35:-36
+    max     = 155:38
+    label   = "Arrival"
+  }
+
+  input "blade_length" {
+    unit    = px
+    default = 54
+    min     = 30
+    max     = 82
+    label   = "Blade reach"
+  }
+
+  input "echo_time" {
+    unit    = ms
+    default = 320
+    min     = 110
+    max     = 480
+    label   = "Body echo time"
+  }
+
+  input "blade_time" {
+    unit    = ms
+    default = 215
+    min     = 100
+    max     = 400
+    label   = "Blade trail time"
+  }
+
+  input "knife_tint" {
+    type    = color
+    default = #9EF4EE
+    label   = "Knife tint"
+  }
+
+  derive "departure_windup" {
+    unit  = px
+    value = "$blink_from.x - 10px"
+  }
+
+  derive "arrival_over" {
+    unit  = px
+    value = "$blink_to.x + 28px"
+  }
+
+  derive "arrival_far" {
+    unit  = px
+    value = "$blink_to.x + 42px"
+  }
+
+  derive "blade_scale" {
+    unit  = %
+    value = "$blade_length / 54px * 100%"
+  }
+
+  marker "blink" {
+    at = 326ms
+  }
+
+  marker "slash" {
+    at = 355ms
+  }
+
+  marker "settle" {
+    at = 490ms
+  }
+
+  motion "actor" {
+    sprite = sprite-samples/forest-courier.sprite.json
+    size   = 57px
+
+    pose {
+      at    = 0ms
+      x     = input.blink_from.x
+      y     = input.blink_from.y
+      frame = 1
+    }
+
+    pose {
+      at    = 205ms
+      x     = derived.departure_windup
+      y     = input.blink_from.y
+      frame = 1
+    }
+
+    pose {
+      at    = 325ms
+      x     = input.blink_from.x
+      y     = input.blink_from.y
+      frame = 1
+    }
+
+    pose {
+      sync  = marker.blink
+      x     = input.blink_to.x
+      y     = input.blink_to.y
+      angle = -26deg
+      frame = 1
+      layer = -2
+    }
+
+    pose {
+      at    = 370ms
+      x     = derived.arrival_over
+      y     = input.blink_to.y
+      angle = 22deg
+      frame = 1
+      layer = 2
+    }
+
+    pose {
+      sync  = marker.settle
+      x     = derived.arrival_far
+      y     = input.blink_to.y
+      frame = 1
+      layer = 2
+      ease  = out
+    }
+
+    phase "swing" {
+      at     = 330ms
+      length = 170ms
+    }
+  }
+
+  motion "departure" {
+    visible = false
+
+    pose {
+      at = 0ms
+      x  = input.blink_from.x
+      y  = input.blink_from.y
+    }
+
+    joint "departure_echo" {
+      x = 0px
+    }
+  }
+
+  motion "arrival" {
+    visible = false
+
+    pose {
+      at = 0ms
+      x  = input.blink_to.x
+      y  = input.blink_to.y
+    }
+
+    joint "arrival_echo" {
+      x = 0px
+    }
+  }
+
+  motion "knife" {
+    visible = false
+
+    pose {
+      sync  = marker.blink
+      x     = input.blink_to.x
+      y     = input.blink_to.y
+      angle = -132deg
+      scale = derived.blade_scale
+    }
+
+    pose {
+      at    = 370ms
+      x     = derived.arrival_over
+      y     = input.blink_to.y
+      angle = -54deg
+      scale = derived.blade_scale
+    }
+
+    pose {
+      sync  = marker.settle
+      x     = derived.arrival_far
+      y     = input.blink_to.y
+      angle = 36deg
+      scale = derived.blade_scale
+    }
+
+    joint "knife_edge" {
+      x = 54px
+    }
+
+    joint "knife_heel" {
+      x = 10px
+    }
+  }
+
+  cue "start_imprint" {
+    timing {
+      at       = 0ms
+      sync     = marker.blink
+      lifetime = input.echo_time
+    }
+    placement {
+      target = attached
+      anchor = departure_echo
+      follow = false
+    }
+    visual "sprite" {
+      sprite       = sprite-samples/forest-courier.sprite.json
+      size         = 53px
+      opacityCurve = 0:0.64/0.5:0.35/1:0
+      layer        = -3
+    }
+  }
+
+  cue "end_imprint" {
+    timing {
+      at       = 0ms
+      sync     = marker.blink
+      lifetime = 175ms
+    }
+    placement {
+      target = attached
+      anchor = arrival_echo
+      follow = false
+    }
+    visual "sprite" {
+      sprite       = sprite-samples/forest-courier.sprite.json
+      size         = 58px
+      opacityCurve = 0:0.43/0.5:0.24/1:0
+      layer        = -3
+    }
+  }
+
+  cue "body_echo" {
+    timing {
+      at       = 0ms
+      sync     = marker.blink
+      lifetime = input.echo_time
+    }
+    visual "afterimage" {
+      motion            = actor
+      echoMode          = distance
+      echoDistance      = 6px
+      echoBreakDistance = 32px
+      echoCount         = 5
+      echoLife          = 180ms
+      echoTint          = #8DE9EF
+      opacityCurve      = 0:0.82/1:0
+      layer             = -4
+    }
+  }
+
+  cue "quick_smear" {
+    timing {
+      at       = 0ms
+      onPhase  = swing
+      lifetime = 170ms
+    }
+    visual "smear" {
+      motion        = actor
+      smearWindow   = 18ms
+      smearStretch  = 242%
+      smearMinSpeed = 225px/s
+      opacityCurve  = 0:0.71/0.5:0.38/1:0
+      layer         = -1
+    }
+  }
+
+  cue "blade_sweep" {
+    timing {
+      at       = 0ms
+      sync     = marker.slash
+      lifetime = input.blade_time
+    }
+    placement {
+      target = attached
+      anchor = knife_edge
+    }
+    visual "ribbon" {
+      ribbonEdge    = knife_heel
+      ribbonHeadCap = round
+      ribbonTailCap = point
+      ribbonTime    = 210ms
+      ribbonSpacing = 2px
+      color         = input.knife_tint
+      tailColor     = #235491
+      opacityCurve  = 0:0.62/0.48:0.87/1:0
+      layer         = 1
+    }
+  }
+
+  cue "ghost_edge" {
+    timing {
+      at       = 0ms
+      sync     = marker.slash
+      lifetime = input.blade_time
+    }
+    placement {
+      target = attached
+      anchor = knife_edge
+    }
+    visual "ribbon" {
+      ribbonStyle  = thin
+      trailWidth   = 4px
+      ribbonTime   = 195ms
+      color        = #EEFCFF
+      opacityCurve = 0:0.55/0.4:0.7/1:0
+      layer        = 3
+    }
+  }
+
+  cue "arrival_pop" {
+    timing {
+      at       = 0ms
+      sync     = marker.blink
+      lifetime = 135ms
+    }
+    placement {
+      target = attached
+      anchor = arrival_echo
+      follow = false
+    }
+    visual "flash" {
+      color = #D0F8FF
+      size  = 23px
+      layer = 4
+    }
+    audio "whoosh" {
+      gain = 45%
+    }
+  }
+
+  preset "short_dash" {
+    inputs = blink_to:55:-4,blade_length:35,echo_time:155,blade_time:135
+  }
+
+  preset "long_dash" {
+    inputs = blink_to:128:-7,blade_length:76,echo_time:435,blade_time:260
+  }
+}

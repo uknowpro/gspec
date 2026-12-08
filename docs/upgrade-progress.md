@@ -27,3 +27,13 @@ Run `go test ./...` and `node --test` from the repository root. Build the portab
 | 025–026 | Tests compare left and right visual direction, shake direction and stereo pan, plus floor and wall emission normals. |
 | 027–029 | Tests verify motion-only holds, contacts at matching actor anchors, and a target's interpolated displacement. The preview exposes the before/after position guides. |
 | 030 | The same exported effect processes a new host attack event at different timing. Hit, miss, block, parry, immune, cancellation and defeat use the same rehearsal source. |
+
+## 03 Sword strokes, projectiles, and rapid movement
+
+| Items | Verification |
+| --- | --- |
+| 031–033 | Geometry tests inspect both blade rails, cap shape and extension, and both endpoints at a reduced sample count. |
+| 034–037 | Tests compare the painted crescent geometry at two ages, intersecting routes, independent rim and core travel times, and dagger, greatsword, and spear scale presets. |
+| 038–041 | Tests check the scabbard mask until draw, stationary imprints at two different blink locations, independent body and blade decay, and the fast-motion smear threshold. |
+| 042–044 | Tests verify both sides of a reflected trail, overlapping light in one ribbon group, and pose-specific layer changes during the blink swing. |
+| 045 | The browser smoke test opens and renders Crossing Slash, Scabbard Flash, and Blink Cut after changing weapon or reach presets. |

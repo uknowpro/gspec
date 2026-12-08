@@ -141,13 +141,29 @@ try {
       revised.markers.find(({ name }) => name === 'release').timeMs === 375, 'edited timing exported and linked to markers');
     attack.elements.reset.click();
     expect(attack.elements.release.value === '350', 'default combat timing restored');
+    for (const [name, title, preset] of [
+      ['crossing_slash', '교차 검기', 'greatsword'],
+      ['scabbard_flash', '칼집 섬광 발도', 'short_blade'],
+      ['blink_cut', '순간 이동 참격', 'long_dash'],
+    ]) {
+      change(get('example-picker'), name);
+      await waitFor(() => get('effect-title').textContent === title, title + ' loaded');
+      change(get('preset-picker'), preset);
+      await waitFor(() => get('preset-status').value.includes(preset), preset + ' applied');
+      get('example-clip-toggle').click();
+      await waitFor(() => {
+        const pixels = mini.getContext('2d').getImageData(0, 0, mini.width, mini.height).data;
+        return pixels.some((value, index) => index % 4 === 1 && value > 90);
+      }, title + ' rendered');
+      get('example-clip-toggle').click();
+    }
     get('source').value = 'gspec 1\neffect "extraction_proof" {\n  timeline length=650ms\n  cue name=ring at=200ms visual=ring lifetime=200ms\n}';
     get('source').dispatchEvent(new Event('input', { bubbles: true }));
     await waitFor(() => get('effect-title').textContent === 'extraction_proof', 'test source loaded');
     get('extract-component').click();
     await waitFor(() => saved.has('extraction_proof-component.gspec'), 'extracted component downloaded');
     expect(get('cue-copy-status').value.includes('이벤트 일치') && get('cue-copy-status').value.includes('1/1'), 'extracted event and frame match');
-    return 'Sample picker, animated clip, presets, anchors, replay, starter, connection, size profiles, bundle, extraction and attack timing passed.';
+    return 'Skill workbench passed, including combat timing and all three sword effects.';
   };
   for (let tries = 0; tries < 60; tries++) {
     const loaded = await cdp('Runtime.evaluate', { expression: 'document.readyState === "complete" && !!document.getElementById("example-picker")',

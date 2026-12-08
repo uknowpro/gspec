@@ -5,14 +5,16 @@ const normal = (x, y) => {
 
 const between = ([ax, ay], [bx, by], t) => [ax + (bx - ax) * t, ay + (by - ay) * t];
 
-export function ribbonMesh(points, tail, head, { join = 'smooth', repeat = 0 } = {}) {
+export function ribbonMesh(points, tail, head, { join = 'smooth', repeat = 0, headCap = 'cut', tailCap = 'cut' } = {}) {
   if (points.length < 2) return [];
   let length = 0;
   const distances = [0];
   const normals = points.slice(1).map(({ x, y }, i) => {
     const dx = x - points[i].x;
     const dy = y - points[i].y;
-    length += Math.hypot(dx, dy);
+    const edge = points[i].edge;
+    const nextEdge = points[i + 1].edge;
+    length += Math.max(Math.hypot(dx, dy), edge && nextEdge ? Math.hypot(nextEdge.x - edge.x, nextEdge.y - edge.y) : 0);
     distances.push(length);
     return normal(dx, dy);
   });
@@ -22,6 +24,10 @@ export function ribbonMesh(points, tail, head, { join = 'smooth', repeat = 0 } =
     const last = points.length - 1;
     const t = i / last;
     const u = period ? (distances[i] - length) / period : t;
+    if (points[i].edge) {
+      const cross = [[x, y], [points[i].edge.x, points[i].edge.y]];
+      return { incoming: cross, outgoing: cross, t, u };
+    }
     const radius = (tail + (head - tail) * t) / 2;
     const previous = normals[Math.max(0, i - 1)];
     const next = normals[Math.min(last - 1, i)];
@@ -75,5 +81,35 @@ export function ribbonMesh(points, tail, head, { join = 'smooth', repeat = 0 } =
     }
     if (to.corner) faces.push({ points: to.corner, uv: [[to.u, .5], [to.u, 0], [to.u, 1]], t: to.t, corner: true });
   }
+  const cap = (kind, section, adjacent) => {
+    if (kind === 'cut') return;
+    const [left, right] = section.incoming;
+    const center = between(left, right, 0.5);
+    const inner = between(...adjacent.incoming, 0.5);
+    const dx = center[0] - inner[0];
+    const dy = center[1] - inner[1];
+    const radius = Math.hypot(left[0] - center[0], left[1] - center[1]);
+    const length = Math.hypot(dx, dy);
+    if (!length || !radius) return;
+    const tip = [dx / length * radius, dy / length * radius];
+    const emit = (points) => faces.push({ points, t: section.t,
+      uv: points.map(() => [section.u, 0.5]) });
+    if (kind === 'point') {
+      emit([left, [center[0] + tip[0], center[1] + tip[1]], right]);
+      return;
+    }
+    let previous = left;
+    for (let segment = 1; segment <= 8; segment++) {
+      const angle = Math.PI * segment / 8;
+      const next = [
+        center[0] + (left[0] - center[0]) * Math.cos(angle) + tip[0] * Math.sin(angle),
+        center[1] + (left[1] - center[1]) * Math.cos(angle) + tip[1] * Math.sin(angle),
+      ];
+      emit([center, previous, next]);
+      previous = next;
+    }
+  };
+  cap(tailCap, sections[0], sections[1]);
+  cap(headCap, sections.at(-1), sections.at(-2));
   return faces;
 }

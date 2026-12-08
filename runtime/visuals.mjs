@@ -142,9 +142,10 @@ function tracer(context, { color, size, thickness, trailLength, bloom, fromX, fr
   stroke(context, white, 0.75, [[dx * (tail + head) / 2, dy * (tail + head) / 2], [dx * head, dy * head]]);
 }
 
-function arc(context, { size, color, direction, trailLength, thickness, bloom }, t, _plan, _points, blurCap) {
-  const spread = (trailLength ?? size) * (0.65 + t * 0.65);
-  context.rotate(-0.42 + t * 0.7 + (direction ?? 0) * radians);
+function arc(context, { size, color, direction, trailLength, thickness, bloom, arcMode, arcCoreThickness = 0.8, coreColor }, t, _plan, _points, blurCap) {
+  const fixed = arcMode === 'fixed';
+  const spread = (trailLength ?? size) * (fixed ? 1 : 0.65 + t * 0.65);
+  context.rotate((fixed ? 0 : -0.42 + t * 0.7) + (direction ?? 0) * radians);
   context.shadowBlur = Math.min(bloom ?? 10, blurCap);
   context.shadowColor = color;
   context.strokeStyle = color;
@@ -154,9 +155,11 @@ function arc(context, { size, color, direction, trailLength, thickness, bloom },
   context.quadraticCurveTo(spread * 1.9, -spread, spread * 0.55, spread * 0.2);
   context.stroke();
   context.shadowBlur = 0;
-  context.strokeStyle = white;
-  context.lineWidth = 0.8;
-  context.stroke();
+  if (arcCoreThickness > 0) {
+    context.strokeStyle = coreColor ?? white;
+    context.lineWidth = arcCoreThickness;
+    context.stroke();
+  }
 }
 
 function bolt(context, { size, color, seed, fromX, fromY, x, y }, t, _plan, _points, blurCap) {
@@ -344,12 +347,26 @@ export function ribbonPoints(plan, event, time, anchors) {
   const joint = plan.joints?.get(event.anchor);
   const motion = joint && plan.motionByName.get(joint.motion);
   if (!motion) return [];
-  const start = Math.max(event.time, time - (event.ribbonTime ?? 230), motion.flightSpan?.start ?? 0);
-  const end = Math.min(time, motion.flightSpan?.end ?? time);
+  const edgeJoint = event.ribbonEdge && plan.joints?.get(event.ribbonEdge);
+  const edgeMotion = edgeJoint && plan.motionByName.get(edgeJoint.motion);
+  if (event.ribbonEdge && !edgeMotion) return [];
+  const start = Math.max(event.time, time - (event.ribbonTime ?? 230), motion.flightSpan?.start ?? 0, edgeMotion?.flightSpan?.start ?? 0);
+  const end = Math.min(time, motion.flightSpan?.end ?? time, edgeMotion?.flightSpan?.end ?? time);
   if (end <= start) return [];
   const count = event.ribbonSamples ?? 22;
-  const samples = Array.from({ length: count }, (_, index) => motionPoint(motion, start + (end - start) * index / (count - 1), joint, anchors));
-  const points = samples.filter((point, index) => index === 0 || point.x !== samples[index - 1].x || point.y !== samples[index - 1].y);
+  const resample = Boolean(event.ribbonResample || edgeMotion);
+  const sampleCount = event.ribbonSpacing && resample ? Math.min(256, count * 4) : count;
+  const samples = Array.from({ length: sampleCount }, (_, index) => {
+    const sample = start + (end - start) * index / (sampleCount - 1);
+    const point = motionPoint(motion, sample, joint, anchors);
+    if (edgeMotion) point.edge = motionPoint(edgeMotion, sample, edgeJoint, anchors);
+    return point;
+  });
+  const points = samples.filter((point, index) => {
+    const previous = samples[index - 1];
+    return !previous || point.x !== previous.x || point.y !== previous.y ||
+      point.edge?.x !== previous.edge?.x || point.edge?.y !== previous.edge?.y;
+  });
   if (event.ribbonBreak) {
     for (let index = points.length - 2; index > 0; index--) {
       const [before, at, after] = points.slice(index - 1, index + 2);
@@ -361,26 +378,34 @@ export function ribbonPoints(plan, event, time, anchors) {
       }
     }
   }
-  if (!event.ribbonSpacing) return points;
+  if (!event.ribbonSpacing || points.length < 2) return points;
+  const distance = (a, b) => Math.max(Math.hypot(a.x - b.x, a.y - b.y),
+    a.edge ? Math.hypot(a.edge.x - b.edge.x, a.edge.y - b.edge.y) : 0);
+  const interpolate = (a, b, ratio) => ({ x: a.x + (b.x - a.x) * ratio, y: a.y + (b.y - a.y) * ratio,
+    ...(a.edge && { edge: { x: a.edge.x + (b.edge.x - a.edge.x) * ratio, y: a.edge.y + (b.edge.y - a.edge.y) * ratio } }) });
+  const lengths = points.slice(1).map((point, index) => distance(point, points[index]));
+  const spacing = resample ? Math.max(event.ribbonSpacing, lengths.reduce((sum, length) => sum + length, 0) / (count - 1))
+    : event.ribbonSpacing;
   const sampled = [points.at(-1)];
-  let until = event.ribbonSpacing;
+  let until = spacing;
   for (let index = points.length - 1; index > 0 && sampled.length < count; index--) {
     const from = points[index], to = points[index - 1];
-    const length = Math.hypot(from.x - to.x, from.y - to.y);
-    while (until <= length && sampled.length < count) {
-      sampled.push({ x: from.x + (to.x - from.x) * until / length, y: from.y + (to.y - from.y) * until / length });
-      until += event.ribbonSpacing;
+    const length = lengths[index - 1];
+    while (until <= length && sampled.length < count && length > 0) {
+      sampled.push(interpolate(from, to, until / length));
+      until += spacing;
     }
     until -= length;
   }
+  if (resample && sampled.length < count && distance(sampled.at(-1), points[0]) > 1e-6) sampled.push(points[0]);
   return sampled.reverse();
 }
 
-function ribbon(context, event, plan, time, age, anchors) {
-  const points = ribbonPoints(plan, event, time, anchors);
+function ribbon(context, event, plan, time, age, anchors, limited) {
+  const points = limited?.points ?? ribbonPoints(plan, event, time, anchors);
   const tail = event.tailWidth ?? 0;
   const head = event.trailWidth ?? event.thickness ?? event.size;
-  const opacity = valueAt(event, 'opacity', age, event.opacity);
+  const opacity = valueAt(event, 'opacity', age, event.opacity) * (limited?.scale ?? 1);
   if (event.ribbonStyle === 'thin') {
     context.globalAlpha = opacity;
     if (points.length > 1) stroke(context, event.color, Math.max(0.8, head * 0.18), points.map(({ x, y }) => [x, y]));
@@ -399,7 +424,9 @@ function ribbon(context, event, plan, time, age, anchors) {
     return;
   }
   const repeat = event.ribbonRepeat;
-  const faces = ribbonMesh(points, tail, head, { join: event.ribbonJoin, repeat });
+  const faces = ribbonMesh(points, tail, head, {
+    join: event.ribbonJoin, repeat, headCap: event.ribbonHeadCap, tailCap: event.ribbonTailCap,
+  });
   if (event.ribbonStyle === 'energy') {
     context.shadowColor = event.color;
     context.shadowBlur = event.bloom ?? 10;
@@ -413,6 +440,32 @@ function ribbon(context, event, plan, time, age, anchors) {
     context.globalAlpha = opacity * (0.07 + 0.93 * t);
     quad(context, face.points);
   }
+}
+
+export function ribbonLightBudget(drawables, plan, time, anchors) {
+  const groups = new Map();
+  const result = new Map();
+  for (const { event, age } of drawables) {
+    if (event?.visual !== 'ribbon' || !event.ribbonGroup) continue;
+    const points = ribbonPoints(plan, event, time, anchors);
+    if (points.length < 2) continue;
+    const pad = Math.max(event.trailWidth ?? event.thickness ?? event.size, event.tailWidth ?? 0) / 2;
+    const vertices = points.flatMap((point) => point.edge ? [point, point.edge] : [point]);
+    const x = vertices.map((point) => point.x), y = vertices.map((point) => point.y);
+    const bounds = [Math.min(...x) - pad, Math.min(...y) - pad, Math.max(...x) + pad, Math.max(...y) + pad];
+    const members = groups.get(event.ribbonGroup) ?? [];
+    members.push({ event, points, bounds, opacity: valueAt(event, 'opacity', age, event.opacity) });
+    groups.set(event.ribbonGroup, members);
+  }
+  for (const members of groups.values()) {
+    const limit = Math.min(...members.map(({ event }) => (event.ribbonLightLimit ?? 100) / 100));
+    for (const { event, points, bounds: [left, top, right, bottom] } of members) {
+      const total = members.reduce((level, { bounds, opacity }) => left <= bounds[2] && top <= bounds[3] &&
+        right >= bounds[0] && bottom >= bounds[1] ? level + opacity : level, 0);
+      result.set(event, { points, scale: total > limit ? limit / total : 1 });
+    }
+  }
+  return result;
 }
 
 const painters = { ring, flash, glow, particles, trail, tracer, arc, bolt, beam, rain, veil, flame, decal: paintDecal, light: paintLight };
@@ -589,7 +642,7 @@ export function smearAt(motion, time, event) {
   const x = end.x - start.x;
   const y = end.y - start.y;
   const length = Math.hypot(x, y);
-  if (length < 0.1) return undefined;
+  if (length < 0.1 || length * 1000 / (time - earlier) < (event.smearMinSpeed ?? 0)) return undefined;
   return { angle: Math.atan2(y, x), scale: 1 + Math.min(1, length / motion.size) * ((event.smearStretch ?? 200) / 100 - 1) };
 }
 
@@ -761,6 +814,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
     drawables.push({ ...item, sprite, frame, layer: (event.layer ?? (event.lightRole === 'background' ? -8 : 0)) + (frame?.layer ?? 0) });
   }
   if (drawables.some(({ layer }) => layer !== 0)) drawables.sort((a, b) => a.layer - b.layer);
+  const ribbonLimits = ribbonLightBudget(drawables, plan, motionTime, anchors);
   let cast = drawCast;
   const compositeCast = () => {
     context.save();
@@ -858,7 +912,7 @@ export function drawCueEffects(canvas, plan, milliseconds, {
       clipForeground(context, plan, layer, view, viewport);
       clipCueAreas(context, plan, event);
       context.globalCompositeOperation = blendModes[event.blend] ?? 'source-over';
-      ribbon(context, event, plan, motionTime, age, anchors);
+      ribbon(context, event, plan, motionTime, age, anchors, ribbonLimits.get(event));
       context.restore();
       continue;
     }

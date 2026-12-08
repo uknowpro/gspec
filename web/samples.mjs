@@ -47,6 +47,12 @@ export const examples = {
     scene: 'range', origin: { x: 174, y: 100 }, poster: 765, clip: [135, 1120], casterAnchors: ['hand'] },
   combat_exchange: { title: '전투 교차 실험실', description: '같은 동작을 빗나감, 명중, 방어, 받아치기, 무적, 취소에서 비교합니다.',
     scene: 'range', origin: { x: 154, y: 103 }, poster: 555, clip: [100, 1040] },
+  crossing_slash: { title: '교차 검기', description: '칼날이 쓸고 간 면에서 검기 두 갈래가 분리되고, 교점에서 만납니다.',
+    scene: 'range', origin: { x: 105, y: 113 }, poster: 510, clip: [105, 990], casterAnchors: ['hand'] },
+  scabbard_flash: { title: '칼집 섬광 발도', description: '칼집 입구에 갇힌 빛이 칼날을 따라 퍼진 뒤 베는 궤적을 남깁니다.',
+    scene: 'range', origin: { x: 125, y: 113 }, poster: 450, clip: [65, 860], casterAnchors: ['hand'] },
+  blink_cut: { title: '순간 이동 참격', description: '서로 다른 두 위치에 몸체 잔상을 남기고, 빠른 구간에서만 스미어를 더합니다.',
+    scene: 'range', origin: { x: 90, y: 113 }, poster: 433, clip: [245, 790], casterAnchors: ['hand', 'foot'] },
   ember_breath_kit: { title: '불꽃 브레스 애셋 팩', description: '브레스와 효과음, 아이콘, 시전 게이지, 절차적 텍스처를 묶고 색상을 함께 바꿉니다.', scene: 'range', poster: 490 },
   palette_foundry: { title: '공유 팔레트 공방', description: '팔레트를 다른 파일에서 가져오고, 스프라이트와 효과를 함께 바꿉니다.', scene: 'range', poster: 340 },
   prism_reef: { title: '프리즘 암초 텍스처', description: '움직이는 물빛과 회전하는 오브, 합성 텍스처의 개별 채널을 확인합니다.' },
@@ -228,6 +234,9 @@ export function sampleScene(effect, origin, inputs = {}) {
     scene, width: 360, height: 200, entities,
     impact,
     ...(effect.name === 'combat_exchange' && combatSample(inputs, impact)),
+    ...(effect.name === 'scabbard_flash' && {
+      effectAreas: { blade_mouth: [{ x: 97, y: 106, width: 25, height: 24 }] },
+    }),
     ...(flightContacts && { flightContacts }),
     ...(effect.name === 'mix_bridge_lab' && {
       listener: { x: 82, y: 118 }, audioObstacles: [{ x: 151, y: 68, width: 24, height: 88 }],

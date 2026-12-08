@@ -1,0 +1,220 @@
+gspec 1
+
+effect "scabbard_flash" {
+  timeline {
+    length      = 1110ms
+    seed        = 61289
+    visualLimit = 24
+  }
+
+  input "steel" {
+    type    = color
+    default = #D7F8FF
+    label   = "Steel color"
+  }
+
+  input "weapon_length" {
+    unit    = px
+    default = 92
+    min     = 56
+    max     = 112
+    label   = "Blade length"
+  }
+
+  derive "blade_scale" {
+    unit  = %
+    value = "$weapon_length / 92px * 100%"
+  }
+
+  marker "draw" {
+    at = 315ms
+  }
+
+  marker "impact" {
+    at = 479ms
+  }
+
+  motion "blade" {
+    visible = false
+
+    pose {
+      at    = 0ms
+      x     = -24px
+      y     = 5px
+      angle = -2deg
+      scale = derived.blade_scale
+    }
+
+    pose {
+      sync  = marker.draw
+      x     = -24px
+      y     = 5px
+      angle = -2deg
+      scale = derived.blade_scale
+    }
+
+    pose {
+      at    = 365ms
+      x     = -12px
+      y     = 6px
+      angle = -38deg
+      scale = derived.blade_scale
+    }
+
+    pose {
+      at    = 420ms
+      x     = 6px
+      y     = 0px
+      angle = -73deg
+      scale = derived.blade_scale
+    }
+
+    pose {
+      sync  = marker.impact
+      x     = 13px
+      y     = -2px
+      angle = 13deg
+      scale = derived.blade_scale
+    }
+
+    pose {
+      at    = 780ms
+      x     = 13px
+      y     = -2px
+      angle = 36deg
+      scale = derived.blade_scale
+    }
+
+    joint "guard" {
+      x = 5px
+    }
+
+    joint "blade_tip" {
+      x = 92px
+    }
+
+    joint "grip" {
+      x = -18px
+    }
+  }
+
+  cue "contained_glint" {
+    timing {
+      at       = 65ms
+      lifetime = 250ms
+    }
+    placement {
+      target      = attached
+      anchor      = guard
+      areaInclude = blade_mouth
+      clipArea    = true
+    }
+    visual "beam" {
+      beamFrom  = guard
+      beamTo    = blade_tip
+      beamMode  = pass
+      color     = #9366D6
+      coreColor = input.steel
+      thickness = 4.5px
+      bloom     = 7px
+      layer     = 1
+    }
+  }
+
+  cue "handle" {
+    timing {
+      at       = 0ms
+      lifetime = 1000ms
+    }
+    visual "beam" {
+      beamFrom     = grip
+      beamTo       = guard
+      beamMode     = pass
+      color        = #28354C
+      coreColor    = #8B6E50
+      thickness    = 5px
+      bloom        = 0px
+      layer        = 2
+      opacityCurve = 0:1/0.8:1/1:0
+    }
+  }
+
+  cue "exposed_blade" {
+    timing {
+      at       = 0ms
+      sync     = marker.draw
+      lifetime = 595ms
+    }
+    visual "beam" {
+      beamFrom     = guard
+      beamTo       = blade_tip
+      beamMode     = pass
+      color        = #7191AF
+      coreColor    = input.steel
+      thickness    = 3px
+      bloom        = 2px
+      opacityCurve = 0:0.8/0.12:1/0.75:1/1:0
+      layer        = 2
+    }
+  }
+
+  cue "draw_streak" {
+    timing {
+      at       = 0ms
+      sync     = marker.draw
+      lifetime = 310ms
+    }
+    placement {
+      target = attached
+      anchor = blade_tip
+    }
+    visual "ribbon" {
+      ribbonEdge    = guard
+      ribbonSamples = 38
+      ribbonSpacing = 2px
+      ribbonTime    = 245ms
+      ribbonHeadCap = point
+      ribbonTailCap = cut
+      color         = #8C77DA
+      tailColor     = #31275F
+      opacityCurve  = 0:0.8/0.6:0.83/1:0
+      layer         = -1
+    }
+  }
+
+  cue "release_flecks" {
+    timing {
+      at       = 0ms
+      sync     = marker.impact
+      lifetime = 225ms
+    }
+    placement {
+      target = attached
+      anchor = blade_tip
+      follow = false
+    }
+    visual "particles" {
+      size  = 12px
+      color = #DFFFFF
+
+      particles {
+        amount    = 15
+        speedMin  = 50px/s
+        speedMax  = 118px/s
+        direction = 5deg
+        cone      = 66deg
+      }
+    }
+    audio "whoosh" {
+      gain = 32%
+    }
+  }
+
+  preset "short_blade" {
+    inputs = weapon_length:62,steel:#FFD197
+  }
+
+  preset "blue_steel" {
+    inputs = weapon_length:105,steel:#9FE2FF
+  }
+}
