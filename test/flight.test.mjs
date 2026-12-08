@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { eventAudioDuration } from '../runtime/audio.mjs';
 import { motionPoint } from '../runtime/motion.mjs';
@@ -7,6 +8,7 @@ import { parseSpec } from '../runtime/spec.mjs';
 import { planRuntime, serializeRuntime } from '../runtime/runtime.mjs';
 import { impactAt, planTimeline, visibilityAt } from '../runtime/timeline.mjs';
 import { planEngineEvent } from '../runtime/engine-plan.mjs';
+import { sampleScene } from '../web/samples.mjs';
 
 const source = `gspec 1
 effect aimed {
@@ -121,6 +123,12 @@ test('curved speed, homing, force fields, and swept contacts change trajectory d
   const game = { flightTargets: [{ at: 300, point: { x: 190, y: 57 } }] };
   const guided = planRuntime(runtime, { event: game });
   assert.ok(guided.flight.landing.y < 85);
+  const poses = guided.motions[0].poses;
+  const turn = (a, b) => Math.abs(((b - a) % 360 + 540) % 360 - 180);
+  for (let index = 1; index < poses.length - 2; index++) {
+    const { angle, time } = poses[index], previous = poses[index - 1];
+    assert.ok(turn(previous.angle, angle) <= .4 * (time - previous.time) + .01);
+  }
   const event = { ...game, flightRegions: [{ x: 30, y: 70, width: 100, height: 65, force: { x: 0, y: 100 } }] };
   const blown = planRuntime(runtime, { event });
   assert.ok(motionPoint(blown.motions[0], 390, pivot).y > motionPoint(guided.motions[0], 390, pivot).y + 10);
@@ -150,6 +158,28 @@ test('material bounces and simultaneous contacts use independent branch schedule
   assert.equal(plan.flight.contacts.length, 3);
   assert.deepEqual(plan.events.filter(({ name }) => name === 'branch_hit').map(({ x, y, time }) => [x, y, time]),
     [[72, 68, 425], [73, 125, 425]]);
+});
+
+test('fire arrow flight controls and fireball contact presets remain independent', () => {
+  const example = (name) => parseSpec(readFileSync(new URL('../examples/' + name + '.gspec', import.meta.url), 'utf8'));
+  const arrow = example('guided_fire_arrow');
+  const arc = planTimeline(arrow, scene, { route: 'arc', arc_height: 25 });
+  const high = planTimeline(arrow, scene, { route: 'arc', arc_height: 75 });
+  const fast = planTimeline(arrow, scene, { route: 'arc', arc_height: 25, arrow_speed: 900 });
+  assert.ok(fast.flight.end < arc.flight.end);
+  assert.deepEqual(arc.flight.landing, fast.flight.landing);
+  assert.ok(Math.min(...high.motions[0].poses.map(({ y }) => y)) < Math.min(...arc.motions[0].poses.map(({ y }) => y)));
+  const spiral = (weave) => planTimeline(arrow, scene, { route: 'spiral', weave }).motions[0].poses;
+  assert.ok(Math.min(...spiral(45).map(({ y }) => y)) < Math.min(...spiral(10).map(({ y }) => y)));
+  const fireball = example('guided_fireball');
+  for (const [name, at, material] of [['ground_contact', 640, 'stone'], ['wall_contact', 570, 'metal'], ['target_contact', 710, 'wood']]) {
+    const { inputs } = fireball.presets.find((preset) => preset.name === name);
+    const shot = planTimeline(fireball, { ...sampleScene(fireball, 4, inputs), origin: scene.origin }, inputs);
+    assert.equal(shot.flight.end, at);
+    assert.equal(shot.flight.contacts.at(-1).material, material);
+    assert.ok(shot.motions[0].sprite && shot.events.some(({ name }) => name === 'trail'));
+    assert.equal(shot.events.find(({ name }) => name === 'burst').time, at);
+  }
 });
 
 test('actor holds and global freeze clocks handle repeated impacts and directional shake', () => {

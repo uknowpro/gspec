@@ -8,6 +8,47 @@ effect "arc_circuit" {
     max     = 5
   }
 
+  input "lead" {
+    default = 400
+    min     = 100
+    max     = 700
+    unit    = ms
+    label   = "Charge lead time"
+    group   = Timing
+  }
+
+  input "flash_span" {
+    default = 390
+    min     = 80
+    max     = 500
+    unit    = ms
+    label   = "Strike duration"
+    group   = Timing
+  }
+
+  input "linger" {
+    default = 500
+    min     = 100
+    max     = 740
+    unit    = ms
+    label   = "Residual duration"
+    group   = Timing
+  }
+
+  derive "warning_span" {
+    unit  = ms
+    value = "$lead + 80ms"
+  }
+
+  derive "strike" {
+    unit  = ms
+    value = "$lead + 60ms"
+  }
+
+  marker "strike" {
+    at = derived.strike
+  }
+
   timeline {
     length = 1750ms
     seed   = 62
@@ -16,7 +57,7 @@ effect "arc_circuit" {
   cue "charge" {
     timing {
       at       = 60ms
-      lifetime = 480ms
+      lifetime = derived.warning_span
     }
     visual "glow" {
       color = #99A9FF
@@ -29,10 +70,11 @@ effect "arc_circuit" {
 
   cue "chain" {
     timing {
-      at       = 460ms
+      at       = 0ms
+      sync     = marker.strike
       every    = 112ms
       count    = input.links
-      lifetime = 390ms
+      lifetime = input.flash_span
     }
     placement {
       target = nearest
@@ -49,7 +91,8 @@ effect "arc_circuit" {
 
   cue "impact" {
     timing {
-      at       = 460ms
+      at       = 0ms
+      sync     = marker.strike
       every    = 112ms
       count    = input.links
       lifetime = 610ms
@@ -66,10 +109,12 @@ effect "arc_circuit" {
 
   cue "residue" {
     timing {
-      at       = 480ms
+      at       = 0ms
+      sync     = marker.strike
+      offset   = 20ms
       every    = 112ms
       count    = input.links
-      lifetime = 500ms
+      lifetime = input.linger
     }
     placement {
       target = nearest

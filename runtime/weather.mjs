@@ -39,6 +39,12 @@ export function weatherFrame(event, plan, progress, time, view, detail = 'author
   const surfaces = plan.weatherScene?.surfaces ?? [];
   const deposits = (event.weatherAccumulation ?? 0) / 100;
   const seconds = plan.loop ? time / 1000 : progress * event.lifetime / 1000;
+  const gust = event.weatherGust ?? 0;
+  const rate = 2000 * Math.PI / (event.weatherGustPeriod ?? 2200);
+  const windAt = wind + gust * Math.sin(seconds * rate);
+  const travel = (time) => time * wind + gust * (1 - Math.cos(time * rate)) / rate;
+  const drift = travel(seconds);
+  const edgeFade = event.weatherEdgeFade ?? 0;
   const random = seededRandom(event.seed);
   const points = [], contacts = [];
   for (let i = 0; i < count; i++) {
@@ -47,25 +53,28 @@ export function weatherFrame(event, plan, progress, time, view, detail = 'author
     const jitter = 0.55 + random() * 0.9;
     const phase = random() * Math.PI * 2;
     const wave = mode === 'rain' ? 0 : Math.sin(seconds * (depth + 0.8) + phase) * (mode === 'fog' ? 8 : 16);
-    const dx = seconds * wind * depth * jitter;
+    const dx = drift * depth * jitter;
     const velocity = (speed * depth * jitter + verticalWind * 0.08);
     const dy = seconds * velocity;
     const x = bounds.x + modulo(xBase + dx + wave, bounds.width) + (view?.x ?? 0) * (1 - depth);
     const ySpan = mode === 'fog' ? bounds.height * fogHeight : bounds.height;
     const y = bounds.y + bounds.height - ySpan + modulo(yBase + dy, Math.max(1, ySpan)) + (view?.y ?? 0) * (1 - depth);
     if (!permitted({ x, y })) continue;
+    const edge = edgeFade ? Math.max(0, Math.min(1, Math.min(x - bounds.x, bounds.x + bounds.width - x,
+      y - bounds.y, bounds.y + bounds.height - y) / edgeFade)) : 1;
+    if (phase / (2 * Math.PI) >= edge) continue;
     if (mode === 'rain' && event.weatherSplash && velocity > 0) {
       for (const surface of surfaces) {
         if (surface.kind !== 'water' || y < surface.y || y - surface.y > velocity * 0.28) continue;
         const age = (y - surface.y) / velocity;
-        const hitX = x - wind * depth * jitter * age;
+        const hitX = x - (drift - travel(seconds - age)) * depth * jitter;
         if (hitX < surface.x || hitX > surface.x + surface.width || !permitted({ x: hitX, y: surface.y })) continue;
         contacts.push({ x: hitX, y: surface.y, age, depth });
       }
     }
-    const opacity = depth * (0.3 + jitter * 0.25) * Math.min(1, density);
+    const opacity = depth * (0.3 + jitter * 0.25) * Math.min(1, density) * edge;
     points.push({ x, y, depth, length: length * (0.35 + depth * 0.9) * jitter, opacity, angle: phase + seconds * depth,
-      trailX: wind * depth * jitter * 0.032, trailY: velocity * 0.044 });
+      trailX: windAt * depth * jitter * 0.032, trailY: velocity * 0.044 });
   }
   const accumulation = deposits ? surfaces.filter(({ kind }) => ['ground', 'roof', 'ledge'].includes(kind))
     .map(({ x, y, width }) => ({ x, y, width, height: deposits * Math.min(8, seconds * Math.max(0, density) * (1 + Math.abs(wind) / 160)) })) : [];

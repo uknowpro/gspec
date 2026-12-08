@@ -6,12 +6,12 @@ import { sourceRows } from '../runtime/spec-structure.mjs';
 export const statementNames = ['gspec', 'pack', 'effect', ...effectStatements];
 export const sectionNames = effectSections;
 
-export function sourceContext(text, cursor) {
+function blockContext(text, cursor) {
   const stack = [];
   const current = text.slice(0, cursor).split('\n').length;
   for (const { number, endLine, text: code } of sourceRows(text)) {
     if (number >= current) break;
-    if (endLine >= current) return [];
+    if (endLine >= current) return null;
     if (code.trim() === '}') stack.pop();
     else {
       const heading = /^\s*([a-z]\w*)\b[^={]*\{\s*$/i.exec(code);
@@ -19,6 +19,10 @@ export function sourceContext(text, cursor) {
     }
   }
   return stack;
+}
+
+export function sourceContext(text, cursor) {
+  return blockContext(text, cursor) ?? [];
 }
 
 export function formatEffectSelection(source, start, end) {
@@ -54,7 +58,14 @@ export function offsetAt(text, line, column) {
   const lines = text.split('\n');
   const row = Math.max(0, Math.min(lines.length - 1, line - 1));
   return lines.slice(0, row).reduce((offset, value) => offset + value.length + 1, 0)
-    + Math.max(0, Math.min(column - 1, lines[row].length));
+    + Math.max(0, Math.min(column - 1, lines[row].replace(/\r$/, '').length));
+}
+
+export function diagnosticEndColumn(text, { line, column, endColumn = column }) {
+  if (endColumn > column) return endColumn;
+  const start = offsetAt(text, line, column);
+  const token = /^[^\s=,[\]{}]+/.exec(text.slice(start))?.[0];
+  return column + (token?.length ?? 0);
 }
 
 export function completionAt(text, cursor) {
@@ -62,14 +73,18 @@ export function completionAt(text, cursor) {
   const start = cursor - word.length;
   const lineStart = text.lastIndexOf('\n', start - 1) + 1;
   if (!word || text.slice(lineStart, start).trim()) return null;
-  const stack = sourceContext(text, cursor);
+  const stack = blockContext(text, cursor);
+  if (!stack) return null;
+  const suffix = /^\w*/.exec(text.slice(cursor))[0];
+  const end = cursor + suffix.length;
+  if (/^[ \t]*(?:=|\{)/.test(text.slice(end))) return null;
   const owner = stack.at(-1);
   const context = owner && owner !== 'effect' && owner !== 'pack' ? effectBlockFields(owner, stack.at(-2)) : undefined;
   const children = context?.children ?? statementNames;
   const option = children.find((name) => name !== word && name.startsWith(word));
-  if (option) return { start, end: cursor, value: option + ' ' };
+  if (option) return { start, end, value: option + ' ' };
   const field = context?.keys.find((key) => key.startsWith(word));
-  return field ? { start, end: cursor, value: field + ' = ' } : null;
+  return field ? { start, end, value: field + ' = ' } : null;
 }
 
 export function indentSource(text, start, end, outdent) {
@@ -229,12 +244,16 @@ export function stepFrame(seconds, direction, duration, fps = 60) {
 export function snapPlayhead(seconds, duration, { frame = false, fps = 60, markerTimes = [], audioTimes = [], tolerance = 0.02 } = {}) {
   let nearest;
   let distance = tolerance;
-  for (const time of [...markerTimes, ...audioTimes]) {
-    const difference = Math.abs(time - seconds);
-    if (difference < distance) {
-      nearest = time;
-      distance = difference;
+  for (const times of [markerTimes, audioTimes]) {
+    let groupChoice;
+    for (const time of times) {
+      const difference = Math.abs(time - seconds);
+      if (difference < distance - 1e-9 || groupChoice !== undefined && Math.abs(difference - distance) <= 1e-9 && time < groupChoice) {
+        groupChoice = time;
+        distance = difference;
+      }
     }
+    nearest = groupChoice ?? nearest;
   }
   const position = nearest ?? (frame ? Math.round(seconds * fps) / fps : seconds);
   return Math.min(duration, Math.max(0, position));

@@ -138,16 +138,22 @@ export function inspectSpritePixels(rgba, width, height) {
   let visible = 0;
   let soft = 0;
   let edge = 0;
+  let alpha = 0;
+  let weightedX = 0;
+  let weightedY = 0;
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const a = rgba[(y * width + x) * 4 + 3];
       if (!a) continue;
       visible++;
+      alpha += a;
+      weightedX += (x + 0.5) * a;
+      weightedY += (y + 0.5) * a;
       if (a < 64) soft++;
       if (x === 0 || x === width - 1 || y === 0 || y === height - 1) edge++;
     }
   }
-  return { visible, soft, edge };
+  return { visible, soft, edge, ...(alpha && { center: [weightedX / alpha, weightedY / alpha] }) };
 }
 
 export function spritePixelDifference(previous, current) {

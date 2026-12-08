@@ -4,7 +4,7 @@ import test from 'node:test';
 import { componentContract, parseComposedSpec } from '../runtime/components.mjs';
 import { readInputValue } from '../runtime/parameters.mjs';
 import { effectSchemaMarkdown, formatEffectBlocks } from '../runtime/spec-authoring.mjs';
-import { parseSpec } from '../runtime/spec.mjs';
+import { parseSpec, SpecError } from '../runtime/spec.mjs';
 import { planTimeline } from '../runtime/timeline.mjs';
 import { completionAt, formatEffectSelection } from '../web/editor-tools.mjs';
 
@@ -94,6 +94,64 @@ test('formatting complete selections keeps the rest of the source and contextual
   const manual = await readFile(new URL('../docs/block-schema.md', import.meta.url), 'utf8');
   assert.equal(manual.replace(/\r\n/g, '\n'), effectSchemaMarkdown());
   assert.throws(() => parseSpec(structured.replace('offsetY = input.aim.y', 'ofsetY = input.aim.y')), /Did you mean offsetY/);
+});
+
+test('missing root and nested braces report their own opening locations', () => {
+  const prefix = '\uFEFFgspec 1\r\neffect "nested" {\r\n\tcue "ring" {\r\n\t  timing {\r\n\t\tat = 0ms\r\n';
+  assert.throws(() => parseSpec(prefix), (error) => error instanceof SpecError && error.line === 4 && error.column === 4 && /Close the timing block/.test(error.message));
+  assert.throws(() => parseSpec(prefix + '\t  }\r\n\t}\r\n'), (error) => error instanceof SpecError && error.line === 2 && error.column === 1 && /Close the effect block/.test(error.message));
+});
+
+test('scoped settings and duplicate declarations identify where to edit', () => {
+  assert.throws(() => parseSpec(structured.replace('offsetY = input.aim.y', 'acolor = #abc')), (error) => {
+    assert.match(error.message, /Unknown setting in placement/);
+    assert.doesNotMatch(error.message, /Did you mean color/);
+    return true;
+  });
+  assert.throws(() => parseSpec(structured.replace('offsetY = input.aim.y', 'at = 300ms')), /Move it to the timing block/);
+  for (const [before, inserted, earliest, pattern] of [
+    ['    fps    = 24', '    fps    = 24\n    fps = 30', '    fps    = 24', /최초 선언은 (\d+)행/],
+    ['    placement {', '    timing {\n      at = 20ms\n    }\n    placement {', '    timing {', /First declared on line (\d+)/],
+  ]) {
+    const source = structured.replace(before, inserted);
+    const lines = source.split('\n');
+    assert.throws(() => parseSpec(source), (error) => {
+      assert.equal(Number(pattern.exec(error.message)?.[1]), lines.indexOf(earliest) + 1);
+      assert.ok(error.line > lines.indexOf(earliest) + 1);
+      return true;
+    });
+  }
+});
+
+test('collection errors identify entries in multiline maps and UTF-16 CRLF source', () => {
+  const check = (text, token, expected) => {
+    const source = '\uFEFF' + text.replaceAll('\n', '\r\n');
+    const lines = source.split('\r\n');
+    const index = lines.findIndex((line) => line.includes(token));
+    assert.ok(index >= 0);
+    assert.throws(() => parseSpec(source), (error) =>
+      error instanceof SpecError && error.line === index + 1 && error.column === lines[index].indexOf(token) + 1 && expected.test(error.message));
+  };
+  check(structured.replace('      sharp,', '      broken entry,'), 'broken entry', /list of comma-separated/);
+  check(structured.replace('      sharp,', '      "invalid]",'), '"invalid]"', /list of comma-separated/);
+  check(structured.replace('    choices = [\n      soft,\n      sharp,\n    ]', '    choices = [soft, "🌨️", broken value]'), 'broken value', /list of comma-separated/);
+  check(structured.replace('      aim   = 8:50,', '      style = sharp,'), 'style = sharp', /distinct name/);
+});
+
+test('formatting preserves BOM, CRLF, multiline text and marker evaluation', () => {
+  const expanded = structured.replace('  cue "flash" {', '  marker "launch" {\n    at = 6f\n  }\n  cue "flash" {')
+    .replace('      say "go"', '      폭풍 🌨️\n\n      say "go" at C:\\wind');
+  const source = '\uFEFF' + expanded.replaceAll('\n', '\r\n');
+  const formatted = formatEffectBlocks(source);
+  assert.ok(formatted.startsWith('\uFEFFgspec 1\r\n'));
+  assert.doesNotMatch(formatted, /(?<!\r)\n/);
+  const original = parseSpec(source);
+  const next = parseSpec(formatted);
+  assert.equal(original.captions[0].text, '폭풍 🌨️\n\nsay "go" at C:\\wind\n// literal line');
+  assert.equal(next.captions[0].text, original.captions[0].text);
+  const playback = (effect) => planTimeline(effect).events.map(({ line, ...event }) => event);
+  assert.deepEqual(playback(next), playback(original));
+  assert.deepEqual(next.markers.map(({ name, at }) => ({ name, at })), original.markers.map(({ name, at }) => ({ name, at })));
 });
 
 test('component contracts expose declared markers and reject incompatible attachments', () => {

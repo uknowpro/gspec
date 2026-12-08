@@ -72,5 +72,17 @@ test('web loader preserves frame durations, trimmed pivots, marker timing, and a
   const cycle = createGSpecPlayer(looping, { onMarker: ({ elapsed }) => markers.push(elapsed) });
   cycle.start();
   cycle.advance(420);
+  cycle.advance(420);
   assert.deepEqual(markers, [0, 120, 210, 330, 420]);
+  assert.equal(cycle.seek(85), looping.manifest.frames[1]);
+  assert.equal(cycle.seek(85), looping.manifest.frames[1]);
+  assert.equal(cycle.advance(150), looping.manifest.frames[1]);
+  assert.deepEqual(markers, [0, 120, 210, 330, 420]);
+
+  let startedAudio = false;
+  const silent = await load({ ...manifest, audio: undefined });
+  const silentPlayer = createGSpecPlayer(silent, { playAudio() { startedAudio = true; } });
+  silentPlayer.start();
+  assert.equal(silentPlayer.advance(80), silent.manifest.frames[1]);
+  assert.equal(startedAudio, false);
 });

@@ -90,5 +90,5 @@ export function breathAxis(event, progress, origin, obstacles) {
       previous = next;
     }
   }
-  return { angle, length, width, at, end, contact };
+  return { angle, length, width, tipWidth: event.breathTipWidth, at, end, contact };
 }

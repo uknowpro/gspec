@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { planEngineEvent } from '../runtime/engine-plan.mjs';
+import { motionPoint, motionZonesAt } from '../runtime/motion.mjs';
 import { planRuntime, serializeRuntime } from '../runtime/runtime.mjs';
 import { parseSpec } from '../runtime/spec.mjs';
 import { normalizeSprite } from '../runtime/sprites.mjs';
@@ -45,4 +46,20 @@ test('movement speed, direction, and state blends work with platformer and puzzl
   const prop = planEngineEvent(payload, { scene: puzzle, sampleAtMs: 804 });
   assert.equal(prop.actor.parts.find(({ name }) => name === 'tool_arm').equipment, 'signal');
   assert.ok(prop.events.some(({ name }) => name === 'tool_echo'));
+});
+
+test('equipment swaps keep a hit zone attached to the tool socket', () => {
+  const fixture = read('examples/field_operator.gspec').replace('    joint "tool_tip" {', [
+    '    zone "tool_zone" {',
+    '      role = sensor', '      x = 12px', '      y = -2px', '      radius = 8px', '      lifetime = 1500ms',
+    '    }', '    joint "tool_tip" {',
+  ].join('\n'));
+  const program = serializeRuntime(parseSpec(fixture), { spriteClips });
+  for (const tool of ['coolant', 'probe']) {
+    const plan = planRuntime(program, { scene: shooter, event: { equipment: { tool } } });
+    const joint = plan.joints.get('tool_tip');
+    const point = motionPoint(plan.motionByName.get(joint.motion), 810, joint);
+    const zone = motionZonesAt(plan, 810).find(({ name }) => name === 'tool_zone');
+    assert.deepEqual([zone.x, zone.y, zone.radius], [point.x, point.y, 8 * point.scale]);
+  }
 });

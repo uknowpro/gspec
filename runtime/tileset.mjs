@@ -2,7 +2,7 @@ import { SpecError } from './spec.mjs';
 
 export const tilesetFields = ['size', 'padding', 'seed'];
 export const tileFields = ['pattern', 'base', 'accent', 'edge', 'connect', 'decor', 'chance', 'frames', 'fps', 'material',
-  'sound', 'collision', 'polygon', 'sheet', 'source', 'margin', 'spacing', 'index', 'columns'];
+  'sound', 'collision', 'polygon', 'sheet', 'source', 'margin', 'spacing', 'index', 'columns', 'rotate', 'flipX'];
 export const tilesetLayoutFields = ['rows'];
 
 const directions = [[0, -1], [1, 0], [0, 1], [-1, 0], [1, -1], [1, 1], [-1, 1], [-1, -1]];
@@ -16,6 +16,24 @@ export function canonicalTileMask(mask) {
 }
 
 export const terrainMasks = [...new Set(Array.from({ length: 256 }, (_, i) => canonicalTileMask(i)))];
+
+function tilePoint(x, y, edge, rotate, flipX) {
+  if (flipX) x = edge - x;
+  switch (rotate) {
+    case 90: return [edge - y, x];
+    case 180: return [edge - x, edge - y];
+    case 270: return [y, edge - x];
+    default: return [x, y];
+  }
+}
+
+function tileMask(mask, rotate, flipX) {
+  return directions.reduce((mapped, [x, y], index) => {
+    if (!(mask & 1 << index)) return mapped;
+    const [toX, toY] = tilePoint(x + 1, y + 1, 2, rotate, flipX);
+    return mapped | 1 << directions.findIndex(([dx, dy]) => dx === toX - 1 && dy === toY - 1);
+  }, 0);
+}
 
 function integer(value, fallback, low, high, line, name) {
   if (value === undefined) return fallback;
@@ -68,18 +86,24 @@ function readTile(block, value, size, assets) {
   const fps = integer(value.fps, 8, 1, 60, line, 'FPS');
   const variants = 1 + decor.length;
   const modes = connect ? terrainMasks.length : 1;
+  const rotate = Number(value.rotate ?? 0);
+  const flipX = value.flipX === 'true';
+  if (!['0', '90', '180', '270'].includes(value.rotate ?? '0') || !['false', 'true'].includes(value.flipX ?? 'false')) {
+    throw new SpecError(line, 'Use a 0, 90, 180 or 270 degree tile rotation and true or false for flipX.');
+  }
   let imported;
   if (sheet) {
     if (value.pattern || decor.length) throw new SpecError(line, 'An imported sheet uses authored frames and connection masks directly.');
     const png = /^(?:[a-z\d][\w.-]*\/)*[a-z\d][\w.-]*\.png$/i.test(sheet);
     if (!png && !['texture', 'sprite'].includes(assets.get(sheet)?.kind)) throw new SpecError(line, 'Choose a pack image or a project PNG sheet.');
-    imported = { sheet, png, dimensions: value.source ? pair(value.source, 1, 512, line) : [size, size],
+    imported = { sheet, png, rotate, flipX, dimensions: value.source ? pair(value.source, 1, 512, line) : [size, size],
       margin: integer(value.margin, 0, 0, 256, line, 'Margin'), spacing: integer(value.spacing, 0, 0, 128, line, 'Spacing'),
       index: integer(value.index, 0, 0, 65535, line, 'Index'), columns: integer(value.columns, undefined, 1, 512, line, 'Columns') };
-  } else if (['source', 'margin', 'spacing', 'index', 'columns'].some((key) => value[key] !== undefined)) {
-    throw new SpecError(line, 'Set a sheet before setting source dimensions, margin, spacing, index or columns.');
+  } else if (['source', 'margin', 'spacing', 'index', 'columns', 'rotate', 'flipX'].some((key) => value[key] !== undefined)) {
+    throw new SpecError(line, 'Set a sheet before setting source dimensions, margin, spacing, index, columns or orientation.');
   }
-  return { name, line, connect, material, sound, collision, polygon: polygon(value.polygon, size, collision, line), pattern,
+  const points = polygon(value.polygon, size, collision, line).map(([x, y]) => tilePoint(x, y, size, rotate, flipX));
+  return { name, line, connect, material, sound, collision, polygon: points, pattern,
     base: color(value.base, [65, 82, 91], line), accent: color(value.accent, [114, 151, 161], line),
     edge: color(value.edge, [173, 203, 197], line), decor, chance: integer(value.chance, 30, 0, 100, line, 'Decor chance'),
     frames, fps, variants, modes, imported };
@@ -142,8 +166,25 @@ export function pickTerrainTile(spec, grid, x, y) {
   return { tile, mask, variant };
 }
 
+export function fillTerrainRegion(grid, x, y, replacement) {
+  const original = grid[y]?.[x];
+  if (original === undefined || original === replacement) return 0;
+  const queue = [[x, y]];
+  grid[y][x] = replacement;
+  for (let index = 0; index < queue.length; index++) {
+    const [left, top] = queue[index];
+    for (const [dx, dy] of directions.slice(0, 4)) {
+      const column = left + dx, row = top + dy;
+      if (grid[row]?.[column] !== original) continue;
+      grid[row][column] = replacement;
+      queue.push([column, row]);
+    }
+  }
+  return queue.length;
+}
+
 function importedFrame(tile, maskIndex, index, size, read) {
-  const { sheet, png, dimensions: [width, height], margin, spacing, columns: configured, index: first } = tile.imported;
+  const { sheet, png, dimensions: [width, height], margin, spacing, columns: configured, index: first, rotate, flipX } = tile.imported;
   const source = read(sheet, png);
   const columns = configured ?? Math.floor((source.width - margin * 2 + spacing) / (width + spacing));
   const frame = first + maskIndex * tile.frames + index;
@@ -154,7 +195,12 @@ function importedFrame(tile, maskIndex, index, size, read) {
   const pixels = new Uint8ClampedArray(size * size * 4);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const start = ((top + Math.floor(y * height / size)) * source.width + left + Math.floor(x * width / size)) * 4;
-    pixels.set(source.pixels.subarray(start, start + 4), (y * size + x) * 4);
+    let destination = y * size + x;
+    if (rotate || flipX) {
+      const [toX, toY] = tilePoint(x, y, size - 1, rotate, flipX);
+      destination = toY * size + toX;
+    }
+    pixels.set(source.pixels.subarray(start, start + 4), destination * 4);
   }
   return pixels;
 }
@@ -205,10 +251,13 @@ export function terrainAtlas(spec, read) {
   const entries = [];
   let column = 0, row = 0, columns = 0;
   for (const tile of tiles) {
+    const { rotate, flipX } = tile.imported ?? {};
+    const sourceMasks = tile.connect && (rotate || flipX)
+      ? new Map(terrainMasks.map((mask, i) => [tileMask(mask, rotate, flipX), i])) : undefined;
     for (const [maskIndex, mask] of (tile.connect ? terrainMasks : [0]).entries()) {
       for (let variant = 0; variant < tile.variants; variant++) {
         if (column + tile.frames > columnLimit) { column = 0; row++; }
-        entries.push({ tile: tile.name, mask, maskIndex, variant, column, row, frames: tile.frames });
+        entries.push({ tile: tile.name, mask, maskIndex: sourceMasks?.get(mask) ?? maskIndex, variant, column, row, frames: tile.frames });
         column += tile.frames;
         columns = Math.max(columns, column);
       }

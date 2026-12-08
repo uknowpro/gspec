@@ -103,8 +103,20 @@ export function spriteEditor({ element, store, onChange, onSave }) {
     const pixels = scratch.getContext('2d', { willReadFrequently: true });
     pixels.imageSmoothingEnabled = false;
     pixels.drawImage(preview.images[page], x, y, width, height, 0, 0, scratch.width, scratch.height);
-    const { visible, soft, edge } = inspectSpritePixels(pixels.getImageData(0, 0, scratch.width, scratch.height).data, scratch.width, scratch.height);
-    find('[data-alpha-check]').value = `표본 ${scratch.width}×${scratch.height} · 표시 ${visible} · 약한 알파 ${soft} · 경계 접점 ${edge}`;
+    const { visible, soft, edge, center } = inspectSpritePixels(pixels.getImageData(0, 0, scratch.width, scratch.height).data, scratch.width, scratch.height);
+    const output = find('[data-alpha-check]');
+    if (!center) {
+      output.value = sampling === 1 ? '투명 프레임' : '표본에 보이는 픽셀이 없습니다.';
+      return;
+    }
+    const [cx, cy] = [center[0] * width / scratch.width, center[1] * height / scratch.height];
+    output.value = `알파 중심 ${cx.toFixed(1)}, ${cy.toFixed(1)} · 기준점 ${pivot[0]}, ${pivot[1]} · 반투명 ${soft}/${visible} · 경계 접점 ${edge}`;
+    context.fillStyle = '#fa8abd';
+    for (const left of [0, half]) {
+      const x = left + half / 2 + (cx - pivot[0]) * scale * (flipX ? -1 : 1);
+      const y = surface.height / 2 + (cy - pivot[1]) * scale;
+      if (x >= left + 2 && x < left + half - 2 && y >= 2 && y < surface.height - 2) context.fillRect(x - 1.5, y - 1.5, 3, 3);
+    }
   }
 
   function refresh() {

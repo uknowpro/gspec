@@ -135,6 +135,27 @@ test('cue-relative keyframes and impact holds use independent clocks', () => {
   assert.equal(plan.events[0].time, 100);
 });
 
+test('frame and time boundaries agree after resizing the timeline and keep simultaneous keys stable', () => {
+  const source = [
+    'effect boundary {', '  timeline length=1s fps=24', '  marker name=arrival at=18f',
+    '  cue name=flash at=12f visual=ring size=10px opacity=100% lifetime=10f',
+    '  key cue=flash property=opacity at=6f value=50%',
+    '  key cue=flash property=size at=250ms value=24px', '}',
+  ].join('\n');
+  const timeline = planTimeline(parseSpec(source));
+  const frameCount = planTimeline(parseSpec(source.replace('length=1s', 'length=24f')));
+  assert.equal(timeline.duration, frameCount.duration);
+  assert.deepEqual(timeline.markers, frameCount.markers);
+  assert.deepEqual(timeline.events, frameCount.events);
+  assert.deepEqual(Object.keys(timeline.events[0].curves), ['opacity', 'size']);
+  assert.equal(valueAt(timeline.events[0], 'size', 250), 24);
+  assert.equal(valueAt(timeline.events[0], 'opacity', 250), 0.5);
+  const longer = planTimeline(parseSpec(source.replace('length=1s', 'length=2s')));
+  assert.equal(longer.duration, 2000);
+  assert.deepEqual(longer.markers, timeline.markers);
+  assert.equal(longer.events[0].time, timeline.events[0].time);
+});
+
 test('named variants replace authored properties while keeping base layers independently editable', () => {
   const source = `effect layered {
     timeline length=1000ms

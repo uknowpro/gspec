@@ -104,6 +104,11 @@ const relayNodes = [
   { id: 'relay-c', x: 148, y: 92 },
   { id: 'relay-d', x: 63, y: 123 },
 ];
+const fireballContacts = {
+  ground: { at: 640, kind: 'impact', point: { x: 199, y: 147 }, normal: { x: 0, y: -1 }, material: 'stone' },
+  wall: { at: 570, kind: 'impact', point: { x: 184, y: 111 }, normal: { x: -1, y: 0 }, material: 'metal' },
+  target: { at: 710, kind: 'impact', point: { x: 221, y: 102 }, normal: { x: -1, y: 0 }, material: 'wood' },
+};
 
 export function sampleScene(effect, origin, inputs = {}) {
   const scene = examples[effect.name]?.scene ?? 'terrain';
@@ -121,7 +126,8 @@ export function sampleScene(effect, origin, inputs = {}) {
   const contactPreset = inputs.preview_contact ?? effect.inputs?.preview_contact?.default;
   const take = inputs.take ?? effect.inputs?.take?.default;
   const actorTest = inputs.scene_type ?? effect.inputs?.scene_type?.default;
-  const flightContacts = effect.name === 'flight_corridor' && contactPreset === 'host' ? [
+  const contact = effect.name === 'guided_fireball' && Object.hasOwn(fireballContacts, contactPreset) ? fireballContacts[contactPreset] : undefined;
+  const flightContacts = contact ? [contact] : effect.name === 'flight_corridor' && contactPreset === 'host' ? [
     { at: 370, kind: 'pierce', point: { x: 121, y: 98 }, normal: { x: -1, y: 0 }, material: 'glass' },
     { at: 560, kind: 'bounce', point: { x: 181, y: 118 }, normal: { x: 0, y: -1 }, material: 'metal' },
     { at: 805, kind: 'impact', point: { x: 239, y: 67 }, normal: { x: 0, y: 1 }, material: 'stone' },

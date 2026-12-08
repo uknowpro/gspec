@@ -56,7 +56,7 @@ effect "guided_fireball" {
   input "preview_contact" {
     type    = choice
     default = clear
-    choices = clear,bounce
+    choices = clear,bounce,ground,wall,target
   }
 
   input "radius" {
@@ -392,5 +392,17 @@ effect "guided_fireball" {
 
   preset "ember_field" {
     inputs = field:10,radius:57
+  }
+
+  preset "ground_contact" {
+    inputs = preview_contact:ground,field:7
+  }
+
+  preset "wall_contact" {
+    inputs = preview_contact:wall,radius:31
+  }
+
+  preset "target_contact" {
+    inputs = preview_contact:target,radius:42
   }
 }

@@ -38,6 +38,24 @@ effect "stormglass_weather" {
     group   = Weather
   }
 
+  input "gust" {
+    default = 94
+    min     = 0
+    max     = 225
+    unit    = px/s
+    label   = "Gust speed"
+    group   = Weather
+  }
+
+  input "mist" {
+    default = 69
+    min     = 0
+    max     = 85
+    unit    = %
+    label   = "Snow veil opacity"
+    group   = Weather
+  }
+
   input "distance" {
     default = 230
     min     = 0
@@ -83,6 +101,9 @@ effect "stormglass_weather" {
       weatherCount        = input.population
       weatherWorld        = true
       weatherWind         = input.wind
+      weatherGust         = input.gust
+      weatherGustPeriod   = 1920ms
+      weatherEdgeFade     = 18px
       weatherDensity      = input.motion
       weatherVariation    = 36%
       weatherAccumulation = input.ground_snow
@@ -112,7 +133,7 @@ effect "stormglass_weather" {
       weatherDensity   = input.motion
       weatherWorld     = true
       color            = #A3B8E8
-      opacity          = 69%
+      opacity          = input.mist
     }
   }
 
@@ -244,6 +265,10 @@ effect "stormglass_weather" {
   }
 
   preset "blizzard" {
+  }
+
+  preset "low_motion_snow" {
+    inputs = wind:-28,gust:8,mist:22,population:74,ground_snow:42
   }
 
   preset "storm_rain" {

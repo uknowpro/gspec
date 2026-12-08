@@ -345,6 +345,9 @@ summary { min-height: 27px; align-content: center; }
 .lane-marker::after { inset: 6px auto 6px 12px; border-color: #ffba80; background: #9c694a9c; }
 .pose-marker::after { inset: 9px auto 9px 10px; width: 8px; border: 0; background: #86ded1; transform: rotate(45deg); }
 .camera-marker::after { inset: 8px auto 8px 9px; width: 10px; border: 0; background: #92b8fa; }
+.cue-key-marker { z-index: 2; min-width: 12px; width: 12px; }
+.cue-key-marker::after { inset: 10px auto auto 3px; width: 6px; height: 6px; border: 0; border-radius: 1px; background: #ffdc9e; transform: rotate(45deg); }
+.cue-key-marker[data-editable] { cursor: ew-resize; touch-action: none; }
 .lane-region[aria-pressed="true"]::after, .lane-marker:hover::after { border-color: #ffe1a8; box-shadow: inset 0 0 0 1px #ffe1a8; }
 .lane-region:focus-visible, .lane-marker:focus-visible { outline-offset: -2px; }
 .lane-track[data-inactive] { opacity: .55; }

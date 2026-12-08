@@ -62,7 +62,7 @@ function runFixture(executable, args) {
 
 try {
   const fixture = await readFile(resolve(desktop, '..', 'examples', 'puzzle_chain.gspec'), 'utf8');
-  await writeFile(join(project, 'crlf.gspec'), fixture.replace(/\r?\n/g, '\r\n'));
+  await writeFile(join(project, 'crlf.gspec'), '\uFEFF' + fixture.replace(/\r?\n/g, '\r\n'));
   await writeFile(join(project, 'tab_second.gspec'), `gspec 1
 effect "tab_second" {
   timeline {

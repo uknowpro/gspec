@@ -161,7 +161,8 @@ export function formatEffectBlocks(source, shared = new Map()) {
     rows.push(...renderBlock(node, 1, refs, comments));
   }
   rows.push(...(comments.get(footer.number) ?? []).map((comment) => indent(1) + comment), '}' + (closing ? ' ' + closing : ''), ...suffix, '');
-  return rows.join(source.includes('\r\n') ? '\r\n' : '\n');
+  const bom = source.startsWith('\uFEFF') ? '\uFEFF' : '';
+  return bom + rows.join(source.includes('\r\n') ? '\r\n' : '\n');
 }
 
 export function authoredStatement(statement, depth) {

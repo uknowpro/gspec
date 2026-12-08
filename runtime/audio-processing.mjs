@@ -114,17 +114,19 @@ export function auditSound(samples, rate) {
   const stats = waveformStats(samples);
   const filter = 1 - Math.exp(-tau * 3100 / rate);
   let low = 0, highEnergy = 0, openingStep = Math.abs(samples[0] ?? 0);
-  const early = Math.max(1, Math.round(rate * 0.0007));
+  let closingStep = Math.abs(samples.at(-1) ?? 0);
+  const edge = Math.max(1, Math.round(rate * 0.0007));
   for (let i = 0; i < samples.length; i++) {
     const value = samples[i];
     low += (value - low) * filter;
     highEnergy += (value - low) ** 2;
-    if (i && i < early) openingStep = Math.max(openingStep, Math.abs(value - samples[i - 1]));
+    if (i && i < edge) openingStep = Math.max(openingStep, Math.abs(value - samples[i - 1]));
+    if (i && i > samples.length - edge) closingStep = Math.max(closingStep, Math.abs(value - samples[i - 1]));
   }
   const highResponse = 2 * (1 - filter) / (2 - filter);
   const highShare = stats.rms && highResponse > 0 ? Math.min(1, highEnergy / ((stats.rms * highResponse) ** 2 * samples.length)) : 0;
-  return { ...stats, samples: samples.length, durationMs: samples.length * 1000 / rate, highShare, openingStep,
-    silent: stats.peak < 0.0001, sharpStart: openingStep > 0.18, bright: highShare > 0.45 };
+  return { ...stats, samples: samples.length, durationMs: samples.length * 1000 / rate, highShare, openingStep, closingStep,
+    silent: stats.peak < 0.0001, sharpStart: openingStep > 0.18, sharpEnd: closingStep > 0.18, bright: highShare > 0.45 };
 }
 
 export function audibleEnergy(mix, rate) {

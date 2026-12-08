@@ -5,7 +5,7 @@ import { impactAt, valueAt, visibilityAt } from './timeline.mjs';
 
 export function opticFields(event, age) {
   const keys = event.visual === 'beam' ? ['thickness', 'beamRange', 'beamPulse']
-    : ['flameLength', 'flameWidth', 'flameBend', 'breathCone', 'breathSweep', 'breathDensity'];
+    : ['flameLength', 'flameWidth', 'flameBend', 'breathCone', 'breathTipWidth', 'breathSweep', 'breathDensity'];
   const values = {};
   for (const key of keys) if (event.curves?.[key]) values[key] = valueAt(event, key, age);
   return values;
@@ -26,7 +26,7 @@ export function opticsAt(plan, time) {
     const joint = event.follows && plan.joints?.get(event.entity);
     const attachment = joint ? motionPoint(plan.motionByName.get(joint.motion), motionTime, joint) : null;
     const origin = attachment ? { x: event.x + attachment.x - event.anchorX, y: event.y + attachment.y - event.anchorY } : { x: event.x, y: event.y };
-    const { angle, end, width, length, at, contact } = breathAxis(adjusted, progress, origin, plan.beamScene?.beamObstacles);
+    const { angle, end, width, tipWidth, length, at, contact } = breathAxis(adjusted, progress, origin, plan.beamScene?.beamObstacles);
     const points = Array.from({ length: 21 }, (_, index) => {
       const point = at(end * index / 20);
       return { x: origin.x + point.x * Math.cos(angle) - point.y * Math.sin(angle),
@@ -34,6 +34,6 @@ export function opticsAt(plan, time) {
     });
     return { ...appearance, visual: 'flame', profile: adjusted.breathProfile ?? 'flame', angle, length: length * end, width, points,
       density: adjusted.breathDensity ?? 100,
-      ...(contact && { contact }) };
+      ...(tipWidth !== undefined && { tipWidth }), ...(contact && { contact }) };
   });
 }

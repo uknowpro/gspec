@@ -55,6 +55,10 @@
               <div>편집 중인 코드<pre data-local-source></pre></div>
               <div>디스크의 코드<pre data-disk-source></pre></div>
             </div>
+            <details>
+              <summary>편집 전 디스크 버전</summary>
+              <pre data-base-source></pre>
+            </details>
             <button id="project-reload-file" class="button subtle compact" type="button">디스크 내용 다시 열기</button>
           </details>
           <details id="unity-inspector" hidden>
@@ -303,7 +307,7 @@
           <div class="inspector-settings" data-pack-terrain-controls hidden>
             <label>배치 <select data-pack-terrain-view></select></label>
             <label>그리기 <select data-pack-terrain-brush></select></label>
-            <label><input data-pack-terrain-region type="checkbox"> 두 모서리로 영역 채우기</label>
+            <label>채우기 <select data-pack-terrain-region><option value="cell">한 칸</option><option value="rectangle">두 모서리 사이</option><option value="connected">이어진 같은 타일</option></select></label>
             <label><input data-pack-terrain-collision type="checkbox"> 충돌 영역 표시</label>
             <button class="button compact" type="button" data-pack-terrain-reset>배치 초기화</button>
             <output data-pack-terrain-info aria-live="polite"></output>
@@ -632,6 +636,7 @@
             <label>변경 <select name="action"><option value="at">시작 이동</option><option value="lifetime">길이 조절</option><option value="marker">공유 마커 이동</option></select></label>
             <label>차이 (ms) <input type="number" name="delta" value="10" step="any" required></label>
             <button class="button outline compact" type="submit">적용</button>
+            <button class="button subtle compact" id="move-cues-to-playhead" type="button" title="선택한 큐 중 가장 이른 시작을 재생 위치에 맞춥니다.">재생 위치로 이동</button>
             <button class="button subtle compact" id="split-layer" type="button">재생 위치에서 나누기</button>
             <output id="cue-time-status" role="status"></output>
           </form>

@@ -114,6 +114,6 @@ export function afterimagesAt(plan, event, motion, milliseconds) {
   const life = event.echoLife ?? Math.min(240, event.lifetime);
   return state.samples.flatMap(({ time, age: born }) => {
     const progress = Math.max(0, (age - born) / life);
-    return progress >= 1 ? [] : [{ time, alpha: fadeAt(event.echoFade, progress) }];
+    return progress >= 1 ? [] : [{ time, progress, alpha: fadeAt(event.echoFade, progress) }];
   });
 }

@@ -199,7 +199,7 @@ function veil(context, { color, x, y }, _time, plan) {
 }
 
 function flame(context, event, t, plan) {
-  if (event.breathProfile || event.breathCollision || event.breathCone || event.breathDensity !== undefined || event.sweepMode === 'pulse') {
+  if (event.breathProfile || event.breathCollision || event.breathCone || event.breathTipWidth !== undefined || event.breathDensity !== undefined || event.sweepMode === 'pulse') {
     const axis = breathAxis(event, t, { x: event.x, y: event.y }, plan.beamScene?.beamObstacles);
     if (axis.end > 0.002) paintBreath(context, event, t, axis);
     if (axis.contact) contactLight(context, axis.contact, event, Math.max(3, axis.width * 0.18));
@@ -238,12 +238,18 @@ function paintBreath(context, event, t, axis) {
   const profile = event.breathProfile ?? 'flame';
   const cloud = profile === 'poison' || profile === 'steam';
   const frost = profile === 'frost';
-  const { angle, length, width, end, at } = axis;
+  const { angle, length, width, tipWidth, end, at, contact } = axis;
   const shade = event.coreColor ?? '#FFF0AA';
   const pass = seededRandom(event.seed ^ 0x3c6ef372);
   const phase = t * (cloud ? 11 : 34) + pass() * 5;
   context.save();
   context.rotate(angle);
+  if (contact) {
+    const limit = length + width * 3 + (tipWidth ?? 0) + Math.abs(event.flameBend ?? 0) + 64;
+    context.beginPath();
+    context.rect(-limit, -limit, limit + length * end, limit * 2);
+    context.clip();
+  }
   const matte = context.createLinearGradient(0, 0, length * end, 0);
   matte.addColorStop(0, shade);
   matte.addColorStop(cloud ? 0.2 : 0.46, event.color);
@@ -256,7 +262,9 @@ function paintBreath(context, event, t, axis) {
     const silhouette = cloud ? Math.sin(Math.PI * u * 0.77) ** 0.7 : Math.sin(Math.PI * u) ** (frost ? 0.42 : 0.65);
     const taper = Math.sin(Math.PI * i / 36) ** 0.35;
     const perturbation = 0.8 + 0.2 * Math.sin(28 * u - phase) + 0.13 * Math.sin(56 * u - phase * 0.65);
-    const radius = Math.max(0, width * silhouette * perturbation * taper) + 2 * (1 - u);
+    const profileRadius = Math.max(0, width * silhouette * perturbation * taper) + 2 * (1 - u);
+    const tipWeight = tipWidth === undefined ? 0 : Math.max(0, (u - 0.65) / 0.35) ** 2;
+    const radius = profileRadius * (1 - tipWeight) + (tipWidth ?? 0) * tipWeight / 2;
     edges[0].push([point.x, point.y - radius]);
     edges[1].push([point.x, point.y + radius * (cloud ? 0.84 : 1.05)]);
   }
@@ -338,7 +346,8 @@ export function ribbonPoints(plan, event, time, anchors) {
   const end = Math.min(time, motion.flightSpan?.end ?? time);
   if (end <= start) return [];
   const count = event.ribbonSamples ?? 22;
-  const points = Array.from({ length: count }, (_, index) => motionPoint(motion, start + (end - start) * index / (count - 1), joint, anchors));
+  const samples = Array.from({ length: count }, (_, index) => motionPoint(motion, start + (end - start) * index / (count - 1), joint, anchors));
+  const points = samples.filter((point, index) => index === 0 || point.x !== samples[index - 1].x || point.y !== samples[index - 1].y);
   if (event.ribbonBreak) {
     for (let index = points.length - 2; index > 0; index--) {
       const [before, at, after] = points.slice(index - 1, index + 2);
@@ -533,7 +542,7 @@ function motionDrawable(motion, time, sprites) {
   return { motion, pose, sprite, frame, time, local, layer: (motion.layer ?? 0) + (pose.layer ?? 0) + (frame?.layer ?? 0) };
 }
 
-function drawMotion(context, { motion, pose, sprite, frame, time, local }, anchors, { tint, smear, wash } = {}) {
+function drawMotion(context, { motion, pose, sprite, frame, time, local }, anchors, { tint, smear, wash, scaleFactor = 1 } = {}) {
   const world = worldMotionPose(motion, time, local, anchors, pose);
   context.save();
   context.translate(world.x, world.y);
@@ -543,7 +552,8 @@ function drawMotion(context, { motion, pose, sprite, frame, time, local }, ancho
     context.rotate(-smear.angle);
   }
   context.rotate(world.angle * radians);
-  context.scale((world.flip ? -1 : 1) * world.scale, world.scale);
+  const scale = world.scale * scaleFactor;
+  context.scale((world.flip ? -1 : 1) * scale, scale);
   if (motion.sprite) {
     drawSprite(context, sprite, motion, frame, tint ?? motion.tint, wash);
   } else {
@@ -806,11 +816,14 @@ export function drawCueEffects(canvas, plan, milliseconds, {
         context.scale(scale, scale);
       }
       if (customAfterimage(event)) {
-        for (const { time, alpha } of afterimagesAt(plan, event, motion, milliseconds)) {
+        for (const { time, alpha, progress } of afterimagesAt(plan, event, motion, milliseconds)) {
           const echo = motionDrawable(motion, time, sprites);
           if (!echo) continue;
           context.globalAlpha = opacity * alpha;
-          drawMotion(context, echo, anchors, { tint: event.echoTint });
+          const tint = event.echoEndTint
+            ? mixColor(event.echoTint ?? motion.tint ?? motion.color, event.echoEndTint, progress) : event.echoTint;
+          const scaleFactor = 1 + ((event.echoEndScale ?? 100) / 100 - 1) * progress;
+          drawMotion(context, echo, anchors, { tint, scaleFactor });
         }
       } else {
         for (let i = event.echoCount; i > 0; i--) {

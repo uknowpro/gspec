@@ -86,3 +86,20 @@ test('new echo drawing applies authored tint and screen placement', () => {
   const sample = parseSpec(readFileSync(new URL('../examples/motion_trace_lab.gspec', import.meta.url), 'utf8'));
   assert.deepEqual(sample.presets.map(({ name }) => name), ['distance', 'sampled_cels', 'wall_time', 'smear', 'continuous']);
 });
+
+test('echo tint, alpha and scale change independently with age in the exported runtime', () => {
+  const effect = parseSpec(source('echoMode=time echoGap=100ms echoLife=100ms echoFade=out echoTint=#000000 echoEndTint=#FFFFFF echoEndScale=50%'));
+  const plan = planRuntime(JSON.parse(JSON.stringify(serializeRuntime(effect))));
+  const first = samples(plan, 70)[0];
+  assert.equal(first.progress, 0.5);
+  assert.equal(first.alpha, 0.25);
+  const calls = [];
+  const context = new Proxy({}, {
+    get: (props, key) => props[key] ?? ((...args) => calls.push([key, ...args])),
+    set: (props, key, value) => { calls.push([key, value]); props[key] = value; return true; },
+  });
+  drawCueEffects({ width: 360, height: 200, getContext: () => context }, plan, 70);
+  assert.ok(calls.some(([key, value]) => key === 'fillStyle' && value === 'rgb(128 128 128)'));
+  assert.ok(calls.some(([key, x, y]) => key === 'scale' && x === 0.75 && y === 0.75));
+  assert.ok(calls.some(([key, value]) => key === 'globalAlpha' && value === 0.25));
+});

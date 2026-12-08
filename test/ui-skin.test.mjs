@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { compileDocument, renamePackAsset } from '../runtime/pack.mjs';
-import { progressMask, skinResources, slices } from '../runtime/ui-skin.mjs';
+import { progressMask, skinResources, slices, widgetLabel } from '../runtime/ui-skin.mjs';
 import { packBrowserImages } from '../web/generated-pack-images.mjs';
 
 const source = readFileSync(new URL('../examples/relay_console.gspec', import.meta.url), 'utf8');
@@ -54,4 +54,13 @@ test('generated sprite layers carry their raster extent into motion preview and 
     globalThis.document = document;
     globalThis.ImageData = ImageData;
   }
+});
+
+test('widget labels prefer the most specific locale and then the authored fallback', () => {
+  const widget = { labels: { ko: '시작', 'ko-kr': '게임 시작', zh: '开始', 'zh-hant': '開始', en: 'Start' } };
+  assert.equal(widgetLabel(widget, 'KO_kr'), '게임 시작');
+  assert.equal(widgetLabel(widget, 'ko-KP'), '시작');
+  assert.equal(widgetLabel(widget, 'zh-Hant-TW'), '開始');
+  assert.equal(widgetLabel(widget, 'fr-CA'), 'Start');
+  assert.equal(widgetLabel({ labels: { ko: '시작' } }, 'fr'), '시작');
 });

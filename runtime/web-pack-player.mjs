@@ -103,6 +103,12 @@ export function createGSpecPlayer(animation, { onMarker, onFinish, playAudio } =
       clearAudio = animation.audioURL ? playAudio?.(animation.audioURL, loop) : undefined;
     },
     stop,
+    seek(elapsed) {
+      const frame = frameAt(animation, elapsed);
+      stop();
+      state.elapsed = Math.max(0, loop ? elapsed : Math.min(elapsed, animation.duration));
+      return frame;
+    },
     advance(elapsed) {
       if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed < state.elapsed) throw new RangeError('Player time must advance monotonically.');
       if (!state.playing) return frameAt(animation, state.elapsed);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { completionAt, editSelectedCues, moveSharedMarkers, offsetAt, setFirstColor, snapPlayhead, stepFrame, writeStatementSetting } from '../web/editor-tools.mjs';
+import { completionAt, diagnosticEndColumn, editSelectedCues, moveSharedMarkers, offsetAt, setFirstColor, snapPlayhead, stepFrame, writeStatementSetting } from '../web/editor-tools.mjs';
 import { cueFields, parseSpec } from '../runtime/spec.mjs';
 import { alignComparisonAudio } from '../web/comparison.mjs';
 import { referenceFrameAt, referenceFrameTimes } from '../web/reference-video.mjs';
@@ -9,6 +9,32 @@ test('locates diagnostic columns and completes command positions', () => {
   assert.equal(offsetAt('effect x {\n  cue at=0ms\n}', 2, 7), 17);
   assert.deepEqual(completionAt('  ti', 4), { start: 2, end: 4, value: 'timeline ' });
   assert.equal(completionAt('  cue shape=ti', 14), null);
+});
+
+test('completes sibling blocks and leaves collection, string and comment content intact', () => {
+  const source = 'effect wind {\n  cue brief {\n    timing {\n      at = 0ms\n    }\n    placeX\n  }\n}';
+  const cursor = source.indexOf('placeX') + 5;
+  const suggestion = completionAt(source, cursor);
+  assert.equal(suggestion.value, 'placement ');
+  assert.equal(source.slice(suggestion.start, suggestion.end), 'placeX');
+  for (const partial of [
+    'effect wind {\n  // tim',
+    'effect wind {\n  # tim',
+    'effect wind {\n  caption {\n    text = "tim',
+    'effect wind {\n  caption {\n    text = """\n    tim',
+    'effect wind {\n  input aim {\n    default = [\n    tim',
+  ]) assert.equal(completionAt(partial, partial.length), null);
+});
+
+test('selects the exact diagnostic token or explicit collection range', () => {
+  const source = 'effect storm {\r\n\tchoices = [🌨️, invalid text]\r\n}';
+  const line = 2;
+  const column = source.split('\r\n')[line - 1].indexOf('invalid') + 1;
+  const start = offsetAt(source, line, column);
+  const selection = (error) => source.slice(start, offsetAt(source, line, diagnosticEndColumn(source, error)));
+  assert.equal(selection({ line, column }), 'invalid');
+  assert.equal(selection({ line, column, endColumn: column + 'invalid text'.length }), 'invalid text');
+  assert.equal(source[offsetAt(source, line, Infinity)], '\r');
 });
 
 test('keeps comments and unrelated colors when editing the first effect color', () => {
@@ -23,6 +49,8 @@ test('a nearby marker takes precedence over the frame grid while distant seeks u
   assert.equal(snapPlayhead(0.972, 2, { frame: true, markerTimes: [0.95, 0.99] }), 0.99);
   assert.equal(snapPlayhead(0.74, 2, { frame: true, markerTimes: [0.99] }), 44 / 60);
   assert.equal(snapPlayhead(0.74, 2, { markerTimes: [0.99] }), 0.74);
+  assert.equal(snapPlayhead(0.5, 2, { frame: true, markerTimes: [0.51], audioTimes: [0.49] }), 0.51);
+  assert.equal(snapPlayhead(0.5, 2, { markerTimes: [0.51, 0.49] }), 0.49);
   assert.equal(snapPlayhead(2.03, 2), 2);
 });
 

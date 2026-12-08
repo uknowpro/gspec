@@ -177,6 +177,7 @@ effect "refracted_breath" {
       flameWidth      = 12px
       flameBend       = -3px
       breathCone      = 15deg
+      breathTipWidth  = 19px
       direction       = -8deg
       breathSweep     = input.sweep
       breathProfile   = input.medium
@@ -209,6 +210,11 @@ effect "refracted_breath" {
     key "breathCone" {
       at    = 180ms
       value = 22deg
+    }
+
+    key "breathTipWidth" {
+      at    = 620ms
+      value = 9px
     }
 
     key "flameBend" {

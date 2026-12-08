@@ -45,6 +45,41 @@ async function verifyEditor(window) {
         input.dispatchEvent(new Event('change'));
       };
       await waitFor(() => !get('play').disabled && !get('project-controls').hidden, 'opening the editor');
+      let weatherTimings;
+      {
+        const { planTimeline } = await import('/runtime/timeline.mjs');
+        const { drawCueEffects } = await import('/runtime/visuals.mjs');
+        const fx = parseSpec([
+          'effect additive_alpha {', '  timeline length=1s',
+          '  cue at=0ms visual=glow color=#FF8000 blend=add size=28px layer=-1', '}',
+        ].join('\n'));
+        const plan = planTimeline(fx, { width: 120, height: 80, origin: { x: 60, y: 40 },
+          occluders: [{ x: 60, y: 10, width: 30, height: 60, layer: 0 }] });
+        for (const scale of [1, 2]) {
+          const canvas = new OffscreenCanvas(120 * scale, 80 * scale);
+          drawCueEffects(canvas, plan, 50, { transparent: true });
+          const ctx = canvas.getContext('2d');
+          const at = (x, y) => [...ctx.getImageData(x * scale, y * scale, 1, 1).data];
+          const [red, green, blue, alpha] = at(54, 40);
+          if (red <= green || blue || !alpha || at(66, 40).some(Boolean) || at(0, 0).some(Boolean)) {
+            throw new Error('Additive color and occlusion must preserve transparent pixels at both export resolutions.');
+          }
+        }
+        const weatherSource = await (await fetch('/examples/stormglass_weather.gspec')).text();
+        const weather = parseSpec(weatherSource);
+        const canvas = new OffscreenCanvas(360, 200);
+        weatherTimings = [74, 242, 420].map((density) => {
+          const storm = planTimeline(weather, { origin: { x: 180, y: 100 } }, { population: density });
+          const milliseconds = [];
+          for (let index = 0; index < 20; index++) {
+            const start = performance.now();
+            drawCueEffects(canvas, storm, 750 + index * 37, { transparent: true });
+            if (index >= 4) milliseconds.push(performance.now() - start);
+          }
+          milliseconds.sort((a, b) => a - b);
+          return { density, p95Ms: Number(milliseconds.at(-1).toFixed(2)) };
+        });
+      }
       const nativeMenus = await window.gspecWindowMenu.items();
       if (nativeMenus.length) {
         await waitFor(() => !get('window-menu').hidden, 'showing the themed window menu');
@@ -97,6 +132,31 @@ async function verifyEditor(window) {
       }
       select('example-category', '');
       if (get('go-to-error').getClientRects().length) throw new Error('Successful compile exposes the error shortcut.');
+      select('example-picker', 'relay_console');
+      await waitFor(() => documentReady('relay_console.gspec') && packSelection.value === 'skin:dashboard', 'previewing the UI skin');
+      const uiTest = document.querySelector('[data-pack-ui-test]');
+      const uiState = document.querySelector('[data-pack-ui-state]');
+      const originalGamepads = navigator.getGamepads;
+      let pressed = false;
+      Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [{ buttons: [{ pressed }] }] });
+      try {
+        await waitFor(() => uiTest.getClientRects().length > 0 && !uiTest.disabled, 'opening the keyboard and controller preview');
+        uiTest.focus();
+        if (document.activeElement !== uiTest) throw new Error('The preview control did not receive keyboard focus.');
+        if (uiState.value !== 'focus' && !document.hasFocus()) uiTest.dispatchEvent(new FocusEvent('focus'));
+        if (uiState.value !== 'focus') throw new Error('Keyboard focus did not select the focus sprite.');
+        uiTest.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+        if (uiState.value !== 'pressed') throw new Error('The keyboard should select the pressed sprite.');
+        uiTest.dispatchEvent(new FocusEvent('focus'));
+        pressed = true;
+        await waitFor(() => uiState.value === 'pressed', 'testing the controller button press');
+        pressed = false;
+        await waitFor(() => uiState.value === 'focus', 'testing controller release');
+      } finally {
+        uiTest.blur();
+        delete navigator.getGamepads;
+        if (navigator.getGamepads !== originalGamepads) throw new Error('The controller fixture did not restore the browser API.');
+      }
       if (get('project-files').querySelector('option[value="crlf.gspec"]')) {
         select('project-files', 'crlf.gspec');
         await waitFor(() => documentReady('crlf.gspec'), 'opening a CRLF project file');
@@ -121,13 +181,56 @@ async function verifyEditor(window) {
         window.dispatchEvent(new Event('focus'));
         await waitFor(() => !get('project-source-conflict').hidden, 'showing an external edit');
         if (!get('project-source-conflict').querySelector('[data-disk-source]').textContent.includes('// disk edit') ||
-            !get('project-source-conflict').querySelector('[data-local-source]').textContent.includes('// unsaved tab draft')) {
+            !get('project-source-conflict').querySelector('[data-local-source]').textContent.includes('// unsaved tab draft') ||
+            get('project-source-conflict').querySelector('[data-base-source]').textContent !== saved) {
           throw new Error('The conflict view lost one of the source versions.');
         }
+        get('project-tabs').querySelector('[aria-label="tab_second.gspec 닫기"]').click();
         get('undo-source').click();
         if (editor.value !== saved) throw new Error('Undo history was lost across tabs.');
         get('project-reload-file').click();
         await waitFor(() => documentReady('crlf.gspec') && editor.value.includes('// disk edit'), 'loading the disk edit');
+        const diskEdit = editor.value;
+        editor.value = [
+          'effect stage_timeline {', '  timeline length=1s fps=24', '  marker name=end at=20f',
+          '  cue name=one at=100ms visual=ring', '  cue name=two at=250ms visual=ring',
+          '  key cue=one property=size at=100ms value=24px', '}',
+        ].join('\n');
+        editor.dispatchEvent(new Event('input'));
+        const secondCue = get('layer-tracks').querySelector('button[data-cue="1"]');
+        secondCue.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
+        const playhead = get('timeline-position');
+        playhead.value = '400';
+        playhead.dispatchEvent(new Event('change'));
+        const requested = playhead.valueAsNumber;
+        get('move-cues-to-playhead').click();
+        if (currentEffect().cues[0].at !== requested || currentEffect().cues[1].at !== requested + 150 ||
+            get('cue-count').value !== '2개 선택' || playhead.valueAsNumber !== requested) {
+          throw new Error('Moving to the playhead lost relative timing or selection.');
+        }
+        const key = get('layer-tracks').querySelector('.cue-key-marker');
+        key.setPointerCapture = () => {};
+        const width = key.parentElement.getBoundingClientRect().width;
+        const pointer = (type, clientX) => key.dispatchEvent(new PointerEvent(type, { pointerId: 11, button: 0, clientX }));
+        pointer('pointerdown', width / 2);
+        pointer('pointermove', -width);
+        pointer('pointerup', -width);
+        if (currentEffect().keyframes[0].at !== 0 || get('cue-count').value !== '2개 선택') {
+          throw new Error('Dragging a keyframe outside the lane should clamp and preserve the selected cues.');
+        }
+        const replay = get('replay-scenes');
+        replay.elements.label.value = 'stage_timeline_replay';
+        replay.requestSubmit(replay.elements.save);
+        const frame = get('terrain').toDataURL();
+        const replayAt = playhead.valueAsNumber;
+        playhead.value = '830';
+        playhead.dispatchEvent(new Event('change'));
+        replay.requestSubmit(replay.elements.play);
+        if (playhead.valueAsNumber !== replayAt || get('terrain').toDataURL() !== frame) {
+          throw new Error('A saved replay should return to the same stopped frame.');
+        }
+        editor.value = diskEdit;
+        editor.dispatchEvent(new Event('input'));
       }
       select('example-picker', 'projectile_lab');
       await waitFor(() => documentReady('projectile_lab.gspec') && !get('play').disabled, 'loading the projectile sample');
@@ -301,7 +404,7 @@ async function verifyEditor(window) {
       get('inspector-width').value = '330';
       get('inspector-width').dispatchEvent(new Event('input'));
       await new Promise((resolve) => setTimeout(resolve, 240));
-      return { saved: get('project-status').value, exported: get('export-status').value };
+      return { saved: get('project-status').value, exported: get('export-status').value, weatherTimings };
     })().catch((error) => ({ error: error.stack || error.message }))
   `);
   if (result.error) throw new Error(result.error);

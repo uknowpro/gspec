@@ -5,7 +5,7 @@ import { formatInputValue } from '../runtime/parameters.mjs';
 import { buildSpriteAtlas } from './pack-atlas.mjs';
 import { activeCaptions } from '../runtime/director.mjs';
 import { skinResources, uiButtonStates, widgetLabel } from '../runtime/ui-skin.mjs';
-import { pickTerrainTile } from '../runtime/tileset.mjs';
+import { fillTerrainRegion, pickTerrainTile } from '../runtime/tileset.mjs';
 import { terrainBounds } from './tileset-preview.mjs';
 import { compareLayerStorage, measureLayerSeams } from './environment-preview.mjs';
 import { convexPolygon, kitResources, kitScenario } from '../runtime/game-kit.mjs';
@@ -575,6 +575,7 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
   uiControl.addEventListener('blur', () => previewUiState('normal'));
   for (const key of ['material-dissolve', 'material-background']) get(key).addEventListener('input', () => paint());
   get('terrain-view').addEventListener('change', () => { get('terrain-info').value = ''; paint(); });
+  get('terrain-region').addEventListener('change', () => { terrainCorner = undefined; });
   get('terrain-collision').addEventListener('input', () => paint());
   get('kit-section').addEventListener('change', chooseKitSection);
   get('kit-item').addEventListener('change', chooseKitItem);
@@ -658,15 +659,20 @@ export function packEditor(element, { loadSprite, loadAudio, masks, rename, expo
     const brush = get('terrain-brush').value;
     if (brush) {
       const view = get('terrain-view').value;
-      if (get('terrain-region').checked && !(terrainCorner?.preview === preview && terrainCorner.view === view && terrainCorner.brush === brush)) {
+      const mode = get('terrain-region').value;
+      const replacement = brush === '.' ? null : brush;
+      if (mode === 'rectangle' && !(terrainCorner?.preview === preview && terrainCorner.view === view && terrainCorner.brush === brush)) {
         terrainCorner = { preview, view, brush, x, y };
         get('terrain-info').value = `${x}, ${y} · 반대쪽 모서리를 선택하세요.`;
         return;
       }
-      const start = get('terrain-region').checked ? terrainCorner : { x, y };
+      const start = mode === 'rectangle' ? terrainCorner : { x, y };
       terrainCorner = undefined;
-      for (let row = Math.min(y, start.y); row <= Math.max(y, start.y); row++) {
-        grid[row].fill(brush === '.' ? null : brush, Math.min(x, start.x), Math.max(x, start.x) + 1);
+      if (mode === 'connected') fillTerrainRegion(grid, x, y, replacement);
+      else {
+        for (let row = Math.min(y, start.y); row <= Math.max(y, start.y); row++) {
+          grid[row].fill(replacement, Math.min(x, start.x), Math.max(x, start.x) + 1);
+        }
       }
     }
     const item = pickTerrainTile(preview.tileset, grid, x, y);

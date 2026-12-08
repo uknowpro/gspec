@@ -46,6 +46,15 @@ const stringPattern = /"(?:\\.|[^"\\])*"/;
 const comments = new RegExp(stringPattern.source + '|(^|\\s)\\/\\/.*$', 'g');
 const cleanLine = (line) => /^\s*#/.test(line) ? '' : line.replace(comments, (part, comment) => comment === undefined ? part : '').trimEnd();
 
+function collectionEnd(text, closer, start = 0) {
+  const tokens = new RegExp(stringPattern.source + '|\\' + closer, 'g');
+  tokens.lastIndex = start;
+  for (let token; (token = tokens.exec(text));) {
+    if (token[0] === closer) return token.index;
+  }
+  return -1;
+}
+
 export function quotedText(value) {
   return value.startsWith('"') ? JSON.parse(value) : value;
 }
@@ -66,12 +75,12 @@ export function sourceRows(source) {
       || kind === '{' && mapFields.has(start[1]);
     if (!supported) continue;
     const lines = [kind === '"""' ? physical[index].trimEnd() : text];
-    let end = kind === '"""' ? lines[0].indexOf(closer, start[0].length) : lines[0].lastIndexOf(closer);
+    let end = kind === '"""' ? lines[0].indexOf(closer, start[0].length) : collectionEnd(lines[0], closer, start[0].length);
     while (end < 0 && index + 1 < physical.length) {
       const candidate = ++index;
       const part = kind === '"""' ? physical[candidate] : cleanLine(physical[candidate]);
       lines.push(part);
-      end = part.indexOf(closer);
+      end = kind === '"""' ? part.indexOf(closer) : collectionEnd(part, closer);
     }
     if (lines.length > 1 || kind === '"""') {
       row.text = lines.join('\n');
@@ -83,7 +92,7 @@ export function sourceRows(source) {
   return rows;
 }
 
-export function readStructure(lines, commandsAllowed, scopes, SpecError) {
+export function readStructure(lines, header, commandsAllowed, scopes, SpecError) {
   const commands = [];
   let cursor = 0;
   let continuation;
@@ -94,6 +103,37 @@ export function readStructure(lines, commandsAllowed, scopes, SpecError) {
     const column = row.text.search(/\S/) + 1;
     const equals = row.text.indexOf('=', column - 1) + 1;
     const valueStart = equals + /^\s*/.exec(row.text.slice(equals))[0].length;
+    const position = (offset) => {
+      const preceding = row.text.slice(0, valueStart + offset);
+      const lastBreak = preceding.lastIndexOf('\n');
+      return [row.number + preceding.split('\n').length - 1, preceding.length - lastBreak];
+    };
+    const entries = (value, closer, message) => {
+      if (!value.endsWith(closer)) throw new SpecError(row.number, 'Close the collection with ' + closer + '.', valueStart + 1);
+      const content = value.slice(1, -1);
+      const result = [];
+      let start = 0;
+      const add = (end) => {
+        const raw = content.slice(start, end);
+        const [line, column] = position(1 + start + Math.max(0, raw.search(/\S/)));
+        const text = raw.trim();
+        const endColumn = column + text.split('\n')[0].length;
+        result.push({ text, invalid: () => new SpecError(line, message, column, endColumn) });
+        start = end + 1;
+      };
+      for (const token of content.matchAll(new RegExp(stringPattern.source + '|,', 'g'))) {
+        if (token[0] === ',') add(token.index);
+      }
+      if (start === 0 || content.slice(start).trim()) add(content.length);
+      return result;
+    };
+    const readQuoted = (text, invalid) => {
+      try { return quotedText(text); }
+      catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+        throw invalid();
+      }
+    };
     let value = raw;
     if (row.literal) {
       if (!quotedFields.has(key) || !value.slice(3).includes('"""')) throw problem(row, 'Use a closed multiline text setting.');
@@ -102,24 +142,28 @@ export function readStructure(lines, commandsAllowed, scopes, SpecError) {
       const margin = Math.min(...lines.filter((line) => line.trim()).map((line) => /^[ \t]*/.exec(line)[0].length));
       value = JSON.stringify(lines.map((line) => line.slice(margin)).join('\n'));
     }
-    if (value.replace(new RegExp(stringPattern.source, 'g'), '').includes('"')) throw problem(row, 'Close the quoted value.');
-    const pieces = (text) => text.trim().replace(/,\s*$/, '').split(',').map((entry) => entry.trim());
     if (value.startsWith('[') && (listFields.has(key) || ['default', 'min', 'max'].includes(key))) {
-      const entries = value.endsWith(']') ? pieces(value.slice(1, -1)).map((entry) => quotedText(entry)) : [];
-      if (!entries.length || entries.some((entry) => !/^[^\s\[\]"=]+$/.test(entry))) throw problem(row, 'Use a list of comma-separated values.');
-      value = entries.join(listFields.has(key) ? ',' : ':');
+      value = entries(value, ']', 'Use a list of comma-separated values.').map(({ text, invalid }) => {
+        const entry = readQuoted(text, invalid);
+        if (!/^[^\s\[\]"=,]+$/.test(entry)) throw invalid();
+        return entry;
+      }).join(listFields.has(key) ? ',' : ':');
     } else if (value.startsWith('{') && mapFields.has(key)) {
-      const entries = value.endsWith('}') ? pieces(value.slice(1, -1)) : [];
       const reserved = new Set();
-      value = entries.map((entry) => {
-        const pair = /^([a-z][\w-]*)\s*=\s*(\S+)$/i.exec(entry);
-        if (!pair || reserved.has(pair[1])) throw problem(row, 'Use distinct name = value entries separated by commas.');
+      value = entries(value, '}', 'Use distinct name = value entries separated by commas.').map(({ text, invalid }) => {
+        const pair = /^([a-z][\w-]*)\s*=\s*(\S+)$/i.exec(text);
+        if (!pair || reserved.has(pair[1]) || pair[2].replace(stringPattern, '').includes('"')) throw invalid();
+        const entry = readQuoted(pair[2], invalid);
+        if (entry.includes(mapFields.get(key))) throw invalid();
         reserved.add(pair[1]);
-        return pair[1] + ':' + quotedText(pair[2]);
+        return pair[1] + ':' + entry;
       }).join(mapFields.get(key));
-    } else if (expressionFields.has(key) || !value.startsWith('"')) {
-      value = value.replace(/(?<![\w.\/-])(?:input|derived)\.([a-z][\w-]*(?:\.[a-z][\w-]*)?)/gi, (_, reference) => '$' + reference);
-      if (['sync', 'launch', 'land'].includes(key)) value = value.replace(/^marker\.([a-z][\w-]*)$/i, '@$1');
+    } else {
+      if (value.replace(new RegExp(stringPattern.source, 'g'), '').includes('"')) throw problem(row, 'Close the quoted value.');
+      if (expressionFields.has(key) || !value.startsWith('"')) {
+        value = value.replace(/(?<![\w.\/-])(?:input|derived)\.([a-z][\w-]*(?:\.[a-z][\w-]*)?)/gi, (_, reference) => '$' + reference);
+        if (['sync', 'launch', 'land'].includes(key)) value = value.replace(/^marker\.([a-z][\w-]*)$/i, '@$1');
+      }
     }
     const isQuoted = (value) => stringPattern.exec(value)?.[0] === value;
     if (isQuoted(value)) {
@@ -152,7 +196,7 @@ export function readStructure(lines, commandsAllowed, scopes, SpecError) {
   }
 
   function body({ row, kind, id, command, section }) {
-    const seen = new Set();
+    const seen = new Map();
     while (cursor < lines.length) {
       const current = lines[cursor++];
       const text = current.text.trim();
@@ -180,8 +224,8 @@ export function readStructure(lines, commandsAllowed, scopes, SpecError) {
       const groups = scopes[kind];
       const group = groups && Object.hasOwn(groups, child) && groups[child];
       if (group) {
-        if (seen.has(child)) throw problem(current, 'Declare the ' + child + ' block once.');
-        seen.add(child);
+        if (seen.has(child)) throw problem(current, 'Declare the ' + child + ' block once. First declared on line ' + seen.get(child) + '.');
+        seen.set(child, current.number);
         const scope = { kind: child, line: current.number, keys: group };
         command.block.sections.push(scope);
         if (fragment && ['visual', 'audio'].includes(child)) {
@@ -230,7 +274,10 @@ export function readStructure(lines, commandsAllowed, scopes, SpecError) {
 
   while (cursor < lines.length) {
     const row = lines[cursor++];
-    if (row.text.trim() === '}') throw problem(row, 'Unexpected closing brace.');
+    if (row.text.trim() === '}') {
+      if (cursor < lines.length) throw problem(lines[cursor], 'Unexpected content after the effect block.');
+      return { footer: row, commands };
+    }
     const header = heading.exec(row.text.trim());
     if (header) {
       const [, kind, fragment] = header;
@@ -250,5 +297,5 @@ export function readStructure(lines, commandsAllowed, scopes, SpecError) {
       commands.push(continuation);
     }
   }
-  return commands;
+  throw problem(header, 'Close the effect block with }.');
 }

@@ -47,3 +47,44 @@ test('rain builds water contact ripples and distance delays the rendered thunder
   assert.equal(flash.timeMs, 1360);
   assert.ok(Math.abs(thunder.audioAtMs - flash.timeMs - 230000 / 343) < 1e-8);
 });
+
+test('blizzard gust, low-motion settings, and edge fade adjust separate parts of the weather field', () => {
+  const plan = planRuntime(serializeRuntime(effect, { scene }));
+  const snow = plan.events.find(({ name }) => name === 'drift');
+  const mist = plan.events.find(({ name }) => name === 'low_mist');
+  assert.equal(snow.weatherGust, 94);
+  assert.equal(snow.weatherGustPeriod, 1920);
+  const clear = { ...snow, areaExclude: undefined, weatherDensity: undefined, weatherVariation: 0, weatherEdgeFade: 0 };
+  const frame = weatherFrame(clear, plan, 0.38, 1920 / 4);
+  const noGust = weatherFrame({ ...clear, weatherGust: 0 }, plan, 0.38, 1920 / 4);
+  assert.equal(frame.points.length, noGust.points.length);
+  assert.ok(frame.points.some((point, i) => point.x !== noGust.points[i].x));
+  assert.deepEqual(frame.points.map(({ y }) => y), noGust.points.map(({ y }) => y));
+  assert.deepEqual(weatherFrame(clear, plan, 0.38, 1920 / 4), frame);
+  const soft = weatherFrame({ ...clear, weatherEdgeFade: 60 }, plan, 0.38, 1920 / 4);
+  assert.ok(soft.points.length < frame.points.length);
+  assert.ok(soft.points.every(({ x, y, opacity }) => frame.points.some((point) => point.x === x && point.y === y && point.opacity >= opacity)));
+  const low = planRuntime(serializeRuntime(effect, { scene, preset: 'low_motion_snow' }));
+  const lowSnow = low.events.find(({ name }) => name === 'drift');
+  assert.ok(lowSnow.weatherCount < snow.weatherCount && lowSnow.weatherGust < snow.weatherGust);
+  assert.ok(low.events.find(({ name }) => name === 'low_mist').opacity < mist.opacity);
+  assert.ok(weatherFrame({ ...clear, weatherAccumulation: 0 }, plan, 0.38, 900).accumulation.length === 0);
+});
+
+test('separate circle, sector and polygon weather layers share their authored boundaries', () => {
+  const plan = planRuntime(serializeRuntime(effect, { scene }));
+  const snow = plan.events.find(({ name }) => name === 'drift');
+  const shapes = {
+    circle: { type: 'circle', x: 132, y: 65, radius: 61 },
+    sector: { type: 'sector', x: 132, y: 65, radius: 61, angle: 80, direction: 0 },
+    polygon: { type: 'polygon', points: [{ x: 130, y: 30 }, { x: 280, y: 55 }, { x: 225, y: 140 }] },
+  };
+  const areaShapes = Object.fromEntries(Object.entries(shapes).map(([name, shape]) => [name, [shape]]));
+  const layer = (name) => weatherFrame({ ...snow, areaInclude: [name], areaExclude: undefined }, { ...plan, areaShapes }, 0.5, 2250);
+  for (const [name, shape] of Object.entries(shapes)) {
+    const { points } = layer(name);
+    assert.ok(points.length > 0 && points.every((point) => areaContains(shape, point)));
+  }
+  assert.ok(layer('sector').points.length < layer('circle').points.length);
+  assert.notDeepEqual(layer('polygon').points, layer('circle').points);
+});

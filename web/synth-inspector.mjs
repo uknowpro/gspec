@@ -78,7 +78,8 @@ export function synthInspector(element, { rate, apply, stopTimeline }) {
       }
       if (max || min) context.fillRect(x, center - max * center, 1, Math.max(1, (max - min) * center));
     }
-    const issues = [info.silent && '무음', info.sharpStart && '급격한 시작', info.bright && '강한 고역', info.clipped && '클리핑 ' + info.clipped + '개'];
+    const issues = [info.silent && '무음', info.sharpStart && '급격한 시작', info.sharpEnd && '급격한 종료',
+      info.bright && '강한 고역', info.clipped && '클리핑 ' + info.clipped + '개'];
     result.value = [label[picker.value], surfaceLabel[voice.soundMaterial], footwearLabel[voice.footwear], Math.round(info.durationMs) + 'ms', '피크 ' + Math.round(info.peak * 100) + '%',
       '고역 에너지 ' + Math.round(info.highShare * 100) + '%', ...issues].filter(Boolean).join(' · ');
     audition.disabled = !samples.length;

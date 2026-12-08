@@ -105,6 +105,8 @@ effect "motion_trace_lab" {
       echoBreakDistance = 70px
       echoFade          = out
       echoTint          = #83D6FF
+      echoEndTint       = #594589
+      echoEndScale      = 68%
       echoFadeClock     = wall
       opacity           = 67%
       layer             = -1

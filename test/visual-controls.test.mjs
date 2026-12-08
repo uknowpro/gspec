@@ -8,10 +8,11 @@ import { parseSpec } from '../runtime/spec.mjs';
 import { planTimeline, visibilityAt } from '../runtime/timeline.mjs';
 import { parsePack } from '../runtime/pack.mjs';
 import { planPackSequence, sequenceVisibility } from '../runtime/pack-runtime.mjs';
-import { ribbonPoints } from '../runtime/visuals.mjs';
+import { drawCueEffects, ribbonPoints } from '../runtime/visuals.mjs';
 import { beamAt } from '../runtime/fields.mjs';
 import { beamPath, breathAxis } from '../runtime/beam-path.mjs';
 import { planEngineEvent } from '../runtime/engine-plan.mjs';
+import { opticsAt } from '../runtime/optics.mjs';
 
 test('particle drag, material responses, lifecycle curves, and sequence budgets are independent', async () => {
   const source = await readFile(new URL('../examples/particle_pressure.gspec', import.meta.url), 'utf8');
@@ -57,8 +58,14 @@ test('breaths clip their moving plume and beams reflect, pass, and branch on liv
   const plan = planRuntime(packed, { event });
   const stream = plan.events.find(({ name }) => name === 'stream');
   assert.equal(stream.breathProfile, 'frost');
+  assert.equal(stream.breathTipWidth, 19);
   const breath = breathAxis({ ...stream, direction: 0, breathSweep: 0 }, 0.5, { x: 82, y: 103 }, obstacles);
   assert.ok(breath.end < 1 && breath.contact.point.x === 145 && breath.contact.material === 'glass');
+  const wide = breathAxis({ ...stream, direction: 0, breathSweep: 0, breathTipWidth: 34 }, 0.5, { x: 82, y: 103 }, obstacles);
+  assert.equal(wide.end, breath.end);
+  assert.equal(wide.width, breath.width);
+  assert.equal(wide.tipWidth, 34);
+  assert.ok(breathAxis({ ...stream, breathCone: 30 }, 0.5, { x: 82, y: 103 }, obstacles).width > breath.width);
   const reflected = beamAt(plan, plan.events.find(({ name }) => name === 'refraction'), 1920);
   assert.ok(reflected.contacts.some(({ material, reflected }) => material === 'metal' && reflected));
   assert.ok(!reflected.contacts.some(({ material }) => material === 'glass'));
@@ -128,6 +135,79 @@ test('a ribbon samples the moving attachment before and after a fast frame bound
   assert.ok(next.at(-1).x > first.at(-1).x);
   assert.ok(next.every((point, i) => !i || (point.x - next[i - 1].x > 0 && point.x - next[i - 1].x < 6)));
   assert.deepEqual(ribbonPoints(plan, trail, plan.flight.end + 500), []);
+});
+
+test('point, line and even disk emission share world coordinates and seed reproducibility', () => {
+  const scene = { origin: { x: 216, y: 81 } };
+  const make = (target, count) => planTimeline(parseSpec([
+    'effect distribution {', '  timeline length=800ms seed=41',
+    '  cue at=20ms visual=particles spread=80px emission=single target=' + target + ' count=' + count, '}',
+  ].join('\n')), scene).events;
+  assert.deepEqual(make('origin', 1).map(({ x, y }) => [x, y]), [[216, 81]]);
+  assert.deepEqual(make('line', 3).map(({ x, y }) => [x, y]), [[136, 81], [216, 81], [296, 81]]);
+  const disk = make('area', 120);
+  const radius = ({ x, y }) => Math.hypot(x - 216, y - 81);
+  assert.ok(disk.every((point) => radius(point) <= 80));
+  const innerQuarter = disk.filter((point) => radius(point) < 40).length;
+  assert.ok(innerQuarter > 18 && innerQuarter < 42);
+  assert.deepEqual(make('area', 120), disk);
+});
+
+test('a paused ribbon drops duplicate samples and a sharp reversal drops the old branch', () => {
+  const effect = parseSpec([
+    'effect turn {', '  timeline length=700ms', '  motion name=runner',
+    '  pose motion=runner at=0ms x=0px y=0px',
+    '  pose motion=runner at=90ms x=90px y=0px',
+    '  pose motion=runner at=150ms x=90px y=0px',
+    '  pose motion=runner at=300ms x=45px y=0px',
+    '  joint motion=runner name=tip',
+    '  cue at=0ms visual=ribbon target=attached anchor=tip ribbonBreak=40deg ribbonTime=320ms ribbonSamples=31', '}',
+  ].join('\n'));
+  const plan = planTimeline(effect, { origin: { x: 30, y: 40 } });
+  const [event] = plan.events;
+  const points = ribbonPoints(plan, event, 300);
+  assert.ok(points.length < ribbonPoints(plan, { ...event, ribbonBreak: undefined }, 300).length);
+  assert.ok(points.length > 2 && points.slice(1).every(({ x }, i) => x < points[i].x));
+});
+
+test('a rotating emission socket moves local particles and breath while world particles stay planted', () => {
+  const effect = parseSpec([
+    'effect nozzle {', '  timeline length=700ms', '  motion name=rig',
+    '  pose motion=rig at=0ms angle=0deg', '  pose motion=rig at=300ms x=40px angle=90deg',
+    '  joint motion=rig name=mouth x=20px y=0px',
+    '  cue name=planted at=0ms lifetime=600ms target=attached anchor=mouth follow=false visual=particles layer=-1',
+    '  cue name=local at=0ms lifetime=600ms target=attached anchor=mouth follow=true visual=particles',
+    '  cue name=jet at=0ms lifetime=600ms target=attached anchor=mouth follow=true visual=flame', '}',
+  ].join('\n'));
+  const plan = planTimeline(effect, { origin: { x: 40, y: 80 } });
+  assert.deepEqual(opticsAt(plan, 0)[0].points[0], { x: 60, y: 80 });
+  assert.deepEqual(opticsAt(plan, 300)[0].points[0], { x: 80, y: 100 });
+  const positions = [];
+  const context = new Proxy({}, {
+    get: (target, key) => target[key] ?? ((...args) => { if (key === 'translate') positions.push(args); }),
+  });
+  drawCueEffects({ width: 360, height: 200, getContext: () => context }, plan, 300, { onlyVisual: 'particles' });
+  assert.ok(positions.some(([x, y]) => x === 60 && y === 80));
+  assert.ok(positions.some(([x, y]) => x === 80 && y === 100));
+});
+
+test('particle motion and contact signals are independent of the previous sample', () => {
+  const event = { color: '#f5d070', size: 10, seed: 42, amount: 1, lifetime: 1000,
+    direction: 0, cone: 0, speedMin: 80, speedMax: 80, gravity: 200, floor: 16, bounce: 75 };
+  const collect = (options) => {
+    const signals = [];
+    particleStates(options, 1, (signal) => signals.push(signal));
+    return signals;
+  };
+  const direct = particleStates(event, 0.56);
+  for (const at of [0.93, 0, 0.22, 0.67, 0.54]) particleStates(event, at);
+  assert.deepEqual(particleStates(event, 0.56), direct);
+  const rebound = collect(event);
+  const vanish = collect({ ...event, surfaceMode: 'vanish' });
+  assert.equal(rebound[0].kind, 'collision');
+  assert.deepEqual(rebound[0], vanish[0]);
+  assert.equal(rebound.at(-1).kind, 'expired');
+  assert.equal(vanish.length, 1);
 });
 
 test('emitter curves, traveling vortices, contacts, and expiration replay independently', async () => {

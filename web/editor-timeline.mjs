@@ -40,6 +40,7 @@ function groupEntries(group) {
 function editLane(region, track, lane, timelineMs, complete) {
   let drag;
   let moved = false;
+  const initialWidth = region.style.width;
   region.addEventListener('pointerdown', (event) => {
     if (event.button !== 0 || event.shiftKey) return;
     const width = track.getBoundingClientRect().width;
@@ -62,7 +63,7 @@ function editLane(region, track, lane, timelineMs, complete) {
     const { key, delta } = drag;
     drag = undefined;
     region.style.transform = '';
-    region.style.width = (Math.min(lane.end, timelineMs) - lane.start) * 100 / timelineMs + '%';
+    region.style.width = initialWidth;
     if (commit && moved) complete(key, delta, key === 'at' ? lane.start : lane.end);
     setTimeout(() => { moved = false; }, 0);
   }
@@ -80,11 +81,16 @@ function inactiveReason(cue, timeline) {
     scene?.event && '현재 입력 ' + scene.event].filter(Boolean).join(' · ');
 }
 
-export function drawLayerTracks({ tracks, markers, cues, timeline, duration, selection, folders, onFolder, onGroup, sprites, audioAssets, onCue, seek, onMarker, onCamera, onCueEdit }) {
+export function drawLayerTracks({ tracks, markers, cues, timeline, duration, selection, folders, onFolder, onGroup, sprites, audioAssets, onCue, seek, onMarker, onCamera, onCueEdit, keyframes, onKeyEdit }) {
   tracks.replaceChildren();
   markers.replaceChildren();
   if (!timeline || !duration) return [];
   const percent = (milliseconds) => Math.min(100, Math.max(0, milliseconds / 10 / duration));
+  const cueKeys = new Map();
+  for (const key of keyframes ?? []) {
+    if (!cueKeys.has(key.cue)) cueKeys.set(key.cue, []);
+    cueKeys.get(key.cue).push(key);
+  }
   const layers = new Map();
   for (const event of timeline.events) {
     const index = Number(event.id.split(':', 1)[0]);
@@ -323,6 +329,29 @@ export function drawLayerTracks({ tracks, markers, cues, timeline, duration, sel
             segment.style.width = `${percent(end) - percent(start)}%`;
             segment.setAttribute('aria-hidden', 'true');
             track.append(segment);
+          }
+        }
+        const first = visits?.values().next().value;
+        if (first && (channel === kind || channel === 'visual') && !cue.onState && !cue.onPhase && !cue.field) {
+          for (const entry of cueKeys.get(cue.name) ?? []) {
+            const time = first.time + entry.at;
+            if (time > timeline.duration) continue;
+            const key = document.createElement('button');
+            key.type = 'button';
+            key.className = 'lane-marker cue-key-marker';
+            key.dataset.cue = index;
+            key.toggleAttribute('data-editable', Boolean(onKeyEdit && !entry.component));
+            key.style.left = `clamp(0px, calc(${percent(time)}% - 6px), calc(100% - 12px))`;
+            key.title = `${name} · ${entry.property} · ${Math.round(time)} ms`;
+            key.setAttribute('aria-label', key.title);
+            const moved = key.hasAttribute('data-editable') ? editLane(key, track, { start: time, end: time }, duration * 1000,
+              (_, delta) => onKeyEdit(entry, first.time, delta, index)) : () => false;
+            key.addEventListener('click', () => {
+              if (moved()) return;
+              onCue(index);
+              seek(time / 1000, false);
+            });
+            track.append(key);
           }
         }
         rows.append(label, track);

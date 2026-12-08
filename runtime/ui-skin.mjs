@@ -22,10 +22,14 @@ function labelsFor(value, line) {
 }
 
 export function widgetLabel(widget, locale = '') {
-  const tag = locale.toLowerCase();
   const labels = widget.labels ?? {};
-  const match = [tag, tag.split('-')[0], 'en'].find((key) => Object.hasOwn(labels, key));
-  return match ? labels[match] : Object.values(labels)[0];
+  const parts = locale.trim().toLowerCase().replaceAll('_', '-').split('-');
+  while (parts.length) {
+    const tag = parts.join('-');
+    if (Object.hasOwn(labels, tag)) return labels[tag];
+    parts.pop();
+  }
+  return Object.hasOwn(labels, 'en') ? labels.en : Object.values(labels)[0];
 }
 
 function percent(value, fallback, line) {

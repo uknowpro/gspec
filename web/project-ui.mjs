@@ -30,12 +30,13 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
   let savedSource = '';
   let codeName = '';
   let revision = '';
+  let sourceFormat = { bom: '', newline: '\n' };
   let busy = false;
   let tabState;
 
   function capture() {
     if (!activePath) return;
-    sessions.set(activePath, { saved: savedSource, draft: source.value, revision,
+    sessions.set(activePath, { saved: savedSource, draft: source.value, revision, format: sourceFormat,
       selection: [source.selectionStart, source.selectionEnd, source.selectionDirection],
       top: source.scrollTop, left: source.scrollLeft });
   }
@@ -111,8 +112,13 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
   function showConflict(disk, path) {
     conflict.hidden = false;
     conflict.querySelector('[data-local-source]').textContent = source.value;
-    conflict.querySelector('[data-disk-source]').textContent = disk;
+    conflict.querySelector('[data-disk-source]').textContent = disk.replace(/\r\n?/g, '\n');
+    conflict.querySelector('[data-base-source]').textContent = savedSource;
     announce(path + ' · 파일이 외부에서 변경되었습니다.', true);
+  }
+
+  function encodedSource(text) {
+    return sourceFormat.bom + text.replaceAll('\n', sourceFormat.newline);
   }
 
   async function load(path, sample = samplePath, { discard = false } = {}) {
@@ -127,7 +133,10 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
     if (!discard) capture();
     try {
       const response = await request(path ? endpoint('file', path) : sample);
-      const text = (await response.text()).replace(/\r\n?/g, '\n');
+      const raw = new TextDecoder('utf-8', { ignoreBOM: true }).decode(await response.arrayBuffer());
+      const bom = raw.startsWith('\uFEFF') ? '\uFEFF' : '';
+      const newline = /\r\n|\n|\r/.exec(raw)?.[0] ?? '\n';
+      const text = raw.slice(bom.length).replace(/\r\n?/g, '\n');
       const latest = response.headers.get('ETag') ?? '';
       const state = path ? sessions.get(path) : undefined;
       const theirsChanged = state && state.revision !== latest;
@@ -135,6 +144,7 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
       activePath = path;
       savedSource = useDraft ? state.saved : text;
       revision = useDraft ? state.revision : latest;
+      sourceFormat = useDraft ? state.format : { bom, newline };
       if (!path) samplePath = sample;
       conflict.hidden = true;
       await loadSource(useDraft ? state.draft : savedSource, { path, preserveHistory: !discard && (useDraft || state && !theirsChanged) });
@@ -169,7 +179,7 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
     if (activePath === path && revision) headers['If-Match'] = revision;
     else headers['If-None-Match'] = '*';
     try {
-      const response = await request(endpoint('file', path), { method: 'PUT', headers, body: text });
+      const response = await request(endpoint('file', path), { method: 'PUT', headers, body: encodedSource(text) });
       const copied = path !== activePath;
       if (copied) capture();
       activePath = path;
@@ -242,10 +252,11 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
   });
 
   return {
+    encodedSource,
     async writeFormatted(text) {
       if (!activePath || dirty() || !revision) throw new Error('The saved source is unavailable.');
       const response = await request(endpoint('file', activePath), { method: 'PUT',
-        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'If-Match': revision }, body: text });
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'If-Match': revision }, body: encodedSource(text) });
       revision = response.headers.get('ETag') ?? '';
       savedSource = text;
     },
@@ -295,12 +306,12 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
       const wasDisabled = source.disabled;
       source.disabled = selector.disabled = true;
       try {
-        const edits = [{ path: activePath, revision, source: text }];
+        const edits = [{ path: activePath, revision, source: encodedSource(text) }];
         const paths = project.files.filter((path) => path !== activePath);
         for (let start = 0; start < paths.length; start += 16) {
           const batch = await Promise.all(paths.slice(start, start + 16).map(async (path) => {
             const response = await request(endpoint('file', path));
-            const original = await response.text();
+            const original = new TextDecoder('utf-8', { ignoreBOM: true }).decode(await response.arrayBuffer());
             const updated = rewrite(original, activePath);
             const open = sessions.get(path);
             if (updated !== original && open && open.draft !== open.saved) throw new Error(path + '에 저장하지 않은 편집이 있습니다.');
@@ -316,7 +327,8 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
         const revisions = await response.json();
         revision = revisions[activePath];
         for (const { path, source } of edits) if (path !== activePath && sessions.has(path)) {
-          sessions.set(path, { ...sessions.get(path), saved: source, draft: source, revision: revisions[path] });
+          const normalized = source.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+          sessions.set(path, { ...sessions.get(path), saved: normalized, draft: normalized, revision: revisions[path] });
           window.dispatchEvent(new CustomEvent('gspec:document-closed', { detail: path }));
         }
         savedSource = text;

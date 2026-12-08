@@ -19,7 +19,11 @@ gspec export path/to/game/jobs.json
 gspec verify path/to/game/gspec-output/cast.zip
 ```
 
-The source commands and batch renderer use Chromium, Chrome or Edge. Use `--browser` to select an executable. `fmt` prints formatted source and only updates the project file when `--write` is supplied. `inspect` prints JSON with authored inputs, cues or pack items and their known dependencies. The dry run resolves profile options and checks job file paths before rendering.
+The source commands and batch renderer use Chromium, Chrome or Edge. Use `--browser` to select an executable. `fmt` prints formatted source. `fmt --write` updates the file, and `fmt --check` exits with an error if the file needs formatting. `lint --json` reports validation status and diagnostic ranges on standard output. Its exit status indicates validation failure. `inspect` prints JSON with authored inputs, cues or pack items and their known dependencies. The dry run resolves profile options and checks job file paths before rendering.
+
+Use the breath example to adjust cone spread and tip width separately. The fire arrow exposes travel speed, maximum range, arc height, and spiral radius. The weather example uses separate controls for gust speed, snow veil opacity, and accumulation. [Breath](../examples/refracted_breath.gspec) · [Fire arrow](../examples/guided_fire_arrow.gspec) · [Weather](../examples/stormglass_weather.gspec)
+
+For imported tiles, `flipX` mirrors the source horizontally before `rotate` applies a clockwise quarter-turn. The preview and export apply the same transformation to the tile image, connection mask, and collision polygon.
 
 Import the unpacked PNG and WAV directly or load the frame manifest with the Unity, Godot, GameMaker or web adapter to preserve frame timing, trim offsets and markers. Coordinates are pixels with Y increasing downward and timestamps in milliseconds. The engine adapters apply their native origin, axis and angle conventions. [Engine import and playback](export.md#engine-import)
 

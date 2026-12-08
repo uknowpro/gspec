@@ -14,7 +14,7 @@ import { motionSpriteDefinitions } from '../runtime/actor-rig.mjs';
 import { scorePreview } from './score-preview.mjs';
 import { actorPreview } from './actor-preview.mjs';
 import { encodeVorbis, vorbisEncoder } from './audio-vorbis.mjs';
-import { completionAt, editSelectedCues, formatEffectSelection, indentSource, insertStatement, moveSharedMarkers, offsetAt, retimeCues, sectionNames, setFirstColor, snapPlayhead, sourceContext, statementNames, stepFrame, writeStatementSetting } from './editor-tools.mjs';
+import { completionAt, diagnosticEndColumn, editSelectedCues, formatEffectSelection, indentSource, insertStatement, moveSharedMarkers, offsetAt, retimeCues, sectionNames, setFirstColor, snapPlayhead, sourceContext, statementNames, stepFrame, writeStatementSetting } from './editor-tools.mjs';
 import { formatEffectBlocks } from '../runtime/spec-authoring.mjs';
 import { cueFields, effectBlockFields, effectField, keyProperties, materials, readSpecCommands, resolveFields, variantCues } from '../runtime/spec.mjs';
 import { buildFingerprint, effectFiles, exportEffect, layoutFrames, motionExport, renderBufferBytes, zipFiles } from './export-assets.mjs';
@@ -635,7 +635,8 @@ function drawWaveform() {
     }
     const display = (value) => value > 0 ? (20 * Math.log10(value)).toFixed(1) + ' dBFS' : '−∞ dBFS';
     report.value = `어택 ${onsets.length}개${onsets.length ? ` · 첫 어택 ${onsets[0]}ms` : ''} · 피크 ${display(Math.max(metrics.peak, stereo?.peak ?? 0))}` +
-      ` · RMS ${display(Math.max(metrics.rms, stereo?.rms ?? 0))}${metrics.sharpStart || stereo?.sharpStart ? ' · 급격한 시작' : ''}`;
+      ` · RMS ${display(Math.max(metrics.rms, stereo?.rms ?? 0))}${metrics.sharpStart || stereo?.sharpStart ? ' · 급격한 시작' : ''}` +
+      (metrics.sharpEnd || stereo?.sharpEnd ? ' · 급격한 종료' : '');
   }
 }
 
@@ -1021,6 +1022,8 @@ function updateTimeline() {
   markerSnapTimes = drawLayerTracks({ tracks: get('layer-tracks'), markers: get('marker-track'), cues: effect ? variantCues(effect, activeVariant) : [],
     timeline, duration, selection: cueSelection, sprites: spriteClipMap(spriteAssets), audioAssets, onCue: selectCue, seek: seekTime,
     onCueEdit: activeVariant === 'base' ? dragCueTime : undefined,
+    keyframes: effect?.clocks?.length ? undefined : effect?.keyframes,
+    onKeyEdit: activeVariant === 'base' ? dragCueKey : undefined,
     folders: closedTrackFolders, onFolder(folder) {
       if (closedTrackFolders.has(folder)) closedTrackFolders.delete(folder);
       else closedTrackFolders.add(folder);
@@ -1648,8 +1651,12 @@ function showCueProperties() {
   if (cue.audio === 'mechanism') visibleAudio.push('propAction');
   if (cue.sampleLoop) visibleAudio.push('sampleLoopIn', 'sampleLoopOut', 'sampleLoopFade', 'sampleReleaseAt', 'sampleResume');
   if (cue.audioDistance || cue.audioSpace || cue.occlusion) visibleAudio.push('audioDistance', 'farGain', 'farCutoff', 'farWidth', 'spatialPan', 'audioSpace', 'reverbSend', 'occlusion');
-  const visibleVisual = cue.visual === 'afterimage' ? [...visualFields, 'motion', 'echoMode', 'echoCount', 'echoGap', 'echoDistance', 'echoLife', 'echoTint', 'echoFade']
-    : cue.visual === 'smear' ? [...visualFields, 'motion', 'smearWindow', 'smearStretch'] : visualFields;
+  const visibleVisual = cue.visual === 'afterimage' ? [...visualFields, 'motion', 'echoMode', 'echoCount', 'echoGap', 'echoDistance', 'echoLife',
+    'echoTint', 'echoEndTint', 'echoEndScale', 'echoFade']
+    : cue.visual === 'flame' ? [...visualFields, 'flameLength', 'flameWidth', 'flameBend', 'breathCone', 'breathTipWidth', 'breathDensity']
+      : cue.visual === 'weather' ? [...visualFields, 'weatherKind', 'weatherCount', 'weatherSpeed', 'weatherWind',
+        'weatherGust', 'weatherGustPeriod', 'weatherEdgeFade', 'weatherDensity', 'weatherAccumulation']
+        : cue.visual === 'smear' ? [...visualFields, 'motion', 'smearWindow', 'smearStretch'] : visualFields;
   const common = { visual: visibleVisual, audio: visibleAudio, timing: timingFields }[group] ?? basic;
   const focused = document.activeElement?.dataset.field;
   const scoped = cueFields(group).filter(({ key }) => (key !== 'onState' || effect.states?.length) && (key !== 'onPhase' || effect.phases?.length) &&
@@ -1659,7 +1666,7 @@ function showCueProperties() {
     const control = document.createElement(field.choices ? 'select' : 'input');
     if (field.choices) {
       control.replaceChildren(...field.choices.map((choice) => new Option(choice, choice)));
-    } else if (['color', 'echoTint'].includes(field.key) && !String(cue[field.key]).startsWith('$')) {
+    } else if (['color', 'echoTint', 'echoEndTint'].includes(field.key) && !String(cue[field.key]).startsWith('$')) {
       control.type = 'color';
     } else if (field.min !== undefined && !String(cue[field.key]).startsWith('$')) {
       control.type = 'number';
@@ -2216,8 +2223,11 @@ function showInputs() {
     };
     for (let index = 0; index < values.length; index++) {
       const label = document.createElement('label');
-      if (input.description) label.title = input.description;
+      const metadata = [name, '기본값 ' + formatInputValue(input.default) + (input.unit ? ' ' + input.unit : ''), input.description]
+        .filter(Boolean).join(' · ');
+      label.title = metadata;
       const control = document.createElement(input.type === 'choice' ? 'select' : 'input');
+      control.setAttribute('aria-description', metadata);
       const numeric = !input.type || input.type === 'integer' || range || vector;
       if (input.type === 'choice') control.replaceChildren(...input.choices.map((choice) => new Option(choice, choice)));
       else if (input.type === 'boolean') control.type = 'checkbox';
@@ -2239,6 +2249,7 @@ function showInputs() {
       row.append(label);
       if (exact) {
         exact.type = 'number';
+        exact.setAttribute('aria-description', metadata);
         exact.step = control.step;
         exact.setAttribute('aria-label', `${title} 정확한 값${input.unit ? ` (${input.unit})` : ''}`);
         row.append(exact, input.unit ?? '');
@@ -3017,8 +3028,9 @@ async function sourceOperation(job) {
     const formatted = isPack ? formatPackSource(formatPackBlocks(text)) : formatEffectBlocks(text);
     if (isPack) parsePack(formatted, read);
     else editorSpec(formatted);
+    if (job.checkSource) return { formatChanged: formatted !== text };
     if (job.writeSource && formatted !== text) await projectFiles.writeFormatted(formatted);
-    return { formatted };
+    return { formatted: projectFiles.encodedSource(formatted) };
   }
   if (job.operation !== 'inspect') throw new RangeError('Unsupported source operation.');
   if (isPack) {
@@ -3046,7 +3058,12 @@ if (batchMode) window.gspecExportJob = async (job) => {
       const spelling = typeof job?.file === 'string' && projectFiles.fileSpelling(job.file);
       throw new Error(spelling && spelling !== job.file ? 'Project path casing differs: ' + job.file + ' → ' + spelling : 'Project file not found.');
     }
-    if (!valid) throw new Error(get('status-text').textContent);
+    if (!valid) {
+      const error = get('status-text').textContent;
+      if (sourceCommandMode && diagnostic) return { error, diagnostic: { message: diagnostic.message,
+        line: diagnostic.line, column: diagnostic.column, endColumn: diagnosticEndColumn(source.value, diagnostic) } };
+      throw new Error(error);
+    }
     if (sourceCommandMode) return await sourceOperation(job);
     if (isPackDocument(source.value)) {
       if ([Boolean(job.asset), Boolean(job.sequence), Boolean(job.atlas), Boolean(job.skin), Boolean(job.shaderMaterial), Boolean(job.tileset),
@@ -3261,6 +3278,38 @@ get('edit-cue-time').addEventListener('submit', (event) => {
   const cues = [...cueSelection].map((index) => effect.cues[index]);
   editCueTime(cues, action.value, delta.valueAsNumber);
 });
+
+get('move-cues-to-playhead').addEventListener('click', () => {
+  if (!valid || !timeline || activeVariant !== 'base') return;
+  const rows = [...cueSelection].map((index) => effect.cues[index]);
+  const first = timeline.events.find(({ id }) => cueSelection.has(Number(id.split(':', 1)[0])));
+  if (!first || !rows.length || rows.some((row) => !row || row.component || row.onState || row.onPhase || row.field)) {
+    get('cue-time-status').value = '현재 타임라인에서 실행되는 직접 작성 큐를 선택하세요.';
+    return;
+  }
+  const target = Math.min(timeline.duration - 0.001, position * 1000);
+  if (editCueTime(rows, 'at', target - first.time)) seekTime(target / 1000, false);
+});
+
+function dragCueKey(key, start, delta, index) {
+  if (!valid || !timeline || activeVariant !== 'base') return;
+  const moved = snapTimelineTime((start + key.at + delta) / 1000) * 1000;
+  const at = Math.round(Math.max(0, Math.min(timeline.duration - start, moved - start)) * 1000) / 1000;
+  const status = get('cue-time-status');
+  try {
+    const text = writeStatementSetting(source.value, key.line, 'at', at + 'ms');
+    editorSpec(text);
+    if (text !== source.value) {
+      source.value = text;
+      source.dispatchEvent(new Event('input'));
+    }
+    if (!cueSelection.has(index)) selectCue(index);
+    seekTime((start + at) / 1000, false);
+  } catch (error) {
+    get('timeline-edit').open = true;
+    status.value = error.message;
+  }
+}
 
 function dragCueTime(index, key, delta, time) {
   if (!valid || !timeline || activeVariant !== 'base') return;
@@ -3726,7 +3775,7 @@ get('source-focus').addEventListener('click', () => {
 });
 get('go-to-error').addEventListener('click', () => {
   if (!diagnostic) return;
-  jumpToCode(diagnostic.line, diagnostic.column);
+  jumpToCode(diagnostic.line, diagnostic.column, diagnosticEndColumn(source.value, diagnostic));
 });
 get('go-to-related-error').addEventListener('click', async () => {
   const location = diagnostic?.related?.at(-1);
@@ -4171,14 +4220,15 @@ function packCatalogPreferences(change) {
 
 function rememberDocument() {
   const workspace = workspacePreferences();
-  if (!workspace || !valid) return;
+  if (!workspace) return;
   const key = projectFiles.documentKey();
+  workspace.last = key;
+  schedulePreferences();
+  if (!valid) return;
   const cue = effect?.cues?.[selectedCue];
   delete workspace.documents[key];
   workspace.documents[key] = { cue: cue?.name, index: selectedCue, zoom: get('timeline-zoom').value, folded: [...foldedBlocks] };
   for (const previous of Object.keys(workspace.documents).slice(0, -16)) delete workspace.documents[previous];
-  workspace.last = key;
-  schedulePreferences();
 }
 
 function restoreDocumentPreferences() {

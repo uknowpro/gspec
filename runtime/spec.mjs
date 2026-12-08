@@ -54,6 +54,9 @@ const ranges = {
   weatherSpeed: [-600, 800, 'px/s'],
   weatherLength: [0.5, 360, 'px'],
   weatherWind: [-640, 640, 'px/s'],
+  weatherGust: [0, 640, 'px/s'],
+  weatherGustPeriod: [100, 30000, 'ms'],
+  weatherEdgeFade: [0, 400, 'px'],
   weatherVariation: [0, 100, '%'],
   weatherAccumulation: [0, 100, '%'],
   weatherFogHeight: [1, 100, '%'],
@@ -120,6 +123,7 @@ const ranges = {
   echoCount: [1, 16, ''],
   echoGap: [1, 1000, 'ms'],
   echoLife: [1, 4000, 'ms'],
+  echoEndScale: [0, 200, '%'],
   echoDistance: [0.5, 2048, 'px'],
   echoBreakDistance: [1, 4096, 'px'],
   smearWindow: [1, 250, 'ms'],
@@ -182,6 +186,7 @@ const ranges = {
   chainRange: [1, 4096, 'px'],
   breathSweep: [-720, 720, 'deg'],
   breathCone: [0, 150, 'deg'],
+  breathTipWidth: [0, 500, 'px'],
   breathPulses: [1, 12, ''],
   breathDensity: [0, 300, '%'],
   minTravel: [0, 2048, 'px'],
@@ -257,15 +262,15 @@ const ranges = {
 };
 
 export const keyProperties = ['size', 'opacity', 'bloom', 'direction', 'gain', 'pitch', 'color', 'coreColor',
-  'flameLength', 'flameWidth', 'flameBend', 'breathCone', 'breathSweep', 'breathDensity', 'thickness', 'beamRange', 'beamPulse', 'lightIntensity'];
+  'flameLength', 'flameWidth', 'flameBend', 'breathCone', 'breathTipWidth', 'breathSweep', 'breathDensity', 'thickness', 'beamRange', 'beamPulse', 'lightIntensity'];
 export const echoFields = ['echoMode', 'echoClock', 'echoFadeClock', 'echoHold', 'echoLife', 'echoDistance', 'echoBreakDistance',
-  'echoFade', 'echoTint', 'echoSpace'];
+  'echoFade', 'echoTint', 'echoEndTint', 'echoEndScale', 'echoSpace'];
 
 const beamFields = ['beamFrom', 'beamTo', 'beamRange', 'beamMode', 'beamBounces', 'beamBranches', 'beamBranchAt', 'beamBranchAngle',
   'beamPulse', 'beamPulseRate', 'beamMaterialRules'];
-const breathFields = ['breathSweep', 'sweepMode', 'breathCone', 'breathPulses', 'breathDensity', 'breathProfile', 'breathCollision'];
+const breathFields = ['breathSweep', 'sweepMode', 'breathCone', 'breathTipWidth', 'breathPulses', 'breathDensity', 'breathProfile', 'breathCollision'];
 const weatherFields = ['weatherKind', 'weatherCount', 'weatherSpeed', 'weatherLength', 'weatherWind',
-  'weatherDensity', 'weatherVariation', 'weatherAccumulation', 'weatherFogHeight', 'weatherWorld', 'weatherSplash'];
+  'weatherGust', 'weatherGustPeriod', 'weatherEdgeFade', 'weatherDensity', 'weatherVariation', 'weatherAccumulation', 'weatherFogHeight', 'weatherWorld', 'weatherSplash'];
 const feedbackFields = ['flashRepeat', 'flashRecovery', 'washKind', 'washWidth', 'decalKind', 'decalWidth', 'decalDepth',
   'decalGroup', 'decalLimit', 'decalFade', 'screenKind', 'screenAmount', 'space'];
 const visualFields = ['visual', 'color', 'size', 'opacity', 'blend', 'thickness', 'trailLength', 'bloom', 'text', 'glyphOrder', 'glyphMotion', 'glyphSpacing',
@@ -384,7 +389,7 @@ const parameterChoices = new Set(['blend', 'shape', 'flashShape', 'ease', 'playb
   'beamMode', 'chainRule', 'sweepMode', 'breathProfile', 'ribbonStyle', 'surfaceMode', 'particleHeading', 'maskChannel', 'maskMode', 'maskOp', 'flashFallback', 'soundMaterial', 'audioClock', 'sampleChannels',
   'echoMode', 'echoClock', 'echoFadeClock', 'echoHold', 'echoFade', 'echoSpace', 'stencilMode', 'waveMerge', 'weatherKind',
   'washKind', 'decalKind', 'screenKind', 'space', 'lightRole', 'soundStage', 'textureStage', 'footwear', 'surfaceState', 'stepPhase', 'propAction', 'audioSpace']);
-const colorFields = new Set(['color', 'endColor', 'tailColor', 'coreColor', 'echoTint']);
+const colorFields = new Set(['color', 'endColor', 'tailColor', 'coreColor', 'echoTint', 'echoEndTint']);
 const curveFields = new Set(['sizeCurve', 'opacityCurve', 'gainCurve', 'flightSpeedCurve', 'branchSpeedCurve', 'emitterCurve', 'stressCurve',
   'particleScaleCurve', 'particleOpacityCurve', 'particleSpinCurve', 'particleColorCurve', 'weatherDensity', 'flashRecovery',
   'attackCurve', 'bodyCurve', 'tailCurve', 'toneCurve', 'noiseCurve', 'resonanceCurve', 'textureCurve',
@@ -527,11 +532,12 @@ const optional = {
 };
 
 export class SpecError extends Error {
-  constructor(line, message, column = 1) {
+  constructor(line, message, column = 1, endColumn = column) {
     super(message);
     this.name = 'SpecError';
     this.line = line;
     this.column = column;
+    this.endColumn = endColumn;
   }
 }
 
@@ -886,13 +892,7 @@ export function readSpecCommands(source) {
 
   if (!match) throw new SpecError(header?.number ?? 1, '첫 줄에 effect 이름 { 을 입력하세요.');
 
-  const footer = lines.pop();
-
-  if (footer?.text.trim() !== '}') {
-    throw new SpecError(footer?.number ?? header.number, '끝에 닫는 중괄호 } 가 필요합니다.');
-  }
-
-  return { name: match[1].replace(/^"|"$/g, ''), header, footer, commands: readStructure(lines, parameters, specScopes, SpecError) };
+  return { name: match[1].replace(/^"|"$/g, ''), header, ...readStructure(lines, header, parameters, specScopes, SpecError) };
 }
 
 export function parseSpec(source) {
@@ -938,6 +938,7 @@ export function parseSpec(source) {
     if (!repeatable.has(command) && effect[command]) throw new SpecError(line, `${command} 명령은 한 번만 사용할 수 있습니다.`);
 
     const values = {};
+    const declarations = new Map();
 
     for (const { word, line: number, column, source } of assignments) {
       const pair = word.match(/^(\w+)=((?:"(?:\\.|[^"\\])*"|[^="])+)$/);
@@ -945,7 +946,8 @@ export function parseSpec(source) {
 
       const [, key, value] = pair;
       if (!expected.includes(key)) throw new SpecError(number, `${command}에 ${key} 설정은 없습니다.` + closestSetting(key, expected), column);
-      if (Object.hasOwn(values, key)) throw new SpecError(number, `${key}는 한 번만 설정하세요.`, column);
+      if (declarations.has(key)) throw new SpecError(number, `${key}는 한 번만 설정하세요. 최초 선언은 ${declarations.get(key)}행에 있습니다.`, column);
+      declarations.set(key, number);
       values[key] = parseValue(key, value, number, source ? source.start + 1 : column + key.length + 1, parameterCommands.has(command), fps);
     }
 

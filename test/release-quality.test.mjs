@@ -40,3 +40,17 @@ test('render coverage reports original cells consistently', () => {
   const second = frameCoverage(new Uint8ClampedArray([100, 100, 0, 255, 11, 20, 12, 170]));
   assert.deepEqual(summarizeCoverage([first, second]), { frames: 2, nonempty: 2, peakCoverage: 1, meanCoverage: 0.75, meanOpaque: 0.25 });
 });
+
+test('chain lightning preserves independent warning, strike and residual timing', async () => {
+  const file = await readFile(new URL('../examples/arc_circuit.gspec', import.meta.url), 'utf8');
+  const effect = parseSpec(file);
+  const scene = { ...sampleScene(effect, 4), origin: { x: 48, y: 117 } };
+  const plan = planTimeline(effect, scene, { lead: 265, flash_span: 155, linger: 610 });
+  const first = (name) => plan.events.find((event) => event.name === name);
+  assert.deepEqual(plan.markers.map(({ name, timeMs }) => [name, timeMs]), [['strike', 325]]);
+  assert.equal(first('charge').lifetime, 345);
+  assert.equal(first('chain').time, 325);
+  assert.equal(first('chain').lifetime, 155);
+  assert.equal(first('residue').time, 345);
+  assert.equal(first('residue').lifetime, 610);
+});

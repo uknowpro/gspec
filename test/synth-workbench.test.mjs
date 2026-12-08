@@ -37,5 +37,12 @@ test('voice diagnostics distinguish silence, hard cuts, clipping and high-band e
   const report = auditSound(samples, rate);
   assert.equal(report.clipped, samples.length);
   assert.equal(report.sharpStart, true);
+  assert.equal(report.sharpEnd, true);
   assert.equal(report.bright, true);
+  const cut = new Float32Array(480);
+  cut[cut.length - 1] = 0.4;
+  assert.equal(auditSound(cut, rate).sharpStart, false);
+  assert.equal(auditSound(cut, rate).sharpEnd, true);
+  const fade = Float32Array.from({ length: 480 }, (_, index) => Math.sin(Math.PI * index / 479) * 0.4);
+  assert.equal(auditSound(fade, rate).sharpEnd, false);
 });

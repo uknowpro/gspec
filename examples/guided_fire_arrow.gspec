@@ -19,7 +19,35 @@ effect "guided_fire_arrow" {
   input "route" {
     type    = choice
     default = straight
-    choices = straight,arc
+    choices = straight,arc,spiral
+    group   = Flight
+  }
+
+  input "arrow_range" {
+    default = 240
+    min     = 45
+    max     = 320
+    unit    = px
+    label   = "Maximum range"
+    group   = Flight
+  }
+
+  input "arc_height" {
+    default = 66
+    min     = 0
+    max     = 140
+    unit    = px
+    label   = "Arc height"
+    group   = Flight
+  }
+
+  input "weave" {
+    default = 17
+    min     = 0
+    max     = 72
+    unit    = px
+    label   = "Spiral radius"
+    group   = Flight
   }
 
   input "spread_time" {
@@ -66,16 +94,17 @@ effect "guided_fire_arrow" {
     size   = 52px
 
     flight {
-      launch      = marker.cast
-      land        = marker.hit
-      flightSpeed = input.arrow_speed
-      flightPath  = input.route
-      flightRange = 240px
-      arcHeight   = 66px
-      branches    = left,right
-      splitBy     = time
-      splitTime   = input.spread_time
-      branchAngle = 12deg
+      launch       = marker.cast
+      land         = marker.hit
+      flightSpeed  = input.arrow_speed
+      flightPath   = input.route
+      flightRange  = input.arrow_range
+      arcHeight    = input.arc_height
+      spiralRadius = input.weave
+      branches     = left,right
+      splitBy      = time
+      splitTime    = input.spread_time
+      branchAngle  = 12deg
     }
 
     joint "tail" {
@@ -293,5 +322,9 @@ effect "guided_fire_arrow" {
 
   preset "lob" {
     inputs = route:arc,arrow_speed:380
+  }
+
+  preset "weaving" {
+    inputs = route:spiral,arrow_speed:420,arrow_range:195,weave:34
   }
 }
