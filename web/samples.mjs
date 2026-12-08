@@ -64,6 +64,7 @@ export const examples = {
   particle_foundry: { title: '입자 주조 실험실', description: '방출 속도, 이동 소용돌이, 경사면의 반사와 마찰, 텍스처 가장자리 마스크를 비교합니다.', scene: 'range', poster: 772 },
   surface_audio_lab: { title: '재질·이동 효과음 실험실', description: '발걸음, 표면 마찰, 파열, 통과음, 전기와 얼음의 레이어를 들어 봅니다.', scene: 'surface', poster: 1010 },
   contact_studio: { title: '발걸음과 장비 작업실', description: '신발과 바닥을 바꾸고, 낮은 접촉음·재질별 파손음·장치가 열리고 닫히는 소리를 비교합니다.', scene: 'surface', poster: 135 },
+  shield_impact: { title: '방패 방어와 파손', description: '철·나무·수정 방패가 공격을 막고 부서지는 소리를 재질별로 비교합니다.', scene: 'surface', poster: 160 },
   mix_bridge_lab: { title: '믹싱·차폐 실험실', description: '벽 너머 소리와 버스 한도, 레이어별 재생 속도를 비교합니다.', scene: 'range', poster: 720 },
   valve_gallery: { title: '밸브실 공간음', description: '밸브 소리가 거리, 문 열림, 실내와 동굴의 잔향에 따라 달라지고 경보음은 환경음을 낮춥니다.', scene: 'surface', poster: 1240 },
   reservoir_loop: { title: '저수지 환경음', description: '화로, 펌프, 중계 장치의 반복 범위를 샘플 단위로 편집하고 활동량에 따라 바뀌는 믹스를 확인합니다.', scene: 'surface', poster: 780 },

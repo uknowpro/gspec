@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { parseSpec } from '../runtime/spec.mjs';
 import { formatEffectBlocks } from '../runtime/spec-authoring.mjs';
-import { alignedDemoPlacement, demoSlot } from '../runtime/demo-character.mjs';
+import { alignedDemoPlacement, demoGroundPoint, demoSlot } from '../runtime/demo-character.mjs';
 import { planTimeline } from '../runtime/timeline.mjs';
 import { appendDemoScene, editDemoCast } from '../web/demo-scene-source.mjs';
 import { buildGuide, buildTrace } from '../web/build-provenance.mjs';
@@ -26,6 +26,15 @@ test('preview anchor binding handles pose drift, grounded shadows and a missing 
   assert.deepEqual(airborne.pixels, [10, 30]);
   assert.deepEqual(airborne.foot, [50, 52]);
   assert.deepEqual(airborne.shadow, [50, 60]);
+});
+
+test('a slope rotates the cast about the offset foot while the hand moves freely', () => {
+  const asset = { width: 20, height: 30, pivot: [10, 30], anchors: { foot: [10, 30], hand: [20, 16] } };
+  const raised = demoGroundPoint([{ x: 20, y: 100 }, { x: 0, y: 80 }], 12);
+  assert.deepEqual(raised, { y: 92, angle: 45 });
+  const draw = alignedDemoPlacement(asset, { ...demoSlot({ x: 2, y: 3 }), angle: raised.angle }, 10, raised.y, 1);
+  assert.deepEqual(draw.anchors.foot, [12, 95]);
+  assert.ok(draw.anchors.hand[0] > draw.anchors.foot[0] + 10);
 });
 
 test('several scenes retain nested cast, roles and repeatable sprite paths through formatting', () => {

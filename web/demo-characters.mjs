@@ -1,4 +1,4 @@
-import { demoAnchorNames, demoCue, demoFrame, demoPhase, demoRoles, demoSettings, demoSlot, demoSpritePath, paintDemoCharacter } from '../runtime/demo-character.mjs';
+import { demoAnchorNames, demoCue, demoFrame, demoGroundPoint, demoPhase, demoRoles, demoSettings, demoSlot, demoSpritePath, paintDemoCharacter } from '../runtime/demo-character.mjs';
 import { decodeSpritePages } from './sprite-project.mjs';
 
 const pathFor = (id) => `sprite-samples/${id}.sprite.json`;
@@ -135,14 +135,17 @@ export function demoCharacters(element, { load, canStore, change, render, openIm
   }
 
   function showSceneCast() {
-    const { member, sprite, role, scale, x, y, angle, elevation, anchor, align, anchorClock, flip } = sceneForm.elements;
+    const { member, sprite, role, scale, x, y, angle, elevation, anchor, align, anchorClock, groundMode, flip, sameCastInAllScenes } = sceneForm.elements;
     const entry = scene?.cast.find(({ name }) => name === member.value);
     sceneForm.hidden = !entry;
     anchorInfo.hidden = true;
     previewSprite(entry ? sceneAssets.get(entry.sprite) : current().asset);
     if (!entry) return;
-    for (const field of [sprite, role, scale, x, y, angle, elevation, anchor, align, anchorClock]) field.value = entry[field.name];
+    for (const field of [sprite, role, scale, x, y, angle, elevation, anchor, align, anchorClock, groundMode]) field.value = entry[field.name];
     flip.checked = entry.flip;
+    sameCastInAllScenes.checked = false;
+    sameCastInAllScenes.closest('label').hidden = !scenes.some((other) => other !== scene &&
+      other.cast.some(({ name }) => name === entry.name));
   }
 
   async function showScene() {
@@ -196,14 +199,15 @@ export function demoCharacters(element, { load, canStore, change, render, openIm
   sceneForm.elements.member.addEventListener('change', () => { showSceneCast(); render(); });
   sceneForm.addEventListener('submit', (event) => {
     event.preventDefault();
-    const { member, sprite, role, scale, x, y, angle, elevation, anchor, align, anchorClock, flip } = sceneForm.elements;
+    const { member, sprite, role, scale, x, y, angle, elevation, anchor, align, anchorClock, groundMode, flip, sameCastInAllScenes } = sceneForm.elements;
     const entry = scene?.cast.find(({ name }) => name === member.value);
     if (!entry) return;
     if (!demoSpritePath(sprite.value)) { status.value = '프로젝트에 있는 .sprite.json 경로를 선택하세요.'; return; }
     try {
       editCast(scene.name, { ...entry, sprite: sprite.value, role: role.value, scale: scale.valueAsNumber,
         x: x.valueAsNumber, y: y.valueAsNumber, angle: angle.valueAsNumber, elevation: elevation.valueAsNumber,
-        anchor: anchor.value, align: align.value, anchorClock: anchorClock.value, flip: flip.checked }, entry);
+        anchor: anchor.value, align: align.value, anchorClock: anchorClock.value, groundMode: groundMode.value, flip: flip.checked }, entry,
+      { allScenes: sameCastInAllScenes.checked && !sameCastInAllScenes.closest('label').hidden });
     } catch (error) { status.value = error.message; }
   });
   get('write-scene').addEventListener('click', () => {
@@ -384,11 +388,12 @@ export function demoCharacters(element, { load, canStore, change, render, openIm
         const socket = item.socket && positions.socket?.(item.socket, item.anchorClock === 'action' ? clock : time);
         const position = item.align === 'anchor' ? socket || anchors?.[item.role] : undefined;
         const { x, y } = position ?? positions[item.role] ?? positions.caster;
+        const ground = item.groundMode === 'surface' && !position && demoGroundPoint(positions.terrain, x + item.x);
         const phase = marker ? demoPhase(time, clock) : item.role === 'target' ? demoPhase(time, impact) : item.role === 'ally' ? 'idle' : casterPhase;
         const referenceFrame = item.anchorClock === 'action' && item.align === 'anchor'
           ? demoFrame(asset, clock, item.role === 'ally' && !marker ? 'idle' : 'action') : undefined;
-        const placement = paintDemoCharacter(context, asset, { ...item, referenceFrame, angle: item.angle + (position?.angle ?? 0),
-          flip: item.flip !== Boolean(position?.flip) }, x, y, time, phase, { guides: guides.checked });
+        const placement = paintDemoCharacter(context, asset, { ...item, referenceFrame, angle: item.angle + (position?.angle ?? ground?.angle ?? 0),
+          flip: item.flip !== Boolean(position?.flip) }, x, ground?.y ?? y, time, phase, { guides: guides.checked });
         if (!inspection || !placement) continue;
         if (item.role === 'target') targetAnchors.set(item.name, placement.anchors[placement.anchor]);
         if (item.name !== sceneForm.elements.member.value) continue;

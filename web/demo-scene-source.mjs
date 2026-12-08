@@ -3,7 +3,7 @@ import { demoSettings, demoSpritePath } from '../runtime/demo-character.mjs';
 
 const units = { x: 'px', y: 'px', scale: '%', angle: 'deg', elevation: 'px' };
 const attributes = { sprite: 'character', role: 'sceneRole', x: 'x', y: 'y', scale: 'scale', angle: 'angle', flip: 'flip',
-  anchor: 'anchor', socket: 'socket', align: 'align', anchorClock: 'anchorClock', elevation: 'elevation', actionMarker: 'actionMarker' };
+  anchor: 'anchor', socket: 'socket', align: 'align', anchorClock: 'anchorClock', elevation: 'elevation', actionMarker: 'actionMarker', groundMode: 'groundMode' };
 
 function castFields(item) {
   return Object.entries(attributes).filter(([field]) => item[field] !== undefined).map(([field, key]) => {
@@ -33,24 +33,27 @@ export function appendDemoScene(source, settings, resolvedPaths) {
   return { name, source: rows.join('\n') };
 }
 
-export function editDemoCast(source, scene, item, previous) {
-  const command = readSpecCommands(source).commands.find(({ name, assignments }) => name === 'cast'
-    && assignments.some(({ word }) => word === 'sceneName=' + scene) && assignments.some(({ word }) => word === 'name=' + item.name));
-  if (!command?.block) throw new Error('편집 가능한 배역 블록을 찾을 수 없습니다.');
+export function editDemoCast(source, scene, item, previous, { allScenes = false } = {}) {
+  const matches = readSpecCommands(source).commands.filter(({ name, block, assignments }) => name === 'cast' && block &&
+    assignments.some(({ word }) => word === 'name=' + item.name));
+  const current = matches.find(({ assignments }) => assignments.some(({ word }) => word === 'sceneName=' + scene));
+  if (!current) throw new Error('편집 가능한 배역 블록을 찾을 수 없습니다.');
   const rows = source.split(/\r?\n/);
   const fields = castFields(previous ? Object.fromEntries(Object.entries(item).filter(([key, value]) => value !== previous[key])) : item);
-  const inserts = [];
-  for (const [key, value] of fields) {
-    const existing = command.assignments.find(({ word }) => word.startsWith(key + '='));
-    if (existing?.source) {
-      const { start, end } = existing.source;
-      const row = rows[existing.line - 1];
-      rows[existing.line - 1] = row.slice(0, start) + value + row.slice(end);
-    } else {
-      inserts.push(key + ' = ' + value);
+  for (const command of allScenes ? matches.reverse() : [current]) {
+    const inserts = [];
+    for (const [key, value] of fields) {
+      const existing = command.assignments.find(({ word }) => word.startsWith(key + '='));
+      if (existing?.source) {
+        const { start, end } = existing.source;
+        const row = rows[existing.line - 1];
+        rows[existing.line - 1] = row.slice(0, start) + value + row.slice(end);
+      } else {
+        inserts.push(key + ' = ' + value);
+      }
     }
+    const margin = /^[ \t]*/.exec(rows[command.line - 1])[0] + '  ';
+    rows.splice(command.block.end - 1, 0, ...inserts.map((row) => margin + row));
   }
-  const margin = /^[ \t]*/.exec(rows[command.line - 1])[0] + '  ';
-  rows.splice(command.block.end - 1, 0, ...inserts.map((row) => margin + row));
   return rows.join('\n');
 }

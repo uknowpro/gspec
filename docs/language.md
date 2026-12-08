@@ -419,6 +419,8 @@ Use `audio=breakage` with `contactForce` for a quiet tap, a short crack, or a fu
 
 Set `takeCount` and `takeSpread` on a repeating cue to control seeded timbral variation and avoid immediately repeating a take index. Use `pitchJitter` and `gainJitter` to set independent pitch and level ranges. [Contact Studio](../examples/contact_studio.gspec) includes eight named presets. Batch export one job per `preset` with `"channels":"audio"` and `"stems":true` for the mix and individual layers.
 
+[Shield Impact](../examples/shield_impact.gspec) uses material-dependent resonance for repeated blocks and a separate fracture. [Lightning Arc](../examples/part_lightning_arc.gspec) separates the leader, strike, and delayed roll. [Guided Fireball](../examples/guided_fireball.gspec) gives the attack and body separate level controls, with the impact radius scaling their levels and the body's duration.
+
 ## Spatial mixing
 
 Set `audioDistance` to the near and far distance in scene pixels. `farSample` blends the two takes with equal-power gains. `distanceGainCurve` and `distanceWidthCurve` set normalized levels, while `distanceCutoffCurve` interpolates between `cutoff` and `farCutoff`. Set `spatialPan` to scale left and right placement and `farWidth` to narrow distant stereo samples.
@@ -587,7 +589,9 @@ Use `target=chain` with `chainRange` for the maximum hop and `chainRule=nearest|
 
 The editor shows motion, camera, visual, and sound tracks. A mixed cue uses separate visual and sound tracks so its audio delay is visible. Choose a camera key on its track to edit its time. Moving a marker-bound camera key adjusts its offset from the marker. When marker snapping is enabled, seeking within 20 ms of a marker lands on that marker before applying frame snapping.
 
-The waveform diagnostics show the first and last audible samples, peak sample, and nearby marker offsets in milliseconds. Use level matching in the synthesis inspector to compare attack, body, and tail playback at a common target level within the peak limit. The low-band bus report shows the time windows where at least two buses have energy above the threshold under 160 Hz.
+The waveform diagnostics show the first and last audible samples, peak sample, and nearby marker offsets in milliseconds. Audition an 80–800 ms window around the playhead without moving it. Use level matching in the synthesis inspector to compare attack, body, and tail playback at a common target level within the peak limit. The low-band bus report shows the time windows where at least two buses have energy above the threshold under 160 Hz.
+
+The preview can play an optional fallback sound for a visual-only example. Its sound type and timing follow the first visual cue. Use an authored audio cue to include sound in the exported mix.
 
 Particle diagnostics list the emitted and visible particle counts at the playhead and the first contact times and positions relative to the emitter. Set `contactScale = 82%` inside a particle block to retain 82% of the previous scale after each contact. The authoring preview can compare the same emitter at a fixed time under different render profiles.
 

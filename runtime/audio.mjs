@@ -184,6 +184,16 @@ function stemName(event) {
 const audioGroupName = (event) => event.audioGroup ?? 'fx';
 const audioClock = (event, plan) => event.audioClock === 'wall' ? undefined : event.ambientClock ?? event.packAudioClock ?? plan?.clocks?.audio;
 
+export function previewFallbackSound(plan) {
+  if (!plan || plan.events.some(({ audio }) => audio !== 'none')) return undefined;
+  const visual = plan.events.find(({ visual }) => visual !== 'none');
+  if (!visual) return undefined;
+  const bell = !['weather', 'particles', 'ribbon', 'flame', 'afterimage'].includes(visual.visual);
+  return { ...plan, events: [{ ...visual, id: '0:preview-audio', name: 'preview-audio', visual: 'none',
+    audio: bell ? 'bell' : 'whoosh', gain: bell ? 22 : 36, pitch: bell ? 328 : 130, filter: 'lowpass',
+    cutoff: bell ? 1800 : 950, attack: bell ? 12 : 66, release: bell ? 105 : 180, audioGroup: 'fx', mute: false }] };
+}
+
 function readVoice(voice, pitched, index, clock, elapsedSamples) {
   if (pitched) return pitched[index];
   if (!clock) return voice[index] ?? 0;

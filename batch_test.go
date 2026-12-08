@@ -17,7 +17,7 @@ import (
 func TestDryRunResolvesProfilesWithoutPublishing(t *testing.T) {
 	directory := t.TempDir()
 	plan := filepath.Join(directory, "jobs.json")
-	if err := os.WriteFile(plan, []byte(`{"project":".","profiles":{"tiny":{"width":64}},"jobs":[{"file":"pulse.gspec","profile":"tiny"}]}`), 0o600); err != nil {
+	if err := os.WriteFile(plan, []byte(`{"project":".","profiles":{"tiny":{"width":64,"height":32,"fps":12,"wavFormat":"pcm24"},"wide":{"width":720,"height":320,"fps":30,"wavFormat":"float32"}},"jobs":[{"file":"pulse.gspec","profile":"tiny"},{"file":"pulse.gspec","profile":"wide"}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(directory, "pulse.gspec"), []byte("effect"), 0o600); err != nil {
@@ -26,6 +26,21 @@ func TestDryRunResolvesProfilesWithoutPublishing(t *testing.T) {
 	var output bytes.Buffer
 	if err := runBatch([]string{"--dry-run", plan}, &output, &output); err != nil || !strings.Contains(output.String(), `"width":64`) {
 		t.Fatalf("dry run = %s (%v)", output.String(), err)
+	}
+	reports := json.NewDecoder(&output)
+	for _, want := range []struct {
+		Width, Height, FPS int
+		WavFormat          string
+	}{{64, 32, 12, "pcm24"}, {720, 320, 30, "float32"}} {
+		var actual struct {
+			Settings struct {
+				Width, Height, FPS int
+				WavFormat          string
+			}
+		}
+		if err := reports.Decode(&actual); err != nil || actual.Settings != want {
+			t.Fatalf("expected profile %+v, got %+v: %v", want, actual.Settings, err)
+		}
 	}
 	if _, err := os.Stat(filepath.Join(directory, "gspec-output")); !os.IsNotExist(err) {
 		t.Fatalf("dry run created output: %v", err)

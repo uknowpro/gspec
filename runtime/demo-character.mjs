@@ -46,8 +46,20 @@ export function demoFrame(asset, time, phase) {
   return spriteFrameAt(clip, Math.max(0, milliseconds));
 }
 
+export function demoGroundPoint(terrain, x) {
+  let left;
+  let right;
+  for (const point of terrain ?? []) {
+    if (point.x <= x && (!left || point.x >= left.x)) left = point;
+    if (point.x > x && (!right || point.x < right.x)) right = point;
+  }
+  if (!left || !right) return (left ?? right) && { y: (left ?? right).y, angle: 0 };
+  const rise = (right.y - left.y) / (right.x - left.x);
+  return { y: left.y + (x - left.x) * rise, angle: Math.atan(rise) * 180 / Math.PI };
+}
+
 export function demoPlacement(frame, slot, x, y, scale) {
-  const flip = slot.flip !== frame.flipX;
+  const flip = Boolean(slot.flip) !== Boolean(frame.flipX);
   const shadow = [x + slot.x, y + slot.y];
   const foot = [shadow[0], shadow[1] - (slot.elevation ?? 0)];
   const factor = scale * slot.scale / 100;

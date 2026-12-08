@@ -44,20 +44,27 @@ export function projectEditor(source, loadSource, defaultSamplePath) {
   function renderTabs() {
     tabs.hidden = sessions.size === 0 && !activePath;
     const names = [...new Set([...sessions.keys(), ...(activePath ? [activePath] : [])])];
+    const basenames = new Map();
+    for (const path of names) {
+      const basename = path.split('/').at(-1);
+      basenames.set(basename, (basenames.get(basename) ?? 0) + 1);
+    }
     const entries = names.map((path) => {
       const state = sessions.get(path);
-      return { path, unsaved: path === activePath ? dirty() : state.draft !== state.saved };
+      const basename = path.split('/').at(-1);
+      return { path, label: basenames.get(basename) > 1 ? path : basename,
+        unsaved: path === activePath ? dirty() : state.draft !== state.saved };
     });
     const next = JSON.stringify([activePath, entries]);
     if (next === tabState) return;
     tabState = next;
-    tabs.replaceChildren(...entries.map(({ path, unsaved }) => {
+    tabs.replaceChildren(...entries.map(({ path, label, unsaved }) => {
       const row = document.createElement('span');
       const tab = document.createElement('button');
       tab.type = 'button';
       tab.className = 'button subtle compact';
       tab.setAttribute('aria-pressed', String(path === activePath));
-      tab.textContent = path.split('/').at(-1) + (unsaved ? ' *' : '');
+      tab.textContent = label + (unsaved ? ' *' : '');
       tab.title = path;
       tab.addEventListener('click', () => { if (path !== activePath) void load(path); });
       const close = document.createElement('button');

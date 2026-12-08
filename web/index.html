@@ -240,6 +240,7 @@
             <div>
               <button class="button subtle compact" id="source-definition" type="button">정의로 이동</button>
               <button class="button subtle compact" id="source-usages" type="button">사용처</button>
+              <button class="button subtle compact" id="source-open-sprite" type="button" hidden>스프라이트 열기</button>
               <button class="button subtle compact" id="source-unfold" type="button">모두 펼치기</button>
             </div>
             <form id="source-rename-symbol" class="source-outline-actions">
@@ -421,8 +422,10 @@
             <label>앵커 <input name="anchor" list="demo-scene-anchors" required pattern="[A-Za-z][A-Za-z0-9_-]*"></label>
             <datalist id="demo-scene-anchors"></datalist>
             <label>정렬 <select name="align"><option value="foot">발 기준</option><option value="anchor">효과 지점에 앵커 맞춤</option></select></label>
+            <label>바닥 <select name="groundMode"><option value="stage">장면 기준</option><option value="surface">지형 경사 따라가기</option></select></label>
             <label>앵커 좌표 <select name="anchorClock"><option value="pose">현재 자세</option><option value="action">시전·착탄 순간</option></select></label>
             <label><input name="flip" type="checkbox"> 좌우 반전</label>
+            <label hidden><input name="sameCastInAllScenes" type="checkbox"> 다른 장면의 같은 이름 배역에도 적용</label>
             <button class="button subtle compact" type="submit">코드에 적용</button>
           </form>
           <output data-demo-anchor-info hidden></output>
@@ -517,6 +520,7 @@
             <label><input type="checkbox" id="contrast-outline" disabled> 대비 윤곽</label>
             <label>첫 효과 색상 <input type="color" id="effect-color" value="#76efff" disabled></label>
             <label>재생 음량 <input type="range" id="effect-volume" min="0" max="100" value="75"></label>
+            <label id="preview-fallback-field" hidden><input type="checkbox" id="preview-fallback-audio"> 시연에 기본 효과음 듣기</label>
             <label>충돌 재질 <select id="preview-material" disabled></select></label>
             <label>게임 이벤트 <select id="preview-event" disabled></select></label>
             <label><input type="checkbox" id="show-origin"> 기준점 표시</label>
@@ -845,6 +849,8 @@
             <summary>렌더링 및 오디오 진단</summary>
             <output id="effect-metrics" class="effect-metrics" aria-live="off"></output>
             <label><input type="checkbox" id="show-audio-onsets"> 파형에 어택과 공유 마커 표시</label>
+            <label>재생 구간 <select id="audio-scrub-window"><option value="80">80 ms</option><option value="200" selected>200 ms</option><option value="400">400 ms</option><option value="800">800 ms</option></select></label>
+            <button class="button subtle compact" id="audio-scrub-play" type="button" disabled>현재 위치 듣기</button>
             <output id="audio-onset-report" class="effect-metrics" aria-live="off"></output>
             <button class="button subtle compact" id="measure-preview" type="button">미리보기 성능 비교</button>
             <output id="performance-results" class="effect-metrics" role="status"></output>

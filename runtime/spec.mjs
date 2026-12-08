@@ -382,8 +382,8 @@ const parameters = {
   camera: ['at', 'sync', 'offset', 'x', 'y', 'scale', 'angle', 'color', 'opacity', 'ease', 'cameraGroup', 'weight'],
   caption: ['at', 'sync', 'offset', 'text', 'speaker', 'duration', 'captionPosition'],
   segment: ['cue', 'at', 'length', 'active'],
-  scene: ['name', 'background'],
-  cast: ['name', 'sceneName', 'sceneRole', 'character', 'x', 'y', 'scale', 'angle', 'flip', 'anchor', 'socket', 'align', 'anchorClock', 'elevation', 'actionMarker'],
+  scene: ['name', 'background', 'cameraMode', 'cameraTarget', 'scale'],
+  cast: ['name', 'sceneName', 'sceneRole', 'character', 'x', 'y', 'scale', 'angle', 'flip', 'anchor', 'socket', 'align', 'anchorClock', 'elevation', 'actionMarker', 'groundMode'],
 };
 
 const integerSettings = new Set(['sparks', 'bolts', 'reach', 'forks', 'count', 'seed', 'amount', 'visualLimit', 'voiceLimit', 'particleLimit', 'priority', 'frame', 'layer', 'echoCount', 'impactSparks', 'burstSize', 'ribbonSamples', 'occurrence', 'fps', 'contactEmit', 'expireEmit']);
@@ -406,6 +406,8 @@ const booleanSettings = new Set(['loop', 'sampleLoop', 'sampleResume', 'mute', '
 const enumValues = {
   background: ['stage', 'none'],
   sceneRole: ['caster', 'target', 'ally'],
+  cameraMode: ['track', 'fixed', 'follow'],
+  groundMode: ['stage', 'surface'],
   align: ['foot', 'anchor'],
   anchorClock: ['pose', 'action'],
   visible: ['true', 'false'],
@@ -506,8 +508,8 @@ const enumValues = {
   ease: ['linear', 'in', 'out', 'smooth', 'step'],
 };
 const optional = {
-  scene: { background: 'stage' },
-  cast: { x: 0, y: 0, scale: 100, angle: 0, flip: false, anchor: 'hand', align: 'foot', anchorClock: 'pose', elevation: 0 },
+  scene: { background: 'stage', cameraMode: 'track', scale: 100 },
+  cast: { x: 0, y: 0, scale: 100, angle: 0, flip: false, anchor: 'hand', align: 'foot', anchorClock: 'pose', elevation: 0, groundMode: 'stage' },
   timeline: { loop: false, seed: 1 },
   preset: { variant: 'base', inputs: {} },
   template: { tags: [] },
@@ -849,7 +851,7 @@ function parseValue(key, value, line, column, allowReference = false, fps = 60) 
     catch (error) { throw invalid(error.message); }
     return value;
   }
-  if (['name', 'sceneName', 'variant', 'cue', 'when', 'anchor', 'socket', 'actionMarker', 'mirrorAnchor', 'speaker', 'motion', 'initial', 'fromState', 'toState', 'onState', 'onPhase',
+  if (['name', 'sceneName', 'variant', 'cue', 'when', 'anchor', 'socket', 'actionMarker', 'cameraTarget', 'mirrorAnchor', 'speaker', 'motion', 'initial', 'fromState', 'toState', 'onState', 'onPhase',
     'extends', 'startSignal', 'stopSignal', 'damageArea', 'visualArea', 'decalGroup', 'cancelSignal', 'skipSignal', 'cameraGroup',
     'slot', 'equipmentSlot', 'viewSet', 'spawnFrom', 'partSlot', 'tintChannel'].includes(key)) {
     if (/^[a-z][\w-]*$/i.test(value)) return value;
@@ -1095,10 +1097,15 @@ export function parseSpec(source) {
 
   if (scenes.size) {
     effect.demoScenes = [...scenes.values()];
-    for (const { cast } of effect.demoScenes) for (const { socket, actionMarker, line } of cast) {
-      if (socket && !joints.has(socket)) throw new SpecError(line, 'Unknown preview socket: ' + socket);
-      if (actionMarker && !markers.has(actionMarker) && !motionMarks.has(actionMarker) && !clipMarks.some(({ name }) => name === actionMarker)) {
-        throw new SpecError(line, 'Unknown preview action marker: ' + actionMarker);
+    for (const scene of effect.demoScenes) {
+      if (scene.cameraMode === 'follow' && !scene.cast.some(({ name }) => name === scene.cameraTarget)) {
+        throw new SpecError(scene.line, 'The follow camera needs a cast member from the same scene.');
+      }
+      for (const { socket, actionMarker, line } of scene.cast) {
+        if (socket && !joints.has(socket)) throw new SpecError(line, 'Unknown preview socket: ' + socket);
+        if (actionMarker && !markers.has(actionMarker) && !motionMarks.has(actionMarker) && !clipMarks.some(({ name }) => name === actionMarker)) {
+          throw new SpecError(line, 'Unknown preview action marker: ' + actionMarker);
+        }
       }
     }
     if (!effect.timeline) resolveDemoScenes(effect, resolveParameters(effect));

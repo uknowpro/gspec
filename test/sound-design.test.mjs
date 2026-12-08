@@ -19,7 +19,8 @@ test('four independently configurable sound families replay from the runtime pay
   assert.equal(plan.events.length, 12);
   assert.ok(plan.events.every(({ visual }) => visual === 'none'));
   assert.deepEqual([...new Set(plan.events.map(({ audio }) => audio))], ['force', 'fire', 'frost', 'lightning']);
-  assert.equal(plan.events.at(-1).time, 3236);
+  assert.deepEqual(plan.events.filter(({ audio }) => audio === 'lightning')
+    .map(({ time, soundStage }) => [time, soundStage]), [[3190, 'body'], [3362, 'attack'], [3390, 'tail']]);
   const runtime = serializeRuntime(effect);
   assert.equal(runtime.version, 3);
   const mix = mixTimelineChannels(plan, rate);

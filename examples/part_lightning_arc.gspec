@@ -7,7 +7,7 @@ effect "part_lightning_arc" {
   }
 
   timeline {
-    length = 1030ms
+    length = 2400ms
     seed   = 3109
   }
 
@@ -19,41 +19,63 @@ effect "part_lightning_arc" {
     group   = Sound
   }
 
-  cue "snap" {
+  input "distance" {
+    default = 105
+    min     = 0
+    max     = 385
+    unit    = px
+    label   = "Thunder distance"
+    group   = Sound
+  }
+
+  marker "strike" {
+    at = 172ms
+  }
+
+  cue "leader" {
     timing {
       at       = 0ms
-      lifetime = 60ms
+      lifetime = 166ms
+    }
+    audio "lightning" {
+      soundStage  = body
+      bodySpan    = 166ms
+      drive       = input.drive
+      pitch       = 455Hz
+      electricHum = 31%
+      gain        = 46%
+    }
+  }
+
+  cue "strike" {
+    timing {
+      at       = 0ms
+      sync     = marker.strike
+      lifetime = 67ms
     }
     audio "lightning" {
       soundStage = attack
       drive      = input.drive
-      gain       = 89%
-    }
-  }
-
-  cue "arcs" {
-    timing {
-      at       = 9ms
-      lifetime = 250ms
-    }
-    audio "lightning" {
-      soundStage = body
-      drive      = input.drive
+      crackle    = 73%
       pitch      = 211Hz
-      gain       = 82%
+      gain       = 91%
     }
   }
 
   cue "roll" {
     timing {
-      at       = 46ms
-      lifetime = 870ms
+      at       = 0ms
+      sync     = marker.strike
+      offset   = 28ms
+      lifetime = 2180ms
     }
     audio "lightning" {
-      soundStage = tail
-      pitch      = 151Hz
-      pan        = -13%
-      gain       = 89%
+      soundStage      = tail
+      tailSpan        = 960ms
+      thunderDistance = input.distance
+      pitch           = 151Hz
+      pan             = -13%
+      gain            = 79%
     }
   }
 }

@@ -6,6 +6,21 @@ pack "frost_field_kit" {
     default = #95D9E6
   }
 
+  meta "portrait" {
+    tags   = ui,character,portrait
+    origin = "Frost Weaver original ImageGen atlas, idle pose crop"
+  }
+
+  meta "charm" {
+    tags   = ui,inventory,icon
+    origin = "GSpec field kit polygon layers"
+  }
+
+  meta "hazard" {
+    tags   = ui,accessibility,icon
+    origin = "GSpec field kit triangular hazard layers"
+  }
+
   sprite "portrait" {
     width  = 112
     height = 112

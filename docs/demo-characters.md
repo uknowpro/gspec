@@ -18,6 +18,8 @@ Open `patrol_scene.gspec` to switch between a staged preview and a transparent b
 
 Use `align = anchor` to place a named sprite anchor at the caster's effect origin or target's contact point. `anchorClock = action` uses the action pose as the alignment reference while other poses play. Use foot alignment and `elevation` for a lifted actor above its shadow. The preview reports the active point in cropped-frame pixels, stage coordinates, and canvas coordinates.
 
+With foot alignment, `groundMode = surface` keeps the foot on the terrain at the cast member's horizontal offset and rotates around that contact. A scene can use the authored camera track, a fixed camera, or a named cast member as its camera target. Cast offsets and scale may also reference a typed input shared by multiple actors. Incremental build provenance records separate hashes for the effect and the preview cast.
+
 **Blizzard Spell** previews Frost Weaver at the cast marker and the shield knight at the impact marker. **Orbit Drone Range** previews the drone's muzzle and its target at the trigger and shield contact. Both character packages can be opened in the sprite editor and previewed on their own. [Character artwork and provenance](character-art.md)
 
 **Twin Drone Range** uses two cast members with independent `actionMarker` values. The `socket` setting puts each sprite muzzle on a named motion joint. A cue with `facing = socket` takes its initial angle from that joint's motion at emission. The example alternates six flashes at 64 ms intervals.

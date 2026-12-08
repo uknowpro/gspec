@@ -7,7 +7,7 @@ import { unityInspector } from './unity-inspector.mjs';
 import { impactAt, planTimeline, visibilityAt } from '../runtime/timeline.mjs';
 import { particleReport } from '../runtime/particles.mjs';
 import { drawCueEffects, projectWorldView } from '../runtime/visuals.mjs';
-import { decodePCM16Wav, mixTimelineChannels } from '../runtime/audio.mjs';
+import { decodePCM16Wav, mixTimelineChannels, previewFallbackSound } from '../runtime/audio.mjs';
 import { auditSound, lowBandOverlap, mixedBusStats, sampleChannels, snapSampleIndex, stereoFoldReport, waveformStats } from '../runtime/audio-processing.mjs';
 import { audioLoopMetadata, inspectLoop, sampleWindow } from '../runtime/sample-loop.mjs';
 import { scoreAlignment } from '../runtime/score.mjs';
@@ -15,7 +15,7 @@ import { motionSpriteDefinitions } from '../runtime/actor-rig.mjs';
 import { scorePreview } from './score-preview.mjs';
 import { actorPreview } from './actor-preview.mjs';
 import { encodeVorbis, vorbisEncoder } from './audio-vorbis.mjs';
-import { completionAt, diagnosticEndColumn, editSelectedCues, formatEffectSelection, indentSource, insertStatement, moveSharedMarkers, offsetAt, retimeCues, sectionNames, setFirstColor, snapPlayhead, sourceContext, statementNames, stepFrame, writeStatementSetting } from './editor-tools.mjs';
+import { completionAt, diagnosticEndColumn, editSelectedCues, formatEffectSelection, indentSource, insertStatement, moveSharedMarkers, offsetAt, retimeCues, sectionNames, setFirstColor, snapPlayhead, sourceContext, spriteReferenceAt, statementNames, stepFrame, writeStatementSetting } from './editor-tools.mjs';
 import { formatEffectBlocks } from '../runtime/spec-authoring.mjs';
 import { cueFields, effectBlockFields, effectField, keyProperties, materials, readSpecCommands, resolveFields, variantCues } from '../runtime/spec.mjs';
 import { buildFingerprint, effectFiles, exportEffect, layoutFrames, motionExport, renderBufferBytes, zipFiles } from './export-assets.mjs';
@@ -178,7 +178,7 @@ const sampleGroups = {
   area: ['광역', ['aurora_bastion', 'faultline_watch', 'fieldcraft_lab', 'frost_spell', 'flame_breath_spell', 'storm_patterns', 'pressure_front', 'thunder_domain', 'violet_rift', 'arc_circuit', 'crowd_pulse', 'mine_resonance']],
   environment: ['환경', ['stormglass_weather', 'beacon_director', 'dusk_rainline', 'snowfall_environment', 'after_the_rain', 'load_test', 'window_hours']],
   interface: ['UI 피드백', ['relay_console', 'frost_field_kit', 'soft_ui_sound', 'reward_reveal', 'puzzle_chain', 'screen_alert', 'board_feedback', 'window_hours']],
-  audio: ['효과음', ['harmonic_workbench', 'contact_studio', 'valve_gallery', 'reservoir_loop', 'relay_score', 'jingle_signals', 'soft_ui_sound', 'surface_audio_lab', 'mix_bridge_lab', 'element_sound_lab', 'projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
+  audio: ['효과음', ['harmonic_workbench', 'contact_studio', 'shield_impact', 'valve_gallery', 'reservoir_loop', 'relay_score', 'jingle_signals', 'soft_ui_sound', 'surface_audio_lab', 'mix_bridge_lab', 'element_sound_lab', 'projectile_lab', 'after_the_rain', 'material_lab', 'board_feedback', 'window_hours']],
   motion: ['모션', ['courier_steps', 'patrol_scene', 'survey_walk', 'survey_fixtures', 'field_operator', 'motion_trace_lab', 'motion_route_lab', 'platform_contacts', 'relay_intercept', 'signal_relay', 'inspection_cycle', 'recovery_drill', 'landing_profile', 'counter_step', 'range_patterns']],
 };
 get('example-category').replaceChildren(new Option('전체', ''), ...Object.entries(sampleGroups).map(([key, [label]]) => new Option(label, key)));
@@ -289,8 +289,8 @@ const characters = batchMode ? null : demoCharacters(get('demo-characters'), {
     applyEffectEdit(result.source);
     return result.name;
   },
-  editCast(scene, entry, previous) {
-    applyEffectEdit(editDemoCast(source.value, scene, entry, previous));
+  editCast(scene, entry, previous, options) {
+    applyEffectEdit(editDemoCast(source.value, scene, entry, previous, options));
   },
   snapshot(effectOnly = false, at, includeMeta = false) {
     if (!valid || !effect) return;
@@ -727,7 +727,11 @@ function drawWaveform() {
   context.clearRect(0, 0, width, height);
   const { left, right } = audition ?? {};
   const report = get('audio-onset-report');
-  report.value = '';
+  const plan = auditionPlan();
+  const hasAudio = plan?.events.some(({ audio }) => audio !== 'none');
+  const status = !plan ? '' : !left?.length ? (hasAudio ? '효과음 트랙 비활성 또는 음소거' : '효과음 트랙 없음')
+    : muted ? '미리듣기 음소거' : '';
+  report.value = status;
   if (!left?.length || !duration) return;
 
   const columns = Math.max(1, Math.min(width, Math.round(width * left.length / sampleRate / duration)));
@@ -771,7 +775,8 @@ function drawWaveform() {
     const point = (sample) => `${(sample * 1000 / sampleRate).toFixed(2)}ms (샘플 ${sample})`;
     const deltas = audioMarkerOffsets(timeline?.markers ?? [], onsets).slice(0, 4).map(({ name, offsetMs }) =>
       `${name} ${offsetMs > 0 ? '+' : ''}${offsetMs}ms`);
-    report.value = `어택 ${onsets.length}개${onsets.length ? ` · 첫 어택 ${onsets[0]}ms` : ''} · 피크 ${display(Math.max(metrics.peak, stereo?.peak ?? 0))}` +
+    report.value = (status ? status + ' · ' : '') +
+      `어택 ${onsets.length}개${onsets.length ? ` · 첫 어택 ${onsets[0]}ms` : ''} · 피크 ${display(Math.max(metrics.peak, stereo?.peak ?? 0))}` +
       ` · RMS ${display(Math.max(metrics.rms, stereo?.rms ?? 0))}${metrics.sharpStart || stereo?.sharpStart ? ' · 급격한 시작' : ''}` +
       (metrics.sharpEnd || stereo?.sharpEnd ? ' · 급격한 종료' : '') +
       (landmarks.first === undefined ? '' : ` · 시작 ${point(landmarks.first)} · 끝 ${point(landmarks.last)} · 최대 ${point(landmarks.peak)}`) +
@@ -780,6 +785,47 @@ function drawWaveform() {
 }
 
 get('show-audio-onsets').addEventListener('change', drawWaveform);
+get('audio-scrub-play').addEventListener('click', async () => {
+  if (!audition?.left?.length || preparingAudio) return;
+  synthDetails.stop();
+  stopPlayback();
+  const request = run;
+  const count = Math.round(Number(get('audio-scrub-window').value) * sampleRate / 1000);
+  const { left, right } = audition;
+  const start = Math.max(0, Math.min(left.length - count, Math.round(position * sampleRate - count / 2)));
+  const length = Math.min(count, left.length - start);
+  if (!length) return;
+  try {
+    await resumePreviewAudio();
+    if (request !== run) return;
+    const buffer = audioContext.createBuffer(right ? 2 : 1, length, sampleRate);
+    const fade = Math.max(1, Math.min(Math.round(sampleRate * 0.006), Math.floor(length / 2)));
+    for (const [index, input] of [left, right].entries()) {
+      if (!input) continue;
+      const samples = buffer.getChannelData(index);
+      samples.set(input.subarray(start, start + length));
+      for (let i = 0; i < fade; i++) {
+        const ramp = i / fade;
+        samples[i] *= ramp;
+        samples[length - i - 1] *= ramp;
+      }
+    }
+    const node = audioContext.createBufferSource();
+    player = node;
+    node.buffer = buffer;
+    node.connect(volume);
+    node.onended = () => {
+      node.disconnect();
+      if (player === node) player = undefined;
+    };
+    node.start();
+  } catch {
+    if (request === run) {
+      audioStatus.textContent = '선택한 구간을 재생할 수 없습니다.';
+      audioStatus.hidden = false;
+    }
+  }
+});
 
 function selectedSample() {
   const event = timeline?.events.find(({ id, audio }) => id.split(':')[0] === String(selectedCue) && audio === 'sample');
@@ -878,7 +924,29 @@ function screenEffectStrength() {
 
 function previewCamera(plan, time = position, enabled = true) {
   const strength = enabled ? screenEffectStrength() : 0;
-  const key = !transparent && strength ? cameraAt(plan, time * 1000) : undefined;
+  let key;
+  if (!transparent && strength) {
+    const scene = characters?.scene();
+    const track = cameraAt(plan, time * 1000);
+    if (!scene || scene.cameraMode === 'track') {
+      key = track;
+    } else {
+      key = { x: 0, y: 0, scale: scene.scale, angle: 0, color: '#FFFFFF', opacity: 0 };
+      if (scene.cameraMode === 'follow') {
+        const actor = scene.cast.find(({ name }) => name === scene.cameraTarget);
+        const joint = actor.socket && plan.joints?.get(actor.socket);
+        const motion = joint && plan.motionByName.get(joint.motion);
+        const route = plan.motionByName?.get('demo_route');
+        const travel = route && motionPoseAt(route, time * 1000);
+        const aim = actor.role === 'target' ? plan.flight?.landing ?? previewScene.impact : {
+          x: previewScene.origin.x + (travel?.x ?? 0), y: previewScene.origin.y + (travel?.y ?? 0),
+        };
+        const point = motion ? motionPoint(motion, time * 1000, joint, previewScene.anchors) : aim;
+        key.x = point.x + actor.x - plan.width / 2;
+        key.y = point.y + actor.y - plan.height / 2;
+      }
+    }
+  }
   return { strength, key, scale: key ? 1 + (key.scale / 100 - 1) * strength : 1 };
 }
 
@@ -914,8 +982,12 @@ function drawPreview(canvas, plan, time = position, focus = 'all', profile = get
     const { key, scale, strength } = camera;
     context.save();
     context.setTransform(1, 0, 0, 1, 0, 0);
-    context.fillStyle = '#131427';
-    context.fillRect(0, 0, width, height);
+    const clear = characters?.scene()?.background === 'none';
+    if (clear) context.clearRect(0, 0, width, height);
+    else {
+      context.fillStyle = '#131427';
+      context.fillRect(0, 0, width, height);
+    }
     context.imageSmoothingEnabled = false;
     const x = width * ((1 - scale) / 2 - key.x / plan.width * scale * strength);
     const y = height * ((1 - scale) / 2 - key.y / plan.height * scale * strength);
@@ -928,6 +1000,7 @@ function drawPreview(canvas, plan, time = position, focus = 'all', profile = get
     context.drawImage(target, x, y, width * scale, height * scale);
     context.restore();
     if (projectView) stats = drawPreviewScene(canvas, plan, strength, time, view, onlyVisual, profile, projectView, flash, canvas === terrain);
+    if (clear) context.globalCompositeOperation = 'source-atop';
     context.fillStyle = key.color;
     context.globalAlpha = key.opacity / 100 * strength;
     context.fillRect(0, 0, width, height);
@@ -1014,7 +1087,9 @@ function drawPreviewScene(canvas, plan, screenStrength, time, view, onlyVisual, 
             .scaleSelf(view.scale, view.scale).translateSelf(-plan.width / 2 - view.x, -plan.height / 2 - view.y);
         }
       }
-      characters.paintCast(context, { caster, target, anchors, reference, socket, markers: plan.markers }, milliseconds, action, impact, casterPose, inspection);
+      const terrain = get('preview-background').value === 'local' && Number.isFinite(floor) ? undefined : previewScene.terrain;
+      characters.paintCast(context, { caster, target, anchors, reference, socket, terrain, markers: plan.markers },
+        milliseconds, action, impact, casterPose, inspection);
     } else {
       characters.paint(context, 'target', target.x, target.y, milliseconds, demoPhase(milliseconds, impact));
       characters.paint(context, 'caster', caster.x, caster.y, milliseconds, casterPose);
@@ -1650,6 +1725,13 @@ function auditionPosition() {
 function updateAudition() {
   const plan = auditionPlan();
   const hasSolo = soloCue !== undefined || soloGroup !== undefined || auditionFolder;
+  const fallback = !hasSolo && previewFallbackSound(plan);
+  const fallbackControl = get('preview-fallback-audio');
+  get('preview-fallback-field').hidden = !fallback;
+  if (fallback && fallbackControl.checked) {
+    audition = mixTimelineChannels(fallback, sampleRate, audioAssets);
+    return;
+  }
   const options = { solo: soloCue, group: soloGroup };
   const mix = (input) => {
     if (auditionFolder) {
@@ -1675,6 +1757,14 @@ function updateAudition() {
     audition = timeline && hasSolo ? mix(timeline) : mixStats;
   }
 }
+
+get('preview-fallback-audio').addEventListener('change', () => {
+  stopPlayback();
+  updateAudition();
+  drawWaveform();
+  updateControls();
+  render();
+});
 
 function showAuditionNotice() {
   const plan = auditionPlan();
@@ -1808,6 +1898,7 @@ function showPreviewFrame() {
 }
 
 function updateControls() {
+  get('audio-scrub-play').disabled = preparingAudio || !audition?.left?.length;
   play.disabled = !valid || preparingAudio || preparingSprites;
   saveAudio.disabled = !valid || preparingAudio || !samples?.length;
   synthDetails.update(!valid || preparingAudio ? undefined : timeline?.events.find(({ id, audio }) => id.startsWith(selectedCue + ':') && audio !== 'none'),
@@ -2255,6 +2346,7 @@ let foldedBlocks = new Set();
 let usedSymbol;
 let outlineSource;
 let outlineSymbols;
+let usedSpritePath;
 
 function updateOutlineSymbol() {
   if (outlineSource !== source.value) {
@@ -2265,7 +2357,18 @@ function updateOutlineSymbol() {
   get('source-definition').disabled = !usedSymbol;
   get('source-usages').disabled = !usedSymbol;
   get('source-rename-symbol').hidden = !usedSymbol;
+  try { usedSpritePath = spriteReferenceAt(outlineSource, source.selectionStart); }
+  catch { usedSpritePath = undefined; }
+  const spriteLink = get('source-open-sprite');
+  spriteLink.hidden = !usedSpritePath;
+  spriteLink.title = usedSpritePath ?? '';
 }
+
+get('source-open-sprite').addEventListener('click', () => {
+  if (!usedSpritePath) return;
+  get('sprite-panel').open = true;
+  void sequenceEditor.open(usedSpritePath);
+});
 
 function refreshOutline({ usages = false } = {}) {
   const panel = get('source-outline');
@@ -2870,6 +2973,16 @@ function snapTimelineTime(seconds, tolerance) {
     markerTimes: get('timeline-marker-snap').checked ? markerSnapTimes : [], audioTimes: audio ? snapPeaks.get(samples) : [], tolerance });
 }
 
+function resumePreviewAudio() {
+  if (!audioContext) {
+    audioContext = new AudioContext();
+    volume = audioContext.createGain();
+    volume.gain.value = muted ? 0 : previewVolume;
+    volume.connect(audioContext.destination);
+  }
+  return audioContext.resume();
+}
+
 async function togglePlayback() {
   synthDetails.stop();
   if (play.disabled) return;
@@ -2891,14 +3004,7 @@ async function togglePlayback() {
   showAuditionNotice();
 
   if (audition.left.length) try {
-    if (!audioContext) {
-      audioContext = new AudioContext();
-      volume = audioContext.createGain();
-      volume.gain.value = muted ? 0 : previewVolume;
-      volume.connect(audioContext.destination);
-    }
-
-    await audioContext.resume();
+    await resumePreviewAudio();
     if (currentRun !== run) return;
 
     const length = loop || reverse ? Math.max(1, Math.round(endpoint * sampleRate)) : audition.left.length;
@@ -4252,6 +4358,7 @@ mute.addEventListener('click', () => {
   packWorkspace.setMuted(muted);
   mute.textContent = muted ? '소리 켜기' : '음소거';
   mute.setAttribute('aria-pressed', String(muted));
+  drawWaveform();
   updatePeak();
 });
 function setBackground(background) {

@@ -8,6 +8,7 @@ effect "twin_drone_range" {
 
   scene "crossfire" {
     background = stage
+    cameraMode = fixed
 
     cast "upper" {
       sceneRole    = caster
@@ -33,6 +34,32 @@ effect "twin_drone_range" {
       character    = sprite-samples/shield-knight.sprite.json
       actionMarker = impact
       flip         = true
+    }
+  }
+
+  scene "upper-follow" {
+    background   = stage
+    cameraMode   = follow
+    cameraTarget = upper
+    scale        = 122%
+
+    cast "upper" {
+      sceneRole    = caster
+      character    = sprite-samples/orbit-drone.sprite.json
+      anchor       = muzzle
+      socket       = upper-port
+      align        = anchor
+      actionMarker = upper-shot
+    }
+
+    cast "lower" {
+      sceneRole    = ally
+      character    = sprite-samples/orbit-drone.sprite.json
+      scale        = 82%
+      anchor       = muzzle
+      socket       = lower-port
+      align        = anchor
+      actionMarker = lower-shot
     }
   }
 

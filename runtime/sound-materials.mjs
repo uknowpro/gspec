@@ -37,6 +37,7 @@ export function contactVoice(event, rate) {
   const wet = surfaceState === 'wet' || surface === 'water';
   const loose = surfaceState === 'loose' || surface === 'gravel' || surface === 'leaves';
   const variation = (soundTake - ((event.takeCount ?? 1) - 1) / 2) * takeSpread / 100;
+  const pitchScale = 2 ** ((event.pitchOffset ?? 0) / 12);
   const cutoff = 1 - Math.exp(-tau * bandHz * (wet ? 0.52 : 1) / rate);
   const lowCutoff = 1 - Math.exp(-tau * (wet ? 140 : 270) / rate);
   let filtered = 0, low = 0, bodyPhase = 0;
@@ -44,7 +45,7 @@ export function contactVoice(event, rate) {
   return (time, noise) => {
     filtered += (noise - filtered) * cutoff;
     low += (filtered - low) * lowCutoff;
-    bodyPhase += tau * resonantHz * (1 + variation * 0.046 - 0.13 * Math.min(1, time)) / rate;
+    bodyPhase += tau * resonantHz * pitchScale * (1 + variation * 0.046 - 0.13 * Math.min(1, time)) / rate;
     const air = filtered - low;
     const modal = Math.sin(bodyPhase);
     const grain = air * (0.34 + 0.66 * Math.sin(tau * (39 + variation * 4) * time + noise * 0.3) ** 6);

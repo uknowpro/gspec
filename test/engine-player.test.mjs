@@ -34,6 +34,43 @@ test('prefetched and competing web players share pages until the final release',
   next.release();
 });
 
+test('browser playback keeps project caches and long-lived resources scoped to their URLs', async () => {
+  const opened = new Map();
+  const closed = [];
+  const cache = createGSpecAnimationCache({ async load(url) {
+    opened.set(url, 1 + (opened.get(url) ?? 0));
+    return { duration: 100, audioURL: url.replace('spark.frames.json', 'spark.wav'),
+      manifest: { loop: true, frames: [{ timeMs: 0 }] }, close: () => closed.push(url) };
+  } });
+  const a = 'http://127.0.0.1:4131/a/spark.frames.json';
+  const b = 'http://127.0.0.1:4132/b/spark.frames.json';
+  const projectA = cache.prefetch(a);
+  const projectB = await cache.acquire(b);
+  let activeAudio = 0;
+  for (let cycle = 0; cycle < 200; cycle++) {
+    const { animation, release } = await cache.acquire(a);
+    assert.notEqual(animation, projectB.animation);
+    const player = createGSpecPlayer(animation, { playAudio(url, loop) {
+      assert.equal(url, 'http://127.0.0.1:4131/a/spark.wav');
+      assert.equal(loop, true);
+      activeAudio++;
+      return () => activeAudio--;
+    } });
+    player.start();
+    player.advance(15000);
+    player.stop();
+    release();
+    assert.equal(activeAudio, 0);
+  }
+  assert.deepEqual([...opened], [[a, 1], [b, 1]]);
+  projectA.release();
+  await Promise.resolve();
+  assert.deepEqual(closed, [a]);
+  projectB.release();
+  await Promise.resolve();
+  assert.deepEqual(closed, [a, b]);
+});
+
 test('web loader preserves frame durations, trimmed pivots, marker timing, and audio stops', async () => {
   const manifest = { version: 2, pivot: { x: 12, y: 10 }, audio: 'sample.wav',
     frames: [{ timeMs: 0, durationMs: 80, x: 0, y: 0, width: 20, height: 15, file: 'page.png', offsetX: 1, offsetY: 2 },

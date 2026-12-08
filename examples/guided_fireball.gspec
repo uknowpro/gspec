@@ -98,9 +98,42 @@ effect "guided_fireball" {
     group   = "Audio"
   }
 
+  input "impact_attack" {
+    default = 80
+    min     = 0
+    max     = 100
+    unit    = %
+    label   = "Impact attack"
+    group   = "Audio"
+  }
+
+  input "impact_body" {
+    default = 84
+    min     = 0
+    max     = 100
+    unit    = %
+    label   = "Impact body"
+    group   = "Audio"
+  }
+
   derive "burst_size" {
     unit  = px
     value = $radius*2.8
+  }
+
+  derive "attack_level" {
+    unit  = %
+    value = $impact_attack*(0.77+0.23*$radius/100px)
+  }
+
+  derive "body_level" {
+    unit  = %
+    value = $impact_body*(0.37+0.63*$radius/100px)
+  }
+
+  derive "body_duration" {
+    unit  = ms
+    value = map($radius,13px,100px,291ms,900ms)
   }
 
   marker "cast" {
@@ -348,7 +381,7 @@ effect "guided_fireball" {
     audio "force" {
       soundStage = attack
       mute       = input.silent
-      gain       = 70%
+      gain       = derived.attack_level
     }
   }
 
@@ -356,15 +389,17 @@ effect "guided_fireball" {
     timing {
       at       = 0ms
       sync     = marker.land
-      lifetime = 530ms
+      lifetime = derived.body_duration
     }
     placement {
       target = impact
     }
     audio "fire" {
+      soundStage  = body
+      bodySpan    = derived.body_duration
       drive       = 68%
       mute        = input.silent
-      gain        = 56%
+      gain        = derived.body_level
       pitchJitter = 1.7st
       gainJitter  = 8%
     }

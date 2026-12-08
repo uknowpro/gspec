@@ -68,6 +68,17 @@ export function diagnosticEndColumn(text, { line, column, endColumn = column }) 
   return column + (token?.length ?? 0);
 }
 
+export function spriteReferenceAt(text, cursor) {
+  const { commands } = readSpecCommands(text);
+  for (const { assignments } of commands) for (const entry of assignments) {
+    const match = /^(?:character|sprite|maskWith|areaStencil)=((?:sprites|sprite-samples)\/[a-z][\w-]{0,63}\.sprite\.json)$/i.exec(entry.word);
+    if (!match || !entry.source) continue;
+    const start = offsetAt(text, entry.line, entry.source.start + 1);
+    const end = offsetAt(text, entry.line, entry.source.end + 1);
+    if (cursor >= start && cursor <= end) return match[1];
+  }
+}
+
 export function completionAt(text, cursor) {
   const word = /[a-z][\w-]*$/i.exec(text.slice(0, cursor))?.[0] ?? '';
   const start = cursor - word.length;

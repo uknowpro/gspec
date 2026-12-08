@@ -1,0 +1,74 @@
+gspec 1
+
+effect "shield_impact" {
+  template {
+    phase = impact
+    tags  = sound,shield,material
+  }
+
+  timeline {
+    length     = 1850ms
+    seed       = 7163
+    voiceLimit = 8
+  }
+
+  input "material" {
+    type    = choice
+    default = metal
+    choices = metal,wood,glass
+    label   = "Shield material"
+    group   = "Contact"
+  }
+
+  input "force" {
+    default = 96
+    min     = 26
+    max     = 145
+    unit    = %
+    label   = "Contact force"
+    group   = "Contact"
+  }
+
+  cue "block" {
+    timing {
+      at       = 160ms
+      count    = 3
+      every    = 223ms
+      lifetime = 168ms
+    }
+    audio "breakage" {
+      soundMaterial = input.material
+      contactForce  = input.force
+      soundStage    = attack
+      attackSpan    = 118ms
+      takeCount     = 4
+      takeSpread    = 47%
+      pitchJitter   = 0.9st
+      gain          = 76%
+    }
+  }
+
+  cue "fracture" {
+    timing {
+      at       = 880ms
+      lifetime = 570ms
+    }
+    audio "breakage" {
+      soundMaterial = input.material
+      contactForce  = input.force
+      gain          = 83%
+    }
+  }
+
+  preset "steel" {
+    inputs = material:metal,force:112
+  }
+
+  preset "timber" {
+    inputs = material:wood,force:95
+  }
+
+  preset "crystal" {
+    inputs = material:glass,force:72
+  }
+}

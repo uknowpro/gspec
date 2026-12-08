@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { completionAt, diagnosticEndColumn, editSelectedCues, moveSharedMarkers, offsetAt, setFirstColor, snapPlayhead, stepFrame, writeStatementSetting } from '../web/editor-tools.mjs';
+import { completionAt, diagnosticEndColumn, editSelectedCues, moveSharedMarkers, offsetAt, setFirstColor, snapPlayhead, spriteReferenceAt, stepFrame, writeStatementSetting } from '../web/editor-tools.mjs';
 import { cueFields, parseSpec } from '../runtime/spec.mjs';
 import { alignComparisonAudio } from '../web/comparison.mjs';
 import { referenceFrameAt, referenceFrameTimes } from '../web/reference-video.mjs';
@@ -11,6 +11,12 @@ test('locates diagnostic columns and completes command positions', () => {
   assert.equal(completionAt('  cue shape=ti', 14), null);
   const cast = 'effect patrol {\n  scene field {\n    cast guide {\n      sceneRole = al';
   assert.deepEqual(completionAt(cast, cast.length), { start: cast.length - 2, end: cast.length, value: 'ally' });
+});
+
+test('a cast reference opens its exact project-relative sprite and ignores surrounding text', () => {
+  const source = 'effect patrol {\n  scene trail {\n    cast guide {\n      character = "sprites/guide.sprite.json"\n    }\n  }\n}';
+  assert.equal(spriteReferenceAt(source, source.indexOf('sprites/guide') + 11), 'sprites/guide.sprite.json');
+  assert.equal(spriteReferenceAt(source, source.indexOf('character')), undefined);
 });
 
 test('completes sibling blocks and leaves collection, string and comment content intact', () => {
