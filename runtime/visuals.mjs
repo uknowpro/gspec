@@ -292,7 +292,7 @@ function paintBreath(context, event, t, axis) {
   const frost = profile === 'frost';
   const { angle, length, width, tipWidth, end, at, contact } = axis;
   const layered = event.flameCoreLife || event.flameCoreProfile || event.flameRimProfile || event.flameBackOpacity != null;
-  const bands = layered && breathBands(event, t);
+  const bands = layered ? breathBands(event, t) : undefined;
   const shade = event.coreColor ?? '#FFF0AA';
   const pass = seededRandom(event.seed ^ 0x3c6ef372);
   const phase = t * (cloud ? 11 : 34) + pass() * 5;

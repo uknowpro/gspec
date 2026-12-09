@@ -139,3 +139,18 @@ test('particle controls are deterministic and affect speed, gravity and rotation
   assert.deepEqual(points, particleStates(cue, 0.5));
   assert.ok(points.every(({ x, y, angle }) => Math.abs(x) < 0.001 && y === 75 && angle === Math.PI));
 });
+
+test('breaths without layered flame bands draw their rim at full width', () => {
+  // refracted_breath's breaths set no flameCore*/flameRim* values; painting them used to call
+  // `false?.rimWidth(u)` and fail.
+  const spec = parseSpec(readFileSync(new URL('../examples/refracted_breath.gspec', import.meta.url), 'utf8'));
+  const plan = planTimeline(spec);
+  const gradient = { addColorStop() {} };
+  const context = new Proxy({}, { get: (target, key) => key in target ? target[key] : () => gradient, set: (target, key, value) => { target[key] = value; return true; } });
+  let painted = 0;
+  for (let time = 0; time <= plan.duration; time += 40) {
+    drawCueEffects({ width: 720, height: 400, getContext: () => context }, plan, time, { transparent: true });
+    painted++;
+  }
+  assert.ok(painted > 10);
+});
