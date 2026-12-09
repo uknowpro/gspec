@@ -68,7 +68,9 @@ Each level is written to `<outputDir>/level-<n>/` (`outputDir` defaults to `leve
  "input": "level", "levels": [{"level": 1, "archive": "level-1/leveled_fireball.zip"}]}
 ```
 
-Incremental jobs keep their fingerprinted archive names, and the manifest records those names. [Leveled Fireball](../examples/leveled_fireball.gspec) grows its glow, ring, and spark count from level 1 to 5. Use `node integrations/web/build-catalog.mjs` to turn the manifest into a web catalog, and pass `level` to `play()`.
+Incremental jobs keep their fingerprinted archive names, and the manifest records those names. [Leveled Fireball](../examples/leveled_fireball.gspec) grows its glow, ring, and spark count from level 1 to 5. Add `"web": "<folder>"` to the job, or run `gspec web`, to turn the manifest into a web catalog, and pass `level` to `play()`.
+
+Every report line has `output`, relative to the project, and `path`, the same file as an absolute path. Entries in `out` have both as well.
 
 ## Unity source inspection
 
@@ -165,13 +167,15 @@ Supply sampled projectile or listener paths in `domainPaths`. Enter and exit rea
 
 [integrations/web](../integrations/web/README.md) plays exported effects in a browser game. It uses plain ES modules and needs no bundler.
 
-1. Export visual jobs, for example with `"mode": "atlas", "trim": true`. Add `levels` for effects that grow with a game level ([Level batches](#level-batches)).
-2. Run `node integrations/web/build-catalog.mjs --output public/fx --runtime <archive.zip|effect.levels.json>...`. The tool extracts each frame manifest with its pages and WAV, and merges the effects into `public/fx/catalog.json`. `--runtime` copies `gspec-web.mjs`, `audio-mixer.mjs`, and `web-pack-player.mjs` next to it so the game pins that GSpec version.
-3. In the game, call `createGSpecWeb({ audio: createGSpecAudioMixer() })`, then `loadCatalog('fx/catalog.json')` and `preload()`. Call `play(name, { x, y, level, flipX, rotation, scale, alpha, tint, priority, onMarker })` when the game decides an effect happens. Call `update(dtMs)` and `draw(context)` once per frame.
+1. Export visual jobs, for example with `"mode": "atlas", "trim": true`. Add `levels` for effects that grow with a game level ([Level batches](#level-batches)). Add `"web": "public/fx"` (relative to the jobs file) so `gspec export jobs.json` also builds the game's web folder; `"webRuntime": false` leaves out the runtime modules.
+2. Or build the folder from existing archives: `gspec web --output public/fx --runtime <archive.zip|effect.levels.json>...` (or `node integrations/web/build-catalog.mjs` with the same arguments). The command extracts each frame manifest with its pages and sound, and merges the effects into `public/fx/catalog.json`. Levels of one effect share a sound file when it did not change. `--runtime` copies `gspec-web.mjs`, `audio-mixer.mjs`, and `web-pack-player.mjs` next to it so the game pins that GSpec version, and `catalog.json` and each runtime file record the GSpec version and commit.
+3. In the game, call `createGSpecWeb({ audio: createGSpecAudioMixer() })`, then `loadCatalog('fx/catalog.json')` and `preload()`. Call `play(name, { x, y, level, flipX, rotation, scale, alpha, tint, priority, onMarker })` when the game decides an effect happens. Pass `startAt` (client clock time of the event) or `offsetMs` to start an effect part-way, for server events and interpolation delays. Call `update(dtMs)` and `draw(context)` once per frame.
 
 The module reuses instance records and players, caps live instances with `maxInstances` and a `policy` of `oldest`, `lowest-priority`, or `drop-new`, and limits starts per update. It decodes each page once per URL, so effects that share an atlas share one image. A frame manifest may name a single page with `"atlas"` and omit `file` on its frames. The audio mixer limits Web Audio voices globally and per sound, and ignores a sound retriggered within a minimum interval. Markers are reported through `onMarker`, and the game applies its own rules.
 
-`runtime/web-pack-player.mjs` keeps its existing exports. It adds `createGSpecImageCache()`, accepts an `images` option in `loadGSpecAnimation()`, and accepts single-atlas manifests.
+Effects played while the page is hidden follow the `hidden` option: `skip-late` (default) starts them on the clock so ended ones are skipped when the tab returns, `drop` ignores them, and `keep` starts them when updates resume. The audio mixer resumes Web Audio on the first user gesture unless `autoUnlock: false` is passed.
+
+`runtime/web-pack-player.mjs` keeps its existing exports. It adds `createGSpecImageCache()` and `isLoopingGSpecAnimation()`, accepts `images` and `sharedAudio` options in `loadGSpecAnimation()`, accepts single-atlas manifests, and `player.start({ at })` starts part-way.
 
 ### Measured capacity
 

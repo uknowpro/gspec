@@ -6,12 +6,13 @@
 // through a voice-limited Web Audio mixer. Game rules stay in the game: GSpec only draws and
 // plays what it is told to, and reports markers back.
 
-import { createGSpecImageCache, createGSpecPlayer, frameAt, loadGSpecAnimation } from './web-pack-player.mjs';
+import { createGSpecImageCache, createGSpecPlayer, frameAt, isLoopingGSpecAnimation, loadGSpecAnimation } from './web-pack-player.mjs';
 
 export { createGSpecAudioMixer } from './audio-mixer.mjs';
-export { createGSpecImageCache, createGSpecPlayer, drawGSpecFrame, frameAt, loadGSpecAnimation } from './web-pack-player.mjs';
+export { createGSpecImageCache, createGSpecPlayer, drawGSpecFrame, frameAt, isLoopingGSpecAnimation, loadGSpecAnimation } from './web-pack-player.mjs';
 
 const POLICIES = new Set(['oldest', 'lowest-priority', 'drop-new']);
+const HIDDEN_MODES = new Set(['skip-late', 'drop', 'keep']);
 
 // ---------------------------------------------------------------------------------------------
 // Catalog
@@ -183,8 +184,18 @@ export function createGSpecWeb({
   poolLimit = 1024,
   tints = createTintCache(),
   visibility = globalThis.document,
+  // The game's clock in milliseconds, used by play({ startAt }) and while the page is hidden.
+  clock = () => globalThis.performance?.now() ?? Date.now(),
+  // What play() does while `visibility.hidden` (a background tab, where requestAnimationFrame
+  // and so update() stop): 'skip-late' starts the effect on the clock so that, when updates
+  // resume, it shows only what is left of it and is skipped if it has already ended; 'drop'
+  // ignores the call; 'keep' starts it from the beginning when updates resume.
+  hidden = 'skip-late',
+  // Live-instance budget while the page is hidden.
+  maxHiddenInstances = 32,
 } = {}) {
   if (!POLICIES.has(policy)) throw new RangeError(`policy must be one of ${[...POLICIES].join(', ')}`);
+  if (!HIDDEN_MODES.has(hidden)) throw new RangeError(`hidden must be one of ${[...HIDDEN_MODES].join(', ')}`);
   if (!(maxInstances >= 1)) throw new RangeError('maxInstances must be at least 1.');
   const pages = images ?? createGSpecImageCache({ fetcher, decode });
   let effects = catalog ? normalizeCatalog(catalog, base) : new Map();
@@ -197,13 +208,13 @@ export function createGSpecWeb({
   let serial = 0;
   let startsThisUpdate = 0;
   let layered = false;
-  const counts = { started: 0, finished: 0, stopped: 0, stolen: 0, dropped: 0, created: 0, playersCreated: 0 };
+  const counts = { started: 0, finished: 0, stopped: 0, stolen: 0, dropped: 0, skipped: 0, created: 0, playersCreated: 0 };
 
   function slotFor(url) {
     let slot = slots.get(url);
     if (!slot) {
       slot = { url, animation: undefined, error: undefined, players: [], promise: undefined };
-      slot.promise = Promise.resolve().then(() => load(url, { fetcher, decode, images: pages })).then((animation) => {
+      slot.promise = Promise.resolve().then(() => load(url, { fetcher, decode, images: pages, sharedAudio: true })).then((animation) => {
         slot.animation = animation;
         return animation;
       }, (error) => {
@@ -224,21 +235,31 @@ export function createGSpecWeb({
       visibility,
       onMarker(marker) { const record = binding.record; record?.onMarker?.(marker, record); },
       onFinish() { if (binding.record) binding.record.finished = true; },
-      playAudio: audio ? (url, loop) => audio.play(url, { loop, priority: binding.record?.priority ?? 0,
+      playAudio: audio ? (url, loop, offset) => audio.play(url, { loop, offset, priority: binding.record?.priority ?? 0,
         gain: binding.record?.volume ?? 1, pan: binding.record?.pan ?? 0 }) : undefined,
     });
     return { player, binding };
   }
 
-  function attach(record) {
+  // Effect time at which a pending record starts now: its offset plus, for time-synced records,
+  // how far the clock has passed `startAt`.
+  const startTime = (record) => record.offsetMs + (record.startAt === undefined ? 0 : Math.max(0, clock() - record.startAt) * record.speed);
+
+  // Returns false when the record was skipped because it would start after its end.
+  function attach(record, at) {
     const slot = record.slot;
+    record.pending = false;
+    if (at > 0 && (at >= record.lifetimeMs || !isLoopingGSpecAnimation(slot.animation) && at >= slot.animation.duration)) {
+      release(record, 'skipped');
+      return false;
+    }
     const pooled = slot.players.pop() ?? makePlayer(slot);
     pooled.binding.record = record;
     record.player = pooled;
-    record.pending = false;
-    record.elapsed = 0;
-    record.fresh = true; // the first update shows time zero
-    pooled.player.start();
+    record.elapsed = at;
+    record.fresh = true; // the first update shows the start time
+    pooled.player.start({ at, earlierMarkers: record.earlierMarkers });
+    return true;
   }
 
   function release(record, reason) {
@@ -266,14 +287,14 @@ export function createGSpecWeb({
     return chosen;
   }
 
-  function makeRoom(name, priority, cap) {
+  function makeRoom(name, priority, cap, limit) {
     if (cap !== Infinity && (perEffect.get(name) ?? 0) >= cap) {
       if (policy === 'drop-new') return false;
       const victim = pickVictim(active.filter((record) => record.name === name), priority);
       if (!victim) return false;
       release(victim, 'stolen');
     }
-    if (live >= maxInstances) {
+    if (live >= limit) {
       if (policy === 'drop-new') return false;
       const victim = pickVictim(active, priority);
       if (!victim) return false;
@@ -286,7 +307,9 @@ export function createGSpecWeb({
     const entry = effects.get(name);
     if (!entry) throw new Error(`Unknown GSpec effect: ${name}`);
     const priority = options.priority ?? entry.priority;
-    if (startsThisUpdate >= maxStartsPerUpdate || !makeRoom(name, priority, options.maxInstances ?? entry.maxInstances)) {
+    const isHidden = Boolean(visibility?.hidden);
+    if (isHidden && hidden === 'drop' || startsThisUpdate >= maxStartsPerUpdate
+      || !makeRoom(name, priority, options.maxInstances ?? entry.maxInstances, isHidden ? Math.min(maxInstances, maxHiddenInstances) : maxInstances)) {
       counts.dropped++;
       return null;
     }
@@ -307,6 +330,13 @@ export function createGSpecWeb({
     record.lifetimeMs = options.lifetimeMs ?? Infinity;
     record.onMarker = options.onMarker;
     record.onEnd = options.onEnd;
+    // startAt: clock time (ms) the effect began or should begin, for events that arrive late or
+    // are shown behind an interpolation delay. offsetMs: start this far into the effect.
+    if (options.startAt !== undefined && !Number.isFinite(options.startAt)) throw new RangeError('startAt must be a clock time in milliseconds.');
+    if (options.offsetMs !== undefined && !(options.offsetMs >= 0)) throw new RangeError('offsetMs must be zero or more.');
+    record.startAt = options.startAt ?? (isHidden && hidden === 'skip-late' ? clock() : undefined);
+    record.offsetMs = options.offsetMs ?? 0;
+    record.earlierMarkers = Boolean(options.earlierMarkers);
     record.finished = false;
     record.elapsed = 0;
     record.live = true;
@@ -319,7 +349,8 @@ export function createGSpecWeb({
     startsThisUpdate++;
     counts.started++;
     active.push(record);
-    if (slot.animation) attach(record);
+    // Time-synced records start in update(), against the clock.
+    if (slot.animation && record.startAt === undefined && !attach(record, record.offsetMs)) return null;
     return record;
   }
 
@@ -332,11 +363,10 @@ export function createGSpecWeb({
       const record = active[index];
       if (!record.live) continue;
       if (record.pending) {
-        if (record.slot.animation) { attach(record); record.fresh = false; }
-        else {
-          if (record.slot.error) release(record, 'stopped');
-          continue;
-        }
+        if (record.slot.error) { release(record, 'stopped'); continue; }
+        if (!record.slot.animation || record.startAt !== undefined && clock() < record.startAt) continue;
+        if (!attach(record, startTime(record))) continue;
+        record.fresh = false;
       } else if (record.fresh) {
         record.fresh = false;
       } else {
@@ -426,6 +456,8 @@ export function createGSpecWeb({
     get count() { return live; },
     effects: () => [...effects.keys()],
     levels: (name) => effects.get(name)?.levels.map(({ level }) => level) ?? [],
+    // Clock time `ms` from now, for play({ startAt }).
+    now: () => clock(),
     stats: () => ({ active: live, pending: active.filter((record) => record.live && record.pending).length,
       pooled: pool.length, animations: slots.size, ...counts }),
     dispose() {

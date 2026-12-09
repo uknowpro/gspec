@@ -70,7 +70,11 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $arch = node -p process.arch
           New-Item -ItemType Directory -Force -Path release,dist/portable | Out-Null
-          Copy-Item -LiteralPath dist/desktop-host/gspec.exe,README.md,LICENSE -Destination dist/portable
+          Copy-Item -LiteralPath dist/desktop-host/gspec.exe,README.md,LICENSE,VERSION -Destination dist/portable
+          # Browser game runtime: `gspec web` embeds it; these copies let games read or vendor it.
+          New-Item -ItemType Directory -Force -Path dist/portable/integrations/web,dist/portable/runtime | Out-Null
+          Copy-Item -Path integrations/web/*.mjs,integrations/web/README.md -Destination dist/portable/integrations/web
+          Copy-Item -LiteralPath runtime/web-pack-player.mjs -Destination dist/portable/runtime
           Compress-Archive -Path 'dist/portable/*' -DestinationPath "release/gspec-$env:PACKAGE_LABEL-windows-$arch.zip"
           npm --prefix desktop run installer -- (Join-Path $PWD 'release')
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -83,7 +87,11 @@ jobs:
           os=$(node -p process.platform)
           arch=$(node -p process.arch)
           mkdir -p release dist/portable
-          cp dist/desktop-host/gspec README.md LICENSE dist/portable/
+          cp dist/desktop-host/gspec README.md LICENSE VERSION dist/portable/
+          # Browser game runtime: `gspec web` embeds it; these copies let games read or vendor it.
+          mkdir -p dist/portable/integrations/web dist/portable/runtime
+          cp integrations/web/*.mjs integrations/web/README.md dist/portable/integrations/web/
+          cp runtime/web-pack-player.mjs dist/portable/runtime/
           tar -czf "release/gspec-$PACKAGE_LABEL-$os-$arch.tar.gz" -C dist/portable .
       - name: Package and verify the Ubuntu desktop installer
         if: runner.os == 'Linux'

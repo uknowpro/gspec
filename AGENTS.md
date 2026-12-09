@@ -22,7 +22,7 @@ Skip these unless the task is about them: `docs/motion-roadmap.md` (108 KB), `do
 
 | Path | Contents |
 | --- | --- |
-| `*.go` (root) | CLI and local server: `serve`, `export`, `fmt`, `lint`, `inspect`, `migrate`, `verify`, `builds`, `unity`, `library` |
+| `*.go` (root) | CLI and local server: `serve`, `export`, `fmt`, `lint`, `inspect`, `migrate`, `verify`, `web`, `builds`, `unity`, `library` |
 | `runtime/` | Parser (`spec.mjs`), timeline, renderers, audio synthesis. Shared by the browser and desktop editions. |
 | `web/` | Editor UI |
 | `desktop/` | Electron desktop edition, installers, smoke and quality runners |
@@ -48,6 +48,7 @@ gspec fmt --write --project . effects/slash.gspec   # canonical block formatting
 gspec inspect --project . effects/slash.gspec       # resolved inputs, presets, markers, JSON Schema
 gspec export --dry-run jobs.json                    # resolved batch settings; drop --dry-run to build
 gspec verify gspec-output/<archive>.zip
+gspec web --output public/fx --runtime gspec-output/web/fx.levels.json   # web catalog + runtime for a browser game
 ```
 
 Use `lint --json` after every edit. Its message names the wrong field and suggests the closest valid name, so you rarely need to read the docs to fix an error. Do not render images to check syntax.
@@ -112,7 +113,7 @@ Other building blocks, each with a full example in `docs/language.md`:
 - `flight` generates a projectile path between `launch` and `land` markers (`flightPath = straight, arc, curve, homing, spiral`).
 - `impact` adds hit-stop (`hold`) and `shake` at a marker. `clock` changes the rate of motion, visual, camera or audio (slow motion).
 - `key` animates a cue property over time (`size`, `opacity`, `bloom`, `direction`, `gain`, `pitch`).
-- Growth levels: give the effect an `integer` input named `level` and drive sizes and amounts with `derive` formulas, as in `examples/leveled_fireball.gspec`. A batch job with `"levels": [1, 2, 3]` exports each level and writes a `.levels.json` manifest. `node integrations/web/build-catalog.mjs` turns it into a web catalog.
+- Growth levels: give the effect an `integer` input named `level` and drive sizes and amounts with `derive` formulas, as in `examples/leveled_fireball.gspec`. A batch job with `"levels": [1, 2, 3]` exports each level and writes a `.levels.json` manifest. Add `"web": "public/fx"` to the job and `gspec export jobs.json` also writes the game's web catalog and runtime; `gspec web --output <dir> --runtime <inputs>` does it for existing archives.
 - `use "alias"` inserts a component file (`path`, `sync`, `anchor`, `inputs`). Components declare `template phase = cast|flight|impact|tail`.
 
 ## Template

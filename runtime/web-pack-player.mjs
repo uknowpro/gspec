@@ -16,6 +16,7 @@ function checkFrames(value) {
   return limit;
 }
 const relativeFile = (name) => typeof name === 'string' && /^[\w.-]+$/i.test(name) && name !== '.' && name !== '..';
+const audioFile = (name) => relativeFile(name) || typeof name === 'string' && name.startsWith('../') && relativeFile(name.slice(3));
 
 // Decoded pages shared between manifests by absolute URL, so effects packed into one atlas
 // image decode it once. Each acquire() needs a matching release(); the last release closes it.
@@ -48,7 +49,9 @@ export function createGSpecImageCache({ fetcher = fetch, decode = createImageBit
   };
 }
 
-export async function loadGSpecAnimation(url, { fetcher = fetch, decode = createImageBitmap, images: shared } = {}) {
+// `sharedAudio` also accepts a sound in the parent folder ("../fx-<hash>.wav"), which web
+// catalogs use so the levels of one effect share an unchanged sound.
+export async function loadGSpecAnimation(url, { fetcher = fetch, decode = createImageBitmap, images: shared, sharedAudio = false } = {}) {
   const response = await fetcher(url);
   if (!response.ok) throw new Error('Could not load GSpec manifest: ' + url);
   const source = response.url || new URL(url, globalThis.location?.href).href;
@@ -79,7 +82,7 @@ export async function loadGSpecAnimation(url, { fetcher = fetch, decode = create
       if (frame.x + frame.width > image.width || frame.y + frame.height > image.height) throw new RangeError('Frame exceeds its page.');
     }
     const audio = manifest.audio;
-    if (audio && !relativeFile(audio)) throw new RangeError('Invalid GSpec audio path.');
+    if (audio && !(sharedAudio ? audioFile(audio) : relativeFile(audio))) throw new RangeError('Invalid GSpec audio path.');
     return { manifest, images, duration, audioURL: audio ? new URL(audio, source).href : undefined, close: closeAll };
   } catch (error) {
     closeAll();
@@ -131,10 +134,12 @@ export function drawGSpecFrame(context, animation, time, x = 0, y = 0) {
   return frame;
 }
 
+export const isLoopingGSpecAnimation = (animation) => Boolean(animation.manifest.loop || animation.manifest.playback === 'loop');
+
 export function createGSpecPlayer(animation, { onMarker, onFinish, playAudio, visibility = globalThis.document } = {}) {
   const markers = [...(animation.manifest.markers ?? [])].filter(({ timeMs }) =>
     Number.isFinite(timeMs) && timeMs >= 0 && timeMs <= animation.duration).sort((a, b) => a.timeMs - b.timeMs);
-  const loop = animation.manifest.loop || animation.manifest.playback === 'loop';
+  const loop = isLoopingGSpecAnimation(animation);
   let state = { playing: false, elapsed: -1 };
   let clearAudio;
   let skipToResume = false;
@@ -146,11 +151,15 @@ export function createGSpecPlayer(animation, { onMarker, onFinish, playAudio, vi
     clearAudio = undefined;
   }
   return {
-    start() {
+    // start({ at }) begins `at` ms into the animation (a late or time-synced start): markers
+    // before `at` do not fire unless `earlierMarkers` is true, and the sound starts at the same
+    // offset (`playAudio(url, loop, offsetSeconds)`).
+    start({ at = 0, earlierMarkers = false } = {}) {
+      if (!Number.isFinite(at) || at < 0) throw new RangeError('Player start time must be zero or more milliseconds.');
       stop();
       skipToResume = Boolean(visibility?.hidden);
-      state = { playing: true, elapsed: -1 };
-      clearAudio = animation.audioURL ? playAudio?.(animation.audioURL, loop) : undefined;
+      state = { playing: true, elapsed: at > 0 && !earlierMarkers ? at : -1, inclusive: true };
+      clearAudio = animation.audioURL ? playAudio?.(animation.audioURL, loop, at / 1000) : undefined;
     },
     stop,
     dispose() {
@@ -176,12 +185,14 @@ export function createGSpecPlayer(animation, { onMarker, onFinish, playAudio, vi
         const since = pass === cycle ? state.elapsed : -1;
         const base = pass * animation.duration;
         for (const marker of markers) {
-          if (base + marker.timeMs <= since || base + marker.timeMs > elapsed) continue;
+          const time = base + marker.timeMs;
+          if (time < since || time === since && !(state.inclusive && since >= 0) || time > elapsed) continue;
           onMarker?.({ ...marker, elapsed: base + marker.timeMs });
           if (current !== state) return frameAt(animation, elapsed);
         }
       }
       state.elapsed = elapsed;
+      state.inclusive = false;
       if (!loop && elapsed >= animation.duration) {
         stop();
         onFinish?.();

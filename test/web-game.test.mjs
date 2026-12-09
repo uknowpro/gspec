@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createGSpecAudioMixer } from '../integrations/web/audio-mixer.mjs';
-import { buildCatalog, readZip } from '../integrations/web/build-catalog.mjs';
+import { buildCatalog, readZip, sharedAudioName } from '../integrations/web/build-catalog.mjs';
 import { createGSpecWeb, createTintCache, drawGSpecFrameTransformed, levelURL, normalizeCatalog } from '../integrations/web/gspec-web.mjs';
 import { createGSpecImageCache, loadGSpecAnimation } from '../runtime/web-pack-player.mjs';
 import { exportLevelJobs, expandLevelJobs, levelManifest } from '../web/level-export.mjs';
@@ -422,8 +422,19 @@ test('build-catalog extracts archives and level manifests into a web catalog', a
   assert.deepEqual(catalog.effects, { spark: { frames: 'spark/spark.frames.json' },
     fx: { levels: { 1: 'fx/level-1/fx.frames.json', 2: 'fx/level-2/fx.frames.json' } } });
   assert.equal(await readFile(join(output, 'fx', 'level-2', 'fx-2.png'), 'utf8'), 'png');
-  assert.equal(await readFile(join(output, 'fx', 'level-2', 'fx.wav'), 'utf8'), 'wav');
-  assert.match(await readFile(join(output, 'gspec-web.mjs'), 'utf8'), /createGSpecWeb/);
+  // Both levels have the same sound: it is stored once, in the effect folder, by content hash.
+  const shared = sharedAudioName('fx.wav', Buffer.from('wav'));
+  assert.match(shared, /^fx-[0-9a-f]{12}\.wav$/);
+  assert.equal(await readFile(join(output, 'fx', shared), 'utf8'), 'wav');
+  for (const level of [1, 2]) {
+    assert.equal(JSON.parse(await readFile(join(output, 'fx', `level-${level}`, 'fx.frames.json'), 'utf8')).audio, '../' + shared);
+    await assert.rejects(readFile(join(output, 'fx', `level-${level}`, 'fx.wav')));
+  }
+  assert.match(catalog.gspec.version, /^\d+\.\d+\.\d+$/);
+  assert.match(catalog.gspec.commit, /^[0-9a-f]{40}$/);
+  const runtimeFile = await readFile(join(output, 'gspec-web.mjs'), 'utf8');
+  assert.ok(runtimeFile.startsWith(`// GSpec web runtime ${catalog.gspec.version} (commit ${catalog.gspec.commit}`));
+  assert.match(runtimeFile, /createGSpecWeb/);
   assert.match(await readFile(join(output, 'web-pack-player.mjs'), 'utf8'), /export async function loadGSpecAnimation/);
   // A later run merges into the catalog instead of replacing it.
   await writeFile(join(folder, 'extra.zip'), storedZip({ 'extra.frames.json': JSON.stringify(manifest()), 'page.png': 'png' }));
@@ -431,4 +442,97 @@ test('build-catalog extracts archives and level manifests into a web catalog', a
   assert.deepEqual(Object.keys(merged.effects).sort(), ['extra', 'fx', 'spark']);
   await writeFile(join(folder, 'bad.zip'), storedZip({ 'bad.frames.json': JSON.stringify({ ...manifest(), frames: [{ ...manifest().frames[0], file: '../x.png' }] }) }));
   await assert.rejects(buildCatalog({ output, inputs: [join(folder, 'bad.zip')] }), /Unexpected file reference/);
+});
+
+test('startAt and offsetMs start an effect part-way and skip markers before the start', async () => {
+  let now = 1000;
+  const { gspec } = system({ clock: () => now, load: async (url) => fakeAnimation(url, { markers: [{ name: 'early', timeMs: 20 }, { name: 'late', timeMs: 70 }] }) });
+  await gspec.preload(['hit']);
+  const seen = [];
+  const onMarker = (marker, handle) => seen.push([handle.x, marker.name]);
+  const offset = gspec.play('hit', { x: 1, offsetMs: 40, onMarker });
+  assert.equal(offset.elapsed, 40);
+  // An event that happened 60 ms ago in the game's clock.
+  const late = gspec.play('hit', { x: 2, startAt: now - 60, onMarker });
+  // An event shown behind a 50 ms interpolation delay: it waits, then starts at zero.
+  const future = gspec.play('hit', { x: 3, startAt: now + 50, onMarker });
+  gspec.update(0);
+  assert.equal(late.elapsed, 60);
+  assert.equal(gspec.draw({ drawImage() {}, save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, set globalAlpha(v) {}, get globalAlpha() { return 1; } }), 2,
+    'the future effect is not drawn yet');
+  now += 50;
+  gspec.update(50);
+  assert.equal(future.elapsed, 0);
+  now += 30;
+  gspec.update(30);
+  assert.deepEqual(seen, [[1, 'late'], [2, 'late'], [3, 'early']]);
+  // A start past the end finishes the effect without drawing or a sound.
+  assert.equal(gspec.play('hit', { offsetMs: 500 }), null);
+  const tooLate = gspec.play('hit', { startAt: now - 500 });
+  gspec.update(0);
+  assert.equal(tooLate.active, false);
+  assert.equal(gspec.stats().skipped, 2);
+  assert.throws(() => gspec.play('hit', { offsetMs: -1 }), /offsetMs/);
+  assert.throws(() => gspec.play('hit', { startAt: 'soon' }), /startAt/);
+});
+
+test('effects played in a hidden page are skipped, dropped or kept', async () => {
+  let now = 0;
+  const page = { hidden: true, addEventListener() {}, removeEventListener() {} };
+  const make = (hidden) => system({ clock: () => now, visibility: page, hidden, maxHiddenInstances: 2 }).gspec;
+  const skip = make('skip-late');
+  await skip.preload(['hit']);
+  for (let index = 0; index < 5; index++) skip.play('hit');
+  assert.equal(skip.count, 2, 'the hidden budget holds');
+  assert.equal(skip.stats().stolen, 3);
+  now = 1000; // the tab comes back a second later: the 100 ms effects already ended
+  page.hidden = false;
+  skip.update(1000);
+  assert.equal(skip.count, 0);
+  assert.equal(skip.stats().skipped, 2);
+  page.hidden = true;
+  now = 2000;
+  const recent = skip.play('hit');
+  now = 2030;
+  page.hidden = false;
+  skip.update(30);
+  assert.equal(recent.elapsed, 30, 'a recent effect shows only what is left');
+
+  const drop = make('drop');
+  await drop.preload(['hit']);
+  page.hidden = true;
+  assert.equal(drop.play('hit'), null);
+  assert.equal(drop.stats().dropped, 1);
+
+  const keep = make('keep');
+  await keep.preload(['hit']);
+  const kept = keep.play('hit');
+  now = 5000;
+  page.hidden = false;
+  keep.update(16);
+  assert.equal(kept.elapsed, 0, "kept effects start from the beginning");
+  assert.throws(() => make('later'), /hidden must be/);
+});
+
+test('the audio mixer resumes on the first gesture and starts sounds at an offset', async () => {
+  const { context, sources } = fakeAudio();
+  let resumed = 0;
+  context.state = 'suspended';
+  context.resume = async () => { resumed++; context.state = 'running'; };
+  const listeners = new Map();
+  const target = { addEventListener: (type, listener) => listeners.set(type, listener), removeEventListener: (type) => listeners.delete(type) };
+  const mixer = createGSpecAudioMixer({ context, unlockTarget: target, fetcher: async () => ({ ok: true, arrayBuffer: async () => 'x' }) });
+  assert.deepEqual([...listeners.keys()].sort(), ['keydown', 'pointerdown', 'touchend']);
+  listeners.get('keydown')();
+  await new Promise((done) => setTimeout(done, 0));
+  assert.equal(resumed, 1);
+  assert.equal(listeners.size, 0, 'listeners go once the context runs');
+  await mixer.preload(['a.wav']);
+  mixer.play('a.wav', { offset: .25 });
+  assert.equal(sources[0].offset, .25);
+  mixer.play('a.wav', { offset: 2 }); // past the one-second sound
+  assert.equal(sources.length, 1);
+  const quiet = new Map();
+  createGSpecAudioMixer({ context, autoUnlock: false, unlockTarget: { addEventListener: (type) => quiet.set(type, true) } });
+  assert.equal(quiet.size, 0);
 });

@@ -27,11 +27,17 @@ type batchJob struct {
 	profile string
 	index   int
 	data    json.RawMessage
+	// web is a folder, relative to the jobs file, that receives a web catalog of this job's
+	// output (the job's "web" field); webRuntime copies the runtime files there as well.
+	web        string
+	webRuntime bool
 }
 
 type batchResult struct {
 	Level         *int              `json:"level,omitempty"`
 	Output        string            `json:"output,omitempty"`
+	// Path is Output resolved against the project folder.
+	Path          string            `json:"path,omitempty"`
 	Cached        *bool             `json:"cached,omitempty"`
 	CacheReason   string            `json:"cacheReason,omitempty"`
 	Error         string            `json:"error,omitempty"`
@@ -75,11 +81,15 @@ func readBatchPlan(name string) (string, []batchJob, error) {
 	}
 	jobs := make([]batchJob, 0, len(plan.Jobs))
 	for index, raw := range plan.Jobs {
+		raw, web, webRuntime, err := takeWebTarget(raw, filepath.Dir(name))
+		if err != nil {
+			return "", nil, fmt.Errorf("job %d: %w", index+1, err)
+		}
 		file, profile, encoded, err := normalizeBatchJob(raw, plan.Profiles)
 		if err != nil {
 			return "", nil, fmt.Errorf("job %d: %w", index+1, err)
 		}
-		jobs = append(jobs, batchJob{file: file, profile: profile, index: index + 1, data: encoded})
+		jobs = append(jobs, batchJob{file: file, profile: profile, index: index + 1, data: encoded, web: web, webRuntime: webRuntime})
 	}
 	return plan.Project, jobs, nil
 }
@@ -297,10 +307,27 @@ func executeBatchJobs(parent context.Context, projectPath string, jobs []batchJo
 	defer func() { cancel(); <-process }()
 	encoder := json.NewEncoder(output)
 	failures := 0
+	root, _ := filepath.Abs(projectPath)
+	resolve := func(result *batchResult) {
+		if result.Output != "" {
+			result.Path = filepath.Join(root, filepath.FromSlash(result.Output))
+		}
+		for index := range result.Out {
+			if result.Out[index].Output != "" {
+				result.Out[index].Path = filepath.Join(root, filepath.FromSlash(result.Out[index].Output))
+			}
+		}
+	}
 	fmt.Fprintf(diagnostics, "Building %d job(s). Ctrl+C cancels the remaining jobs.\n", len(jobs))
 	for position, job := range jobs {
 		select {
 		case result := <-reports:
+			resolve(&result)
+			if result.Error == "" && job.web != "" {
+				if err := buildJobWebCatalog(job, result, diagnostics); err != nil {
+					result.Error = "web catalog: " + err.Error()
+				}
+			}
 			if result.Error != "" {
 				failures++
 			}

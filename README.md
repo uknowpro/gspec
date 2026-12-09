@@ -52,7 +52,7 @@ The update button identifies a download failure separately from an installer ver
 
 ## Web games
 
-[integrations/web](integrations/web) plays exported effects in a browser game with plain ES modules. Load a catalog, call `play(name, { x, y, level })` from game code, and call `update()` and `draw()` every frame. The module pools instances, caps concurrent effects and sound voices, shares atlas pages, and draws with flip, scale, rotation, alpha, and tint. Add `"levels": [1, 2, 3, 4, 5]` to a batch job to export one source at each growth level. [Web export](docs/export.md#web-games) · [Leveled fireball](examples/leveled_fireball.gspec)
+[integrations/web](integrations/web) plays exported effects in a browser game with plain ES modules. Load a catalog, call `play(name, { x, y, level })` from game code, and call `update()` and `draw()` every frame. The module pools instances, caps concurrent effects and sound voices, shares atlas pages, and draws with flip, scale, rotation, alpha, and tint. Add `"levels": [1, 2, 3, 4, 5]` to a batch job to export one source at each growth level, and `"web": "public/fx"` to have `gspec export` write the game's catalog and runtime in the same run. Server events can start effects part-way with `startAt`, and effects played in a background tab are skipped once they have ended. [Web export](docs/export.md#web-games) · [Leveled fireball](examples/leveled_fireball.gspec)
 
 ## Format
 

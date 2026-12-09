@@ -79,7 +79,8 @@ test('web loader preserves frame durations, trimmed pivots, marker timing, and a
   };
   const requested = [];
   const bitmap = { width: 36, height: 15 };
-  const load = (descriptor) => loadGSpecAnimation('http://localhost/sample.frames.json', {
+  const load = (descriptor, options) => loadGSpecAnimation('http://localhost/sample.frames.json', {
+    ...options,
     fetcher: async (url) => {
       requested.push(String(url));
       return { ok: true, url: String(url), json: async () => descriptor, blob: async () => {} };
@@ -104,6 +105,8 @@ test('web loader preserves frame durations, trimmed pivots, marker timing, and a
   player.advance(210);
   assert.deepEqual(events, ['http://localhost/sample.wav', 'start', 'strike', 'stop audio', 'finish']);
   await assert.rejects(load({ ...manifest, audio: '../elsewhere.wav' }), /audio path/);
+  await assert.rejects(load({ ...manifest, audio: '../../elsewhere.wav' }, { sharedAudio: true }), /audio path/);
+  assert.equal((await load({ ...manifest, audio: '../shared-0123456789ab.wav' }, { sharedAudio: true })).audioURL, 'http://localhost/shared-0123456789ab.wav');
   const looping = await load({ ...manifest, loop: true });
   const markers = [];
   const cycle = createGSpecPlayer(looping, { onMarker: ({ elapsed }) => markers.push(elapsed) });

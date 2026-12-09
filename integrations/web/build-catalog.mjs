@@ -8,9 +8,14 @@
 // a batch job with "levels") contributes every level of one effect. The command merges entries
 // into <output>/catalog.json, which `gspec.loadCatalog()` reads. With --runtime it also copies
 // gspec-web.mjs, audio-mixer.mjs and web-pack-player.mjs so the game pins this GSpec version.
+// The GSpec CLI does the same without a source checkout: `gspec web --output <folder> --runtime`,
+// or a batch job with a "web" folder. Level sounds are stored once per content in the effect
+// folder, and catalog.json and the runtime files record the GSpec version and commit.
 
-import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { basename, dirname, join, relative, resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inflateRawSync } from 'node:zlib';
 
@@ -52,8 +57,34 @@ export function readZip(buffer) {
   return entries;
 }
 
-// Copies each frame manifest of an archive and the files it names into `folder`.
-async function extractArchive(file, folder) {
+const here = dirname(fileURLToPath(import.meta.url));
+
+// The GSpec version of this checkout and, when git can tell, its commit.
+export async function gspecStamp(root = join(here, '..', '..')) {
+  const stamp = { version: (await readFile(join(root, 'VERSION'), 'utf8')).trim() };
+  try {
+    const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    stamp.commit = git('rev-parse', 'HEAD');
+    stamp.modified = git('status', '--porcelain', '--untracked-files=no') !== '';
+  } catch {}
+  return stamp;
+}
+
+// The first line of each copied runtime file. `gspec web` writes the same line.
+export function runtimeHeader(stamp) {
+  const commit = stamp.commit ? ` (commit ${stamp.commit}${stamp.modified ? ', modified' : ''})` : '';
+  return `// GSpec web runtime ${stamp.version}${commit}. Copied by GSpec; regenerate it rather than editing.\n`;
+}
+
+// "<stem>-<first 12 hex digits of SHA-256>.<ext>"
+export function sharedAudioName(name, data) {
+  const extension = extname(name);
+  return `${basename(name, extension)}-${createHash('sha256').update(data).digest('hex').slice(0, 12)}${extension}`;
+}
+
+// Copies each frame manifest of an archive and the files it names into `folder`. With
+// `sharedAudio`, sounds go to that folder under a content hash so equal level sounds share a file.
+async function extractArchive(file, folder, sharedAudio) {
   const entries = readZip(await readFile(file));
   const manifests = [...entries.keys()].filter((name) => name.endsWith('.frames.json'));
   if (!manifests.length) throw new Error(`${file} has no .frames.json; export a visual job.`);
@@ -63,14 +94,22 @@ async function extractArchive(file, folder) {
     const directory = name.includes('/') ? name.slice(0, name.lastIndexOf('/') + 1) : '';
     const manifest = JSON.parse(entries.get(name)().toString('utf8'));
     const needed = new Set(manifest.frames?.map((frame) => frame.file ?? manifest.atlas));
-    if (manifest.audio) needed.add(manifest.audio);
-    for (const item of needed) {
+    if (manifest.audio && !sharedAudio) needed.add(manifest.audio);
+    const read = (item) => {
       if (!plainName(item)) throw new Error(`Unexpected file reference ${item} in ${name}`);
-      const read = entries.get(directory + item);
-      if (!read) throw new Error(`${file} is missing ${directory + item}`);
-      await writeFile(join(folder, item), read());
+      const entry = entries.get(directory + item);
+      if (!entry) throw new Error(`${file} is missing ${directory + item}`);
+      return entry();
+    };
+    for (const item of needed) await writeFile(join(folder, item), read(item));
+    let manifestBytes = entries.get(name)();
+    if (manifest.audio && sharedAudio) {
+      const data = read(manifest.audio);
+      const shared = sharedAudioName(manifest.audio, data);
+      await writeFile(join(sharedAudio, shared), data);
+      manifestBytes = JSON.stringify({ ...manifest, audio: '../' + shared }, null, 2) + '\n';
     }
-    await writeFile(join(folder, basename(name)), entries.get(name)());
+    await writeFile(join(folder, basename(name)), manifestBytes);
     written.push({ name: basename(name, '.frames.json'), file: join(folder, basename(name)) });
   }
   return written;
@@ -97,8 +136,12 @@ export async function buildCatalog({ output, inputs, runtime = false, log = () =
       }
       const entry = { ...catalog.effects[levels.effect], levels: {} };
       delete entry.frames;
+      // The effect folder belongs to this build: clear it so removed levels and old sounds go.
+      const effectFolder = join(output, levels.effect);
+      await rm(effectFolder, { recursive: true, force: true });
+      await mkdir(effectFolder, { recursive: true });
       for (const { level, archive } of levels.levels) {
-        const written = await extractArchive(resolve(dirname(input), archive), join(output, levels.effect, `level-${level}`));
+        const written = await extractArchive(resolve(dirname(input), archive), join(effectFolder, `level-${level}`), effectFolder);
         entry.levels[level] = webPath(output, written[0].file);
       }
       catalog.effects[levels.effect] = entry;
@@ -114,12 +157,15 @@ export async function buildCatalog({ output, inputs, runtime = false, log = () =
       throw new Error(`Expected .zip or .levels.json inputs: ${input}`);
     }
   }
+  const stamp = await gspecStamp();
+  catalog.gspec = stamp;
   await writeFile(catalogFile, JSON.stringify(catalog, null, 2) + '\n');
   if (runtime) {
-    const here = dirname(fileURLToPath(import.meta.url));
-    await copyFile(join(here, 'gspec-web.mjs'), join(output, 'gspec-web.mjs'));
-    await copyFile(join(here, 'audio-mixer.mjs'), join(output, 'audio-mixer.mjs'));
-    await copyFile(join(here, '..', '..', 'runtime', 'web-pack-player.mjs'), join(output, 'web-pack-player.mjs'));
+    const header = runtimeHeader(stamp);
+    const copy = async (from, name) => writeFile(join(output, name), header + await readFile(from, 'utf8'));
+    await copy(join(here, 'gspec-web.mjs'), 'gspec-web.mjs');
+    await copy(join(here, 'audio-mixer.mjs'), 'audio-mixer.mjs');
+    await copy(join(here, '..', '..', 'runtime', 'web-pack-player.mjs'), 'web-pack-player.mjs');
     log('runtime: gspec-web.mjs, audio-mixer.mjs, web-pack-player.mjs');
   }
   return catalog;

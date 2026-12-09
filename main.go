@@ -75,6 +75,9 @@ func run(args []string, output, diagnostics io.Writer) error {
 		}
 		return verifyArchive(args[1], output)
 	}
+	if args[0] == "web" {
+		return runWeb(args[1:], output, diagnostics)
+	}
 	if args[0] == "builds" {
 		return runBuilds(args[1:], output, diagnostics)
 	}
@@ -85,7 +88,7 @@ func run(args []string, output, diagnostics io.Writer) error {
 		return runLibrary(args[1:], output, diagnostics)
 	}
 	if args[0] != "serve" {
-		return fmt.Errorf("unknown command %q; use serve, export, fmt, lint, inspect, migrate, verify, builds, unity, or library", args[0])
+		return fmt.Errorf("unknown command %q; use serve, export, fmt, lint, inspect, migrate, verify, web, builds, unity, or library", args[0])
 	}
 
 	flags := flag.NewFlagSet("gspec serve", flag.ContinueOnError)
