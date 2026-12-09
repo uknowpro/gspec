@@ -1,0 +1,118 @@
+gspec 1
+// A fireball that grows with a game-side level from 1 to 5.
+// Export every level in one batch with `"levels": [1, 2, 3, 4, 5]` (see docs/export.md).
+
+effect "leveled_fireball" {
+  timeline {
+    length = 900ms
+    fps    = 30
+    seed   = 51
+  }
+
+  input "level" {
+    type    = integer
+    default = 1
+    min     = 1
+    max     = 5
+    label   = "Level"
+  }
+
+  input "tint" {
+    type    = color
+    default = #FF7A2E
+    label   = "Flame"
+  }
+
+  derive "core" {
+    unit  = px
+    value = "map($level,1,5,14px,40px)"
+  }
+
+  derive "burst" {
+    unit  = px
+    value = "map($level,1,5,30px,96px)"
+  }
+
+  derive "sparks" {
+    value = "map($level,1,5,10,48)"
+  }
+
+  marker "hit" {
+    at = 320ms
+  }
+
+  cue "core" {
+    timing {
+      at       = 0ms
+      lifetime = 360ms
+    }
+    placement {
+      target = origin
+    }
+    visual "glow" {
+      color   = input.tint
+      size    = derived.core
+      opacity = 90%
+      blend   = add
+      bloom   = 10px
+    }
+    audio "fire" {
+      gain = 55%
+    }
+  }
+
+  cue "burst" {
+    timing {
+      at       = 0ms
+      sync     = marker.hit
+      lifetime = 420ms
+    }
+    placement {
+      target = origin
+    }
+    visual "ring" {
+      color      = input.tint
+      size       = derived.burst
+      thickness  = 5px
+      blend      = add
+      endScale   = 140%
+      endOpacity = 0%
+    }
+    audio "impact" {
+      gain = 70%
+    }
+  }
+
+  cue "sparks" {
+    timing {
+      at       = 0ms
+      sync     = marker.hit
+      lifetime = 520ms
+    }
+    placement {
+      target = origin
+    }
+    visual "particles" {
+      color = #FFD27A
+      size  = 3px
+      blend = add
+
+      particles {
+        amount   = derived.sparks
+        cone     = 360deg
+        speedMin = 60px/s
+        speedMax = 240px/s
+        gravity  = 120px/s2
+        shape    = streak
+      }
+    }
+  }
+
+  preset "level_1" {
+    inputs = level:1
+  }
+
+  preset "level_5" {
+    inputs = level:5
+  }
+}

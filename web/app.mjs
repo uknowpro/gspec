@@ -70,6 +70,7 @@ import { appendDemoScene, editDemoCast } from './demo-scene-source.mjs';
 import { atlasStates } from './atlas-import.mjs';
 import { engineSpriteDescriptor, isEngineSprite } from './engine-sprite-import.mjs';
 import { motionPoint, motionPoseAt } from '../runtime/motion.mjs';
+import { exportLevelJobs } from './level-export.mjs';
 
 const get = (id) => document.getElementById(id);
 const pageParameters = new URLSearchParams(window.location.search);
@@ -3865,6 +3866,19 @@ async function sourceOperation(job) {
 }
 
 if (batchMode) window.gspecExportJob = async (job) => {
+  if (job?.levels == null) return exportBatchJob(job);
+  try {
+    return await exportLevelJobs(job, { exportOne: exportBatchJob, effectName: () => effect.name,
+      outputPath: (name) => projectFiles.outputPath(name) ?? name,
+      save: async (name, bytes) => {
+        if (!await projectFiles.saveBundle(name, bytes)) throw new Error('Level manifests need an open project.');
+      } });
+  } catch (error) {
+    return { error: error.message };
+  }
+};
+
+async function exportBatchJob(job) {
   await batchStartup;
   const results = [];
   try {
@@ -3981,7 +3995,7 @@ if (batchMode) window.gspecExportJob = async (job) => {
   } catch (error) {
     return { error: error.message, ...(results.length && { out: results }) };
   }
-};
+}
 
 source.addEventListener('input', () => {
   editHistory.record(source.value);

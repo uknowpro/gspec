@@ -151,6 +151,17 @@ func TestProjectOutputAndPathBoundaries(t *testing.T) {
 	if err != nil || string(data) != "wave sample" {
 		t.Fatalf("unexpected output: %q, %v", data, err)
 	}
+	for _, manifest := range []string{"web/fireball.levels.json", "web/fireball.levels.json"} {
+		if response := projectRequest(handler, "PUT", "/api/project/output?path="+manifest, []byte(`{"kind":"gspec-levels"}`), nil); response.Code != http.StatusNoContent {
+			t.Fatalf("level manifest returned %d: %s", response.Code, response.Body)
+		}
+	}
+	if data, err := os.ReadFile(filepath.Join(dir, "gspec-output", "web", "fireball.levels.json")); err != nil || string(data) != `{"kind":"gspec-levels"}` {
+		t.Fatalf("unexpected level manifest: %q, %v", data, err)
+	}
+	if response := projectRequest(handler, "PUT", "/api/project/output?path=notes.json", []byte("{}"), nil); response.Code != http.StatusBadRequest {
+		t.Fatalf("plain JSON output returned %d", response.Code)
+	}
 }
 
 func TestProjectExportHistorySurvivesReopening(t *testing.T) {

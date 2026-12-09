@@ -30,6 +30,7 @@ type batchJob struct {
 }
 
 type batchResult struct {
+	Level         *int              `json:"level,omitempty"`
 	Output        string            `json:"output,omitempty"`
 	Cached        *bool             `json:"cached,omitempty"`
 	CacheReason   string            `json:"cacheReason,omitempty"`
