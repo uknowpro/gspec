@@ -3,8 +3,11 @@ function checkFrames(value) {
       !Number.isFinite(value.pivot?.x) || !Number.isFinite(value.pivot?.y)) {
     throw new TypeError('Expected a GSpec frame manifest.');
   }
+  // A single-atlas manifest names its page once with `atlas`; frames may then omit `file`.
+  if (value.atlas !== undefined && !relativeFile(value.atlas)) throw new RangeError('Invalid GSpec atlas path.');
   let limit = 0;
   for (const frame of value.frames) {
+    if (frame && frame.file === undefined && value.atlas !== undefined) frame.file = value.atlas;
     if (![frame.timeMs, frame.durationMs, frame.width, frame.height, frame.x, frame.y].every(Number.isFinite) ||
       frame.timeMs < limit - .01 || frame.durationMs <= 0 || frame.width < 1 || frame.height < 1 || frame.x < 0 || frame.y < 0 ||
       !relativeFile(frame.file)) throw new RangeError('Invalid GSpec frame data.');
@@ -14,15 +17,59 @@ function checkFrames(value) {
 }
 const relativeFile = (name) => typeof name === 'string' && /^[\w.-]+$/i.test(name) && name !== '.' && name !== '..';
 
-export async function loadGSpecAnimation(url, { fetcher = fetch, decode = createImageBitmap } = {}) {
+// Decoded pages shared between manifests by absolute URL, so effects packed into one atlas
+// image decode it once. Each acquire() needs a matching release(); the last release closes it.
+export function createGSpecImageCache({ fetcher = fetch, decode = createImageBitmap } = {}) {
+  const entries = new Map();
+  return {
+    get size() { return entries.size; },
+    acquire(url) {
+      const key = String(url);
+      let entry = entries.get(key);
+      if (!entry) {
+        entry = { count: 0, promise: Promise.resolve().then(async () => {
+          const response = await fetcher(key);
+          if (!response.ok) throw new Error('Could not load GSpec image: ' + key);
+          return decode(await response.blob());
+        }) };
+        entries.set(key, entry);
+        entry.promise.catch(() => { if (entries.get(key) === entry) entries.delete(key); });
+      }
+      entry.count++;
+      return entry.promise;
+    },
+    release(url) {
+      const key = String(url);
+      const entry = entries.get(key);
+      if (!entry || --entry.count > 0) return;
+      entries.delete(key);
+      void entry.promise.then((image) => image.close?.(), () => {});
+    },
+  };
+}
+
+export async function loadGSpecAnimation(url, { fetcher = fetch, decode = createImageBitmap, images: shared } = {}) {
   const response = await fetcher(url);
   if (!response.ok) throw new Error('Could not load GSpec manifest: ' + url);
   const source = response.url || new URL(url, globalThis.location?.href).href;
   const manifest = await response.json();
   const duration = checkFrames(manifest);
   const images = new Map();
+  const leased = [];
+  const closeAll = () => {
+    if (shared) for (const key of leased.splice(0)) shared.release(key);
+    else for (const image of images.values()) image.close?.();
+    images.clear();
+  };
   try {
     for (const name of new Set(manifest.frames.map(({ file }) => file))) {
+      if (shared) {
+        const key = new URL(name, source).href;
+        const image = await shared.acquire(key); // a failed page drops its own cache entry
+        leased.push(key);
+        images.set(name, image);
+        continue;
+      }
       const image = await fetcher(new URL(name, source));
       if (!image.ok) throw new Error('Could not load GSpec image: ' + name);
       images.set(name, await decode(await image.blob()));
@@ -33,10 +80,9 @@ export async function loadGSpecAnimation(url, { fetcher = fetch, decode = create
     }
     const audio = manifest.audio;
     if (audio && !relativeFile(audio)) throw new RangeError('Invalid GSpec audio path.');
-    return { manifest, images, duration, audioURL: audio ? new URL(audio, source).href : undefined,
-      close() { for (const image of images.values()) image.close?.(); images.clear(); } };
+    return { manifest, images, duration, audioURL: audio ? new URL(audio, source).href : undefined, close: closeAll };
   } catch (error) {
-    for (const image of images.values()) image.close?.();
+    closeAll();
     throw error;
   }
 }
