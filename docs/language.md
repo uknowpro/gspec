@@ -577,7 +577,7 @@ The preview contains SpriteFrames, audio, UI controls such as NinePatchRect, and
 
 `gspec builds gamemaker --output sprites.zip game.zip` exports full-size frame PNGs, millisecond durations, origins, marker data, and game-kit polygons. Put the extracted data in Included Files and add `gspec_import.gml` as a script. Load it with `gspec_load`, choose a frame with `gspec_frame`, and release resources with `gspec_unload`. [GameMaker sprite_add](https://manual.gamemaker.io/monthly/en/GameMaker_Language/GML_Reference/Asset_Management/Sprites/Sprite_Manipulation/sprite_add.htm)
 
-In a browser, import `loadGSpecAnimation`, `createGSpecPlayer`, and `drawGSpecFrame` from `runtime/web-pack-player.mjs`. Supply the frame manifest URL and advance the player with elapsed milliseconds. Pass a marker callback and an optional audio player. The module loads the PNG and WAV files directly through the host page.
+In a browser, import `loadGSpecAnimation`, `createGSpecPlayer`, and `drawGSpecFrame` from `runtime/web-pack-player.mjs`. Supply the frame manifest URL and advance the player with elapsed milliseconds. Pass a marker callback and an optional audio player. The module loads the PNG and WAV files directly through the host page. For many simultaneous effects, pooling, budgets, levels, and sound voice limits, use [integrations/web](../integrations/web/README.md).
 
 GSpec coordinates use pixels from the top left with clockwise degrees. Use `engineCoordinates` in `runtime/engine-units.mjs` to convert. Unity flips the vertical axis and rotation, Godot and Canvas use radians, and GameMaker uses counterclockwise degrees. The baked PNG and WAV exports remain usable in any of these engines without a live planner.
 

@@ -52,6 +52,24 @@ Enable `measure: true` to record rendered alpha coverage in the frame manifest a
 
 Set `"preset": "reinforced"` on a job for a spec that defines the named preset. An explicit job `variant` overrides the preset's variant while keeping its input settings.
 
+### Level batches
+
+Add `levels` to a job to export one source at several game-side levels in one run. Each number sets the input named by `levelInput` (default `level`) on top of the job's `inputs`. A level written as an object can name a `preset`, `variant`, `material`, `trigger`, or `event`, or set more `inputs`. A level that names a preset takes its inputs from that preset. A job can list up to 16 levels. It cannot be combined with `resolutions`.
+
+```json
+{"file": "examples/leveled_fireball.gspec", "mode": "atlas", "trim": true, "outputDir": "web",
+ "levels": [1, 2, 3, {"level": 4, "inputs": {"tint": "#FF4A2E"}}, {"level": 5, "preset": "level_5"}]}
+```
+
+Each level is written to `<outputDir>/level-<n>/` (`outputDir` defaults to `levels`). After every level succeeds, the job writes `<outputDir>/<effect>.levels.json`. The job's result names that manifest, and its `out` lists each level's archive. The manifest's archive paths are relative to the manifest:
+
+```json
+{"version": 1, "kind": "gspec-levels", "effect": "leveled_fireball", "source": "examples/leveled_fireball.gspec",
+ "input": "level", "levels": [{"level": 1, "archive": "level-1/leveled_fireball.zip"}]}
+```
+
+Incremental jobs keep their fingerprinted archive names, and the manifest records those names. [Leveled Fireball](../examples/leveled_fireball.gspec) grows its glow, ring, and spark count from level 1 to 5. Use `node integrations/web/build-catalog.mjs` to turn the manifest into a web catalog, and pass `level` to `play()`.
+
 ## Unity source inspection
 
 Run `gspec unity inspect <project>` or append an `Assets/path` to report one entry. The inspector reads the Unity project's `Assets` tree, reports GUID paths and conversion limits, and can save a GSpec sprite from PNG rectangles, pivots, and a single sprite animation curve. Supported AnimationEvent names and times become sprite markers. Constant lifetime, speed, size, and gravity from the first prefab emitter produce an editable GSpec draft at 100 pixels per Unity unit. Author Unity callback arguments, Animator graphs, transform tracks, shader behavior, and additional particle modules in the engine.
@@ -141,3 +159,33 @@ Supply sampled projectile or listener paths in `domainPaths`. Enter and exit rea
 - **Unity** — Place [GSpecFramesImporter.cs](../integrations/unity/GSpecFramesImporter.cs) and [GSpecPlaybackImporter.cs](../integrations/unity/GSpecPlaybackImporter.cs) in `Assets/Editor`. Place `GSpecPlayback.cs`, `GSpecImportProfile.cs`, `GSpecMarkerRelay.cs` and the unpacked export in `Assets`. Enable the built-in Audio, Animation, JSON Serialization and Particle System modules. Select the `.frames.json` file and choose **Assets → GSpec → Import Playback Prefab**. Add the prefab to a scene, call `Play()`, subscribe to `MarkerReached`, and read motion and joint positions through `TryGetPoint`. Projects that animate a UI Image also use the Unity UI package. [Unity adapter files](../integrations/unity) · [Unity Sprite API](https://docs.unity3d.com/ScriptReference/Sprite.Create.html)
 - **Godot** — Copy [gspec_frames.gd](../integrations/godot/gspec_frames.gd) and [gspec_playback.gd](../integrations/godot/gspec_playback.gd) into the project. Set the `sprite` on `GSpecPlayback`, call `load_effect("res://effects/effect.frames.json")`, and call `play()`. The player loads the WAV named by the manifest and emits `marker_reached`. Use `frame_point` for current motion or joint positions. Include the JSON in the export preset's non-resource filter and include imported audio and textures. [Godot export options](https://docs.godotengine.org/en/stable/tutorials/export/exporting_projects.html#resource-options)
 - **GameMaker** — Run `gspec builds gamemaker --output gamemaker.zip effect.zip` for ordered PNG frames, the origin, relative durations, markers, WAV, and `gspec_import.gml`. Extract the bundle and follow its `GSpec-GameMaker.md` to load the clip. For a simple fixed-rate animation, import the `_stripN.png` output as a sprite and set its playback speed.
+- **Web** — Build a catalog with `node integrations/web/build-catalog.mjs` and play it with `integrations/web/gspec-web.mjs`. See [Web games](#web-games).
+
+## Web games
+
+[integrations/web](../integrations/web/README.md) plays exported effects in a browser game. It uses plain ES modules and needs no bundler.
+
+1. Export visual jobs, for example with `"mode": "atlas", "trim": true`. Add `levels` for effects that grow with a game level ([Level batches](#level-batches)).
+2. Run `node integrations/web/build-catalog.mjs --output public/fx --runtime <archive.zip|effect.levels.json>...`. The tool extracts each frame manifest with its pages and WAV, and merges the effects into `public/fx/catalog.json`. `--runtime` copies `gspec-web.mjs`, `audio-mixer.mjs`, and `web-pack-player.mjs` next to it so the game pins that GSpec version.
+3. In the game, call `createGSpecWeb({ audio: createGSpecAudioMixer() })`, then `loadCatalog('fx/catalog.json')` and `preload()`. Call `play(name, { x, y, level, flipX, rotation, scale, alpha, tint, priority, onMarker })` when the game decides an effect happens. Call `update(dtMs)` and `draw(context)` once per frame.
+
+The module reuses instance records and players, caps live instances with `maxInstances` and a `policy` of `oldest`, `lowest-priority`, or `drop-new`, and limits starts per update. It decodes each page once per URL, so effects that share an atlas share one image. A frame manifest may name a single page with `"atlas"` and omit `file` on its frames. The audio mixer limits Web Audio voices globally and per sound, and ignores a sound retriggered within a minimum interval. Markers are reported through `onMarker`, and the game applies its own rules.
+
+`runtime/web-pack-player.mjs` keeps its existing exports. It adds `createGSpecImageCache()`, accepts an `images` option in `loadGSpecAnimation()`, and accepts single-atlas manifests.
+
+### Measured capacity
+
+`node integrations/web/benchmark.mjs` keeps a fixed number of instances alive. Finished instances are replaced every frame, and 5 to 50 percent of them are drawn with flip, rotation, scale, alpha, or tint. The benchmark reports update and draw time per frame. With `--catalog`, it also draws real frames on a 1280×720 canvas in headless Chromium and records the interval between `requestAnimationFrame` callbacks. Sound is not included.
+
+Measured on 2026-12-09 on an Intel Core i9-12900K with Intel UHD Graphics 770 (ANGLE Direct3D 11), Windows 10, Node 20.19.0, and headless Edge 158. The catalog was `leveled_fireball` at levels 1–5, exported as 256×256 atlas frames at 30 fps with trim. Each instance uses a randomly chosen level. Times are in milliseconds per frame.
+
+| Instances | Node CPU mean / p95 (no-op canvas) | Browser CPU mean / p95 | Browser frame interval mean / p95 |
+| ---: | ---: | ---: | ---: |
+| 64 | 0.06 / 0.14 | 0.29 / 0.50 | 17.24 / 16.80 |
+| 256 | 0.09 / 0.18 | 0.54 / 0.90 | 16.68 / 16.80 |
+| 512 | 0.14 / 0.32 | 0.77 / 1.10 | 16.68 / 16.80 |
+| 1024 | 0.28 / 0.63 | 1.53 / 2.50 | 16.68 / 16.80 |
+| 2048 | 0.51 / 0.95 | 2.75 / 3.40 | 16.68 / 16.70 |
+| 4096 | 1.07 / 1.55 | 18.34 / 21.60 | 20.42 / 33.40 |
+
+On this machine, 2048 simultaneous instances held 60 fps, and 4096 did not. Larger effects, slower GPUs, mobile browsers, and game rendering of its own all lower this limit. Headless frame intervals may not include every display cost, so run the benchmark in your target browser and set `maxInstances` below the measured limit.

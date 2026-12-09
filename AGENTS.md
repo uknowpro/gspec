@@ -13,6 +13,7 @@ GSpec is an offline tool for authoring game effects, sound, sprites and animatio
 | A setting's allowed range or unit | `runtime/spec.mjs` | `grep -n 'fieldName' runtime/spec.mjs`. The validator also reports the range. |
 | How a feature behaves | `docs/language.md` (85 KB) | Find the heading with `grep -n '^#' docs/language.md`, then read that section only. |
 | Engine export and runtime JSON | `docs/export.md` | Read the relevant section. |
+| Browser games: playing exports, many effects, levels | `integrations/web/README.md`, `docs/export.md` (`## Web games`, `### Level batches`) | Read those sections. Test with `node --test test/web-game.test.mjs`. |
 | Sprites, characters, import | `docs/sprite-assets.md`, `docs/demo-characters.md` | Read the relevant section. |
 
 Skip these unless the task is about them: `docs/motion-roadmap.md` (108 KB), `docs/upgrade-progress.md`, `web/app.mjs` (300 KB), `runtime/spec.mjs` beyond grep, `sprite-samples/*.sprite.json` (embedded image data, up to 1.3 MB each).
@@ -25,7 +26,7 @@ Skip these unless the task is about them: `docs/motion-roadmap.md` (108 KB), `do
 | `runtime/` | Parser (`spec.mjs`), timeline, renderers, audio synthesis. Shared by the browser and desktop editions. |
 | `web/` | Editor UI |
 | `desktop/` | Electron desktop edition, installers, smoke and quality runners |
-| `integrations/` | Unity, Godot and GameMaker importers and players |
+| `integrations/` | Unity, Godot and GameMaker importers and players; `integrations/web/` is the browser game runtime (catalog, pooling, budgets, audio mixer, level selection) |
 | `examples/` | Built-in `.gspec` samples and `examples/media/*.wav` |
 | `sprite-samples/` | Built-in character and effect sprite packages |
 | `test/` | `node --test` suites and visual baselines |
@@ -111,6 +112,7 @@ Other building blocks, each with a full example in `docs/language.md`:
 - `flight` generates a projectile path between `launch` and `land` markers (`flightPath = straight, arc, curve, homing, spiral`).
 - `impact` adds hit-stop (`hold`) and `shake` at a marker. `clock` changes the rate of motion, visual, camera or audio (slow motion).
 - `key` animates a cue property over time (`size`, `opacity`, `bloom`, `direction`, `gain`, `pitch`).
+- Growth levels: give the effect an `integer` input named `level` and drive sizes and amounts with `derive` formulas, as in `examples/leveled_fireball.gspec`. A batch job with `"levels": [1, 2, 3]` exports each level and writes a `.levels.json` manifest. `node integrations/web/build-catalog.mjs` turns it into a web catalog.
 - `use "alias"` inserts a component file (`path`, `sync`, `anchor`, `inputs`). Components declare `template phase = cast|flight|impact|tail`.
 
 ## Template
@@ -221,6 +223,7 @@ effect "demon_slash" {
 | Camera and boss sequences | `boss_camera_sequence` |
 | Components, presets, recipes | `component_lab`, `recipe_workbench`, `parameter_lab` |
 | UI feedback | `soft_ui_sound`, `screen_alert`, `reward_reveal` |
+| Effects that grow with a game level | `leveled_fireball` |
 
 ## Working agreements
 

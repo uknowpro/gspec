@@ -50,6 +50,10 @@ Windows desktop checks for stable updates at startup, at most once per day. **He
 
 The update button identifies a download failure separately from an installer verification failure. Open it to retry, or choose **Release notes** to download the installer manually. For the portable build, extract the new archive to a separate directory and open your existing project from there.
 
+## Web games
+
+[integrations/web](integrations/web) plays exported effects in a browser game with plain ES modules. Load a catalog, call `play(name, { x, y, level })` from game code, and call `update()` and `draw()` every frame. The module pools instances, caps concurrent effects and sound voices, shares atlas pages, and draws with flip, scale, rotation, alpha, and tint. Add `"levels": [1, 2, 3, 4, 5]` to a batch job to export one source at each growth level. [Web export](docs/export.md#web-games) · [Leveled fireball](examples/leveled_fireball.gspec)
+
 ## Format
 
 Use named blocks with one setting per line. The editor writes nested blocks when you add layers, variants, keyframes, or components. [Language reference](docs/language.md#nested-blocks)
