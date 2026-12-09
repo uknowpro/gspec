@@ -1,0 +1,3 @@
+# GSpec
+
+@AGENTS.md
